@@ -442,7 +442,7 @@ export const createPayment = async (
         {
           titulo: `Pago por verificar en ${quotation.codigo}`,
           mensaje: `${creator?.nombre ?? 'El comercial'} registró un pago de ${formatClpAmount(numberValue(payment.monto))} pendiente de verificación.`,
-          href: `/payments?estado=por_verificar`,
+          href: '/finance?tab=verifications',
           quotationId: quotation.id,
           paymentId: payment.id,
           actorId: userId,

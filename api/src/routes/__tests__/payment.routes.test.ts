@@ -7,6 +7,7 @@ import { getQuotationGrossTotal } from '@unithor/shared';
 import { sequelize } from '../../config/database.js';
 import { app } from '../../main.js';
 import { Client } from '../../models/Client.js';
+import { Notification } from '../../models/Notification.js';
 import { Payment } from '../../models/Payment.js';
 import { Quotation } from '../../models/Quotation.js';
 import { RefreshToken } from '../../models/RefreshToken.js';
@@ -95,6 +96,7 @@ const deleteTestQuotations = async (): Promise<void> => {
 describe('Payment Routes (E2E)', () => {
   let devUserId: number;
   let bodegueroUserId: number;
+  let financeUserId: number;
   let clientId: number;
 
   beforeAll(async () => {
@@ -124,24 +126,32 @@ describe('Payment Routes (E2E)', () => {
     });
 
     const passwordHash = await hashPassword(TEST_PASSWORD);
-    const [devUser, bodegueroRole] = await Promise.all([
+    const [devUser, bodegueroRole, financeRole] = await Promise.all([
       User.findOne({ where: { email: 'dev@unithor.local' } }),
       Role.findOne({ where: { nombre: 'bodeguero' } }),
+      Role.findOne({ where: { nombre: 'finanzas' } }),
     ]);
 
-    if (!devUser || !bodegueroRole) {
+    if (!devUser || !bodegueroRole || !financeRole) {
       throw new Error('No se encontraron usuarios o roles base para payment.routes.test');
     }
 
     await devUser.update({ passwordHash, activo: true });
     devUserId = devUser.id;
 
-    const [bodegueroUser, client] = await Promise.all([
+    const [bodegueroUser, financeUser, client] = await Promise.all([
       User.create({
         nombre: 'Bodeguero Fase 53',
         email: `${TEST_EMAIL_PREFIX}bodeguero@unithor.local`,
         passwordHash,
         roleId: bodegueroRole.id,
+        activo: true,
+      }),
+      User.create({
+        nombre: 'Finanzas Fase 53',
+        email: `${TEST_EMAIL_PREFIX}finanzas@unithor.local`,
+        passwordHash,
+        roleId: financeRole.id,
         activo: true,
       }),
       Client.create({
@@ -154,6 +164,7 @@ describe('Payment Routes (E2E)', () => {
     ]);
 
     bodegueroUserId = bodegueroUser.id;
+    financeUserId = financeUser.id;
     clientId = client.id;
   });
 
@@ -169,12 +180,13 @@ describe('Payment Routes (E2E)', () => {
       force: true,
     });
 
+    await Notification.destroy({ where: { userId: financeUserId } });
     await RefreshToken.destroy({
-      where: { userId: [devUserId, bodegueroUserId] },
+      where: { userId: [devUserId, bodegueroUserId, financeUserId] },
       force: true,
     });
     await User.destroy({
-      where: { id: [bodegueroUserId] },
+      where: { id: [bodegueroUserId, financeUserId] },
       force: true,
     });
   });
@@ -396,6 +408,7 @@ describe('Payment Routes (E2E)', () => {
   it('mantiene transferencias pendientes hasta que finanzas las aprueba o rechaza', async () => {
     const devCookies = await loginAs('dev@unithor.local');
     const bodegueroCookies = await loginAs(`${TEST_EMAIL_PREFIX}bodeguero@unithor.local`);
+    const financeCookies = await loginAs(`${TEST_EMAIL_PREFIX}finanzas@unithor.local`);
     const quotation = await createQuotationFixture('06', clientId, 100000);
     const grossTotal = getQuotationGrossTotal(100000);
 
@@ -431,24 +444,44 @@ describe('Payment Routes (E2E)', () => {
       estadoPago: 'por_verificar',
     });
 
+    const paymentId = createResponse.body.payment.id as number;
+    const verificationNotification = await Notification.findOne({
+      where: { userId: financeUserId, paymentId, tipo: 'pago_por_verificar' },
+    });
+    expect(verificationNotification).toMatchObject({
+      href: '/finance?tab=verifications',
+      quotationId: quotation.id,
+    });
+
+    const pendingResponse = await request(app)
+      .get('/api/payments')
+      .set('Cookie', authCookie(financeCookies))
+      .query({ estado: 'por_verificar', quotationId: quotation.id });
+    expect(pendingResponse.status).toBe(200);
+    expect(pendingResponse.body.total).toBe(1);
+    expect(pendingResponse.body.items[0]).toMatchObject({
+      id: paymentId,
+      estado: 'por_verificar',
+    });
+
     const receiptResponse = await request(app)
-      .get(`/api/payments/${createResponse.body.payment.id as number}/receipt`)
+      .get(`/api/payments/${paymentId}/receipt`)
       .set('Cookie', authCookie(devCookies));
     expect(receiptResponse.status).toBe(200);
     expect(receiptResponse.headers['content-type']).toContain('application/pdf');
     expect(receiptResponse.body.subarray(0, 5).toString('ascii')).toBe('%PDF-');
 
     const forbiddenResponse = await request(app)
-      .patch(`/api/payments/${createResponse.body.payment.id as number}/verify`)
+      .patch(`/api/payments/${paymentId}/verify`)
       .set('Cookie', authCookie(bodegueroCookies))
       .set('X-CSRF-Token', bodegueroCookies.csrfToken)
       .send({ decision: 'aprobar' });
     expect(forbiddenResponse.status).toBe(403);
 
     const approveResponse = await request(app)
-      .patch(`/api/payments/${createResponse.body.payment.id as number}/verify`)
-      .set('Cookie', authCookie(devCookies))
-      .set('X-CSRF-Token', devCookies.csrfToken)
+      .patch(`/api/payments/${paymentId}/verify`)
+      .set('Cookie', authCookie(financeCookies))
+      .set('X-CSRF-Token', financeCookies.csrfToken)
       .send({ decision: 'aprobar', comentario: 'Abono confirmado en cartola' });
 
     expect(approveResponse.status).toBe(200);

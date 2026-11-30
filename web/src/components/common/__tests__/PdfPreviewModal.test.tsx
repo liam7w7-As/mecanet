@@ -5,9 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { formatClp } from '../../../lib/formatters';
 import { getQuotationDocumentPages } from '../../quotations/QuotationDocument';
+import { BrandingSnapshotProvider } from '../BrandingContext';
 import PdfPreviewModal, { OfficialDocumentSheets } from '../PdfPreviewModal';
 
 import type { Quotation, WorkOrder } from '../../../types/entities';
+import type { PublicBranding } from '@unithor/shared';
 import type { ReactNode } from 'react';
 
 const render = (view: ReactNode) => renderView(
@@ -471,6 +473,35 @@ describe('PdfPreviewModal', () => {
 });
 
 describe('Shared approved document templates', () => {
+  it.each(['work-order', 'quotation'] as const)('imprime el teléfono y el correo configurados en los encabezados de %s', (type) => {
+    const branding: PublicBranding = {
+      razonSocial: 'Taller de prueba SpA',
+      nombreComercial: 'Taller de prueba',
+      rut: '77.374.788-1',
+      direccion: 'Dirección de prueba',
+      region: null,
+      comuna: null,
+      telefono: '+56 9 8765 4321',
+      email: 'taller@empresa.example',
+      sitioWeb: null,
+      tieneLogo: false,
+      logoUrl: null,
+      logoUpdatedAt: null,
+    };
+    render(
+      <BrandingSnapshotProvider branding={branding}>
+        <PdfPreviewModal type={type} workOrder={mockWorkOrder} quotation={mockQuotation} onClose={() => undefined} />
+      </BrandingSnapshotProvider>,
+    );
+
+    const headers = document.querySelectorAll('#unithor-print-portal .pdf-paper-sheet header');
+    expect(headers).toHaveLength(type === 'work-order' ? 2 : 1);
+    for (const header of headers) {
+      expect(header).toHaveTextContent('Fono: +56 9 8765 4321');
+      expect(header).toHaveTextContent('taller@empresa.example');
+    }
+  });
+
   it('renders the identical OT pages for email and the existing preview portal', () => {
     const manual = render(<PdfPreviewModal type="work-order" workOrder={mockWorkOrder} onClose={() => undefined} />);
     const expected = document.querySelector('#unithor-print-portal [data-official-template]')?.innerHTML;

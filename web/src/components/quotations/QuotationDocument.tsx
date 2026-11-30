@@ -122,6 +122,7 @@ export default function QuotationDocument({ quotation, totalPages }: { quotation
           <BrandLogo heightClassName="h-10" alt={company.nombreComercial} />
           <p className="mt-2 text-[10px] font-bold">{company.razonSocial}</p>
           <p className="mt-1 text-[10px] leading-4 text-slate-600">{company.rutLine}<br />{company.addressLine}</p>
+          {company.contactLine && <p className="text-[10px] leading-4 text-slate-600 [overflow-wrap:anywhere]">{company.contactLine}</p>}
         </div>
         <div className="shrink-0 text-right">
           <h1 className="text-[25px] font-bold text-[#0E2B4E]">COTIZACIÓN</h1>
@@ -243,7 +244,7 @@ export default function QuotationDocument({ quotation, totalPages }: { quotation
       </>}
     </div>
     <footer className="mt-4 flex items-end justify-between gap-4 border-t border-slate-300 pt-2 text-[9px] leading-[14px] text-slate-500">
-      <div className="max-w-[580px]">{company.contactLine}<br />Documento de cotización. No constituye factura ni comprobante de pago.</div>
+      <div className="max-w-[580px]">Documento de cotización. No constituye factura ni comprobante de pago.</div>
       <div className="shrink-0">Página {pageIndex + 1} de {totalPages}</div>
     </footer>
   </div>)}</>;

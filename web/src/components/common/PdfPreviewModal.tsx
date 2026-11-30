@@ -136,6 +136,23 @@ interface WorkOrderSheetPage1Props {
   onScaleChange?: (scale: number) => void;
 }
 
+const WorkOrderDocumentHeader = ({ children }: { children: React.ReactNode }) => {
+  const company = useCompanyBranding();
+
+  return (
+    <header className="border-b-2 border-[#0E2B4E] pb-2">
+      <div className="flex items-start justify-between gap-4">
+        <BrandLogo heightClassName="h-8" alt={company.nombreComercial} />
+        {children}
+      </div>
+      <div className="flex flex-wrap gap-x-3 text-[10px] leading-4 text-slate-500">
+        {company.rutLine && <span>{company.rutLine}</span>}
+        {company.contactLine && <span className="min-w-0 [overflow-wrap:anywhere]">{company.contactLine}</span>}
+      </div>
+    </header>
+  );
+};
+
 const WorkOrderSheetPage1: React.FC<WorkOrderSheetPage1Props> = ({
   workOrder,
   inventorySet,
@@ -176,12 +193,7 @@ const WorkOrderSheetPage1: React.FC<WorkOrderSheetPage1Props> = ({
       }}
     >
       <div>
-        {/* Header Anverso OT */}
-        <div className="flex items-start justify-between border-b-2 border-[#0E2B4E] pb-2">
-          <div>
-            <BrandLogo heightClassName="h-8" alt={company.nombreComercial} />
-            {company.rutLine && <div className="text-[10px] text-slate-500">{company.rutLine}</div>}
-          </div>
+        <WorkOrderDocumentHeader>
           <div className="text-center">
             <h1 className="text-xl font-black tracking-tight text-[#0E2B4E]">
               ORDEN DE TRABAJO
@@ -195,7 +207,7 @@ const WorkOrderSheetPage1: React.FC<WorkOrderSheetPage1Props> = ({
               Tipo: <strong className="text-[#0E2B4E]">{workOrder.vehicle?.marca ? 'Automotriz' : 'General'}</strong>
             </div>
           </div>
-        </div>
+        </WorkOrderDocumentHeader>
 
         {/* 4 Cards Grid Info OT */}
         <div className="mt-2.5 grid grid-cols-4 gap-2 text-[10.5px] leading-tight">
@@ -408,7 +420,7 @@ const WorkOrderSheetPage1: React.FC<WorkOrderSheetPage1Props> = ({
 
       {/* Footer Anverso */}
       <div className="mt-3 flex items-center justify-between border-t border-slate-200 pt-1 text-[9px] text-slate-500">
-        <div>{company.addressLine}{company.contactLine ? ` | ${company.contactLine}` : ''}</div>
+        <div>{company.addressLine}</div>
         <div>Página 1 de {totalPages}</div>
       </div>
     </div>
@@ -436,12 +448,7 @@ const WorkOrderSheetPage2: React.FC<WorkOrderSheetPage2Props> = ({ workOrder, to
       }}
     >
       <div>
-        {/* Header Reverso OT */}
-        <div className="flex items-start justify-between border-b-2 border-[#0E2B4E] pb-2">
-          <div>
-            <BrandLogo heightClassName="h-8" alt={company.nombreComercial} />
-            {company.rutLine && <div className="text-[10px] text-slate-500">{company.rutLine}</div>}
-          </div>
+        <WorkOrderDocumentHeader>
           <div className="text-right">
             <h2 className="text-sm font-black text-[#0E2B4E]">
               ORDEN DE TRABAJO N°: {workOrder.codigo}
@@ -450,7 +457,7 @@ const WorkOrderSheetPage2: React.FC<WorkOrderSheetPage2Props> = ({ workOrder, to
               CONDICIONES GENERALES DEL SERVICIO
             </div>
           </div>
-        </div>
+        </WorkOrderDocumentHeader>
 
         {/* 12 Cláusulas Legales Oficiales */}
         <div className="mt-3 text-justify text-[9px] leading-relaxed text-slate-700">
@@ -516,7 +523,7 @@ const WorkOrderSheetPage2: React.FC<WorkOrderSheetPage2Props> = ({ workOrder, to
 
       {/* Footer Reverso */}
       <div className="mt-3 flex items-center justify-between border-t border-slate-200 pt-1 text-[9px] text-slate-500">
-        <div>{company.addressLine}{company.telefono ? ` | Fono: ${company.telefono}` : ''}</div>
+        <div>{company.addressLine}</div>
         <div>Página 2 de {totalPages}</div>
       </div>
     </div>

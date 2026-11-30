@@ -38,7 +38,6 @@ interface SvgPartProps {
   textY: number;
 }
 
-const QUICK_PIECE_LIMIT = 8;
 
 const normalizePieceSearch = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
 
@@ -212,7 +211,7 @@ export default function DpVehicleMap({
     return searchWords.every((word) => label.includes(word));
   });
   const filtering = searchWords.length > 0 || onlyConfigured;
-  const visibleRates = expanded || filtering ? matchingRates : matchingRates.slice(0, QUICK_PIECE_LIMIT);
+  const showPieces = expanded || filtering;
 
   return (
     <div className="rounded-2xl border border-brand-line bg-white p-4 shadow-2xs">
@@ -572,20 +571,26 @@ export default function DpVehicleMap({
               className="dp-quote-field h-10 w-full min-w-0 rounded-lg border border-brand-line bg-[#f8fafc] pl-9 pr-2 text-brand-ink outline-none focus:border-purple-600 focus:bg-white" />
           </label>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="dp-quote-secondary text-brand-muted" aria-live="polite">{matchingRates.length} {matchingRates.length === 1 ? 'pieza' : 'piezas'}</span>
-            <button type="button" aria-pressed={onlyConfigured} onClick={() => setOnlyConfigured((current) => !current)}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
+            {!filtering && matchingRates.length > 0 && (
+              <button type="button" aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}
+                className="dp-quote-control inline-flex min-h-9 items-center gap-1.5 rounded px-1 text-purple-800 hover:underline focus-visible:outline focus-visible:outline-purple-700">
+                {expanded ? 'Ocultar piezas' : 'Otras piezas'}
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+              </button>
+            )}
+            {(configuredPieces.size > 0 || onlyConfigured) && <button type="button" aria-pressed={onlyConfigured} onClick={() => setOnlyConfigured((current) => !current)}
               className={`dp-quote-control inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 focus-visible:outline focus-visible:outline-purple-700 ${
                 onlyConfigured ? 'bg-purple-50 text-purple-800' : 'text-brand-muted hover:bg-brand-pale'
               }`}>
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
               Cotizadas ({configuredPieces.size})
-            </button>
+            </button>}
           </div>
 
-          {visibleRates.length > 0 ? (
+          {showPieces && (matchingRates.length > 0 ? (
             <div aria-label="Piezas disponibles" role="group" className="flex flex-wrap gap-1.5">
-              {visibleRates.map((rate) => {
+              {matchingRates.map((rate) => {
                 const key = `${rate.pieceId}:${rate.positionId}`;
                 const selected = selectedPieceKey === key;
                 const status = configuredPieces.get(key);
@@ -601,15 +606,7 @@ export default function DpVehicleMap({
                 );
               })}
             </div>
-          ) : <p className="rounded-lg bg-brand-pale px-3 py-2 text-xs text-brand-muted">{searchWords.length ? 'No se encontraron piezas.' : onlyConfigured ? 'Todavía no hay piezas cotizadas.' : 'Sin piezas disponibles.'}</p>}
-
-          {!filtering && matchingRates.length > QUICK_PIECE_LIMIT && (
-            <button type="button" aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded px-1 text-xs font-semibold text-purple-800 hover:underline focus-visible:outline focus-visible:outline-purple-700">
-              {expanded ? 'Ver menos' : 'Ver todas las piezas'}
-              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
-            </button>
-          )}
+          ) : <p role="status" className="rounded-lg bg-brand-pale px-3 py-2 text-xs text-brand-muted">{searchWords.length ? 'No se encontraron piezas.' : onlyConfigured ? 'Todavía no hay piezas cotizadas.' : 'Sin piezas disponibles.'}</p>)}
         </div>
       </div>
     </div>

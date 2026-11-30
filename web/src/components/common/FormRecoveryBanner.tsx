@@ -7,6 +7,7 @@ interface FormRecoveryBannerProps {
   ready: boolean;
   saving: boolean;
   savedAt: number | null;
+  showSavedStatus?: boolean;
   error: boolean;
   onRecover: () => void;
   onDiscard: () => void;
@@ -95,7 +96,7 @@ export default function FormRecoveryBanner(props: FormRecoveryBannerProps) {
         </button>
       </p>
     );
-  if (!props.savedAt && !props.saving) return null;
+  if (props.showSavedStatus === false || (!props.savedAt && !props.saving)) return null;
   return (
     <p className="flex items-center gap-2 text-xs text-brand-muted" role="status">
       {props.saving ? (

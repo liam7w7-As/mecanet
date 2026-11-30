@@ -25,7 +25,6 @@ export const dpQuotationLineSchema = z.object({
 // Store form fields explicitly; session credentials and API response extras are excluded.
 export const dpQuotationRecoverySchema = z.object({
   client: quotationRecoverySchema.shape.client,
-  vehicleMode: z.enum(['no_plate', 'registered']),
   selectedVehicle: z.object({
     id: z.number().int().positive(),
     patente: z.string(),
@@ -39,6 +38,11 @@ export const dpQuotationRecoverySchema = z.object({
   bodyTypeId: z.string(),
   sizeId: z.string(),
   vehicleRef: z.string(),
+  plateReference: z.string().default(''),
+  photo: z.object({
+    name: z.string(),
+    file: z.instanceof(Blob),
+  }).nullable().default(null),
   items: z.array(dpQuotationLineSchema),
   commercial: quotationRecoverySchema.shape.commercial,
   notas: z.string(),

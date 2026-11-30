@@ -6,7 +6,7 @@
   letter-spacing: -.45px;
 }
 
-.dp-quotation :is(.dp-quote-section-title, .dp-quote-budget .quotation-commercial-fields .quotation-section-title) {
+.dp-quotation .dp-quote-section-title {
   font-size: 16px;
   font-weight: 600;
   line-height: 1.35;
@@ -26,7 +26,7 @@
 }
 
 .dp-quotation .dp-quote-control,
-.dp-quotation .dp-quote-budget :is(.quotation-commercial-grid > label, .quotation-pricing-breakdown) {
+.dp-quotation .dp-quote-budget .quotation-pricing-breakdown {
   font-size: 12px;
   font-weight: 600;
   line-height: 1.45;
@@ -54,18 +54,8 @@
 
 .dp-quotation .dp-quote-budget .quotation-section-title > svg { display: none; }
 
-.dp-quotation .dp-quote-budget .quotation-commercial-grid {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-}
-
-.dp-quotation .dp-quote-budget .quotation-pricing-summary { grid-template-columns: minmax(0, 1fr); }
+.dp-quotation .dp-quote-budget .quotation-pricing-summary { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 0; padding-top: 12px; }
 .dp-quotation .dp-quote-budget .quotation-discount-inputs { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
-
-@media (min-width: 640px) {
-  .dp-quotation .dp-quote-budget .quotation-commercial-grid { grid-template-columns: minmax(0, 1fr) 116px; }
-  .dp-quotation .dp-quote-budget .quotation-commercial-grid > label:first-child { grid-column: span 2; }
-}
 
 @media (max-width: 639px) {
   .dp-quotation .dp-quote-page-title { font-size: 23px; }

@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 
 import { getQuotationGrossTotal } from '@unithor/shared';
 import { col, literal, Op, Transaction, where as sequelizeWhere } from 'sequelize';
+import sharp from 'sharp';
 
 
 import { enqueueCustomerEmail, enqueueWorkOrderProgress } from './customer-email-queue.service.js';
 import { calculateDpWorkPricing } from './dp-configuration.service.js';
+import { readStoredFile, removeStoredFile, storeFile } from './file-storage.service.js';
 import { notifyByType } from './notification.service.js';
 import { assertPurchaseSaleFloors } from './purchase-sale-floor.js';
 import { preserveLineDiscounts, priceQuotation } from './quotation-pricing.js';
@@ -130,6 +132,7 @@ export interface QuotationPublic {
   dpBodyTypeId: string | null;
   dpSizeId: string | null;
   dpVehicleRef: string | null;
+  fotoUrl: string | null;
   asesorId: number | null;
   estadoPago: QuotationStatus;
   subtotal: number;
@@ -243,6 +246,7 @@ const toQuotationPublic = (quotation: Quotation): QuotationPublic => ({
   dpBodyTypeId: quotation.dpBodyTypeId ?? null,
   dpSizeId: quotation.dpSizeId ?? null,
   dpVehicleRef: quotation.dpVehicleRef ?? null,
+  fotoUrl: quotation.fotoStorageKey ? `/api/quotations/${quotation.id}/foto` : null,
   asesorId: quotation.asesorId,
   estadoPago: quotation.estadoPago,
   archivedAt: quotation.archivedAt ?? null,
@@ -864,10 +868,43 @@ export const getQuotationInspectionPhoto = async (
   return getInspectionPhoto(quotation.workOrderId, slot);
 };
 
+export const getQuotationPhoto = async (id: number, userId: number): Promise<Buffer> => {
+  const scope = await getSalesScope(userId);
+  const quotation = await Quotation.findOne({
+    attributes: ['id', 'fotoStorageKey'],
+    where: { id, ...quotationWhere(scope) } as WhereOptions<InferAttributes<Quotation>>,
+  });
+  if (!quotation?.fotoStorageKey) throw ApiError.notFound('Foto de la cotización no encontrada');
+  return readStoredFile(quotation.fotoStorageKey, 'Foto de la cotización no encontrada');
+};
+
+const storeQuotationPhoto = async (file: Express.Multer.File): Promise<string> => {
+  let bytes: Buffer;
+  try {
+    const image = sharp(file.buffer, { limitInputPixels: 64_000_000 });
+    const { format } = await image.metadata();
+    if (format !== 'jpeg' && format !== 'png' && format !== 'webp') {
+      throw new Error('Formato de imagen no permitido');
+    }
+    bytes = await image.rotate()
+      .resize({ width: 1600, height: 1200, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 85 })
+      .toBuffer();
+  } catch {
+    throw ApiError.badRequest('La foto adjunta no es válida o está dañada');
+  }
+
+  const key = `quotations/photos/${randomUUID()}.webp`;
+  await storeFile(key, bytes, 'image/webp');
+  return key;
+};
+
 export const createQuotation = async (
   data: CreateQuotationInput,
   asesorId: number,
+  photo?: Express.Multer.File,
 ): Promise<QuotationPublic> => {
+  const fotoStorageKey = photo ? await storeQuotationPhoto(photo) : null;
   const result = await sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED }, async (transaction) => {
     let clientId = data.clientId ?? null;
     let vehicleId = data.vehicleId ?? null;
@@ -923,6 +960,7 @@ export const createQuotation = async (
         dpBodyTypeId,
         dpSizeId,
         dpVehicleRef,
+        fotoStorageKey,
         asesorId,
         estadoPago: 'por_pagar',
         subtotal: pricing.subtotal,
@@ -952,6 +990,9 @@ export const createQuotation = async (
 
     await enqueueCustomerEmail({ kind: 'quotation', entityId: quotation.id, userId: asesorId, dedupeKey: `created:quotation:${quotation.id}`, target: { recipient: emailClient?.email ?? null, name: emailClient?.nombre ?? 'Cliente', code: quotation.codigo } }, transaction);
     return { quotationId: quotation.id, codigo, total, workOrderId: data.workOrderId ?? null };
+  }).catch(async (error: unknown) => {
+    if (fotoStorageKey) await removeStoredFile(fotoStorageKey, false);
+    throw error;
   });
 
   const advisor = await User.findByPk(asesorId, { attributes: ['nombre'] });

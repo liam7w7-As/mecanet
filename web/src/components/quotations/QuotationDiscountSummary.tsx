@@ -14,7 +14,7 @@ export default function QuotationDiscountSummary<T extends DiscountDraft>({ item
   onChange: (value: T) => void;
   testId?: string;
   readOnly?: boolean;
-  variant?: 'default' | 'controls' | 'totals';
+  variant?: 'default' | 'controls' | 'totals' | 'compact';
 }) {
   let pricing: ReturnType<typeof calculateQuotationPricing> | null = null;
   let error = '';
@@ -43,7 +43,7 @@ export default function QuotationDiscountSummary<T extends DiscountDraft>({ item
         </span></label>
       </fieldset>
       {error && <p role="alert" className="mt-2 text-sm text-brand-coralInk">{error}</p>}
-    </div> : variant === 'default' && <div className="quotation-discount-controls min-w-0">
+    </div> : (variant === 'default' || variant === 'compact') && <div className="quotation-discount-controls min-w-0">
       <h3 className="quotation-section-title mb-2 text-sm font-bold text-brand-primaryInk"><BadgePercent aria-hidden="true" />Descuento general</h3>
       <fieldset disabled={readOnly} className="quotation-discount-inputs grid grid-cols-2 gap-3">
         <select aria-label="Tipo de descuento general" value={value.descuentoTipo ?? ''} className="h-10 min-w-0 rounded-lg border border-brand-line px-3 text-sm" onChange={(event) => onChange({ ...value, descuentoTipo: event.target.value ? event.target.value as DiscountType : null, descuentoValor: '0' })}>
@@ -54,7 +54,10 @@ export default function QuotationDiscountSummary<T extends DiscountDraft>({ item
       </fieldset>
       {error && <p role="alert" className="mt-2 text-sm text-brand-coralInk">{error}</p>}
     </div>}
-    {variant !== 'controls' && <dl className="quotation-pricing-breakdown space-y-2 text-sm tabular-nums">
+    {variant === 'compact' ? <dl className="quotation-pricing-breakdown space-y-1 tabular-nums">
+      <div className="quotation-pricing-total flex justify-between gap-3 pt-3 text-brand-primaryInk"><dt>Precio total</dt><dd data-testid={testId}>{tax ? formatClp(tax.total) : '-'}</dd></div>
+      <div className="flex justify-between gap-3 text-brand-muted"><dt>IVA</dt><dd>{tax ? formatClp(tax.iva) : '-'}</dd></div>
+    </dl> : variant !== 'controls' && <dl className="quotation-pricing-breakdown space-y-2 text-sm tabular-nums">
       <div className="flex justify-between gap-3"><dt>Importe sin descuentos</dt><dd>{pricing ? formatClp(pricing.subtotal) : '-'}</dd></div>
       {(variant === 'default' || Boolean(pricing?.descuentoLineas)) && <div className="flex justify-between gap-3 text-brand-mintInk"><dt>Descuentos por ítem</dt><dd>{pricing ? `- ${formatClp(pricing.descuentoLineas)}` : '-'}</dd></div>}
       <div className="flex justify-between gap-3 text-brand-mintInk"><dt>Descuento general</dt><dd>{pricing ? `- ${formatClp(pricing.descuentoGeneral)}` : '-'}</dd></div>

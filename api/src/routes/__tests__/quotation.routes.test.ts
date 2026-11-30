@@ -1,8 +1,8 @@
+import { getQuotationGrossTotal } from '@unithor/shared';
 import { Op } from 'sequelize';
+import sharp from 'sharp';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
-import { getQuotationGrossTotal } from '@unithor/shared';
 
 import { sequelize } from '../../config/database.js';
 import { app } from '../../main.js';
@@ -16,6 +16,7 @@ import { User } from '../../models/User.js';
 import { Vehicle } from '../../models/Vehicle.js';
 import { WorkOrder } from '../../models/WorkOrder.js';
 import { WorkOrderItem } from '../../models/WorkOrderItem.js';
+import { removeStoredFile } from '../../services/file-storage.service.js';
 import { hashPassword } from '../../utils/password.js';
 
 const TEST_PASSWORD = 'Desarrollador2026!';
@@ -866,5 +867,42 @@ describe('Quotation Routes (E2E)', () => {
 
     const deleted = await Quotation.findByPk(quotation.id, { paranoid: false });
     expect(deleted?.deletedAt).not.toBeNull();
+  });
+  it('adjunta una imagen verificada al emitir una COT y protege su lectura', async () => {
+    const devCookies = await loginAs('dev@unithor.local');
+    const sellerCookies = await loginAs(`${TEST_EMAIL_PREFIX}vendedor@unithor.local`);
+    const photo = await sharp({ create: { width: 2, height: 2, channels: 3, background: 'blue' } }).png().toBuffer();
+    const payload = JSON.stringify({
+      clientId, dpBodyTypeId: 'suv', dpSizeId: 'M', dpVehicleRef: 'XYZZ-55',
+      items: [{ descripcion: 'Pulido', cantidad: 1, precioUnitario: 10000 }],
+    });
+    const submit = (bytes: Buffer, csrf = true) => {
+      const operation = request(app).post('/api/quotations').set('Cookie', authCookie(devCookies));
+      if (csrf) operation.set('X-CSRF-Token', devCookies.csrfToken);
+      return operation.field('payload', payload)
+        .attach('foto', bytes, { filename: 'puerta.png', contentType: 'image/png' });
+    };
+    const count = await Quotation.count();
+    expect((await submit(photo, false)).status).toBe(403);
+    expect((await submit(Buffer.from('no es una imagen'))).status).toBe(400);
+    expect(await Quotation.count()).toBe(count);
+
+    const response = await submit(photo);
+    expect(response.status).toBe(201);
+    const { id, fotoUrl } = response.body.quotation;
+    expect(fotoUrl).toBe(`/api/quotations/${id}/foto`);
+    expect(response.body.quotation).not.toHaveProperty('fotoStorageKey');
+    const quotation = await Quotation.findByPk(Number(id));
+    try {
+      const attachment = await request(app).get(fotoUrl).set('Cookie', authCookie(devCookies));
+      expect(attachment.status).toBe(200);
+      expect(attachment.headers['content-type']).toBe('image/webp');
+      expect(attachment.headers['cache-control']).toBe('private, no-store');
+      expect((await sharp(attachment.body).metadata()).format).toBe('webp');
+      expect((await request(app).get(fotoUrl)).status).toBe(401);
+      expect((await request(app).get(fotoUrl).set('Cookie', authCookie(sellerCookies))).status).toBe(404);
+    } finally {
+      if (quotation?.fotoStorageKey) await removeStoredFile(quotation.fotoStorageKey, false);
+    }
   });
 });

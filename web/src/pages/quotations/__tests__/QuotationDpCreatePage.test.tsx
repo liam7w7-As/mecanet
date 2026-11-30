@@ -111,7 +111,7 @@ function draftLine(patch: Partial<DpQuoteInput> = {}, discount = '0'): DpQuotati
 
 function recoveryDraft(patch: Partial<DpQuotationRecovery> = {}): DpQuotationRecovery {
   return {
-    client: { id: client.id, nombre: client.nombre, rut: client.rut }, vehicleMode: 'no_plate', selectedVehicle: null,
+    client: { id: client.id, nombre: client.nombre, rut: client.rut }, selectedVehicle: null, plateReference: '', photo: null,
     bodyTypeId: 'hatchback', sizeId: 'M', vehicleRef: 'Referencia recuperada', items: [draftLine()],
     commercial: { formaPago: 'transferencia', disponibilidadTrabajo: '', validezDias: '5', descuentoTipo: null, descuentoValor: '0' },
     notas: '', workspaceMode: 'piece', selectedPieceKey: null, editingLineKey: null, opIds: [], damageLevelId: '',
@@ -221,6 +221,11 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     renderPage();
     const search = await screen.findByRole('searchbox', { name: 'Buscar pieza o ubicación' });
     await waitFor(() => expect(search).toBeEnabled());
+    expect(screen.queryByRole('group', { name: 'Piezas disponibles' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Selecciona una pieza en el mapa/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Otras piezas' }));
+    expect(screen.getByRole('group', { name: 'Piezas disponibles' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar piezas' }));
     fireEvent.change(search, { target: { value: 'delantera izquierda puerta' } });
     const results = screen.getByRole('group', { name: 'Piezas disponibles' });
     const door = within(results).getByRole('button', { name: 'Puerta · Delantera izquierda' });
@@ -237,11 +242,11 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     await screen.findByText(/Puerta · Delantera izquierda: agregado al presupuesto/);
     fireEvent.change(search, { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cotizadas (1)' }));
-    expect(within(results).getAllByRole('button')).toHaveLength(1);
-    const summary = screen.getByRole('button', { name: /Ver presupuesto/ });
-    expect(summary).toHaveTextContent(screen.getByTestId('dp-quotation-total').textContent ?? '');
-    fireEvent.click(summary);
-    expect(screen.getByRole('heading', { name: 'Presupuesto (1)' })).toHaveFocus();
+    expect(within(screen.getByRole('group', { name: 'Piezas disponibles' })).getAllByRole('button')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /Ver presupuesto/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Ver cotizaciones/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Precio total')).toBeInTheDocument();
+    expect(screen.getByText('IVA')).toBeInTheDocument();
   });
 
   it('cotiza D&P sin patente usando el mapa interactivo de piezas + repuesto ACC', async () => {
@@ -250,14 +255,14 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Emitir Cotización D&P' })).toBeEnabled());
 
     // Elegir cliente
-    const clientInput = screen.getByPlaceholderText(/Buscar cliente/i);
+    const clientInput = screen.getByRole('combobox', { name: 'Buscar cliente' });
     fireEvent.focus(clientInput);
     fireEvent.change(clientInput, { target: { value: 'Transportes' } });
     fireEvent.click(await screen.findByRole('button', { name: /Transportes D&P/ }));
 
     // Elegir carrocería SUV, tamaño L y referencia sin patente
     fireEvent.click(screen.getByRole('button', { name: 'SUV' }));
-    fireEvent.click(screen.getByRole('button', { name: /L \(1[,.]15\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'L' }));
     fireEvent.change(screen.getByLabelText('Referencia del vehículo'), { target: { value: 'Toyota RAV4' } });
 
     // Seleccionar puerta delantera izquierda desde el mapa visual SVG
@@ -306,13 +311,12 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     await screen.findByTestId('quotation-dp-page');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Emitir Cotización D&P' })).toBeEnabled());
 
-    const clientInput = screen.getByPlaceholderText(/Buscar cliente/i);
+    const clientInput = screen.getByRole('combobox', { name: 'Buscar cliente' });
     fireEvent.focus(clientInput);
     fireEvent.change(clientInput, { target: { value: 'Transportes' } });
     fireEvent.click(await screen.findByRole('button', { name: /Transportes D&P/ }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Con patente' }));
-    const plateInput = screen.getByPlaceholderText(/Buscar patente/i);
+    const plateInput = screen.getByRole('combobox', { name: 'Patente' });
     fireEvent.focus(plateInput);
     fireEvent.change(plateInput, { target: { value: 'ABCD' } });
     fireEvent.click(await screen.findByRole('button', { name: /ABCD-12/ }));
@@ -333,10 +337,43 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     })));
   });
 
+  it('conserva la patente de referencia y la foto del presupuesto tras un fallo de envío', async () => {
+    const page = await recoverDraft(recoveryDraft());
+    fireEvent.change(screen.getByRole('combobox', { name: 'Patente' }), { target: { value: 'XYZZ55' } });
+    const photo = new File(['photo'], 'puerta.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('Foto de la cotización'), { target: { files: [photo] } });
+    expect(screen.getByText('puerta.png')).toBeInTheDocument();
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('Almacenamiento temporalmente indisponible'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Emitir Cotización D&P' }));
+    });
+    await screen.findByRole('alert');
+    await flushDrafts();
+    expect((await readDraft())?.payload.photo?.name).toBe('puerta.png');
+    page.unmount();
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Recuperar formulario' }));
+    expect(screen.getByText('puerta.png')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Patente' })).toHaveValue('XYZZ-55');
+    fireEvent.click(screen.getByRole('button', { name: 'Emitir Cotización D&P' }));
+    await screen.findByText('Detalle COT');
+
+    const requestBody: unknown = vi.mocked(api.post).mock.lastCall?.[1];
+    expect(requestBody).toBeInstanceOf(FormData);
+    if (!(requestBody instanceof FormData)) throw new Error('Falta el formulario con foto');
+    const payload = requestBody.get('payload');
+    expect(JSON.parse(String(payload))).toMatchObject({
+      vehicleId: null, dpVehicleRef: 'XYZZ-55 Referencia recuperada', formaPago: 'transferencia', validezDias: 5,
+    });
+    expect(requestBody.get('foto')).toMatchObject({ name: 'puerta.png', type: 'image/png' });
+    expect(await readDraft()).toBeNull();
+  });
+
   it('persiste y recupera filas, descuentos y el editor sin guardar después de recargar, sin emitir automáticamente', async () => {
     const first = renderPage();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Emitir Cotización D&P' })).toBeEnabled());
-    const clientInput = screen.getByPlaceholderText(/Buscar cliente/i);
+    const clientInput = screen.getByRole('combobox', { name: 'Buscar cliente' });
     fireEvent.focus(clientInput);
     fireEvent.change(clientInput, { target: { value: 'Transportes' } });
     fireEvent.click(await screen.findByRole('button', { name: /Transportes D&P/ }));
@@ -356,7 +393,6 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     fireEvent.change(screen.getByLabelText('Tipo de descuento general'), { target: { value: 'fijo' } });
     fireEvent.change(screen.getByLabelText('Descuento general'), { target: { value: '500' } });
     fireEvent.change(screen.getByLabelText('Disponibilidad del trabajo'), { target: { value: 'El lunes' } });
-    fireEvent.change(screen.getByLabelText('Validez (días)'), { target: { value: '8' } });
     fireEvent.change(screen.getByLabelText('Notas (opcional)'), { target: { value: 'Igualar color' } });
     await flushDrafts();
     const saved = (await readDraft())!;
@@ -380,7 +416,8 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     expect(screen.getByRole('button', { name: 'Pickup' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByLabelText('Referencia del vehículo')).toHaveValue('Camioneta azul');
     expect(screen.getByLabelText('Disponibilidad del trabajo')).toHaveValue('El lunes');
-    expect(screen.getByLabelText('Validez (días)')).toHaveValue(8);
+    expect(screen.queryByLabelText('Validez (días)')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Forma de pago')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Notas (opcional)')).toHaveValue('Igualar color');
     expect(screen.getByLabelText('Descuento general')).toHaveValue('500');
     expect(screen.getByRole('button', { name: 'Actualizar pieza' })).toBeEnabled();
@@ -395,7 +432,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
   });
 
   it('recupera el vehículo registrado y el workspace ACC con sus filtros', async () => {
-    const page = await recoverDraft(recoveryDraft({ vehicleMode: 'registered', selectedVehicle: vehicle, bodyTypeId: 'suv', sizeId: 'L', items: [] }));
+    const page = await recoverDraft(recoveryDraft({ selectedVehicle: vehicle, bodyTypeId: 'suv', sizeId: 'L', items: [] }));
     fireEvent.click(screen.getByRole('tab', { name: 'Repuestos ACC' }));
     fireEvent.change(screen.getByLabelText('Buscar repuesto ACC'), { target: { value: 'Manilla' } });
     fireEvent.click(screen.getByRole('button', { name: 'A pedido' }));
@@ -403,8 +440,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     page.unmount();
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Recuperar formulario' }));
-    expect(screen.getByText('ABCD12')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Con patente' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('combobox', { name: 'Patente' })).toHaveValue('ABCD-12');
     expect(screen.getByRole('tab', { name: 'Repuestos ACC' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByLabelText('Buscar repuesto ACC')).toHaveValue('Manilla');
     await flushDrafts();
@@ -507,14 +543,13 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
 
   it('conserva el vehículo anterior si el vehículo reseleccionado es incompatible', async () => {
     const pickup = { ...vehicle, id: 22, patente: 'PICK12', dpBodyTypeId: 'pickup', dpSizeId: 'M' };
-    await recoverDraft(recoveryDraft({ vehicleMode: 'registered', selectedVehicle: pickup, bodyTypeId: 'pickup', items: [draftLine({ bodyTypeId: 'pickup', pieceId: 'lateral_pickup' })] }));
-    fireEvent.click(within(screen.getByRole('region', { name: 'Vehículo' })).getByRole('button', { name: 'Cambiar' }));
-    const input = screen.getByPlaceholderText('Buscar patente…');
+    await recoverDraft(recoveryDraft({ selectedVehicle: pickup, bodyTypeId: 'pickup', items: [draftLine({ bodyTypeId: 'pickup', pieceId: 'lateral_pickup' })] }));
+    const input = screen.getByRole('combobox', { name: 'Patente' });
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: 'ABCD' } });
     fireEvent.click(await screen.findByRole('button', { name: /ABCD-12/ }));
     expect(screen.getByRole('alert')).toHaveTextContent(/Lateral de pickup/);
-    expect(screen.getByText('PICK12')).toBeInTheDocument();
+    expect(input).toHaveValue('PICK-12');
     expect(screen.getByText('Presupuesto (1)')).toBeInTheDocument();
     await flushDrafts();
     expect((await readDraft())!.payload).toMatchObject({ selectedVehicle: { id: 22 }, bodyTypeId: 'pickup', sizeId: 'M' });
@@ -524,9 +559,9 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     const row = draftLine({}, '17000');
     expect(row.precioUnitario).toBe('18000');
     await recoverDraft(recoveryDraft({ items: [row] }));
-    fireEvent.click(screen.getByRole('button', { name: /S \(0[,.]85\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'S' }));
     expect(screen.getByRole('alert')).toHaveTextContent(/Retrovisor.*descuento/);
-    expect(screen.getByRole('button', { name: /M \(1\)/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'M' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('dp-quotation-total')).toHaveTextContent('$1.190');
     await flushDrafts();
     expect((await readDraft())!.payload.items).toEqual([row]);
@@ -534,8 +569,8 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     fireEvent.change(screen.getByLabelText('Valor descuento pieza'), { target: { value: '1000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Actualizar pieza' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Actualizar pieza' })).not.toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /S \(0[,.]85\)/ }));
-    expect(screen.getByRole('button', { name: /S \(0[,.]85\)/ })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'S' }));
+    expect(screen.getByRole('button', { name: 'S' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('dp-quotation-total')).toHaveTextContent('$17.017');
     await flushDrafts();
     expect((await readDraft())!.payload.items[0]).toMatchObject({ precioUnitario: '15300', descuentoValor: '1000', dpPricing: { sizeId: 'S' }, dpPricingSnapshot: { precioUnitario: 15300 } });
@@ -562,8 +597,8 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Agregar pieza' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
     if (change.startsWith('size')) {
-      fireEvent.click(screen.getByRole('button', { name: /S \(0[,.]85\)/ }));
-      if (change === 'size-roundtrip') fireEvent.click(screen.getByRole('button', { name: /M \(1\)/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'S' }));
+      if (change === 'size-roundtrip') fireEvent.click(screen.getByRole('button', { name: 'M' }));
     } else if (change === 'body') {
       fireEvent.click(screen.getByRole('button', { name: 'SUV' }));
     } else if (change === 'piece') {

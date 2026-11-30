@@ -20,6 +20,8 @@ interface QuickVehicleSearchProps {
   suggestedClient?: ClientSelection | null;
   /** Ofrece abrir el formulario para crear el cliente con lo escrito si no existe. */
   allowCreateClient?: boolean;
+  allowCreateVehicle?: boolean;
+  plateInput?: { value: string; onChange: (value: string) => void };
   presentation?: 'default' | 'reception' | 'dashboard';
 }
 
@@ -45,11 +47,14 @@ export const QuickVehicleSearch = ({
   mode = 'all',
   suggestedClient = null,
   allowCreateClient = false,
+  allowCreateVehicle = true,
+  plateInput,
   presentation = 'default',
 }: QuickVehicleSearchProps) => {
   const resultsId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [term, setTerm] = useState('');
+  const [searchTerm, setTerm] = useState('');
+  const term = plateInput?.value ?? searchTerm;
   const [isFocused, setFocused] = useState(false);
   const [newVehiclePlate, setNewVehiclePlate] = useState<string | null>(null);
   const [newClientTerm, setNewClientTerm] = useState<string | null>(null);
@@ -66,6 +71,7 @@ export const QuickVehicleSearch = ({
     (client) => client.nombre.trim().toLowerCase() === trimmedTerm.toLowerCase(),
   );
   const canRegisterPlate =
+    allowCreateVehicle &&
     mode !== 'clients' &&
     searchQuery.isSuccess &&
     !searchQuery.isFetching &&
@@ -80,7 +86,8 @@ export const QuickVehicleSearch = ({
     !searchQuery.isDebouncing &&
     trimmedTerm.length >= 2 &&
     !hasExactClientName;
-  const showResults = (reception || isFocused) && term.trim().length >= 2;
+  const showResults = (reception || isFocused) && trimmedTerm.length >= 2 &&
+    (!plateInput || (!searchQuery.isDebouncing && Boolean(searchQuery.data?.vehicles.length)));
   const hasResults =
     (mode !== 'clients' && Boolean(searchQuery.data?.vehicles.length)) ||
     (!reception && mode !== 'vehicles' && Boolean(searchQuery.data?.clients.length));
@@ -101,22 +108,46 @@ export const QuickVehicleSearch = ({
       : null;
 
   return (
-    <div className={reception ? 'reception-vehicle-search relative' : dashboard ? 'dashboard-vehicle-search relative' : 'relative'}>
+    <div
+      className={reception ? 'reception-vehicle-search relative' : dashboard ? 'dashboard-vehicle-search relative' : 'relative'}
+      onBlur={plateInput ? (event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      } : undefined}
+      onKeyDown={plateInput ? (event) => {
+        if (event.key === 'Escape' && showResults) {
+          event.stopPropagation();
+          inputRef.current?.focus();
+          setFocused(false);
+        }
+      } : undefined}
+    >
       <div className={dashboard ? 'dashboard-search-field' : 'relative'}>
-        <Search
+        {!plateInput && <Search
           className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-brand-muted"
           aria-hidden="true"
-        />
+        />}
         <input
           ref={inputRef}
           value={term}
-          onChange={(event) => setTerm(event.target.value)}
+          onChange={(event) => {
+            if (plateInput) {
+              plateInput.onChange(event.target.value);
+              setFocused(true);
+            } else {
+              setTerm(event.target.value);
+            }
+          }}
           onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          className="h-10 w-full rounded-lg border border-brand-line bg-white pl-9 pr-10 text-sm outline-none transition focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15"
+          onBlur={plateInput ? undefined : () => setFocused(false)}
+          autoComplete={plateInput ? 'off' : undefined}
+          autoCapitalize={plateInput ? 'characters' : undefined}
+          spellCheck={plateInput ? false : undefined}
+          className={`h-10 w-full rounded-lg border border-brand-line bg-white text-sm outline-none transition focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 ${
+            plateInput ? searchQuery.isFetching ? 'pl-3 pr-8' : 'px-3' : 'pl-9 pr-10'
+          }`}
           placeholder={placeholder}
           aria-label={
-            mode === 'clients'
+            plateInput ? 'Patente' : mode === 'clients'
               ? 'Buscar cliente'
               : mode === 'vehicles'
                 ? 'Buscar vehículo'

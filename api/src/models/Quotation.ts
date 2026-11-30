@@ -141,6 +141,9 @@ export class Quotation extends Model<
   @Column({ type: DataType.STRING(140), allowNull: true })
   declare dpVehicleRef: CreationOptional<string | null>;
 
+  @Column({ type: DataType.STRING(255), allowNull: true })
+  declare fotoStorageKey: CreationOptional<string | null>;
+
   @Column({ type: DataType.DATE, allowNull: true })
   declare archivedAt: CreationOptional<Date | null>;
 

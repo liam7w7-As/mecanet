@@ -18,6 +18,7 @@ import {
   deleteQuotationHandler,
   getQuotationByIdHandler,
   getQuotationInspectionPhotoHandler,
+  getQuotationPhotoHandler,
   getQuotationsHandler,
   unarchiveQuotationHandler,
   updateQuotationHandler,
@@ -31,6 +32,7 @@ import { authenticate } from '../middlewares/authenticate.js';
 import { authorizeAny } from '../middlewares/authorize-any.js';
 import { authorizeRoles } from '../middlewares/authorize-roles.js';
 import { authorize } from '../middlewares/authorize.js';
+import { quotationPhotoUpload } from '../middlewares/quotation-photo-upload.js';
 import { salesRecordAccess } from '../middlewares/sales-record-access.js';
 import { validate } from '../middlewares/validate.js';
 
@@ -84,6 +86,13 @@ quotationRouter.get(
 );
 
 quotationRouter.get(
+  '/:id/foto',
+  authorizeAny([{ modulo: 'comercial', accion: 'read' }, { modulo: 'finanzas', accion: 'read' }, { modulo: 'comercial', accion: 'update' }]),
+  validate({ params: idParamSchema }),
+  getQuotationPhotoHandler,
+);
+
+quotationRouter.get(
   '/:id',
   authorizeAny([{ modulo: 'comercial', accion: 'read' }, { modulo: 'finanzas', accion: 'read' }, { modulo: 'taller', accion: 'create' }, { modulo: 'comercial', accion: 'update' }]),
   validate({ params: idParamSchema }),
@@ -93,6 +102,7 @@ quotationRouter.get(
 quotationRouter.post(
   '/',
   authorize('comercial', 'create'),
+  quotationPhotoUpload,
   validate({ body: createQuotationSchema }),
   createQuotationHandler,
 );

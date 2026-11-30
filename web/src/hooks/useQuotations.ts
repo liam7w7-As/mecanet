@@ -61,7 +61,7 @@ export const useCreateQuotationMutation = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (data: CreateQuotationInput) => {
+    mutationFn: async (data: CreateQuotationInput | FormData) => {
       const response = await api.post<QuotationResponse>('/quotations', data);
       return response.data.quotation;
     },

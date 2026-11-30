@@ -40,6 +40,7 @@ import { up as ensurePurchasesExpress } from '../database/migrations/068-purchas
 import { up as ensureExpressStockReturns } from '../database/migrations/069-express-stock-returns-and-late-expenses.js';
 import { up as ensureExpressPurchaseLineOrders } from '../database/migrations/070-express-purchase-line-orders.js';
 import { up as ensureExpressPurchaseDestinations } from '../database/migrations/071-express-purchase-destinations.js';
+import { up as ensureQuotationPhoto } from '../database/migrations/072-quotation-photo.js';
 
 /**
  * Vacia las tablas transaccionales antes de cada archivo de test.
@@ -135,6 +136,7 @@ beforeAll(async () => {
   await ensureExpressStockReturns(sequelize.getQueryInterface());
   await ensureExpressPurchaseLineOrders(sequelize.getQueryInterface());
   await ensureExpressPurchaseDestinations(sequelize.getQueryInterface());
+  await ensureQuotationPhoto(sequelize.getQueryInterface());
   await ensureFleetPermissions();
   await ensurePurchasePermissions();
   await ensureImportPermissions();

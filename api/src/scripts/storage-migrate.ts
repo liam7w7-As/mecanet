@@ -51,6 +51,7 @@ try {
     SELECT storage_key AS storageKey, mime_type AS mimeType, sha256 FROM work_order_inspection_photos
     UNION ALL SELECT comprobante_pago AS storageKey, NULL AS mimeType, NULL AS sha256 FROM payments WHERE comprobante_pago IS NOT NULL
     UNION ALL SELECT logo_storage_key AS storageKey, logo_mime_type AS mimeType, NULL AS sha256 FROM company_settings WHERE logo_storage_key IS NOT NULL
+    UNION ALL SELECT foto_storage_key AS storageKey, 'image/webp' AS mimeType, NULL AS sha256 FROM quotations WHERE foto_storage_key IS NOT NULL
   `,
     { type: QueryTypes.SELECT },
   );

@@ -424,7 +424,7 @@ export const QuotationDetailModal = ({
                 {quotation.vehicle ? (
                   <div><div><small>Vehículo</small><strong>{quotation.vehicle.patente}</strong><span>{[quotation.vehicle.marca, quotation.vehicle.modelo].filter(Boolean).join(' · ')}</span></div></div>
                 ) : (quotation.dpBodyTypeId || quotation.dpVehicleRef) ? (
-                  <div><div><small>Vehículo D&amp;P</small><strong>Patente pendiente</strong><span>{quotation.dpVehicleRef || [quotation.dpBodyTypeId, quotation.dpSizeId].filter(Boolean).join(' · ')}</span></div></div>
+                  <div><div><small>Referencia del vehículo</small><strong>{quotation.dpVehicleRef || [quotation.dpBodyTypeId, quotation.dpSizeId].filter(Boolean).join(' · ')}</strong></div></div>
                 ) : null}
               </div>
               <div className="commercial-detail-metrics" aria-label="Resumen financiero">
@@ -955,6 +955,11 @@ export const QuotationDetailModal = ({
                 )}
               </div>
               {quotation.notas && <section className="commercial-detail-notes"><h3>Observaciones</h3><p>{quotation.notas}</p></section>}
+              {quotation.fotoUrl && (
+                <a href={quotation.fotoUrl} target="_blank" rel="noopener noreferrer" className="inline-block text-sm font-semibold text-brand-primaryInk underline">
+                  Ver foto adjunta
+                </a>
+              )}
               <div className="commercial-correspondence"><CustomerEmailPanel kind="quotation" id={quotation.id} /></div>
             </>
           )}

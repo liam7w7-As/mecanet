@@ -3,7 +3,9 @@ import {
   calculateQuotationPricing,
   createQuotationSchema,
   dpQuoteInputSchema,
-  getQuotationGrossTotal,
+  formatChilePatente,
+  isValidChilePatente,
+  normalizeChilePatente,
   type DiscountType,
   type DpConfiguration,
   type DpQuoteInput,
@@ -11,9 +13,9 @@ import {
 } from '@unithor/shared';
 import {
   AlertCircle,
-  ArrowDown,
   ArrowUp,
   Car,
+  Camera,
   Check,
   CheckCircle2,
   Globe,
@@ -21,21 +23,20 @@ import {
   Package,
   Pencil,
   Plus,
-  ReceiptText,
   Save,
   Search,
   Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 import ClientFormModal from '../../components/clients/ClientFormModal';
 import FormRecoveryBanner from '../../components/common/FormRecoveryBanner';
 import QuickVehicleSearch from '../../components/common/QuickVehicleSearch';
 import SavingOverlay from '../../components/common/SavingOverlay';
 import DpVehicleMap, { type PieceVisualStatus } from '../../components/quotations/DpVehicleMap';
-import QuotationCommercialFields, { createCommercialDraft } from '../../components/quotations/QuotationCommercialFields';
+import { createCommercialDraft } from '../../components/quotations/QuotationCommercialFields';
 import QuotationDiscountSummary from '../../components/quotations/QuotationDiscountSummary';
 import VehicleDpDetailsModal from '../../components/vehicles/VehicleDpDetailsModal';
 import { useCatalogItems } from '../../hooks/useCatalog';
@@ -47,6 +48,7 @@ import { previewDpQuotationPricing, reclassifyDpQuotation } from '../../lib/dp-q
 import { dpQuotationRecoverySchema } from '../../lib/dp-quotation-recovery';
 import { getFieldErrors } from '../../lib/form-errors';
 import { formatClp } from '../../lib/formatters';
+import { INSPECTION_PHOTO_ACCEPT, MAX_INSPECTION_PHOTO_MB, validateInspectionFile } from '../../lib/inspection-photos';
 import { useAuthStore } from '../../stores/auth.store';
 import { notifySuccess } from '../../stores/toast.store';
 
@@ -80,7 +82,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   const previewInFlight = useRef(false);
   const mapRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLElement>(null);
-  const budgetHeadingRef = useRef<HTMLHeadingElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const [sectionToShow, setSectionToShow] = useState<'editor' | 'map' | null>(null);
   const [lastSavedPiece, setLastSavedPiece] = useState<{ key: string; message: string } | null>(null);
 
@@ -106,10 +108,12 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   const [client, setClient] = useState<Pick<QuickSearchClient, 'id' | 'nombre' | 'rut'> | null>(null);
   const [showClientModal, setShowClientModal] = useState(false);
 
-  const [vehicleMode, setVehicleMode] = useState<'no_plate' | 'registered'>('no_plate');
   const [selectedVehicle, setSelectedVehicle] = useState<QuickSearchVehicle | null>(null);
   const [candidateVehicleId, setCandidateVehicleId] = useState<number | null>(null);
-  const [vehicleSearchOpen, setVehicleSearchOpen] = useState(false);
+  const [plateReference, setPlateReference] = useState('');
+  const registeredVehicle = selectedVehicle &&
+    normalizeChilePatente(selectedVehicle.patente) === normalizeChilePatente(plateReference)
+    ? selectedVehicle : null;
 
   const [bodyTypeId, setBodyTypeId] = useState('');
   const [sizeId, setSizeId] = useState('');
@@ -144,13 +148,22 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   const [items, setItems] = useState<DraftLine[]>([]);
   const [commercial, setCommercial] = useState(() => createCommercialDraft());
   const [notas, setNotas] = useState('');
+  const [photo, setPhoto] = useState<DpQuotationRecovery['photo']>(null);
+  const [photoError, setPhotoError] = useState('');
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [classificationError, setClassificationError] = useState('');
   const [createdQuotationId, setCreatedQuotationId] = useState<number | null>(null);
-  const budgetTotal = useMemo(() => {
-    const { pricing } = previewDpQuotationPricing(items, commercial);
-    return pricing ? formatClp(getQuotationGrossTotal(pricing.total)) : '—';
-  }, [items, commercial]);
+
+  useEffect(() => {
+    if (!photo || typeof URL.createObjectURL !== 'function') {
+      setPhotoPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(photo.file);
+    setPhotoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
 
   // Derivar carrocería y tamaño activos
   const bodies = useMemo(() => config?.bodyTypes.filter((b) => b.active) ?? [], [config]);
@@ -165,16 +178,16 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   );
 
   const draftValue = useMemo<DpQuotationRecovery>(() => ({
-    client, vehicleMode, selectedVehicle, bodyTypeId, sizeId, vehicleRef, items, commercial, notas,
+    client, selectedVehicle: registeredVehicle, bodyTypeId, sizeId, vehicleRef, plateReference, photo, items, commercial, notas,
     workspaceMode, selectedPieceKey, editingLineKey, opIds, damageLevelId, pieceDiscountType,
     pieceDiscountValue, accSearch, accSubtype, createdQuotationId,
-  }), [client, vehicleMode, selectedVehicle, bodyTypeId, sizeId, vehicleRef, items, commercial, notas,
+  }), [client, registeredVehicle, bodyTypeId, sizeId, vehicleRef, plateReference, photo, items, commercial, notas,
     workspaceMode, selectedPieceKey, editingLineKey, opIds, damageLevelId, pieceDiscountType,
     pieceDiscountValue, accSearch, accSubtype, createdQuotationId]);
   const recovery = useFormRecovery<DpQuotationRecovery>({
     userId, form: 'quotation:dp:new', schema: dpQuotationRecoverySchema, value: draftValue,
     paused: submissionInFlight.current,
-    hasContent: Boolean(client || selectedVehicle || vehicleMode !== 'no_plate' || vehicleRef || items.length || notas
+    hasContent: Boolean(client || plateReference || vehicleRef || photo || items.length || notas
       || workspaceMode !== 'piece' || selectedPieceKey || opIds.length || pieceDiscountType || pieceDiscountValue
       || accSearch || accSubtype !== 'all' || createdQuotationId
       || (bodyTypeId && bodyTypeId !== bodies[0]?.id) || (sizeId && sizeId !== sizes[0]?.id)
@@ -186,7 +199,9 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
         void recovery.clear().then(() => { if (mounted.current) navigate(`/quotations/${draft.createdQuotationId}`); });
         return;
       }
-      setClient(draft.client); setVehicleMode(draft.vehicleMode); setSelectedVehicle(draft.selectedVehicle);
+      setClient(draft.client); setSelectedVehicle(draft.selectedVehicle);
+      setPlateReference(draft.selectedVehicle ? formatChilePatente(draft.selectedVehicle.patente) : draft.plateReference);
+      setPhoto(draft.photo);
       setBodyTypeId(draft.bodyTypeId); setSizeId(draft.sizeId); setVehicleRef(draft.vehicleRef);
       setItems(draft.items); setCommercial(draft.commercial); setNotas(draft.notas);
       setWorkspaceMode(draft.workspaceMode); setSelectedPieceKey(draft.selectedPieceKey);
@@ -286,20 +301,22 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
     const nextBody = bodies.find((b) => b.id === nextBodyId);
     const nextSizes = nextBody?.sizes.filter((s) => s.active) ?? [];
     const nextSizeId = nextSizes.some((s) => s.id === sizeId) ? sizeId : (nextSizes[0]?.id ?? '');
-    applyDpClassification(nextBodyId, nextSizeId);
+    if (applyDpClassification(nextBodyId, nextSizeId)) setSelectedVehicle(null);
   };
 
   const handleChangeSize = (nextSizeId: string) => {
     if (activeBody && nextSizeId) {
-      applyDpClassification(activeBody.id, nextSizeId);
+      if (applyDpClassification(activeBody.id, nextSizeId)) setSelectedVehicle(null);
     }
   };
 
   const selectRegisteredVehicle = (vehicle: QuickSearchVehicle) => {
     if (vehicle.dpBodyTypeId && vehicle.dpSizeId && applyDpClassification(vehicle.dpBodyTypeId, vehicle.dpSizeId)) {
       setSelectedVehicle(dpQuotationRecoverySchema.shape.selectedVehicle.parse(vehicle));
+      setPlateReference(formatChilePatente(vehicle.patente));
+    } else if (selectedVehicle) {
+      setPlateReference(formatChilePatente(selectedVehicle.patente));
     }
-    setVehicleSearchOpen(false);
     setCandidateVehicleId(null);
   };
 
@@ -417,7 +434,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   }, [liveDpQuote, pieceDiscountType, pieceDiscountValue]);
   const liveLineNet = liveLinePreview.pricing?.total ?? null;
 
-  const previewContext = useMemo(() => ({}), [config, revision, vehicleMode, selectedVehicle, bodyTypeId, sizeId,
+  const previewContext = useMemo(() => ({}), [config, revision, registeredVehicle, bodyTypeId, sizeId,
     workspaceMode, selectedPieceKey, editingLineKey, opIds, damageLevelId, pieceDiscountType, pieceDiscountValue, items]);
   const latestPreviewContext = useRef(previewContext);
   latestPreviewContext.current = previewContext;
@@ -511,10 +528,6 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
       setErrors({ _form: 'Selecciona un cliente.' });
       return;
     }
-    if (vehicleMode === 'registered' && !selectedVehicle) {
-      setErrors({ _form: 'Selecciona un vehículo registrado o cambia a Sin patente.' });
-      return;
-    }
     if (items.length === 0) {
       setErrors({ _form: 'Agrega al menos una pieza o servicio al presupuesto.' });
       return;
@@ -523,13 +536,14 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
     const parsed = createQuotationSchema.safeParse({
       ...commercial,
       clientId: client.id,
-      vehicleId: vehicleMode === 'registered' ? selectedVehicle?.id ?? null : null,
+      vehicleId: registeredVehicle?.id ?? null,
       dpBodyTypeId: activeBody?.id ?? null,
       dpSizeId: activeSize?.id ?? null,
       dpVehicleRef:
-        vehicleMode === 'registered' && selectedVehicle
-          ? `${selectedVehicle.patente} ${selectedVehicle.marca ?? ''} ${selectedVehicle.modelo ?? ''}`.trim()
-          : vehicleRef.trim() || null,
+        (registeredVehicle
+          ? [registeredVehicle.patente, registeredVehicle.marca, registeredVehicle.modelo]
+          : [plateReference.trim(), vehicleRef.trim()]
+        ).filter(Boolean).join(' ').slice(0, 140) || null,
       notas,
       items: items.map((item) => ({
         catalogItemId: item.catalogItemId,
@@ -562,7 +576,13 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
     requestPending.current = true;
     try {
       await recovery.persist(draftValue);
-      const created = await createMutation.mutateAsync(parsed.data);
+      let payload: typeof parsed.data | FormData = parsed.data;
+      if (photo) {
+        payload = new FormData();
+        payload.append('payload', JSON.stringify(parsed.data));
+        payload.append('foto', photo.file, photo.name);
+      }
+      const created = await createMutation.mutateAsync(payload);
       if (mounted.current) setCreatedQuotationId(created.id);
       await recovery.persist({ ...draftValue, createdQuotationId: created.id });
       await recovery.clear();
@@ -613,29 +633,10 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
             <h1 className="dp-quote-page-title text-brand-primaryInk">Cotización D&amp;P</h1>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => showSection(budgetHeadingRef.current)}
-            disabled={!recovery.ready}
-            className="dp-quote-control inline-flex min-h-10 items-center gap-2 rounded-xl border border-purple-200 bg-purple-50 px-3 py-1.5 text-purple-950 transition hover:bg-purple-100 focus-visible:outline focus-visible:outline-purple-700 disabled:opacity-50">
-            <ArrowDown className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Ver presupuesto</span>
-            <span className="border-l border-purple-200 pl-2 text-right tabular-nums">
-              <strong className="block">{budgetTotal}</strong>
-              <span className="dp-quote-secondary block text-purple-800">con IVA</span>
-            </span>
-          </button>
-          <Link
-            to="/quotations"
-            className="dp-quote-control inline-flex h-10 items-center gap-1.5 rounded-xl border border-brand-line bg-white px-3.5 text-brand-ink transition hover:bg-brand-pale"
-          >
-            <ReceiptText className="h-3.5 w-3.5" aria-hidden="true" />
-            Ver cotizaciones
-          </Link>
-        </div>
       </header>
 
       <FormRecoveryBanner candidateAt={recovery.candidate?.updatedAt ?? null} ready={recovery.ready}
-        saving={recovery.saving} savedAt={recovery.savedAt} error={recovery.error}
+        saving={recovery.saving} savedAt={recovery.savedAt} error={recovery.error} showSavedStatus={false}
         onRecover={recovery.recover} onDiscard={() => void recovery.discard()} onRetry={() => void recovery.retry()} />
 
       <fieldset disabled={!recovery.ready || submissionInFlight.current || createMutation.isPending || createdQuotationId !== null} className="min-w-0 space-y-4">
@@ -673,7 +674,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
             <QuickVehicleSearch
               mode="clients"
               allowCreateClient
-              placeholder="Buscar cliente por nombre o RUT…"
+              placeholder="Nombre o RUT"
               onSelectClient={(c) => {
                 setClient({ id: c.id, nombre: c.nombre, rut: c.rut });
                 setErrors({});
@@ -682,133 +683,67 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
           )}
         </section>
 
-        {/* Vehículo (Sin patente o Registrado) */}
         <section className="rounded-2xl border border-brand-line bg-white p-4 shadow-2xs" aria-label="Vehículo">
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="dp-quote-section-title text-brand-primaryInk">Vehículo</h2>
-            <div className="dp-quote-control flex gap-1 rounded-lg bg-[#f3f6fa] p-0.5">
-              <button
-                type="button"
-                aria-pressed={vehicleMode === 'no_plate'}
-                onClick={() => {
-                  setVehicleMode('no_plate');
-                  setSelectedVehicle(null);
-                  setVehicleSearchOpen(false);
-                }}
-                className={`rounded-md px-2.5 py-1 transition ${
-                  vehicleMode === 'no_plate'
-                    ? 'bg-[#1d396a] text-white'
-                    : 'text-brand-muted hover:text-brand-ink'
-                }`}
-              >
-                Sin patente
-              </button>
-              <button
-                type="button"
-                aria-pressed={vehicleMode === 'registered'}
-                onClick={() => setVehicleMode('registered')}
-                className={`rounded-md px-2.5 py-1 transition ${
-                  vehicleMode === 'registered'
-                    ? 'bg-[#1d396a] text-white'
-                    : 'text-brand-muted hover:text-brand-ink'
-                }`}
-              >
-                Con patente
-              </button>
-            </div>
-          </div>
-
-          {vehicleMode === 'registered' ? (
-            selectedVehicle && !vehicleSearchOpen ? (
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5">
-                <div className="min-w-0">
-                  <strong className="dp-quote-subtitle block font-mono text-brand-primaryInk">
-                    {selectedVehicle.patente}
-                  </strong>
-                  <span className="dp-quote-secondary block truncate text-brand-muted">
-                    {[selectedVehicle.marca, selectedVehicle.modelo, activeBody?.label, activeSize?.label]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setVehicleSearchOpen(true)}
-                  className="shrink-0 rounded-lg border border-brand-line bg-white px-2.5 py-1 text-xs font-semibold text-brand-muted hover:text-brand-ink"
-                >
-                  Cambiar
-                </button>
+          <h2 className="dp-quote-section-title mb-2.5 text-brand-primaryInk">Vehículo</h2>
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap gap-1" role="group" aria-label="Carrocería">
+                {bodies.map((body) => (
+                  <button key={body.id} type="button" aria-pressed={activeBody?.id === body.id}
+                    disabled={Boolean(registeredVehicle)}
+                    onClick={() => handleChangeBody(body.id)}
+                    className={`dp-quote-control rounded-lg px-2.5 py-1 ${activeBody?.id === body.id
+                      ? 'bg-[#1d396a] text-white' : 'bg-[#f3f6fa] text-brand-ink hover:bg-[#e7edf5]'}`}
+                  >
+                    {body.label}
+                  </button>
+                ))}
               </div>
-            ) : (
-              <div>
+              <div className="flex flex-wrap gap-1 border-l border-brand-line pl-2" role="group" aria-label="Tamaño">
+                {sizes.map((size) => (
+                  <button key={size.id} type="button" aria-pressed={activeSize?.id === size.id}
+                    disabled={Boolean(registeredVehicle)}
+                    onClick={() => handleChangeSize(size.id)}
+                    className={`dp-quote-control rounded-lg px-2 py-1 ${activeSize?.id === size.id
+                      ? 'bg-purple-700 text-white' : 'bg-[#f3f6fa] text-brand-ink hover:bg-purple-50'}`}
+                  >
+                    {size.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-2">
               <QuickVehicleSearch
                 mode="vehicles"
-                placeholder="Buscar patente…"
-                onSelectVehicle={(v) => {
-                  if (v.dpBodyTypeId && v.dpSizeId) {
-                    selectRegisteredVehicle(v);
-                  } else {
-                    setCandidateVehicleId(v.id);
-                  }
+                placeholder="Patente"
+                allowCreateVehicle={false}
+                plateInput={{
+                  value: plateReference,
+                  onChange: (value) => {
+                    const plate = value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 15);
+                    setPlateReference(isValidChilePatente(plate) ? formatChilePatente(plate) : plate);
+                    setClassificationError('');
+                  },
+                }}
+                onSelectVehicle={(vehicle) => {
+                  if (vehicle.dpBodyTypeId && vehicle.dpSizeId) selectRegisteredVehicle(vehicle);
+                  else setCandidateVehicleId(vehicle.id);
                 }}
               />
-              {selectedVehicle && <button type="button" className="mt-2 text-xs font-semibold text-brand-muted" onClick={() => setVehicleSearchOpen(false)}>Cancelar cambio de vehículo</button>}
-              </div>
-            )
-          ) : (
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex flex-wrap gap-1" role="group" aria-label="Carrocería">
-                  {bodies.map((b) => (
-                    <button
-                      key={b.id}
-                      type="button"
-                      aria-pressed={activeBody?.id === b.id}
-                      onClick={() => handleChangeBody(b.id)}
-                      className={`dp-quote-control rounded-lg px-2.5 py-1 transition ${
-                        activeBody?.id === b.id
-                          ? 'bg-[#1d396a] text-white'
-                          : 'bg-[#f3f6fa] text-brand-ink hover:bg-[#e7edf5]'
-                      }`}
-                    >
-                      {b.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex gap-1 border-l border-brand-line pl-2" role="group" aria-label="Tamaño">
-                  {sizes.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      aria-pressed={activeSize?.id === s.id}
-                      onClick={() => handleChangeSize(s.id)}
-                      className={`dp-quote-control rounded-lg px-2 py-1 transition ${
-                        activeSize?.id === s.id
-                          ? 'bg-purple-700 text-white'
-                          : 'bg-[#f3f6fa] text-brand-ink hover:bg-purple-50'
-                      }`}
-                    >
-                      {s.label} ({factorLabel(s.factor)})
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="text"
-                  value={vehicleRef}
-                  maxLength={140}
-                  onChange={(e) => setVehicleRef(e.target.value)}
-                  placeholder="Marca / Modelo (opcional, ej: Toyota RAV4)"
-                  aria-label="Referencia del vehículo"
-                  className="dp-quote-field h-10 min-w-0 flex-[1_1_200px] rounded-lg border border-brand-line bg-[#f8fafc] px-3 text-brand-ink outline-none focus:border-brand-primary focus:bg-white"
-                />
-                <span className="dp-quote-secondary text-brand-muted">
-                  Patente obligatoria en OT
-                </span>
-              </div>
+              <input
+                type="text"
+                value={registeredVehicle
+                  ? [registeredVehicle.marca, registeredVehicle.modelo].filter(Boolean).join(' ')
+                  : vehicleRef}
+                readOnly={Boolean(registeredVehicle)}
+                maxLength={140}
+                onChange={(event) => setVehicleRef(event.target.value)}
+                placeholder="Ej. Toyota"
+                aria-label="Referencia del vehículo"
+                className="dp-quote-field h-10 min-w-0 rounded-lg border border-brand-line bg-[#f8fafc] px-3 text-brand-ink outline-none focus:border-brand-primary focus:bg-white"
+              />
             </div>
-          )}
+          </div>
           {classificationError && <div role="alert" className="mt-2 rounded-lg border border-brand-coral/30 bg-brand-coralPale px-3 py-2 text-xs text-brand-coralInk">
             <p>{classificationError}</p>
             <button type="button" onClick={() => setClassificationError('')} className="mt-1 font-semibold underline">Cancelar cambio</button>
@@ -821,7 +756,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
         {/* Columna Izquierda: Selector Visual e Interactivo */}
         <div className="space-y-4">
           {/* Tabs de alcance */}
-          <div className="flex flex-wrap gap-1.5 rounded-xl border border-brand-line bg-white p-1.5 shadow-2xs" role="tablist">
+          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-brand-line bg-white p-1.5 shadow-2xs" role="tablist">
             <button
               type="button"
               role="tab"
@@ -838,13 +773,13 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                 setPieceDiscountValue('');
                 setPieceError('');
               }}
-              className={`dp-quote-control flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 transition ${
+              className={`dp-quote-control flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-center transition sm:px-3 ${
                 workspaceMode === 'piece'
                   ? 'bg-[#1d396a] text-white'
                   : 'text-brand-muted hover:bg-brand-pale hover:text-brand-ink'
               }`}
             >
-              <Car className="h-3.5 w-3.5" aria-hidden="true" />
+              <Car className="hidden h-3.5 w-3.5 shrink-0 min-[360px]:block" aria-hidden="true" />
               Por pieza
             </button>
             <button
@@ -863,13 +798,13 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                 setPieceDiscountValue('');
                 setPieceError('');
               }}
-              className={`dp-quote-control flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 transition ${
+              className={`dp-quote-control flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-center transition sm:px-3 ${
                 workspaceMode === 'global'
                   ? 'bg-[#1d396a] text-white'
                   : 'text-brand-muted hover:bg-brand-pale hover:text-brand-ink'
               }`}
             >
-              <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+              <Globe className="hidden h-3.5 w-3.5 shrink-0 min-[360px]:block" aria-hidden="true" />
               Global / Completo
             </button>
             <button
@@ -877,13 +812,13 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
               role="tab"
               aria-selected={workspaceMode === 'acc'}
               onClick={() => { setWorkspaceMode('acc'); setLastSavedPiece(null); }}
-              className={`dp-quote-control flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 transition ${
+              className={`dp-quote-control flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-center transition sm:px-3 ${
                 workspaceMode === 'acc'
                   ? 'bg-[#1d396a] text-white'
                   : 'text-brand-muted hover:bg-amber-50 hover:text-amber-900'
               }`}
             >
-              <Package className="h-3.5 w-3.5" aria-hidden="true" />
+              <Package className="hidden h-3.5 w-3.5 shrink-0 min-[360px]:block" aria-hidden="true" />
               Repuestos ACC
             </button>
           </div>
@@ -1151,11 +1086,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                     </div>
                   </div>
                 </section>
-              ) : (
-                <div className="rounded-xl border border-dashed border-brand-line bg-white py-5 text-center text-xs font-semibold text-brand-muted">
-                  Selecciona una pieza en el mapa o en el buscador
-                </div>
-              )}
+              ) : null}
             </>
           )}
 
@@ -1300,7 +1231,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
           aria-label="Presupuesto D&P"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-line pb-2.5">
-            <h2 ref={budgetHeadingRef} tabIndex={-1} className="dp-quote-section-title scroll-mt-24 rounded text-brand-primaryInk focus-visible:outline focus-visible:outline-purple-700">
+            <h2 className="dp-quote-section-title text-brand-primaryInk">
               Presupuesto ({items.length})
             </h2>
             <span className="dp-quote-secondary text-brand-muted">
@@ -1387,7 +1318,17 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
             </div>
           )}
 
-          <QuotationCommercialFields value={commercial} onChange={setCommercial} errors={errors} />
+          <label className="dp-quote-control block text-brand-ink">
+            Disponibilidad del trabajo
+            <input
+              value={commercial.disponibilidadTrabajo}
+              onChange={(event) => setCommercial({ ...commercial, disponibilidadTrabajo: event.target.value })}
+              aria-invalid={Boolean(errors.disponibilidadTrabajo)}
+              maxLength={200}
+              placeholder="Ej. Desde el lunes, previa coordinación"
+              className="dp-quote-field mt-1 h-10 w-full min-w-0 rounded-lg border border-brand-line px-3 outline-none focus:border-brand-primary"
+            />
+          </label>
 
           <label className="dp-quote-control block text-brand-ink">
             Notas (opcional)
@@ -1400,11 +1341,45 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
             />
           </label>
 
+          <div className="space-y-2">
+            {photo && (
+              <div className="flex min-w-0 items-center gap-2 rounded-lg border border-brand-line bg-brand-pale p-2">
+                {photoPreview && <img src={photoPreview} alt="Vista previa de la foto adjunta" className="h-12 w-12 shrink-0 rounded-md object-cover" />}
+                <span className="dp-quote-control min-w-0 flex-1 truncate" title={photo.name}>{photo.name}</span>
+                <button type="button" aria-label="Quitar foto" onClick={() => { setPhoto(null); setPhotoError(''); }}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-brand-muted hover:bg-rose-100 hover:text-rose-700"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            <input ref={photoInputRef} type="file" hidden aria-label="Foto de la cotización" accept={INSPECTION_PHOTO_ACCEPT}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                const error = validateInspectionFile(file);
+                setPhotoError(error ?? '');
+                if (!error) setPhoto({ name: file.name, file });
+              }}
+            />
+            <button type="button" onClick={() => photoInputRef.current?.click()}
+              aria-describedby="dp-photo-formats"
+              className="dp-quote-control inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-brand-line px-3 text-brand-primaryInk hover:bg-brand-pale"
+            >
+              <Camera className="h-4 w-4" aria-hidden="true" />
+              {photo ? 'Cambiar foto' : '+ Foto'}
+            </button>
+            <span id="dp-photo-formats" className="dp-quote-secondary ml-2 text-brand-muted">JPG, PNG o WebP · {MAX_INSPECTION_PHOTO_MB} MB</span>
+            {photoError && <p role="alert" className="dp-quote-control text-brand-coralInk">{photoError}</p>}
+          </div>
+
           <QuotationDiscountSummary
             items={items}
             value={commercial}
             onChange={setCommercial}
             testId="dp-quotation-total"
+            variant="compact"
           />
 
           {(errors._form || createMutation.isError) && (

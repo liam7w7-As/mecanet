@@ -72,12 +72,13 @@ describe('Reclasificación D&P sin pérdida de captura', () => {
     expect(previewDpQuotationPricing([{ ...line(), ...patch }])).toMatchObject({ pricing: null, error: expect.any(String) });
   });
 
-  it('excluye credenciales de los datos de recuperación de cliente y vehículo', () => {
-    const client = dpQuotationRecoverySchema.shape.client.parse({ id: 3, nombre: 'Cliente', rut: null, jwt: 'session-secret' });
+  it('excluye el propietario y las credenciales de los datos de recuperación del vehículo', () => {
+    const client = { id: 3, nombre: 'Cliente', rut: null, jwt: 'session-secret' };
     const vehicle = dpQuotationRecoverySchema.shape.selectedVehicle.parse({
       id: 21, patente: 'ABCD12', marca: null, modelo: null, ano: null, client,
       accessToken: 'session-secret',
     });
-    expect(JSON.stringify({ client, vehicle })).not.toContain('session-secret');
+    expect(vehicle).not.toHaveProperty('client');
+    expect(JSON.stringify(vehicle)).not.toContain('session-secret');
   });
 });

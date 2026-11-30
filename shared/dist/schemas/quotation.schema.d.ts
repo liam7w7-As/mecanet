@@ -1,4 +1,5 @@
 import { z } from 'zod';
+export declare const QUOTATION_MAX_PHOTOS = 9;
 export declare const quotationItemInputSchema: z.ZodEffects<z.ZodObject<{
     dpPricing: z.ZodOptional<z.ZodEffects<z.ZodObject<{
         configurationRevision: z.ZodNumber;

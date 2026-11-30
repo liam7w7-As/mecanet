@@ -14,7 +14,7 @@ import { useAuthStore } from '../../../stores/auth.store';
 import QuotationDpCreatePage from '../QuotationDpCreatePage';
 
 import type { DpQuotationLine, DpQuotationRecovery } from '../../../lib/dp-quotation-recovery';
-import type { CatalogItem, PaginatedResponse, QuickSearchClient, QuickSearchVehicle } from '../../../types/entities';
+import type { CatalogItem, PaginatedResponse, QuickSearchVehicle } from '../../../types/entities';
 import type { DpConfigurationRecord, DpQuoteInput } from '@unithor/shared';
 import type { AxiosResponse } from 'axios';
 
@@ -27,16 +27,6 @@ vi.mock('../../../lib/api', () => ({
   setSessionExpiredHandler: vi.fn(),
 }));
 
-const client: QuickSearchClient = {
-  id: 7,
-  nombre: 'Transportes D&P',
-  rut: '76123456-7',
-  tipo: 'empresa',
-  telefono: '+56912345678',
-  email: 'dp@cliente.cl',
-  vehiclesCount: 1,
-};
-
 const vehicle: QuickSearchVehicle = {
   id: 21,
   patente: 'ABCD12',
@@ -47,6 +37,7 @@ const vehicle: QuickSearchVehicle = {
   dpSizeId: 'L',
   client: { id: 7, nombre: 'Transportes D&P', rut: '76123456-7' },
 };
+const hatchback = { ...vehicle, dpBodyTypeId: 'hatchback', dpSizeId: 'M' };
 
 const accPart: CatalogItem = {
   id: 50,
@@ -111,7 +102,7 @@ function draftLine(patch: Partial<DpQuoteInput> = {}, discount = '0'): DpQuotati
 
 function recoveryDraft(patch: Partial<DpQuotationRecovery> = {}): DpQuotationRecovery {
   return {
-    client: { id: client.id, nombre: client.nombre, rut: client.rut }, selectedVehicle: null, plateReference: '', photo: null,
+    selectedVehicle: null, plateReference: '', photos: [],
     bodyTypeId: 'hatchback', sizeId: 'M', vehicleRef: 'Referencia recuperada', items: [draftLine()],
     commercial: { formaPago: 'transferencia', disponibilidadTrabajo: '', validezDias: '5', descuentoTipo: null, descuentoValor: '0' },
     notas: '', workspaceMode: 'piece', selectedPieceKey: null, editingLineKey: null, opIds: [], damageLevelId: '',
@@ -167,12 +158,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
       }
       if (url === '/search/quick') {
         return Promise.resolve({
-          data: { clients: [client], vehicles: [vehicle] },
-        } as AxiosResponse);
-      }
-      if (url === '/clients') {
-        return Promise.resolve({
-          data: { items: [client], total: 1, page: 1, pageSize: 8, totalPages: 1 },
+          data: { clients: [], vehicles: [vehicle] },
         } as AxiosResponse);
       }
       if (url === '/vehicles') {
@@ -249,16 +235,13 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     expect(screen.getByText('IVA')).toBeInTheDocument();
   });
 
-  it('cotiza D&P sin patente usando el mapa interactivo de piezas + repuesto ACC', async () => {
+  it('prepara conceptos D&P y ACC sin cliente y guía la selección de patente al emitir', async () => {
     renderPage();
     expect(await screen.findByTestId('quotation-dp-page')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Emitir Cotización D&P' })).toBeEnabled());
 
-    // Elegir cliente
-    const clientInput = screen.getByRole('combobox', { name: 'Buscar cliente' });
-    fireEvent.focus(clientInput);
-    fireEvent.change(clientInput, { target: { value: 'Transportes' } });
-    fireEvent.click(await screen.findByRole('button', { name: /Transportes D&P/ }));
+    expect(screen.queryByRole('region', { name: 'Cliente' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Buscar cliente' })).not.toBeInTheDocument();
 
     // Elegir carrocería SUV, tamaño L y referencia sin patente
     fireEvent.click(screen.getByRole('button', { name: 'SUV' }));
@@ -289,20 +272,28 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     await screen.findByText('Manilla puerta delantera');
     fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
 
-    // Emitir cotización D&P sin vehicleId
+    // El presupuesto se conserva hasta seleccionar una patente registrada.
+    const emit = screen.getByRole('button', { name: 'Emitir Cotización D&P' });
+    fireEvent.click(emit);
+    expect(screen.getByRole('alert')).toHaveTextContent('Selecciona un vehículo registrado por patente');
+    expect(api.post).not.toHaveBeenCalledWith('/quotations', expect.anything());
+    const plateInput = screen.getByRole('combobox', { name: 'Patente' });
+    fireEvent.focus(plateInput);
+    fireEvent.change(plateInput, { target: { value: 'ABCD' } });
+    fireEvent.click(await screen.findByRole('button', { name: /ABCD-12/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Emitir Cotización D&P' }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/quotations', expect.objectContaining({
-      clientId: 7,
-      vehicleId: null,
+      vehicleId: 21,
       dpBodyTypeId: 'suv',
       dpSizeId: 'L',
-      dpVehicleRef: 'Toyota RAV4',
+      dpVehicleRef: 'ABCD12 Toyota RAV4',
       items: expect.arrayContaining([
         expect.objectContaining({ division: 'DP', subtipo: 'servicio_dp' }),
         expect.objectContaining({ division: 'ACC', subtipo: 'a_pedido', catalogItemId: 50 }),
       ]),
     })));
+    expect(vi.mocked(api.post).mock.lastCall?.[1]).not.toHaveProperty('clientId');
     expect(await screen.findByText('Detalle COT')).toBeInTheDocument();
   });
 
@@ -310,11 +301,6 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     renderPage();
     await screen.findByTestId('quotation-dp-page');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Emitir Cotización D&P' })).toBeEnabled());
-
-    const clientInput = screen.getByRole('combobox', { name: 'Buscar cliente' });
-    fireEvent.focus(clientInput);
-    fireEvent.change(clientInput, { target: { value: 'Transportes' } });
-    fireEvent.click(await screen.findByRole('button', { name: /Transportes D&P/ }));
 
     const plateInput = screen.getByRole('combobox', { name: 'Patente' });
     fireEvent.focus(plateInput);
@@ -330,32 +316,45 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Emitir Cotización D&P' }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/quotations', expect.objectContaining({
-      clientId: 7,
       vehicleId: 21,
       dpBodyTypeId: 'suv',
       dpSizeId: 'L',
     })));
   });
 
-  it('conserva la patente de referencia y la foto del presupuesto tras un fallo de envío', async () => {
-    const page = await recoverDraft(recoveryDraft());
-    fireEvent.change(screen.getByRole('combobox', { name: 'Patente' }), { target: { value: 'XYZZ55' } });
-    const photo = new File(['photo'], 'puerta.png', { type: 'image/png' });
-    fireEvent.change(screen.getByLabelText('Foto de la cotización'), { target: { files: [photo] } });
-    expect(screen.getByText('puerta.png')).toBeInTheDocument();
+  it('acumula fotos de cámara y galería y las conserva tras un fallo de envío', async () => {
+    const photo = (name: string) => new File(['photo'], name, { type: 'image/png' });
+    const page = await recoverDraft(recoveryDraft({
+      selectedVehicle: hatchback, photo: { name: 'anterior.png', file: photo('anterior.png') },
+    }));
+    expect(screen.getByRole('button', { name: 'Tomar foto' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Elegir imágenes' })).toBeEnabled();
+    const camera = screen.getByLabelText('Foto de la cámara');
+    const gallery = screen.getByLabelText('Imágenes de la galería');
+    expect(camera).toHaveAttribute('capture', 'environment');
+    expect(camera).not.toHaveAttribute('multiple');
+    expect(gallery).toHaveAttribute('multiple');
+    expect(gallery).not.toHaveAttribute('capture');
+    fireEvent.change(gallery, { target: { files: [photo('puerta.png'), photo('techo.png')] } });
+    fireEvent.change(camera, { target: { files: [photo('capo.png')] } });
+    const list = screen.getByRole('list', { name: 'Fotos seleccionadas' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(4);
+    fireEvent.click(within(list).getByRole('button', { name: 'Quitar techo.png' }));
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
     vi.mocked(api.post).mockRejectedValueOnce(new Error('Almacenamiento temporalmente indisponible'));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Emitir Cotización D&P' }));
     });
     await screen.findByRole('alert');
     await flushDrafts();
-    expect((await readDraft())?.payload.photo?.name).toBe('puerta.png');
+    const expectedNames = ['anterior.png', 'puerta.png', 'capo.png'];
+    expect((await readDraft())?.payload.photos.map(({ name }) => name)).toEqual(expectedNames);
     page.unmount();
 
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Recuperar formulario' }));
-    expect(screen.getByText('puerta.png')).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Patente' })).toHaveValue('XYZZ-55');
+    for (const name of expectedNames) expect(screen.getByText(name)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Patente' })).toHaveValue('ABCD-12');
     fireEvent.click(screen.getByRole('button', { name: 'Emitir Cotización D&P' }));
     await screen.findByText('Detalle COT');
 
@@ -363,20 +362,18 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     expect(requestBody).toBeInstanceOf(FormData);
     if (!(requestBody instanceof FormData)) throw new Error('Falta el formulario con foto');
     const payload = requestBody.get('payload');
-    expect(JSON.parse(String(payload))).toMatchObject({
-      vehicleId: null, dpVehicleRef: 'XYZZ-55 Referencia recuperada', formaPago: 'transferencia', validezDias: 5,
+    const quoteData: unknown = JSON.parse(String(payload));
+    expect(quoteData).toMatchObject({
+      vehicleId: 21, dpVehicleRef: 'ABCD12 Toyota RAV4', formaPago: 'transferencia', validezDias: 5,
     });
-    expect(requestBody.get('foto')).toMatchObject({ name: 'puerta.png', type: 'image/png' });
+    expect(quoteData).not.toHaveProperty('clientId');
+    expect(requestBody.getAll('foto')).toEqual(expectedNames.map((name) => expect.objectContaining({ name, type: 'image/png' })));
     expect(await readDraft()).toBeNull();
   });
 
   it('persiste y recupera filas, descuentos y el editor sin guardar después de recargar, sin emitir automáticamente', async () => {
     const first = renderPage();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Emitir Cotización D&P' })).toBeEnabled());
-    const clientInput = screen.getByRole('combobox', { name: 'Buscar cliente' });
-    fireEvent.focus(clientInput);
-    fireEvent.change(clientInput, { target: { value: 'Transportes' } });
-    fireEvent.click(await screen.findByRole('button', { name: /Transportes D&P/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Pickup' }));
     fireEvent.change(screen.getByLabelText('Referencia del vehículo'), { target: { value: 'Camioneta azul' } });
     const map = screen.getByRole('group', { name: 'Diagrama interactivo del vehículo' });
@@ -412,7 +409,6 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     await flushDrafts();
     expect((await readDraft())!.payload).toEqual(saved.payload);
     fireEvent.click(screen.getByRole('button', { name: 'Recuperar formulario' }));
-    expect(screen.getByText(client.nombre)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pickup' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByLabelText('Referencia del vehículo')).toHaveValue('Camioneta azul');
     expect(screen.getByLabelText('Disponibilidad del trabajo')).toHaveValue('El lunes');
@@ -470,7 +466,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
 
   it('conserva la captura y permite seguir editando tras un error al emitir', async () => {
     vi.mocked(api.post).mockRejectedValue(new Error('Sin conexión'));
-    const page = await recoverDraft(recoveryDraft());
+    const page = await recoverDraft(recoveryDraft({ selectedVehicle: hatchback }));
     fireEvent.click(screen.getByRole('button', { name: 'Emitir Cotización D&P' }));
     await screen.findByText(/La captura se conserva para reintentar/);
     expect(screen.getByRole('button', { name: 'Emitir Cotización D&P' })).toBeEnabled();
@@ -485,7 +481,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
   });
 
   it('guarda la identidad emitida antes de borrar y recupera el detalle sin reemitir si falla la limpieza local', async () => {
-    const page = await recoverDraft(recoveryDraft());
+    const page = await recoverDraft(recoveryDraft({ selectedVehicle: hatchback }));
     const clear = vi.spyOn(formRecovery, 'deleteFormDraft').mockRejectedValueOnce(new Error('Almacenamiento ocupado'));
     fireEvent.click(screen.getByRole('button', { name: 'Emitir Cotización D&P' }));
     expect(await screen.findByText('Detalle COT')).toBeInTheDocument();
@@ -506,7 +502,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
   it('termina de guardar una sola vez si se abandona la página durante la petición', async () => {
     let finish!: (value: AxiosResponse) => void;
     vi.mocked(api.post).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    const page = await recoverDraft(recoveryDraft());
+    const page = await recoverDraft(recoveryDraft({ selectedVehicle: hatchback }));
     fireEvent.click(screen.getByRole('button', { name: 'Emitir Cotización D&P' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('button', { name: 'Emitir Cotización D&P' }));

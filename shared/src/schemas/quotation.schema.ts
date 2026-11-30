@@ -14,6 +14,8 @@ import { QUOTATION_STATUS } from '../constants/quotation-status.js';
 import { UNIT_MEASURES } from '../constants/unit-measures.js';
 import { calculateQuotationPricing, DISCOUNT_TYPES } from '../utils/quotation-pricing.js';
 
+export const QUOTATION_MAX_PHOTOS = 9;
+
 const optionalText = (maxLength?: number) => {
   const schema = z.string().trim();
   return (maxLength ? schema.max(maxLength) : schema)

@@ -10,6 +10,7 @@ import PdfPreviewModal from '../../components/common/PdfPreviewModal';
 import PaymentFormModal, { PAYMENT_METHOD_LABELS } from '../../components/quotations/PaymentFormModal';
 import PaymentStatusBadge from '../../components/quotations/PaymentStatusBadge';
 import QuotationEditModal from '../../components/quotations/QuotationEditModal';
+import QuotationPhotoGallery from '../../components/quotations/QuotationPhotoGallery';
 import QuotationStatusBadge from '../../components/quotations/QuotationStatusBadge';
 import { useDeletePaymentMutation, useQuotationPayments } from '../../hooks/usePayments';
 import { useQuotation } from '../../hooks/useQuotations';
@@ -137,20 +138,12 @@ export const QuotationDetailPage = () => {
         </dl>
       </section>
 
-      {((!quotation.vehicle && quotation.dpVehicleRef) || quotation.fotoUrl) && (
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-brand-line bg-white px-5 py-3 text-sm">
-          {!quotation.vehicle && quotation.dpVehicleRef && (
-            <p className="min-w-0 break-words text-brand-muted">
-              Referencia del vehículo <strong className="text-brand-ink">{quotation.dpVehicleRef}</strong>
-            </p>
-          )}
-          {quotation.fotoUrl && (
-            <a href={quotation.fotoUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-primaryInk underline">
-              Ver foto adjunta
-            </a>
-          )}
-        </div>
+      {!quotation.vehicle && quotation.dpVehicleRef && (
+        <p className="break-words rounded-lg border border-brand-line bg-white px-5 py-3 text-sm text-brand-muted">
+          Referencia del vehículo <strong className="text-brand-ink">{quotation.dpVehicleRef}</strong>
+        </p>
       )}
+      <QuotationPhotoGallery quotation={quotation} />
       <section className="overflow-hidden rounded-lg border border-brand-line bg-white" aria-labelledby="quotation-items-title"><div className="border-b border-brand-line px-5 py-4"><h2 id="quotation-items-title" className="font-bold text-brand-primaryInk">Conceptos cotizados</h2></div><div className="max-w-full overflow-x-auto overscroll-x-contain"><table className="commercial-data-table w-full min-w-[920px] text-left text-sm"><thead className="bg-brand-line/40 text-xs uppercase text-brand-muted"><tr><th className="px-4 py-3 font-semibold">Descripción</th><th className="px-4 py-3 font-semibold">Nota operativa</th><th className="px-4 py-3 text-right font-semibold">Cantidad</th><th className="px-4 py-3 text-right font-semibold">Precio unitario</th><th className="px-4 py-3 text-right font-semibold">Subtotal</th></tr></thead><tbody>{quotation.items?.map((item) => <tr key={item.id} className="border-t border-brand-line"><td data-label="Descripción" className="px-4 py-3 font-medium text-brand-ink">{item.descripcion}</td><td data-label="Nota operativa" className="max-w-64 px-4 py-3 text-brand-muted">{item.notasOperativas ?? '-'}</td><td data-label="Cantidad" className="px-4 py-3 text-right text-brand-muted">{item.cantidad}</td><td data-label="Precio unitario" className="px-4 py-3 text-right text-brand-muted">{formatClp(item.precioUnitario)}</td><td data-label="Subtotal" className="px-4 py-3 text-right font-semibold text-brand-primaryInk">{formatClp(item.subtotal)}</td></tr>)}</tbody></table></div>{quotation.items?.length === 0 && <p className="px-5 py-8 text-center text-sm text-brand-muted">Sin conceptos cotizados.</p>}</section>
 
       <section className="overflow-hidden rounded-lg border border-brand-line bg-white" aria-labelledby="payments-title">

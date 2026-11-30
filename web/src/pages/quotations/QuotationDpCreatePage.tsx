@@ -11,11 +11,11 @@ import {
   type DpQuoteInput,
   type DpWorkQuote,
 } from '@unithor/shared';
+import { isAxiosError } from 'axios';
 import {
   AlertCircle,
   ArrowUp,
   Car,
-  Camera,
   Check,
   CheckCircle2,
   Globe,
@@ -31,13 +31,13 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import ClientFormModal from '../../components/clients/ClientFormModal';
 import FormRecoveryBanner from '../../components/common/FormRecoveryBanner';
 import QuickVehicleSearch from '../../components/common/QuickVehicleSearch';
 import SavingOverlay from '../../components/common/SavingOverlay';
 import DpVehicleMap, { type PieceVisualStatus } from '../../components/quotations/DpVehicleMap';
 import { createCommercialDraft } from '../../components/quotations/QuotationCommercialFields';
 import QuotationDiscountSummary from '../../components/quotations/QuotationDiscountSummary';
+import QuotationPhotoPicker from '../../components/quotations/QuotationPhotoPicker';
 import VehicleDpDetailsModal from '../../components/vehicles/VehicleDpDetailsModal';
 import { useCatalogItems } from '../../hooks/useCatalog';
 import { useDpConfiguration, useDpQuotePreview } from '../../hooks/useDpConfiguration';
@@ -48,12 +48,12 @@ import { previewDpQuotationPricing, reclassifyDpQuotation } from '../../lib/dp-q
 import { dpQuotationRecoverySchema } from '../../lib/dp-quotation-recovery';
 import { getFieldErrors } from '../../lib/form-errors';
 import { formatClp } from '../../lib/formatters';
-import { INSPECTION_PHOTO_ACCEPT, MAX_INSPECTION_PHOTO_MB, validateInspectionFile } from '../../lib/inspection-photos';
+import { prepareQuotationPhotoUpload } from '../../lib/quotation-photo-upload';
 import { useAuthStore } from '../../stores/auth.store';
 import { notifySuccess } from '../../stores/toast.store';
 
 import type { DpQuotationLine as DraftLine, DpQuotationRecovery } from '../../lib/dp-quotation-recovery';
-import type { CatalogItem, QuickSearchClient, QuickSearchVehicle } from '../../types/entities';
+import type { CatalogItem } from '../../types/entities';
 
 import '../../styles/quotation-dp.css';
 
@@ -82,7 +82,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   const previewInFlight = useRef(false);
   const mapRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLElement>(null);
-  const photoInputRef = useRef<HTMLInputElement>(null);
+  const vehicleSectionRef = useRef<HTMLElement>(null);
   const [sectionToShow, setSectionToShow] = useState<'editor' | 'map' | null>(null);
   const [lastSavedPiece, setLastSavedPiece] = useState<{ key: string; message: string } | null>(null);
 
@@ -104,11 +104,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   const config = dpQuery.data?.configuration;
   const revision = dpQuery.data?.revision ?? 1;
 
-  // Cliente & Vehículo (con patente o sin patente)
-  const [client, setClient] = useState<Pick<QuickSearchClient, 'id' | 'nombre' | 'rut'> | null>(null);
-  const [showClientModal, setShowClientModal] = useState(false);
-
-  const [selectedVehicle, setSelectedVehicle] = useState<QuickSearchVehicle | null>(null);
+  const [selectedVehicle, setSelectedVehicle] = useState<DpQuotationRecovery['selectedVehicle']>(null);
   const [candidateVehicleId, setCandidateVehicleId] = useState<number | null>(null);
   const [plateReference, setPlateReference] = useState('');
   const registeredVehicle = selectedVehicle &&
@@ -148,22 +144,11 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   const [items, setItems] = useState<DraftLine[]>([]);
   const [commercial, setCommercial] = useState(() => createCommercialDraft());
   const [notas, setNotas] = useState('');
-  const [photo, setPhoto] = useState<DpQuotationRecovery['photo']>(null);
-  const [photoError, setPhotoError] = useState('');
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<DpQuotationRecovery['photos']>([]);
+  const [preparingPhotos, setPreparingPhotos] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [classificationError, setClassificationError] = useState('');
   const [createdQuotationId, setCreatedQuotationId] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!photo || typeof URL.createObjectURL !== 'function') {
-      setPhotoPreview(null);
-      return;
-    }
-    const url = URL.createObjectURL(photo.file);
-    setPhotoPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [photo]);
 
   // Derivar carrocería y tamaño activos
   const bodies = useMemo(() => config?.bodyTypes.filter((b) => b.active) ?? [], [config]);
@@ -178,16 +163,16 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   );
 
   const draftValue = useMemo<DpQuotationRecovery>(() => ({
-    client, selectedVehicle: registeredVehicle, bodyTypeId, sizeId, vehicleRef, plateReference, photo, items, commercial, notas,
+    selectedVehicle: registeredVehicle, bodyTypeId, sizeId, vehicleRef, plateReference, photos, items, commercial, notas,
     workspaceMode, selectedPieceKey, editingLineKey, opIds, damageLevelId, pieceDiscountType,
     pieceDiscountValue, accSearch, accSubtype, createdQuotationId,
-  }), [client, registeredVehicle, bodyTypeId, sizeId, vehicleRef, plateReference, photo, items, commercial, notas,
+  }), [registeredVehicle, bodyTypeId, sizeId, vehicleRef, plateReference, photos, items, commercial, notas,
     workspaceMode, selectedPieceKey, editingLineKey, opIds, damageLevelId, pieceDiscountType,
     pieceDiscountValue, accSearch, accSubtype, createdQuotationId]);
   const recovery = useFormRecovery<DpQuotationRecovery>({
     userId, form: 'quotation:dp:new', schema: dpQuotationRecoverySchema, value: draftValue,
     paused: submissionInFlight.current,
-    hasContent: Boolean(client || plateReference || vehicleRef || photo || items.length || notas
+    hasContent: Boolean(plateReference || vehicleRef || photos.length || items.length || notas
       || workspaceMode !== 'piece' || selectedPieceKey || opIds.length || pieceDiscountType || pieceDiscountValue
       || accSearch || accSubtype !== 'all' || createdQuotationId
       || (bodyTypeId && bodyTypeId !== bodies[0]?.id) || (sizeId && sizeId !== sizes[0]?.id)
@@ -199,9 +184,11 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
         void recovery.clear().then(() => { if (mounted.current) navigate(`/quotations/${draft.createdQuotationId}`); });
         return;
       }
-      setClient(draft.client); setSelectedVehicle(draft.selectedVehicle);
+      setSelectedVehicle(draft.selectedVehicle);
       setPlateReference(draft.selectedVehicle ? formatChilePatente(draft.selectedVehicle.patente) : draft.plateReference);
-      setPhoto(draft.photo);
+      setPhotos(draft.photos.length || !draft.photo
+        ? draft.photos
+        : [{ ...draft.photo, id: 'legacy-photo' }]);
       setBodyTypeId(draft.bodyTypeId); setSizeId(draft.sizeId); setVehicleRef(draft.vehicleRef);
       setItems(draft.items); setCommercial(draft.commercial); setNotas(draft.notas);
       setWorkspaceMode(draft.workspaceMode); setSelectedPieceKey(draft.selectedPieceKey);
@@ -310,10 +297,11 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
     }
   };
 
-  const selectRegisteredVehicle = (vehicle: QuickSearchVehicle) => {
+  const selectRegisteredVehicle = (vehicle: NonNullable<DpQuotationRecovery['selectedVehicle']>) => {
     if (vehicle.dpBodyTypeId && vehicle.dpSizeId && applyDpClassification(vehicle.dpBodyTypeId, vehicle.dpSizeId)) {
       setSelectedVehicle(dpQuotationRecoverySchema.shape.selectedVehicle.parse(vehicle));
       setPlateReference(formatChilePatente(vehicle.patente));
+      setErrors({});
     } else if (selectedVehicle) {
       setPlateReference(formatChilePatente(selectedVehicle.patente));
     }
@@ -524,26 +512,23 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
 
   const handleCreateQuotation = async () => {
     if (!recovery.ready || createdQuotationId || createMutation.isPending || submissionInFlight.current || previewInFlight.current) return;
-    if (!client) {
-      setErrors({ _form: 'Selecciona un cliente.' });
-      return;
-    }
     if (items.length === 0) {
       setErrors({ _form: 'Agrega al menos una pieza o servicio al presupuesto.' });
+      return;
+    }
+    if (!registeredVehicle) {
+      setErrors({ vehicleId: 'Selecciona un vehículo registrado por patente para emitir la cotización.' });
+      showSection(vehicleSectionRef.current);
       return;
     }
 
     const parsed = createQuotationSchema.safeParse({
       ...commercial,
-      clientId: client.id,
-      vehicleId: registeredVehicle?.id ?? null,
+      vehicleId: registeredVehicle.id,
       dpBodyTypeId: activeBody?.id ?? null,
       dpSizeId: activeSize?.id ?? null,
-      dpVehicleRef:
-        (registeredVehicle
-          ? [registeredVehicle.patente, registeredVehicle.marca, registeredVehicle.modelo]
-          : [plateReference.trim(), vehicleRef.trim()]
-        ).filter(Boolean).join(' ').slice(0, 140) || null,
+      dpVehicleRef: [registeredVehicle.patente, registeredVehicle.marca, registeredVehicle.modelo]
+        .filter(Boolean).join(' ').slice(0, 140),
       notas,
       items: items.map((item) => ({
         catalogItemId: item.catalogItemId,
@@ -574,14 +559,19 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
     setErrors({});
     submissionInFlight.current = true;
     requestPending.current = true;
+    setPreparingPhotos(photos.length > 0);
     try {
       await recovery.persist(draftValue);
       let payload: typeof parsed.data | FormData = parsed.data;
-      if (photo) {
+      if (photos.length) {
         payload = new FormData();
         payload.append('payload', JSON.stringify(parsed.data));
-        payload.append('foto', photo.file, photo.name);
+        for (const photo of photos) {
+          const upload = await prepareQuotationPhotoUpload(photo);
+          payload.append('foto', upload.file, upload.name);
+        }
       }
+      if (mounted.current) setPreparingPhotos(false);
       const created = await createMutation.mutateAsync(payload);
       if (mounted.current) setCreatedQuotationId(created.id);
       await recovery.persist({ ...draftValue, createdQuotationId: created.id });
@@ -592,9 +582,15 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
       }
     } catch (error) {
       submissionInFlight.current = false;
-      if (mounted.current) setErrors({ _form: getApiErrorMessage(error, 'No se pudo emitir la cotización. La captura se conserva para reintentar.') });
+      if (mounted.current) {
+        const message = isAxiosError(error) && error.response?.status === 413
+          ? 'Las fotos superan el tamaño que admite el servidor. Reduce el tamaño o quita alguna y reintenta. El borrador se conserva.'
+          : getApiErrorMessage(error, 'No se pudo emitir la cotización. La captura se conserva para reintentar.');
+        setErrors({ _form: message });
+      }
     } finally {
       requestPending.current = false;
+      if (mounted.current) setPreparingPhotos(false);
     }
   };
 
@@ -621,7 +617,8 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
 
   return (
     <div className="dp-quotation min-w-0 space-y-4 pb-8" data-testid="quotation-dp-page">
-      {createMutation.isPending && <SavingOverlay message="Emitiendo cotización D&P…" />}
+      {preparingPhotos && <SavingOverlay message="Preparando fotos…" />}
+      {!preparingPhotos && createMutation.isPending && <SavingOverlay message="Emitiendo cotización D&P…" />}
 
       {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -640,50 +637,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
         onRecover={recovery.recover} onDiscard={() => void recovery.discard()} onRetry={() => void recovery.retry()} />
 
       <fieldset disabled={!recovery.ready || submissionInFlight.current || createMutation.isPending || createdQuotationId !== null} className="min-w-0 space-y-4">
-      {/* Cabecera Cliente + Vehículo */}
-      <div className="dp-quote-identity grid gap-3 lg:grid-cols-2">
-        {/* Cliente */}
-        <section className="rounded-2xl border border-brand-line bg-white p-4 shadow-2xs" aria-label="Cliente">
-          <div className="mb-2.5 flex items-center justify-between">
-            <h2 className="dp-quote-section-title text-brand-primaryInk">Cliente</h2>
-            <button
-              type="button"
-              onClick={() => setShowClientModal(true)}
-              className="dp-quote-control inline-flex min-h-8 items-center gap-1 rounded-lg bg-[#eef3fa] px-2.5 py-1 text-[#1d396a] hover:bg-[#dfe9f7]"
-            >
-              <Plus className="h-3 w-3" aria-hidden="true" />
-              Nuevo
-            </button>
-          </div>
-
-          {client ? (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5">
-              <div className="min-w-0">
-                <strong className="dp-quote-subtitle block truncate text-brand-ink">{client.nombre}</strong>
-                {client.rut && <span className="dp-quote-secondary text-brand-muted">{client.rut}</span>}
-              </div>
-              <button
-                type="button"
-                onClick={() => setClient(null)}
-                className="shrink-0 rounded-lg border border-brand-line bg-white px-2.5 py-1 text-xs font-semibold text-brand-muted hover:text-brand-ink"
-              >
-                Cambiar
-              </button>
-            </div>
-          ) : (
-            <QuickVehicleSearch
-              mode="clients"
-              allowCreateClient
-              placeholder="Nombre o RUT"
-              onSelectClient={(c) => {
-                setClient({ id: c.id, nombre: c.nombre, rut: c.rut });
-                setErrors({});
-              }}
-            />
-          )}
-        </section>
-
-        <section className="rounded-2xl border border-brand-line bg-white p-4 shadow-2xs" aria-label="Vehículo">
+        <section ref={vehicleSectionRef} tabIndex={-1} className="dp-quote-identity scroll-mt-24 rounded-2xl border border-brand-line bg-white p-4 shadow-2xs" aria-label="Vehículo">
           <h2 className="dp-quote-section-title mb-2.5 text-brand-primaryInk">Vehículo</h2>
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -712,7 +666,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                 ))}
               </div>
             </div>
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-2">
+            <div className="grid max-w-lg grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-2">
               <QuickVehicleSearch
                 mode="vehicles"
                 placeholder="Patente"
@@ -748,8 +702,8 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
             <p>{classificationError}</p>
             <button type="button" onClick={() => setClassificationError('')} className="mt-1 font-semibold underline">Cancelar cambio</button>
           </div>}
+          {errors.vehicleId && <p role="alert" className="dp-quote-control mt-2 text-brand-coralInk">{errors.vehicleId}</p>}
         </section>
-      </div>
 
       {/* Workspace principal de 2 columnas */}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.9fr)] xl:items-start">
@@ -1341,38 +1295,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
             />
           </label>
 
-          <div className="space-y-2">
-            {photo && (
-              <div className="flex min-w-0 items-center gap-2 rounded-lg border border-brand-line bg-brand-pale p-2">
-                {photoPreview && <img src={photoPreview} alt="Vista previa de la foto adjunta" className="h-12 w-12 shrink-0 rounded-md object-cover" />}
-                <span className="dp-quote-control min-w-0 flex-1 truncate" title={photo.name}>{photo.name}</span>
-                <button type="button" aria-label="Quitar foto" onClick={() => { setPhoto(null); setPhotoError(''); }}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-brand-muted hover:bg-rose-100 hover:text-rose-700"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-            <input ref={photoInputRef} type="file" hidden aria-label="Foto de la cotización" accept={INSPECTION_PHOTO_ACCEPT}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = '';
-                if (!file) return;
-                const error = validateInspectionFile(file);
-                setPhotoError(error ?? '');
-                if (!error) setPhoto({ name: file.name, file });
-              }}
-            />
-            <button type="button" onClick={() => photoInputRef.current?.click()}
-              aria-describedby="dp-photo-formats"
-              className="dp-quote-control inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-brand-line px-3 text-brand-primaryInk hover:bg-brand-pale"
-            >
-              <Camera className="h-4 w-4" aria-hidden="true" />
-              {photo ? 'Cambiar foto' : '+ Foto'}
-            </button>
-            <span id="dp-photo-formats" className="dp-quote-secondary ml-2 text-brand-muted">JPG, PNG o WebP · {MAX_INSPECTION_PHOTO_MB} MB</span>
-            {photoError && <p role="alert" className="dp-quote-control text-brand-coralInk">{photoError}</p>}
-          </div>
+          <QuotationPhotoPicker photos={photos} onChange={setPhotos} />
 
           <QuotationDiscountSummary
             items={items}
@@ -1406,17 +1329,6 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
       </div>
       </fieldset>
 
-      {showClientModal && (
-        <ClientFormModal
-          onClose={() => setShowClientModal(false)}
-          onSaved={(saved) => {
-            setClient({ id: saved.id, nombre: saved.nombre, rut: saved.rut });
-            setErrors({});
-            setShowClientModal(false);
-          }}
-        />
-      )}
-
       {candidateVehicleId !== null && (
         <VehicleDpDetailsModal
           key={candidateVehicleId}
@@ -1431,7 +1343,6 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
               ano: saved.ano,
               dpBodyTypeId: saved.dpBodyTypeId,
               dpSizeId: saved.dpSizeId,
-              client: saved.client ?? null,
             });
           }}
         />

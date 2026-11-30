@@ -12,6 +12,7 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import PaymentFormModal from './PaymentFormModal';
 import PaymentStatusBadge from './PaymentStatusBadge';
+import QuotationPhotoGallery from './QuotationPhotoGallery';
 import QuotationStatusBadge from './QuotationStatusBadge';
 import { useCatalogItems } from '../../hooks/useCatalog';
 import { useModalOverlay } from '../../hooks/useModalOverlay';
@@ -955,11 +956,7 @@ export const QuotationDetailModal = ({
                 )}
               </div>
               {quotation.notas && <section className="commercial-detail-notes"><h3>Observaciones</h3><p>{quotation.notas}</p></section>}
-              {quotation.fotoUrl && (
-                <a href={quotation.fotoUrl} target="_blank" rel="noopener noreferrer" className="inline-block text-sm font-semibold text-brand-primaryInk underline">
-                  Ver foto adjunta
-                </a>
-              )}
+              <QuotationPhotoGallery quotation={quotation} />
               <div className="commercial-correspondence"><CustomerEmailPanel kind="quotation" id={quotation.id} /></div>
             </>
           )}

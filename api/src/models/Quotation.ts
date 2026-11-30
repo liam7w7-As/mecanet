@@ -19,7 +19,7 @@ import { User } from './User.js';
 import { Vehicle } from './Vehicle.js';
 import { WorkOrder } from './WorkOrder.js';
 
-import type { CreationOptional, InferAttributes, InferCreationAttributes } from 'sequelize';
+import type { CreationOptional, InferAttributes, InferCreationAttributes, NonAttribute } from 'sequelize';
 
 @Table({
   tableName: 'quotations',
@@ -143,6 +143,22 @@ export class Quotation extends Model<
 
   @Column({ type: DataType.STRING(255), allowNull: true })
   declare fotoStorageKey: CreationOptional<string | null>;
+
+  @Column({
+    type: DataType.JSON,
+    allowNull: true,
+    get(this: Quotation): string[] | null {
+      const value: unknown = this.getDataValue('fotosAdicionalesStorageKeys');
+      return (typeof value === 'string' ? JSON.parse(value) : value ?? null) as string[] | null;
+    },
+  })
+  declare fotosAdicionalesStorageKeys: CreationOptional<string[] | null>;
+
+  get photoStorageKeys(): NonAttribute<string[]> {
+    return this.fotoStorageKey
+      ? [this.fotoStorageKey, ...(this.fotosAdicionalesStorageKeys ?? [])]
+      : [];
+  }
 
   @Column({ type: DataType.DATE, allowNull: true })
   declare archivedAt: CreationOptional<Date | null>;

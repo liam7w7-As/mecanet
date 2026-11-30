@@ -525,6 +525,7 @@ export interface Quotation {
   dpSizeId?: string | null;
   dpVehicleRef?: string | null;
   fotoUrl?: string | null;
+  fotoUrls?: string[];
   asesorId: number | null;
   estadoPago: import('@unithor/shared').QuotationStatus;
   subtotal: number;

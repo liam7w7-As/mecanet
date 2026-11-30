@@ -53,11 +53,12 @@ export const getQuotationInspectionPhotoHandler = asyncHandler(
 
 export const getQuotationPhotoHandler = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const bytes = await quotationService.getQuotationPhoto(getParamId(req), getCurrentUserId(req));
+    const photoNumber = Number(req.params.photoNumber ?? 1);
+    const bytes = await quotationService.getQuotationPhoto(getParamId(req), getCurrentUserId(req), photoNumber);
     res.setHeader('Content-Type', 'image/webp');
     res.setHeader('Content-Length', String(bytes.length));
     res.setHeader('Cache-Control', 'private, no-store');
-    res.setHeader('Content-Disposition', 'inline; filename="foto-cotizacion.webp"');
+    res.setHeader('Content-Disposition', `inline; filename="foto-cotizacion-${photoNumber}.webp"`);
     res.end(bytes);
   },
 );
@@ -67,7 +68,7 @@ export const createQuotationHandler = asyncHandler(
     const quotation = await quotationService.createQuotation(
       req.body as CreateQuotationInput,
       getCurrentUserId(req),
-      req.file,
+      Array.isArray(req.files) ? req.files : [],
     );
     res.status(201).json({ quotation });
   },

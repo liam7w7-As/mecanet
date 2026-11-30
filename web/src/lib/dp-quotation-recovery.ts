@@ -1,9 +1,14 @@
-import { CATALOG_DIVISIONS, CATALOG_SUBTYPES, CATALOG_TYPES, dpQuoteInputSchema, UNIT_MEASURES } from '@unithor/shared';
+import { CATALOG_DIVISIONS, CATALOG_SUBTYPES, CATALOG_TYPES, dpQuoteInputSchema, QUOTATION_MAX_PHOTOS, UNIT_MEASURES } from '@unithor/shared';
 import { z } from 'zod';
 
 import { quotationRecoverySchema } from './form-recovery.schemas';
 
 const discountType = z.enum(['porcentaje', 'fijo']).nullable();
+const photoSchema = z.object({
+  name: z.string(),
+  file: z.instanceof(Blob),
+});
+const selectedPhotoSchema = photoSchema.extend({ id: z.string() });
 
 export const dpQuotationLineSchema = z.object({
   key: z.string(),
@@ -24,7 +29,6 @@ export const dpQuotationLineSchema = z.object({
 
 // Store form fields explicitly; session credentials and API response extras are excluded.
 export const dpQuotationRecoverySchema = z.object({
-  client: quotationRecoverySchema.shape.client,
   selectedVehicle: z.object({
     id: z.number().int().positive(),
     patente: z.string(),
@@ -33,16 +37,14 @@ export const dpQuotationRecoverySchema = z.object({
     ano: z.number().nullable(),
     dpBodyTypeId: z.string().nullish(),
     dpSizeId: z.string().nullish(),
-    client: quotationRecoverySchema.shape.client,
   }).nullable(),
   bodyTypeId: z.string(),
   sizeId: z.string(),
   vehicleRef: z.string(),
   plateReference: z.string().default(''),
-  photo: z.object({
-    name: z.string(),
-    file: z.instanceof(Blob),
-  }).nullable().default(null),
+  // Older drafts stored their only image under `photo`.
+  photo: photoSchema.nullish(),
+  photos: z.array(selectedPhotoSchema).max(QUOTATION_MAX_PHOTOS).default([]),
   items: z.array(dpQuotationLineSchema),
   commercial: quotationRecoverySchema.shape.commercial,
   notas: z.string(),
@@ -60,3 +62,4 @@ export const dpQuotationRecoverySchema = z.object({
 
 export type DpQuotationLine = z.infer<typeof dpQuotationLineSchema>;
 export type DpQuotationRecovery = z.infer<typeof dpQuotationRecoverySchema>;
+export type DpQuotationPhoto = z.infer<typeof selectedPhotoSchema>;

@@ -1,4 +1,4 @@
-import { getQuotationGrossTotal } from '@unithor/shared';
+import { getQuotationGrossTotal, QUOTATION_MAX_PHOTOS } from '@unithor/shared';
 import { Op } from 'sequelize';
 import sharp from 'sharp';
 import request from 'supertest';
@@ -868,41 +868,78 @@ describe('Quotation Routes (E2E)', () => {
     const deleted = await Quotation.findByPk(quotation.id, { paranoid: false });
     expect(deleted?.deletedAt).not.toBeNull();
   });
-  it('adjunta una imagen verificada al emitir una COT y protege su lectura', async () => {
+  it('adjunta varias fotos a una COT, protege su lectura y conserva el acceso histórico', async () => {
     const devCookies = await loginAs('dev@unithor.local');
     const sellerCookies = await loginAs(`${TEST_EMAIL_PREFIX}vendedor@unithor.local`);
     const photo = await sharp({ create: { width: 2, height: 2, channels: 3, background: 'blue' } }).png().toBuffer();
+    const secondPhoto = await sharp({ create: { width: 3, height: 3, channels: 3, background: 'red' } }).png().toBuffer();
     const payload = JSON.stringify({
       clientId, dpBodyTypeId: 'suv', dpSizeId: 'M', dpVehicleRef: 'XYZZ-55',
       items: [{ descripcion: 'Pulido', cantidad: 1, precioUnitario: 10000 }],
     });
-    const submit = (bytes: Buffer, csrf = true) => {
+    const submit = (images: Buffer[], csrf = true) => {
       const operation = request(app).post('/api/quotations').set('Cookie', authCookie(devCookies));
       if (csrf) operation.set('X-CSRF-Token', devCookies.csrfToken);
-      return operation.field('payload', payload)
-        .attach('foto', bytes, { filename: 'puerta.png', contentType: 'image/png' });
+      operation.field('payload', payload);
+      images.forEach((bytes, index) => operation.attach('foto', bytes, {
+        filename: `pieza-${index + 1}.png`, contentType: 'image/png',
+      }));
+      return operation;
     };
     const count = await Quotation.count();
-    expect((await submit(photo, false)).status).toBe(403);
-    expect((await submit(Buffer.from('no es una imagen'))).status).toBe(400);
+    const boundary = 'unithor-quotation-upload-test';
+    const incompleteBody = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n${payload}\r\n`),
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="foto"; filename="pieza.png"\r\nContent-Type: image/png\r\n\r\n`),
+      photo,
+    ]);
+    const incomplete = await request(app)
+      .post('/api/quotations')
+      .set('Cookie', authCookie(devCookies))
+      .set('X-CSRF-Token', devCookies.csrfToken)
+      .set('Content-Type', `multipart/form-data; boundary=${boundary}`)
+      .send(incompleteBody);
+    expect(incomplete.status).toBe(400);
+    expect(incomplete.body.error).toMatchObject({
+      code: 'INCOMPLETE_QUOTATION_UPLOAD',
+      message: expect.stringContaining('El borrador se conserva'),
+    });
+    expect((await submit([photo, secondPhoto], false)).status).toBe(403);
+    const invalid = await submit([photo, Buffer.from('no es una imagen')]);
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error.message).toContain('pieza-2.png');
+    const tooMany = await submit(Array.from({ length: QUOTATION_MAX_PHOTOS + 1 }, () => photo));
+    expect(tooMany.status).toBe(400);
+    expect(tooMany.body.error.message).toContain(String(QUOTATION_MAX_PHOTOS));
     expect(await Quotation.count()).toBe(count);
 
-    const response = await submit(photo);
+    const response = await submit([photo, secondPhoto]);
     expect(response.status).toBe(201);
-    const { id, fotoUrl } = response.body.quotation;
+    const { id, fotoUrl, fotoUrls } = response.body.quotation;
     expect(fotoUrl).toBe(`/api/quotations/${id}/foto`);
+    expect(fotoUrls).toEqual([fotoUrl, `/api/quotations/${id}/fotos/2`]);
     expect(response.body.quotation).not.toHaveProperty('fotoStorageKey');
-    const quotation = await Quotation.findByPk(Number(id));
+    expect(response.body.quotation).not.toHaveProperty('fotosAdicionalesStorageKeys');
+    const quotation = await Quotation.findByPk(Number(id), { rejectOnEmpty: true });
+    const keys = quotation.photoStorageKeys;
     try {
-      const attachment = await request(app).get(fotoUrl).set('Cookie', authCookie(devCookies));
-      expect(attachment.status).toBe(200);
-      expect(attachment.headers['content-type']).toBe('image/webp');
-      expect(attachment.headers['cache-control']).toBe('private, no-store');
-      expect((await sharp(attachment.body).metadata()).format).toBe('webp');
+      for (const [index, url] of (fotoUrls as string[]).entries()) {
+        const attachment = await request(app).get(url).set('Cookie', authCookie(devCookies));
+        expect(attachment.status).toBe(200);
+        expect(attachment.headers['content-type']).toBe('image/webp');
+        expect(attachment.headers['cache-control']).toBe('private, no-store');
+        expect(await sharp(attachment.body).metadata()).toMatchObject({ width: index + 2, format: 'webp' });
+      }
       expect((await request(app).get(fotoUrl)).status).toBe(401);
-      expect((await request(app).get(fotoUrl).set('Cookie', authCookie(sellerCookies))).status).toBe(404);
+      expect((await request(app).get(fotoUrls[1]).set('Cookie', authCookie(sellerCookies))).status).toBe(404);
+      expect((await request(app).get(`/api/quotations/${id}/fotos/3`).set('Cookie', authCookie(devCookies))).status).toBe(404);
+
+      await quotation.update({ fotosAdicionalesStorageKeys: null });
+      const detail = await request(app).get(`/api/quotations/${id}`).set('Cookie', authCookie(devCookies));
+      expect(detail.body.quotation.fotoUrls).toEqual([fotoUrl]);
+      expect((await request(app).get(fotoUrl).set('Cookie', authCookie(devCookies))).status).toBe(200);
     } finally {
-      if (quotation?.fotoStorageKey) await removeStoredFile(quotation.fotoStorageKey, false);
+      await Promise.all(keys.map((key) => removeStoredFile(key, false)));
     }
   });
 });

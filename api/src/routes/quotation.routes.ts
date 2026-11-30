@@ -1,6 +1,7 @@
 import {
   convertQuotationToWorkOrderSchema,
   createQuotationSchema,
+  QUOTATION_MAX_PHOTOS,
   quotationQuerySchema,
   updateQuotationSchema,
   WORK_ORDER_INSPECTION_PHOTO_SLOTS,
@@ -86,9 +87,11 @@ quotationRouter.get(
 );
 
 quotationRouter.get(
-  '/:id/foto',
+  ['/:id/foto', '/:id/fotos/:photoNumber'],
   authorizeAny([{ modulo: 'comercial', accion: 'read' }, { modulo: 'finanzas', accion: 'read' }, { modulo: 'comercial', accion: 'update' }]),
-  validate({ params: idParamSchema }),
+  validate({ params: idParamSchema.extend({
+    photoNumber: z.coerce.number().int().min(1).max(QUOTATION_MAX_PHOTOS).optional(),
+  }) }),
   getQuotationPhotoHandler,
 );
 

@@ -59,6 +59,15 @@ describe('QuotationDetailPage action access', () => {
     } as AxiosResponse));
   });
 
+  it('muestra una miniatura y un enlace por foto adjunta', async () => {
+    quotation.fotoUrls = ['/api/quotations/10/foto', '/api/quotations/10/fotos/2'];
+    renderPage('');
+    const gallery = within(await screen.findByRole('region', { name: 'Fotos adjuntas' }));
+    expect(gallery.getAllByRole('link')).toHaveLength(2);
+    expect(gallery.getByRole('link', { name: 'Ver foto adjunta 1' })).toHaveAttribute('href', quotation.fotoUrls[0]);
+    expect(gallery.getByRole('link', { name: 'Ver foto adjunta 2' })).toHaveAttribute('href', quotation.fotoUrls[1]);
+  });
+
   it.each<[Role, boolean]>([
     ['desarrollador', true], ['admin', true], ['jefe', true], ['vendedor', true],
     ['mecanico', false], ['bodeguero', false], ['finanzas', false],

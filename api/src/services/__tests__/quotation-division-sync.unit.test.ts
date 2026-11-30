@@ -56,6 +56,7 @@ const quotationFixture = () => {
     id: 70, codigo: 'COT-26-1', workOrderId: null as number | null,
     clientId: 1, vehicleId: null, asesorId: 5, estadoPago: 'por_pagar',
     subtotal: 10000, total: 10000, pagado: 0, notas: null, archivedAt: null,
+    photoStorageKeys: [],
     descuentoTipo: null, descuentoValor: 0, formaPago: 'transferencia', validezDias: 5,
     createdAt: new Date(), updatedAt: new Date(), items: [] as QuotationItem[],
     update: vi.fn(async (payload: object) => Object.assign(quotation, payload)),

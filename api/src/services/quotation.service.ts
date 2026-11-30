@@ -133,6 +133,7 @@ export interface QuotationPublic {
   dpSizeId: string | null;
   dpVehicleRef: string | null;
   fotoUrl: string | null;
+  fotoUrls: string[];
   asesorId: number | null;
   estadoPago: QuotationStatus;
   subtotal: number;
@@ -247,6 +248,9 @@ const toQuotationPublic = (quotation: Quotation): QuotationPublic => ({
   dpSizeId: quotation.dpSizeId ?? null,
   dpVehicleRef: quotation.dpVehicleRef ?? null,
   fotoUrl: quotation.fotoStorageKey ? `/api/quotations/${quotation.id}/foto` : null,
+  fotoUrls: quotation.photoStorageKeys.map((_, index) =>
+    index === 0 ? `/api/quotations/${quotation.id}/foto` : `/api/quotations/${quotation.id}/fotos/${index + 1}`,
+  ),
   asesorId: quotation.asesorId,
   estadoPago: quotation.estadoPago,
   archivedAt: quotation.archivedAt ?? null,
@@ -868,14 +872,15 @@ export const getQuotationInspectionPhoto = async (
   return getInspectionPhoto(quotation.workOrderId, slot);
 };
 
-export const getQuotationPhoto = async (id: number, userId: number): Promise<Buffer> => {
+export const getQuotationPhoto = async (id: number, userId: number, photoNumber: number): Promise<Buffer> => {
   const scope = await getSalesScope(userId);
   const quotation = await Quotation.findOne({
-    attributes: ['id', 'fotoStorageKey'],
+    attributes: ['id', 'fotoStorageKey', 'fotosAdicionalesStorageKeys'],
     where: { id, ...quotationWhere(scope) } as WhereOptions<InferAttributes<Quotation>>,
   });
-  if (!quotation?.fotoStorageKey) throw ApiError.notFound('Foto de la cotización no encontrada');
-  return readStoredFile(quotation.fotoStorageKey, 'Foto de la cotización no encontrada');
+  const key = quotation?.photoStorageKeys[photoNumber - 1];
+  if (!key) throw ApiError.notFound('Foto de la cotización no encontrada');
+  return readStoredFile(key, 'Foto de la cotización no encontrada');
 };
 
 const storeQuotationPhoto = async (file: Express.Multer.File): Promise<string> => {
@@ -891,7 +896,7 @@ const storeQuotationPhoto = async (file: Express.Multer.File): Promise<string> =
       .webp({ quality: 85 })
       .toBuffer();
   } catch {
-    throw ApiError.badRequest('La foto adjunta no es válida o está dañada');
+    throw ApiError.badRequest(`La foto «${file.originalname}» no es válida o está dañada`);
   }
 
   const key = `quotations/photos/${randomUUID()}.webp`;
@@ -899,12 +904,28 @@ const storeQuotationPhoto = async (file: Express.Multer.File): Promise<string> =
   return key;
 };
 
+const removeUncommittedPhotos = (keys: string[]) =>
+  Promise.all(keys.map((key) => removeStoredFile(key, false)));
+
+const storeQuotationPhotos = async (photos: Express.Multer.File[]): Promise<string[]> => {
+  const keys: string[] = [];
+  try {
+    for (const photo of photos) {
+      keys.push(await storeQuotationPhoto(photo));
+    }
+  } catch (error) {
+    await removeUncommittedPhotos(keys);
+    throw error;
+  }
+  return keys;
+};
+
 export const createQuotation = async (
   data: CreateQuotationInput,
   asesorId: number,
-  photo?: Express.Multer.File,
+  photos: Express.Multer.File[] = [],
 ): Promise<QuotationPublic> => {
-  const fotoStorageKey = photo ? await storeQuotationPhoto(photo) : null;
+  const photoKeys = await storeQuotationPhotos(photos);
   const result = await sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED }, async (transaction) => {
     let clientId = data.clientId ?? null;
     let vehicleId = data.vehicleId ?? null;
@@ -960,7 +981,8 @@ export const createQuotation = async (
         dpBodyTypeId,
         dpSizeId,
         dpVehicleRef,
-        fotoStorageKey,
+        fotoStorageKey: photoKeys[0] ?? null,
+        fotosAdicionalesStorageKeys: photoKeys.length > 1 ? photoKeys.slice(1) : null,
         asesorId,
         estadoPago: 'por_pagar',
         subtotal: pricing.subtotal,
@@ -991,7 +1013,7 @@ export const createQuotation = async (
     await enqueueCustomerEmail({ kind: 'quotation', entityId: quotation.id, userId: asesorId, dedupeKey: `created:quotation:${quotation.id}`, target: { recipient: emailClient?.email ?? null, name: emailClient?.nombre ?? 'Cliente', code: quotation.codigo } }, transaction);
     return { quotationId: quotation.id, codigo, total, workOrderId: data.workOrderId ?? null };
   }).catch(async (error: unknown) => {
-    if (fotoStorageKey) await removeStoredFile(fotoStorageKey, false);
+    await removeUncommittedPhotos(photoKeys);
     throw error;
   });
 

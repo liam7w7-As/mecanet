@@ -85,7 +85,9 @@ describe('PurchasesPage', () => {
 
     const summary = within(screen.getByRole('region', { name: 'Resumen de compras' }));
     expect(summary.getByText('Compras')).toBeInTheDocument();
-    expect(summary.getByText('IVA 19%')).toBeInTheDocument();
+    expect(summary.getByText('Total comprado')).toBeInTheDocument();
+    expect(summary.queryByText('Neto')).not.toBeInTheDocument();
+    expect(summary.queryByText('IVA 19%')).not.toBeInTheDocument();
 
     expect(screen.getByRole('link', { name: 'Ver compra COMP-000007' })).toHaveAttribute('href', '/purchases/7');
     expect(screen.getByRole('link', { name: 'Ver comprobante de COMP-000007' })).toHaveAttribute(

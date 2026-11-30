@@ -53,69 +53,76 @@
 .workspace-purchases .purchases-metrics > article > div > p { color: #7185a3; font-size: 11px; font-weight: 500; text-transform: none; letter-spacing: 0; }
 .workspace-purchases .purchases-metrics > article > p.text-2xl { color: #294d7b; font-size: clamp(20px, 2.1vw, 27px); font-weight: 600; letter-spacing: -.7px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .workspace-purchases .purchases-metrics > article > p:last-child { font-size: 11px; line-height: 1.6; }
-.workspace-purchases .purchases-register { min-width: 0; border: 0; border-radius: 22px; box-shadow: none; }
-.workspace-purchases .purchases-toolbar { padding: 18px 20px; border-color: #edf1f7; }
-.workspace-purchases .purchases-filter-grid { grid-template-columns: minmax(200px, 2fr) repeat(3, minmax(120px, 1fr)); gap: 10px; }
+.workspace-purchases.purchases-board { gap: 16px; }
+.workspace-purchases.purchases-board .purchases-metrics > article { padding: 14px 16px; }
+.workspace-purchases.purchases-board .purchases-metrics > article > p.text-2xl { margin-top: 6px; font-size: 22px; }
+.workspace-purchases.purchases-board > header.purchases-heading { min-height: 0; }
+.workspace-purchases .purchases-register { min-width: 0; border: 1px solid #e3ebf5; border-radius: 18px; background: #fff; box-shadow: none; overflow: hidden; }
+.workspace-purchases .purchases-toolbar { padding: 14px 16px; border-color: #edf1f7; background: #f8fafd; }
+.workspace-purchases .purchases-filter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .workspace-purchases .purchases-filter-grid > label { min-width: 0; }
 .workspace-purchases .purchases-filter-caption { display: block; margin-bottom: 6px; color: #8296b3; font-size: 10px; font-weight: 500; }
-.workspace-purchases .purchases-filter-grid > label:nth-last-child(-n+2) { grid-column: span 2; }
-.workspace-purchases .purchases-filter-grid :is(input, select) { height: 42px; min-width: 0; border: 1px solid #e4eaf3; border-radius: 12px; background: #f8faff; color: #526f95; font-size: 12px; }
-.workspace-purchases .purchases-search > svg { top: 13px; }
+.workspace-purchases .purchases-filter-grid > .purchases-search { grid-column: span 2; }
+.workspace-purchases .purchases-filter-grid :is(input, select) { height: 40px; min-width: 0; border: 1px solid #e4eaf3; border-radius: 10px; background: #fff; color: #526f95; font-size: 12px; }
+.workspace-purchases .purchases-search > svg { top: 12px; }
 .workspace-purchases .purchases-search input { padding-left: 37px; }
-.workspace-purchases .purchases-table-frame { overflow: hidden; }
-.workspace-purchases .purchases-table { display: block; width: 100%; min-width: 0; }
-.workspace-purchases .purchases-table > thead {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+.workspace-purchases .purchases-table-frame { max-height: min(56vh, 520px); overflow: auto; overscroll-behavior: contain; }
+.workspace-purchases .purchases-table { display: table; width: 100%; min-width: 1040px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.workspace-purchases .purchases-table > thead { position: sticky; top: 0; z-index: 3; }
+.workspace-purchases .purchases-table > thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 11px 12px;
+  border-bottom: 1px solid #dfe7f1;
+  background: #f2f6fb;
+  color: #6b83a4;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
   white-space: nowrap;
 }
-.workspace-purchases .purchases-table > tbody { display: block; width: 100%; }
-.workspace-purchases .purchases-table tbody > tr:has(> td[colspan]) { display: block; width: 100%; }
-.workspace-purchases .purchases-table td[colspan] { display: block; width: 100%; text-align: center; }
-.workspace-purchases .purchases-table .purchases-record {
-  display: grid;
-  grid-template-columns: minmax(105px, .8fr) minmax(140px, 1.2fr) minmax(120px, 1fr) minmax(115px, .9fr) 95px;
-  grid-template-areas: 'code supplier association total actions' 'date document document payment state';
-  align-items: center;
-  gap: 12px 16px;
-  padding: 20px;
-  border: 0;
-  border-bottom: 1px solid #edf1f7;
-}
+.workspace-purchases .purchases-table > thead th:first-child,
+.workspace-purchases .purchases-table .purchases-record > td:first-child { position: sticky; left: 0; z-index: 2; background: #fff; }
+.workspace-purchases .purchases-table > thead th:first-child { z-index: 4; background: #f2f6fb; }
+.workspace-purchases .purchases-table > tbody { display: table-row-group; width: 100%; }
+.workspace-purchases .purchases-table .purchases-record { display: table-row; background: #fff; }
 .workspace-purchases .purchases-table .purchases-record:hover,
 .workspace-purchases .purchases-table .purchases-record:focus-within { background: #f8faff; }
-.workspace-purchases .purchases-table .purchases-record > td {
-  display: block;
+.workspace-purchases .purchases-table .purchases-record:hover > td,
+.workspace-purchases .purchases-table .purchases-record:focus-within > td { background: #f8faff; }
+.workspace-purchases .purchases-table td {
+  display: table-cell;
   min-width: 0;
-  max-width: none;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  padding: 11px 12px;
+  border-bottom: 1px solid #edf1f7;
+  background: #fff;
   font-size: 12px;
+  line-height: 1.45;
   overflow-wrap: anywhere;
-  white-space: normal;
+  vertical-align: middle;
 }
-.workspace-purchases .purchases-table .purchases-record > td::before { display: none; }
-.workspace-purchases .purchases-table td[data-label=Compra] { grid-area: code; }
-.workspace-purchases .purchases-table td[data-label=Registro] { grid-area: date; color: #8b9db8; font-size: 11px; }
-.workspace-purchases .purchases-table td[data-label=Proveedor] { grid-area: supplier; }
-.workspace-purchases .purchases-table td[data-label=Comprobante] { grid-area: document; }
-.workspace-purchases .purchases-table td[data-label=Asociación] { grid-area: association; }
-.workspace-purchases .purchases-table td[data-label=Pago] { grid-area: payment; }
-.workspace-purchases .purchases-table td[data-label=Total] { grid-area: total; text-align: left; }
-.workspace-purchases .purchases-table td[data-label=Estado] { grid-area: state; justify-self: end; }
-.workspace-purchases .purchases-table td[data-label=Acciones] { grid-area: actions; }
+.workspace-purchases .purchases-table td[colspan] { text-align: center; }
+.workspace-purchases .purchases-table th:nth-child(1) { width: 120px; }
+.workspace-purchases .purchases-table th:nth-child(2) { width: 110px; }
+.workspace-purchases .purchases-table th:nth-child(3) { width: 140px; }
+.workspace-purchases .purchases-table th:nth-child(4) { width: 150px; }
+.workspace-purchases .purchases-table th:nth-child(5) { width: 110px; }
+.workspace-purchases .purchases-table th:nth-child(6) { width: 100px; }
+.workspace-purchases .purchases-table th:nth-child(7) { width: 130px; }
+.workspace-purchases .purchases-table th:nth-child(8) { width: 100px; }
+.workspace-purchases .purchases-table th:nth-child(9) { width: 80px; }
 .workspace-purchases .purchases-table td[data-label=Compra] > a { color: #294d7b; font-family: inherit; font-size: 13px; font-weight: 600; }
-.workspace-purchases .purchases-table td[data-label=Proveedor] > span:first-child { color: #31557f; font-weight: 500; white-space: normal; overflow: visible; }
-.workspace-purchases .purchases-table td[data-label=Comprobante] > span { display: inline; color: #7185a3; font-size: 11px; font-weight: 400; }
+.workspace-purchases .purchases-table td[data-label=Registro],
+.workspace-purchases .purchases-table td[data-label=Comprobante] { color: #7185a3; font-size: 11px; }
+.workspace-purchases .purchases-table td[data-label=Proveedor] > span:first-child { color: #31557f; font-weight: 500; }
+.workspace-purchases .purchases-table td[data-label=Comprobante] > span { display: inline; }
 .workspace-purchases .purchases-table td[data-label=Comprobante] > span + span::before { content: ' · '; }
-.workspace-purchases .purchases-table td[data-label=Total] > span:first-child { color: #294d7b; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.workspace-purchases .purchases-table td[data-label=Acciones] a { min-height: 38px; border: 0; border-radius: 10px; background: #f0f4fa; color: #6684ad; font-size: 11px; }
+.workspace-purchases .purchases-table td[data-label='Precio de compra'] > span { color: #1d396a; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.workspace-purchases .purchases-table td[data-label=Acciones] a { min-height: 34px; border: 0; border-radius: 9px; background: #f0f4fa; color: #6684ad; font-size: 11px; }
 .workspace-purchases .purchases-table td[data-label=Acciones] a:hover { background: #e3ecf8; color: #294d7b; }
-.workspace-purchases .purchases-table td[data-label=Estado] > span { gap: 4px; padding: 5px 7px; border-radius: 8px; font-size: 10px; font-weight: 500; }
+.workspace-purchases .purchases-table td[data-label=Estado] > span { gap: 4px; padding: 4px 6px; border-radius: 7px; font-size: 10px; font-weight: 500; }
 .workspace-purchases .purchases-table td[data-label=Pago] > span { font-size: 11px; font-weight: 500; }
 .workspace-purchases .purchases-table td[data-label=Pago] > span + span { font-size: 9px; text-transform: none; }
 
@@ -199,9 +206,8 @@
 .purchases-suppliers-dialog :is(button, input):focus-visible { outline: 2px solid #91aed6; outline-offset: 3px; }
 
 @media (max-width: 1100px) {
-  .workspace-purchases .purchases-filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .workspace-purchases .purchases-filter-grid > label:nth-last-child(-n+2) { grid-column: auto; }
-  .workspace-purchases .purchases-table .purchases-record { grid-template-columns: minmax(80px, .7fr) minmax(120px, 1.2fr) minmax(90px, .8fr) minmax(90px, .8fr) 85px; gap: 12px; padding: 16px; }
+  .workspace-purchases .purchases-filter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .workspace-purchases .purchases-table-frame { max-height: min(52vh, 460px); }
   .workspace-purchases .purchases-heading-actions { margin-left: 0; }
   .workspace-purchases > header.purchases-heading { flex-wrap: wrap; }
 }
@@ -213,21 +219,19 @@
   .workspace-purchases .purchases-heading-actions > .primary-button { flex: 1 1 130px; }
   .workspace-purchases .purchases-metrics > article { padding: 16px; }
   .workspace-purchases .purchases-metrics > article > p.text-2xl { font-size: 22px; }
-  .workspace-purchases .purchases-toolbar { padding: 14px; }
-  .workspace-purchases .purchases-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .workspace-purchases .purchases-filter-grid > .purchases-search,
-  .workspace-purchases .purchases-filter-grid > label:nth-child(4) { grid-column: 1 / -1; }
-  .workspace-purchases .purchases-table .purchases-record {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: 'code actions' 'supplier supplier' 'association date' 'document document' 'payment total' 'state state';
-    gap: 12px 14px;
-    padding: 18px;
-  }
-  .workspace-purchases .purchases-table .purchases-record > td { display: block; text-align: left; }
-  .workspace-purchases .purchases-table td[data-label=Estado] { justify-self: start; }
-  .workspace-purchases .purchases-table td[data-label=Total] { text-align: right; }
-  .workspace-purchases .purchases-table td[data-label=Compra] > a { font-size: 14px; }
-  .workspace-purchases .purchases-table td[data-label=Acciones] a { min-height: 42px; }
+  .workspace-purchases .purchases-toolbar { padding: 12px; }
+  .workspace-purchases.purchases-board .purchases-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .workspace-purchases.purchases-board .purchases-metrics > article { padding: 11px 12px; }
+  .workspace-purchases.purchases-board .purchases-metrics > article > p.text-2xl { margin-top: 4px; font-size: 20px; }
+  .workspace-purchases.purchases-board .purchases-metrics > article > p:last-child { font-size: 10px; }
+  .workspace-purchases .purchases-table-frame { max-height: min(50vh, 400px); }
+  .workspace-purchases .purchases-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .workspace-purchases .purchases-filter-grid > .purchases-search { grid-column: 1 / -1; }
+  .workspace-purchases .purchases-filter-grid > .purchases-date-filter { grid-column: span 1; }
+  .workspace-purchases .purchases-table td,
+  .workspace-purchases .purchases-table > thead th { padding-inline: 10px; }
+  .workspace-purchases .purchases-table td[data-label=Compra] > a { font-size: 13px; }
+  .workspace-purchases .purchases-table td[data-label=Acciones] a { min-height: 40px; }
   .workspace-purchases.purchases-create :is(input:not([type=checkbox]):not([type=file]), select, textarea),
   .workspace-purchases .purchases-filter-grid :is(input, select),
   .purchases-form-dialog :is(input:not([type=checkbox]):not([type=file]), select, textarea),
@@ -253,16 +257,9 @@
 
 /* The sidebar also reduces the available content width on smaller tablets. */
 @container workspace (max-width: 720px) {
-  .workspace-purchases .purchases-table .purchases-record {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: 'code actions' 'supplier supplier' 'association date' 'document document' 'payment total' 'state state';
-    gap: 12px 14px;
-    padding: 18px;
-  }
-  .workspace-purchases .purchases-table .purchases-record > td { display: block; text-align: left; }
-  .workspace-purchases .purchases-table td[data-label=Estado] { justify-self: start; }
-  .workspace-purchases .purchases-table td[data-label=Total] { text-align: right; }
+  .workspace-purchases .purchases-table th:nth-child(1) { width: 140px; }
+  .workspace-purchases .purchases-table th:nth-child(9) { width: 96px; }
   .workspace-purchases .purchases-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .workspace-purchases .purchases-filter-grid > .purchases-search,
-  .workspace-purchases .purchases-filter-grid > label:nth-child(4) { grid-column: 1 / -1; }
+  .workspace-purchases .purchases-filter-grid > .purchases-search { grid-column: 1 / -1; }
+  .workspace-purchases .purchases-filter-grid > .purchases-date-filter { grid-column: span 1; }
 }

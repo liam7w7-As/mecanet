@@ -11,7 +11,6 @@ import {
   AlertCircle,
   Ban,
   Check,
-  Landmark,
   Plus,
   ReceiptText,
   Search,
@@ -149,7 +148,7 @@ export const PurchasesPage = () => {
           className={ledger === value ? 'primary-button' : 'secondary-button'} onClick={() => setLedger(value)}>{ledgerLabel[value]}</button>)}
       </div>
 
-      <section className="purchases-metrics grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resumen de compras">
+      <section className="purchases-metrics grid gap-3 sm:grid-cols-2" aria-label="Resumen de compras">
         <article className="rounded-xl border border-brand-line bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-brand-muted">
@@ -160,28 +159,6 @@ export const PurchasesPage = () => {
             </span>
           </div>
           <p className="mt-2 text-2xl font-bold text-brand-primaryInk">{summary?.count ?? 0}</p>
-        </article>
-        <article className="rounded-xl border border-brand-line bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-brand-muted">Neto</p>
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-mintPale text-brand-mintInk">
-              <Landmark className="h-4 w-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="mt-2 text-2xl font-bold text-brand-primaryInk">
-            {formatClp(summary?.neto ?? 0)}
-          </p>
-        </article>
-        <article className="rounded-xl border border-brand-line bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-brand-muted">IVA 19%</p>
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-goldPale text-brand-goldInk">
-              <ReceiptText className="h-4 w-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="mt-2 text-2xl font-bold text-brand-primaryInk">
-            {formatClp(summary?.iva ?? 0)}
-          </p>
         </article>
         <article className="rounded-xl border border-brand-line bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between gap-2">
@@ -274,8 +251,8 @@ export const PurchasesPage = () => {
                 ))}
               </select>
             </label>
-            <label>
-              <span className="purchases-filter-caption">Fecha de registro desde</span>
+            <label className="purchases-date-filter">
+              <span className="purchases-filter-caption">Desde</span>
               <input
                 type="date"
                 value={fechaDesde}
@@ -285,8 +262,8 @@ export const PurchasesPage = () => {
                 aria-label="Fecha de registro desde"
               />
             </label>
-            <label>
-              <span className="purchases-filter-caption">Fecha de registro hasta</span>
+            <label className="purchases-date-filter">
+              <span className="purchases-filter-caption">Hasta</span>
               <input
                 type="date"
                 value={fechaHasta}
@@ -322,7 +299,7 @@ export const PurchasesPage = () => {
                 <th role="columnheader" className="px-4 py-3 font-semibold">Comprobante</th>
                 <th role="columnheader" className="px-4 py-3 font-semibold">Asociación</th>
                 <th role="columnheader" className="px-4 py-3 font-semibold">Pago</th>
-                <th role="columnheader" className="px-4 py-3 text-right font-semibold">Total</th>
+                <th role="columnheader" className="px-4 py-3 text-right font-semibold">Precio de compra</th>
                 <th role="columnheader" className="px-4 py-3 font-semibold">Estado</th>
                 <th role="columnheader" className="px-4 py-3 text-right font-semibold">Acciones</th>
               </tr>
@@ -436,12 +413,9 @@ export const PurchasesPage = () => {
                           </span>
                         )}
                       </td>
-                      <td role="cell" data-label="Total" className="whitespace-nowrap px-4 py-3 text-right">
+                      <td role="cell" data-label="Precio de compra" className="whitespace-nowrap px-4 py-3 text-right">
                         <span className="block font-semibold text-brand-primaryInk">
                           {formatClp(purchase.total)}
-                        </span>
-                        <span className="block text-[11px] text-brand-muted">
-                          Neto {formatClp(purchase.neto)}
                         </span>
                       </td>
                       <td role="cell" data-label="Estado" className="px-4 py-3">

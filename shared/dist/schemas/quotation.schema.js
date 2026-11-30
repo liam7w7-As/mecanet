@@ -9,6 +9,7 @@ import { QUOTATION_STATUS } from '../constants/quotation-status.js';
 import { UNIT_MEASURES } from '../constants/unit-measures.js';
 import { calculateQuotationPricing, DISCOUNT_TYPES } from '../utils/quotation-pricing.js';
 export const QUOTATION_MAX_PHOTOS = 9;
+export const QUOTATION_ORIGINS = ['general', 'dp'];
 const optionalText = (maxLength) => {
     const schema = z.string().trim();
     return (maxLength ? schema.max(maxLength) : schema)
@@ -60,6 +61,7 @@ export const createQuotationSchema = z
     .object({
     ...commercialFields,
     workOrderId: nullablePositiveId,
+    origen: z.enum(QUOTATION_ORIGINS).optional(),
     clientId: nullablePositiveId,
     vehicleId: nullablePositiveId,
     dpBodyTypeId: optionalText(60),
@@ -107,6 +109,7 @@ export const quotationQuerySchema = paginationSchema
     vehicleId: z.coerce.number().int().positive().optional(),
     workOrderId: z.coerce.number().int().positive().optional(),
     workOrderLinked: booleanQueryParam.optional(),
+    origen: z.enum(QUOTATION_ORIGINS).optional(),
     archiveStatus: z.enum(['active', 'archived']).optional(),
     fechaDesde: z.string().date('fechaDesde debe ser una fecha YYYY-MM-DD válida').optional(),
     fechaHasta: z.string().date('fechaHasta debe ser una fecha YYYY-MM-DD válida').optional(),

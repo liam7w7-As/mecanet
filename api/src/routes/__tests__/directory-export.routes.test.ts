@@ -641,6 +641,8 @@ describe('Directory and inventory exports (API integration)', () => {
     const result = await excel(
       await download('fleet-vehicles', { search: 'DF90', page: 2, pageSize: 1 }),
     );
+    expect(result.headers[0]).toBe('N°');
+    expect(result.rows.map((row) => row['N°'])).toEqual([1, 2, 3]);
     expect(result.rows.map((row) => row.ID)).toEqual([fleet[0].id, fleet[2].id, fleet[1].id]);
     const expired = await excel(
       await download('fleet-vehicles', { search: 'DF90', vencimiento: 'vencido' }),
@@ -649,7 +651,7 @@ describe('Directory and inventory exports (API integration)', () => {
     const retired = await excel(
       await download('fleet-vehicles', { search: 'DF90', estado: 'dado_de_baja' }),
     );
-    expect(retired.rows.map((row) => row.ID)).toEqual([fleet[1].id]);
+    expect(retired.rows).toMatchObject([{ 'N°': 1, ID: fleet[1].id }]);
     expect(JSON.stringify(result.rows)).not.toContain(STORAGE);
   });
 

@@ -51,7 +51,7 @@ export const navigationGroups: NavigationGroup[] = [
     heading: 'Comercial',
     items: [
       { label: 'Cotizaciones', path: '/quotations', icon: ReceiptText, variant: 'slide-right', badge: 'quotations', permissions: [{ modulo: 'comercial', accion: 'read' }] },
-      { label: 'Cotización D&P', path: '/quotations/new-dp', icon: Sparkles, variant: 'pulse', permissions: [{ modulo: 'comercial', accion: 'create' }] },
+      { label: 'Cotizaciones D&P', path: '/quotations/dp', icon: Sparkles, variant: 'pulse', permissions: [{ modulo: 'comercial', accion: 'read' }, { modulo: 'comercial', accion: 'create' }] },
       { label: 'Clientes', path: '/clients', icon: Users, variant: 'hover-lift', permissions: [{ modulo: 'comercial', accion: 'read' }, { modulo: 'taller', accion: 'read' }] },
       { label: 'Catálogo', path: '/catalog', icon: BookOpen, variant: 'wiggle', permissions: [{ modulo: 'taller', accion: 'read' }, { modulo: 'comercial', accion: 'read' }] },
     ],
@@ -75,5 +75,7 @@ export const getNavigationGroups = (user: UserPublic | null): NavigationGroup[] 
     if (item.roles && !item.roles.includes(user.role)) return false;
     if (item.hiddenForRoles?.includes(user.role)) return false;
     return item.permissions.some((permission) => hasUserPermission(user, permission.modulo, permission.accion));
-  }),
+  }).map((item) => item.path === '/quotations/dp' && user && !hasUserPermission(user, 'comercial', 'read')
+    ? { ...item, path: '/quotations/new-dp' }
+    : item),
 })).filter((group) => group.items.length > 0);

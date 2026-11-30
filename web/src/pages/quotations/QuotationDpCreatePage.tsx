@@ -48,6 +48,7 @@ import { previewDpQuotationPricing, reclassifyDpQuotation } from '../../lib/dp-q
 import { dpQuotationRecoverySchema } from '../../lib/dp-quotation-recovery';
 import { getFieldErrors } from '../../lib/form-errors';
 import { formatClp } from '../../lib/formatters';
+import { hasUserPermission } from '../../lib/permissions';
 import { prepareQuotationPhotoUpload } from '../../lib/quotation-photo-upload';
 import { useAuthStore } from '../../stores/auth.store';
 import { notifySuccess } from '../../stores/toast.store';
@@ -73,6 +74,9 @@ function showSection(section: HTMLElement | null) {
 
 const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
+  const canReadQuotations = Boolean(user && hasUserPermission(user, 'comercial', 'read'));
+  const savedPath = (id: number) => canReadQuotations ? '/quotations/dp' : `/quotations/${id}`;
   const dpQuery = useDpConfiguration('catalog', true);
   const dpPreview = useDpQuotePreview();
   const createMutation = useCreateQuotationMutation();
@@ -181,7 +185,8 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
       if (draft.createdQuotationId) {
         submissionInFlight.current = true;
         setCreatedQuotationId(draft.createdQuotationId);
-        void recovery.clear().then(() => { if (mounted.current) navigate(`/quotations/${draft.createdQuotationId}`); });
+        const destination = savedPath(draft.createdQuotationId);
+        void recovery.clear().then(() => { if (mounted.current) navigate(destination); });
         return;
       }
       setSelectedVehicle(draft.selectedVehicle);
@@ -524,6 +529,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
 
     const parsed = createQuotationSchema.safeParse({
       ...commercial,
+      origen: 'dp',
       vehicleId: registeredVehicle.id,
       dpBodyTypeId: activeBody?.id ?? null,
       dpSizeId: activeSize?.id ?? null,
@@ -578,7 +584,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
       await recovery.clear();
       if (mounted.current) {
         notifySuccess(`Cotización D&P ${created.codigo} creada.`);
-        navigate(`/quotations/${created.id}`);
+        navigate(savedPath(created.id));
       }
     } catch (error) {
       submissionInFlight.current = false;
@@ -1318,7 +1324,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
             onClick={() => void handleCreateQuotation()}
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1d396a] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#003570] disabled:opacity-50"
           >
-            {createMutation.isPending ? (
+            {preparingPhotos || createMutation.isPending ? (
               <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
             ) : (
               <Save className="h-4 w-4" aria-hidden="true" />

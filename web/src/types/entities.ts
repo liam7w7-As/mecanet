@@ -524,6 +524,7 @@ export interface Quotation {
   dpBodyTypeId?: string | null;
   dpSizeId?: string | null;
   dpVehicleRef?: string | null;
+  origen?: import('@unithor/shared').QuotationOrigin;
   fotoUrl?: string | null;
   fotoUrls?: string[];
   asesorId: number | null;

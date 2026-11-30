@@ -152,4 +152,36 @@ describe('errorHandler middleware', () => {
       expect.stringContaining("SequelizeDatabaseError/ER_BAD_FIELD_ERROR: Unknown column 'WorkOrder.quality_approved_at'"));
     expect(res.jsonBody).toEqual({ error: { code: 'INTERNAL_SERVER_ERROR', message: 'Error interno del servidor' } });
   });
+
+  it.each([
+    ['Unexpected end of form', undefined],
+    ['Request closed', undefined],
+    ['read ECONNRESET', 'ECONNRESET'],
+  ])('convierte errores de carga multipart incompleta (%s) en 400 INCOMPLETE_UPLOAD', (errMessage, code) => {
+    const res = createMockRes();
+    const error = Object.assign(new Error(errMessage), code ? { code } : {});
+    const log = { error: vi.fn(), warn: vi.fn() };
+    res.locals.logger = log;
+    res.locals.requestId = 'upload-trunc-test';
+
+    errorHandler(error, mockReq, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.jsonBody).toEqual({
+      error: {
+        code: 'INCOMPLETE_UPLOAD',
+        message: 'La carga del archivo llegó incompleta. Reintenta el envío.',
+      },
+    });
+    expect(log.error).not.toHaveBeenCalled();
+    expect(log.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestId: 'upload-trunc-test',
+        statusCode: 400,
+        code: 'INCOMPLETE_UPLOAD',
+        cause: errMessage,
+      }),
+      'La carga del archivo llegó incompleta. Reintenta el envío.',
+    );
+  });
 });

@@ -559,7 +559,7 @@ export const FleetVehicleDetail = ({ vehicleId, showOwner = false, onClose }: Fl
                 <h3 className="text-sm font-bold text-brand-primaryInk">Documentos obligatorios</h3>
                 <p className="text-xs text-brand-muted">{requiredSummary.registered}/3 registrados · {requiredSummary.complete}/3 con archivo y vencimiento</p>
               </div>
-              <div className="grid min-w-0 gap-3 lg:grid-cols-3">
+              <div className="fleet-required-documents">
                 {FLEET_REQUIRED_DOCUMENTS.map(({ type, nombre }) => {
                   const documents = vehicle.documents.filter((document) => getFleetRequiredDocumentType(document.nombre) === type);
                   return <section key={type} aria-label={nombre} className="min-w-0 rounded-xl border border-brand-line bg-brand-pale/20 p-3">

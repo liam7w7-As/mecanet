@@ -441,7 +441,7 @@ export const buildOperationsExport: ExportBuilder = async (target, rawQuery, act
           ? 'con OT'
           : query.workOrderLinked === false
             ? 'sin OT'
-            : 'generales';
+            : query.origen === 'dp' ? '' : 'generales';
       const archive =
         query.archiveStatus === 'archived'
           ? ' archivadas'
@@ -449,7 +449,7 @@ export const buildOperationsExport: ExportBuilder = async (target, rawQuery, act
             ? ' activas'
             : '';
       return {
-        title: `Listado de cotizaciones ${scope}${archive}`,
+        title: `Listado de cotizaciones${query.origen === 'dp' ? ' D&P' : ''}${scope ? ' ' + scope : ''}${archive}`,
         filters: exportFilters(query),
         tables: [quotationsTable(rows)],
       };

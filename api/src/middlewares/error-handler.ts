@@ -5,6 +5,7 @@ import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 import { errorDiagnostic } from '../utils/error-diagnostic.js';
 import { logger } from '../utils/logger.js';
+import { isIncompleteMultipartError } from '../utils/upload-errors.js';
 
 import type { NextFunction, Request, Response } from 'express';
 import type { Logger } from 'pino';
@@ -58,6 +59,10 @@ export const errorHandler = (
       field: e.path ?? undefined,
       message: e.message,
     }));
+  } else if (isIncompleteMultipartError(err)) {
+    statusCode = 400;
+    code = 'INCOMPLETE_UPLOAD';
+    message = 'La carga del archivo llegó incompleta. Reintenta el envío.';
   } else if (err instanceof Error) {
     if (env.NODE_ENV === 'development') {
       message = err.message || message;
@@ -78,6 +83,12 @@ export const errorHandler = (
       `${message} [${req.method} ${req.path ?? req.originalUrl}; ref=${res.locals.requestId ?? 'sin-id'}] ${errorDiagnostic(err)}`,
     );
   } else {
+    const uploadFailureCause =
+      typeof res.locals.uploadFailureCause === 'string'
+        ? res.locals.uploadFailureCause
+        : isIncompleteMultipartError(err)
+          ? err.message
+          : undefined;
     log.warn(
       {
          requestId: res.locals.requestId,
@@ -85,6 +96,9 @@ export const errorHandler = (
          path: req.path,
          statusCode,
          code,
+         ...(uploadFailureCause
+           ? { cause: uploadFailureCause, contentLength: req.headers?.['content-length'] }
+           : {}),
       },
       message,
     );

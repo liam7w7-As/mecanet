@@ -165,17 +165,28 @@
 .vehicle-profile > .reference-dialog-footer > .secondary-button { min-height: 38px; margin-left: auto; padding: 9px 18px; border: 0; border-radius: 12px; background: #eff4fb; color: #7290b5; font-size: 12px; font-weight: 500; }
 .vehicle-profile .fleet-documents-heading h2 { font-size: 14px; color: #5d7da5; }
 .vehicle-profile .fleet-documents-heading .secondary-button { min-height: 38px; border: 0; border-radius: 12px; background: #fff; color: #5d7da5; font-size: 12px; font-weight: 500; }
-.vehicle-profile .fleet-document-row { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 10px 16px; min-width: 0; margin-top: 8px; padding: 14px; border: 0; border-radius: 12px; background: #fff; box-shadow: none; }
+.vehicle-profile .fleet-required-documents { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); align-items: start; gap: 12px; }
+.vehicle-profile .fleet-document-list { container: fleet-documents / inline-size; }
+.vehicle-profile .fleet-document-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px 16px; min-width: 0; margin-top: 8px; padding: 14px; border: 0; border-radius: 12px; background: #fff; box-shadow: none; }
 .vehicle-profile .fleet-document-row-heading { min-width: 0; align-items: center; }
-.vehicle-profile .fleet-document-row-dates { min-width: 0; margin: 0; padding: 0; border-radius: 0; background: transparent; align-items: center; }
+.vehicle-profile .fleet-document-row-heading > div:first-child { flex-basis: 100%; }
+.vehicle-profile .fleet-document-row-dates { min-width: 0; margin: 0; padding: 8px 10px; border-radius: 9px; background: #f5f8fc; align-items: start; }
 .vehicle-profile .fleet-document-row-dates p > span:first-child { color: #98abc4; font-size: 10px; text-transform: none; }
 .vehicle-profile .fleet-document-row-dates p > span:last-child { color: #5d7da5; font-size: 12px; }
 .vehicle-profile .fleet-document-row-actions { grid-column: 1 / -1; margin-top: 0; gap: 6px; padding-top: 9px; border-color: #edf1f7; }
+.vehicle-profile .fleet-document-row-actions > span:first-child { flex-basis: 100%; }
 .vehicle-profile .fleet-document-row-actions > :is(button, a) { display: inline-flex; gap: 5px; min-height: 34px; height: auto; padding: 7px 10px; border: 0; border-radius: 9px; background: #f1f5fb; color: #6b88ad; font-size: 11px; font-weight: 500; }
 .vehicle-profile .fleet-document-row-actions > :is(button, a):hover { background: #e5edf9; color: #1d396a; }
 .vehicle-profile .fleet-document-row-actions > :is(button, a):focus-visible { outline: 2px solid #91b2dc; outline-offset: 2px; }
 .vehicle-profile .fleet-document-row-actions > button:last-child:has(svg.lucide-trash2) { color: #af6d78; }
 .vehicle-profile .fleet-document-row-notes { grid-column: 1 / -1; min-width: 0; margin-top: 0; padding-top: 8px; color: #8b9fba; font-size: 11px; }
+
+@container fleet-documents (min-width: 530px) {
+  .vehicle-profile .fleet-document-row { grid-template-columns: minmax(0, 1fr) 210px; }
+  .vehicle-profile .fleet-document-row-heading > div:first-child { flex-basis: auto; }
+  .vehicle-profile .fleet-document-row-dates { padding: 0; background: transparent; align-items: center; }
+  .vehicle-profile .fleet-document-row-actions > span:first-child { flex-basis: 0; }
+}
 .reference-dialog.fleet-document-versions-dialog { display: flex; flex-direction: column; width: min(100%, 680px); max-width: 680px; min-height: 0; overflow: hidden; }
 .fleet-document-versions-dialog .fleet-document-versions-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 22px 18px; background: #f5f7fb; scrollbar-width: thin; }
 .fleet-document-versions-dialog .fleet-document-current-version { margin-top: 12px; padding: 14px; border: 0; border-radius: 12px; background: #fff; }
@@ -248,9 +259,7 @@
   .vehicle-profile :is(.vehicle-profile-owner, .vehicle-profile-technical, .fleet-profile-technical) { padding: 13px; }
   .vehicle-profile .vehicle-profile-history-list { padding: 0 12px 14px; }
   .vehicle-profile .vehicle-profile-history-row { padding: 12px; }
-  .vehicle-profile .fleet-document-row { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; }
-  .vehicle-profile .fleet-document-row-dates { padding: 8px 10px; border-radius: 9px; background: #f5f8fc; }
-  .vehicle-profile .fleet-document-row-actions > span:first-child { flex-basis: 100%; }
+  .vehicle-profile .fleet-document-row { padding: 12px; }
   .vehicle-profile .fleet-document-row-actions > :is(button, a) { min-height: 38px; }
   .vehicle-profile > .reference-dialog-footer { padding: 10px 12px max(12px, env(safe-area-inset-bottom)); font-size: 10px; }
   .fleet-document-versions-dialog .fleet-document-versions-body { padding: 3px 14px 14px; }

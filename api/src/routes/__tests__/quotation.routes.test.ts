@@ -5,6 +5,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { sequelize } from '../../config/database.js';
+import { up as classifyQuotationOrigins } from '../../database/migrations/074-quotation-origin.js';
 import { app } from '../../main.js';
 import { Client } from '../../models/Client.js';
 import { Payment } from '../../models/Payment.js';
@@ -941,5 +942,31 @@ describe('Quotation Routes (E2E)', () => {
     } finally {
       await Promise.all(keys.map((key) => removeStoredFile(key, false)));
     }
+  });
+
+  it('separa la lista D&P de la general y recupera cotizaciones históricas del configurador', async () => {
+    const cookies = await loginAs('dev@unithor.local');
+    const marker = 'separacion-listado-dp';
+    const create = (data: { origen?: 'dp'; dpVehicleRef?: string }) => request(app).post('/api/quotations')
+      .set('Cookie', authCookie(cookies)).set('X-CSRF-Token', cookies.csrfToken)
+      .send({ vehicleId, notas: marker, items: [{ descripcion: 'Pulido', cantidad: 1, precioUnitario: 10000 }], ...data });
+    const dp = await create({ origen: 'dp', dpVehicleRef: 'ABCD-12' });
+    const general = await create({});
+    expect(dp.status).toBe(201);
+    expect(general.status).toBe(201);
+    const historical = await Quotation.create({
+      codigo: `COT-${TEST_YEAR}-9981`, clientId, notas: marker, dpVehicleRef: 'SUV de referencia',
+    });
+    await classifyQuotationOrigins(sequelize.getQueryInterface());
+    const list = (origen: string) => request(app)
+      .get('/api/quotations').query({ origen, search: marker }).set('Cookie', authCookie(cookies));
+    const dpList = await list('dp');
+    const generalList = await list('general');
+    expect(dpList.status).toBe(200);
+    expect(generalList.status).toBe(200);
+    expect(dpList.body.items.map((item: { id: number }) => item.id))
+      .toEqual(expect.arrayContaining([Number(dp.body.quotation.id), historical.id]));
+    expect(dpList.body.total).toBe(2);
+    expect(generalList.body.items).toMatchObject([{ id: general.body.quotation.id, origen: 'general' }]);
   });
 });

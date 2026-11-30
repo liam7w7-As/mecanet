@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { calculateDpWorkQuote, createDefaultDpConfiguration, dpQuoteInputSchema } from '@unithor/shared';
-import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getNavigationGroups } from '../../../components/layout/navigation';
@@ -63,11 +63,6 @@ const dpRecord = (): DpConfigurationRecord => ({
   lastEditor: null,
 });
 
-function QuotationDetail() {
-  const { id } = useParams();
-  return <div><span>Detalle COT</span><output data-testid="quotation-detail-id">{id}</output></div>;
-}
-
 const queryClients = new Set<QueryClient>();
 
 function renderPage() {
@@ -80,7 +75,7 @@ function renderPage() {
       <MemoryRouter initialEntries={['/quotations/new-dp']}>
         <Routes>
           <Route path="/quotations/new-dp" element={<QuotationDpCreatePage />} />
-          <Route path="/quotations/:id" element={<QuotationDetail />} />
+          <Route path="/quotations/dp" element={<h1>Cotizaciones D&amp;P</h1>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -190,7 +185,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
   it('expone Cotización D&P en el sidebar para comercial:create y respeta permisos', () => {
     const vendedorNav = getNavigationGroups(useAuthStore.getState().user);
     const comercialGroup = vendedorNav.find((g) => g.heading === 'Comercial');
-    expect(comercialGroup?.items.some((i) => i.label === 'Cotización D&P' && i.path === '/quotations/new-dp')).toBe(true);
+    expect(comercialGroup?.items.some((i) => i.label === 'Cotizaciones D&P' && i.path === '/quotations/dp')).toBe(true);
 
     const sinPermiso = {
       id: 9,
@@ -200,7 +195,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
       permissions: [{ modulo: 'almacen' as const, accion: 'read' as const }],
     };
     expect(hasRouteAccess(sinPermiso, APP_ROUTES.quotationDpCreate)).toBe(false);
-    expect(getNavigationGroups(sinPermiso).flatMap((g) => g.items).some((i) => i.path === '/quotations/new-dp')).toBe(false);
+    expect(getNavigationGroups(sinPermiso).flatMap((g) => g.items).some((i) => i.path === '/quotations/dp')).toBe(false);
   });
 
   it('busca por ubicación, abre el editor y vuelve al mapa sin perder la selección', async () => {
@@ -285,6 +280,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/quotations', expect.objectContaining({
       vehicleId: 21,
+      origen: 'dp',
       dpBodyTypeId: 'suv',
       dpSizeId: 'L',
       dpVehicleRef: 'ABCD12 Toyota RAV4',
@@ -294,7 +290,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
       ]),
     })));
     expect(vi.mocked(api.post).mock.lastCall?.[1]).not.toHaveProperty('clientId');
-    expect(await screen.findByText('Detalle COT')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Cotizaciones D&P' })).toBeInTheDocument();
   });
 
   it('permite cotizar D&P con vehículo registrado por patente', async () => {
@@ -356,7 +352,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     for (const name of expectedNames) expect(screen.getByText(name)).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Patente' })).toHaveValue('ABCD-12');
     fireEvent.click(screen.getByRole('button', { name: 'Emitir Cotización D&P' }));
-    await screen.findByText('Detalle COT');
+    await screen.findByRole('heading', { name: 'Cotizaciones D&P' });
 
     const requestBody: unknown = vi.mocked(api.post).mock.lastCall?.[1];
     expect(requestBody).toBeInstanceOf(FormData);
@@ -480,12 +476,11 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     expect(api.post).toHaveBeenCalledTimes(1);
   });
 
-  it('guarda la identidad emitida antes de borrar y recupera el detalle sin reemitir si falla la limpieza local', async () => {
+  it('recupera la lista D&P sin reemitir si falla la limpieza local', async () => {
     const page = await recoverDraft(recoveryDraft({ selectedVehicle: hatchback }));
     const clear = vi.spyOn(formRecovery, 'deleteFormDraft').mockRejectedValueOnce(new Error('Almacenamiento ocupado'));
     fireEvent.click(screen.getByRole('button', { name: 'Emitir Cotización D&P' }));
-    expect(await screen.findByText('Detalle COT')).toBeInTheDocument();
-    expect(screen.getByTestId('quotation-detail-id')).toHaveTextContent('99');
+    expect(await screen.findByRole('heading', { name: 'Cotizaciones D&P' })).toBeInTheDocument();
     expect((await readDraft())!.payload.createdQuotationId).toBe(99);
     expect(clear).toHaveBeenCalled();
     page.unmount();
@@ -494,7 +489,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     await screen.findByRole('button', { name: 'Recuperar formulario' });
     expect(api.post).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Recuperar formulario' }));
-    expect(await screen.findByTestId('quotation-detail-id')).toHaveTextContent('99');
+    expect(await screen.findByRole('heading', { name: 'Cotizaciones D&P' })).toBeInTheDocument();
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(await readDraft()).toBeNull();
   });

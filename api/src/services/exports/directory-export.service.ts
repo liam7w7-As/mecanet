@@ -196,6 +196,7 @@ export const buildDirectoryExport: ExportBuilder = async (target, query, actor) 
           'propietario',
         ],
       );
+      columns.unshift({ key: 'numero', header: 'N°', width: 7, kind: 'number', pdf: false });
       columns.push(
         { key: 'fechaBaja', header: 'Fecha de baja', kind: 'datetime', pdf: false },
         { key: 'documentos', header: 'Documentos', kind: 'number', pdf: false },
@@ -206,7 +207,8 @@ export const buildDirectoryExport: ExportBuilder = async (target, query, actor) 
       return dataset(
         'Vehículos de flota',
         columns,
-        items.map((item) => ({
+        items.map((item, index) => ({
+          numero: index + 1,
           id: item.id,
           patente: item.patente,
           codigoInterno: item.codigoInterno,

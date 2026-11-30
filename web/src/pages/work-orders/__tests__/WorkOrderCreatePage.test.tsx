@@ -265,4 +265,41 @@ describe('WorkOrderCreatePage vehicle validation', () => {
     expect(api.post).not.toHaveBeenCalled();
     expect(api.patch).not.toHaveBeenCalled();
   });
+
+  it('carga una D&P en Servicios y convierte la misma cotización con los datos de recepción', async () => {
+    const quote = { id: 42, codigo: 'COT-26-42', origen: 'dp', clientId: null, vehicleId: 4, workOrderId: null,
+      total: 30000, createdAt: '2026-11-12T10:00:00Z',
+      items: [{ id: 71, descripcion: 'Pulido cotizado', cantidad: 1, precioUnitario: 30000, unidadMedida: 'servicio', tipoLinea: 'estandar', estadoOperativo: 'pendiente' }] };
+    const baseGet = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((url, config) => {
+      if (url === '/quotations') return Promise.resolve({ data: { items: [quote], total: 1, totalPages: 1 } });
+      if (url === '/quotations/42') return Promise.resolve({ data: { quotation: quote } });
+      if (url === '/catalog') return Promise.resolve({ data: { items: [], total: 0 } });
+      return baseGet(url, config);
+    });
+    vi.mocked(api.post).mockResolvedValue({ data: { workOrder: { id: 43, codigo: 'OT-26-43' }, quotation: quote } });
+    await saveFormDraft(1, 'work-order:new', workOrderRecoverySchema.parse({
+      activeStep: 3, stepVersion: 2, client: person, contactClient: person, billingClient: person,
+      vehicle: savedVehicle, assignedMechanicId: null, kilometrajeIngreso: '12500', descripcion: 'Motivo ingresado en recepción',
+      fechaIngreso: '2026-11-12T10:00', fechaEntrega: '', items: [],
+      inspection: { nivelCombustible: '', llantaDelanteraIzquierda: '', llantaDelanteraDerecha: '',
+        llantaTraseraIzquierda: '', llantaTraseraDerecha: '', inventario: [], objetosValor: '', observaciones: '' },
+      photos: [], createdOrder: null, uploadedSlots: [],
+    }), 'dp-reception');
+    renderCreate();
+    fireEvent.click(await screen.findByRole('button', { name: 'Recuperar formulario' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Usar cotización COT-26-42' }));
+    expect(await screen.findByText('Pulido cotizado')).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/quotations', {
+      params: expect.objectContaining({ origen: 'dp', vehicleId: 4, workOrderLinked: false, archiveStatus: 'active' }),
+    });
+    expect(screen.getByRole('button', { name: '4. Servicios' })).toHaveAttribute('aria-current', 'step');
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar y crear orden' }));
+    const review = await screen.findByRole('dialog', { name: 'Confirmar recepción de OT' });
+    fireEvent.click(within(review).getByRole('button', { name: 'Confirmar y crear orden' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/quotations/42/convert-to-ot', expect.objectContaining({
+      vehicleId: 4, clientId: 7, kilometrajeIngreso: 12500, descripcion: 'Motivo ingresado en recepción',
+    })));
+    expect(api.post).not.toHaveBeenCalledWith('/work-orders', expect.anything());
+  });
 });

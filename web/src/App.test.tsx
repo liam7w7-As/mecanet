@@ -28,17 +28,17 @@ const authenticatedUser = {
 };
 
 const demoPrimaryPaths = ['/dashboard', '/work-orders', '/vehicles', '/purchases'];
-const adminMorePaths = ['/reports', '/work-orders/journal', '/work-orders/daily-report', '/warehouses', '/quotations', '/quotations/new-dp', '/clients', '/catalog', '/finance', '/users', '/settings'];
+const adminMorePaths = ['/reports', '/work-orders/journal', '/work-orders/daily-report', '/warehouses', '/quotations', '/quotations/dp', '/clients', '/catalog', '/finance', '/users', '/settings'];
 const mobileRoleCases: { role: Role; permissions?: PermissionDefinition[]; primary: string[]; more: string[] }[] = [
   { role: 'desarrollador', primary: demoPrimaryPaths, more: adminMorePaths },
   { role: 'admin', primary: demoPrimaryPaths, more: adminMorePaths },
   { role: 'jefe', primary: demoPrimaryPaths, more: adminMorePaths.filter((path) => path !== '/finance') },
-  { role: 'vendedor', primary: ['/dashboard', '/work-orders', '/vehicles', '/quotations'], more: ['/reports', '/warehouses', '/quotations/new-dp', '/clients', '/catalog'] },
-  { role: 'bodeguero', primary: demoPrimaryPaths, more: ['/reports', '/warehouses', '/quotations', '/clients', '/catalog'] },
-  { role: 'finanzas', primary: ['/dashboard', '/vehicles', '/purchases'], more: ['/reports', '/quotations', '/clients', '/catalog', '/finance'] },
+  { role: 'vendedor', primary: ['/dashboard', '/work-orders', '/vehicles', '/quotations'], more: ['/reports', '/warehouses', '/quotations/dp', '/clients', '/catalog'] },
+  { role: 'bodeguero', primary: demoPrimaryPaths, more: ['/reports', '/warehouses', '/quotations', '/quotations/dp', '/clients', '/catalog'] },
+  { role: 'finanzas', primary: ['/dashboard', '/vehicles', '/purchases'], more: ['/reports', '/quotations', '/quotations/dp', '/clients', '/catalog', '/finance'] },
   { role: 'mecanico', primary: ['/work-orders/mine', '/work-orders/journal'], more: [] },
-  { role: 'vendedor', permissions: [{ modulo: 'comercial', accion: 'read' }, { modulo: 'taller', accion: 'read' }], primary: ['/dashboard', '/work-orders', '/vehicles', '/quotations'], more: ['/reports', '/clients', '/catalog'] },
-  { role: 'vendedor', permissions: [{ modulo: 'comercial', accion: 'read' }], primary: ['/dashboard', '/vehicles', '/quotations'], more: ['/reports', '/clients', '/catalog'] },
+  { role: 'vendedor', permissions: [{ modulo: 'comercial', accion: 'read' }, { modulo: 'taller', accion: 'read' }], primary: ['/dashboard', '/work-orders', '/vehicles', '/quotations'], more: ['/reports', '/quotations/dp', '/clients', '/catalog'] },
+  { role: 'vendedor', permissions: [{ modulo: 'comercial', accion: 'read' }], primary: ['/dashboard', '/vehicles', '/quotations'], more: ['/reports', '/quotations/dp', '/clients', '/catalog'] },
   { role: 'bodeguero', permissions: [{ modulo: 'almacen', accion: 'read' }], primary: ['/warehouses'], more: ['/reports'] },
 ];
 

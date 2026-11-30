@@ -1339,6 +1339,7 @@ const createMirrorQuotation = async (
       workOrderId: workOrder.id,
       clientId: workOrder.clientId,
       vehicleId: workOrder.vehicleId,
+      origen: 'general',
       asesorId: userId,
       estadoPago: 'por_pagar',
       subtotal: pricing.subtotal,

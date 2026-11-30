@@ -54,6 +54,7 @@ import type {
   CreateQuotationInput,
   ItemOperationalStatus,
   QuotationItemInput,
+  QuotationOrigin,
   QuotationQueryInput,
   QuotationStatus,
   UpdateQuotationInput,
@@ -132,6 +133,7 @@ export interface QuotationPublic {
   dpBodyTypeId: string | null;
   dpSizeId: string | null;
   dpVehicleRef: string | null;
+  origen: QuotationOrigin;
   fotoUrl: string | null;
   fotoUrls: string[];
   asesorId: number | null;
@@ -247,6 +249,7 @@ const toQuotationPublic = (quotation: Quotation): QuotationPublic => ({
   dpBodyTypeId: quotation.dpBodyTypeId ?? null,
   dpSizeId: quotation.dpSizeId ?? null,
   dpVehicleRef: quotation.dpVehicleRef ?? null,
+  origen: quotation.origen ?? 'general',
   fotoUrl: quotation.fotoStorageKey ? `/api/quotations/${quotation.id}/foto` : null,
   fotoUrls: quotation.photoStorageKeys.map((_, index) =>
     index === 0 ? `/api/quotations/${quotation.id}/foto` : `/api/quotations/${quotation.id}/fotos/${index + 1}`,
@@ -776,6 +779,14 @@ export const listQuotations = async (
   if (query.vehicleId !== undefined) {
     where.vehicleId = query.vehicleId;
   }
+  if (query.origen === 'dp') {
+    where.origen = 'dp';
+  } else if (query.origen === 'general') {
+    where[Op.and] = [
+      ...(where[Op.and] ?? []),
+      { [Op.or]: [{ origen: 'general' }, { origen: { [Op.is]: null } }] },
+    ];
+  }
   if (query.workOrderId !== undefined) {
     where.workOrderId = query.workOrderId;
   } else if (query.workOrderLinked !== undefined) {
@@ -981,6 +992,7 @@ export const createQuotation = async (
         dpBodyTypeId,
         dpSizeId,
         dpVehicleRef,
+        origen: data.origen ?? 'general',
         fotoStorageKey: photoKeys[0] ?? null,
         fotosAdicionalesStorageKeys: photoKeys.length > 1 ? photoKeys.slice(1) : null,
         asesorId,

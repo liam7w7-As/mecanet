@@ -58,6 +58,10 @@ export const APP_ROUTES = {
     path: '/quotations/new-dp',
     requiredAnyPermission: [{ modulo: 'comercial', accion: 'create' }],
   },
+  quotationsDp: {
+    path: '/quotations/dp',
+    requiredAnyPermission: [{ modulo: 'comercial', accion: 'read' }],
+  },
   quotationConvert: {
     path: '/quotations/:quotationId/convert-to-ot',
     requiredAnyPermission: [{ modulo: 'comercial', accion: 'update' }, { modulo: 'taller', accion: 'create' }],

@@ -29,4 +29,19 @@ describe('Preparación de fotos de la cotización', () => {
     const original = { name: 'capó.jpg', file: new Blob([new ArrayBuffer(600_000)], { type: 'image/jpeg' }) };
     await expect(prepareQuotationPhotoUpload(original)).resolves.toBe(original);
   });
+
+  it('usa JPEG como respaldo si canvas no soporta WebP al comprimir', async () => {
+    const original = { name: 'puerta.PNG', file: new Blob([new ArrayBuffer(400_000)], { type: 'image/png' }) };
+    const pngFallback = new Blob([new ArrayBuffer(500_000)], { type: 'image/png' });
+    const jpeg = new Blob(['jpeg'], { type: 'image/jpeg' });
+    const bitmap = { width: 3200, height: 2400, close: vi.fn() };
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(bitmap));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback, type) => {
+      callback(type === 'image/jpeg' ? jpeg : pngFallback);
+    });
+
+    await expect(prepareQuotationPhotoUpload(original)).resolves.toEqual({ file: jpeg, name: 'puerta.jpg' });
+    expect(bitmap.close).toHaveBeenCalledOnce();
+  });
 });

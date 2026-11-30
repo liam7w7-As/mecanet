@@ -2,17 +2,11 @@ import { QUOTATION_MAX_PHOTOS } from '@unithor/shared';
 import multer, { MulterError } from 'multer';
 
 import { ApiError } from '../utils/ApiError.js';
+import { isIncompleteMultipartError } from '../utils/upload-errors.js';
 
 import type { RequestHandler } from 'express';
 
 const allowedMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const incompleteUploadErrors = new Set([
-  'Unexpected end of form',
-  'Unexpected end of file',
-  'Multipart: Boundary not found',
-  'Malformed part header',
-  'Request aborted',
-]);
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024, files: QUOTATION_MAX_PHOTOS, fields: 1 },
@@ -37,7 +31,8 @@ export const quotationPhotoUpload: RequestHandler = (req, res, next) => {
       }
       return next(ApiError.badRequest('No se pudieron leer las fotos o los datos de la cotización'));
     }
-    if (error instanceof Error && incompleteUploadErrors.has(error.message)) {
+    if (isIncompleteMultipartError(error)) {
+      res.locals.uploadFailureCause = error.message;
       return next(ApiError.badRequest(
         'La carga de fotos llegó incompleta. El borrador se conserva para reintentar.',
         undefined,

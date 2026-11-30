@@ -75,7 +75,7 @@ export const QuotationDetailPage = () => {
     <div className="commercial-detail-page min-w-0 space-y-5">
       <header className="commercial-record-header flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between" data-payment-status={summary?.estadoPago ?? quotation.estadoPago}>
         <div className="flex items-start gap-3">
-          <Link to="/quotations" className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-brand-line bg-white text-brand-muted transition-colors hover:bg-brand-pale" aria-label="Volver a cotizaciones">
+          <Link to={quotation.origen === 'dp' ? '/quotations/dp' : '/quotations'} className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-brand-line bg-white text-brand-muted transition-colors hover:bg-brand-pale" aria-label="Volver a cotizaciones">
             <AnimateIcon variant="slide-left" animateOnHover>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </AnimateIcon>
@@ -157,7 +157,7 @@ export const QuotationDetailPage = () => {
       </section>
 
       {showPaymentModal && <PaymentFormModal quotationId={quotation.id} codigo={quotation.codigo} saldoPendiente={availableBalance} onClose={() => setShowPaymentModal(false)} />}
-      {showEditModal && <QuotationEditModal quotation={quotation} onClose={() => setShowEditModal(false)} onSaved={() => navigate('/quotations')} />}
+      {showEditModal && <QuotationEditModal quotation={quotation} onClose={() => setShowEditModal(false)} onSaved={() => navigate(quotation.origen === 'dp' ? '/quotations/dp' : '/quotations')} />}
       {paymentToDelete && canDeletePayment && <FormDialog id="void-payment-title" title="Anular pago" code={quotation.codigo}
         context={formatClp(paymentToDelete.monto)} submitLabel="Anular pago" dirty={false}
         pending={deletePaymentMutation.isPending} onClose={() => setPaymentToDelete(null)}

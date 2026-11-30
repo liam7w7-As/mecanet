@@ -1,4 +1,4 @@
-import { QUOTATION_STATUS, type QuotationStatus, type DiscountType, type QuotationPaymentMethod } from '@unithor/shared';
+import { QUOTATION_STATUS, type QuotationStatus, type DiscountType, type QuotationOrigin, type QuotationPaymentMethod } from '@unithor/shared';
 import {
   AutoIncrement,
   BelongsTo,
@@ -140,6 +140,9 @@ export class Quotation extends Model<
 
   @Column({ type: DataType.STRING(140), allowNull: true })
   declare dpVehicleRef: CreationOptional<string | null>;
+
+  @Column({ type: DataType.STRING(12), allowNull: true })
+  declare origen: CreationOptional<QuotationOrigin | null>;
 
   @Column({ type: DataType.STRING(255), allowNull: true })
   declare fotoStorageKey: CreationOptional<string | null>;

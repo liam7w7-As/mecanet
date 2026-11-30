@@ -47,6 +47,7 @@ import VehicleFormModal from '../../components/vehicles/VehicleFormModal';
 import PendingInspectionPhotos from '../../components/work-orders/PendingInspectionPhotos';
 import { RECEPTION_PHOTO_GUIDES } from '../../components/work-orders/reception-photo-guides';
 import ReceptionBillingFields from '../../components/work-orders/ReceptionBillingFields';
+import ReceptionDpQuotations from '../../components/work-orders/ReceptionDpQuotations';
 import ReceptionPhotoCard from '../../components/work-orders/ReceptionPhotoCard';
 import WorkOrderItemsEditor from '../../components/work-orders/WorkOrderItemsEditor';
 import WorkOrderPrefillModal from '../../components/work-orders/WorkOrderPrefillModal';
@@ -80,7 +81,7 @@ import type { EditableWorkOrderItem } from '../../components/work-orders/WorkOrd
 import type { WorkOrderPrefillData } from '../../components/work-orders/WorkOrderPrefillModal';
 import type { ReceptionStep as StepIndex } from '../../components/work-orders/WorkOrderReceptionNavigation';
 import type { WorkOrderRecovery } from '../../lib/form-recovery.schemas';
-import type { Client, QuickSearchClient, QuickSearchVehicle, Vehicle } from '../../types/entities';
+import type { Client, QuickSearchClient, QuickSearchVehicle, Quotation, Vehicle } from '../../types/entities';
 import type {
   FuelLevel,
   TireCondition,
@@ -95,6 +96,33 @@ type ClientOption = Pick<
 > &
   Partial<Pick<Client, 'region' | 'comuna'>>;
 type ClientModalTarget = 'primary' | 'contact' | 'billing';
+
+const quotationReceptionItems = (quotation: Quotation): EditableWorkOrderItem[] =>
+  (quotation.items ?? []).map((item) => ({
+    key: `quotation-item-${item.id}`,
+    id: item.id,
+    catalogItemId: item.catalogItemId,
+    catalogTipo: item.tipoLinea,
+    catalogStock: null,
+    division: item.division ?? undefined,
+    subtipo: item.subtipo ?? undefined,
+    descripcion: item.descripcion,
+    tipoLinea: item.tipoLinea,
+    unidadMedida: item.unidadMedida,
+    cantidad: String(item.cantidad),
+    precioUnitario: String(item.precioUnitario),
+    descuentoTipo: item.descuentoTipo ?? null,
+    descuentoValor: String(item.descuentoValor ?? 0),
+    horasHombreEstimadas: '',
+    estadoOperativo: item.estadoOperativo,
+    notasOperativas: item.notasOperativas ?? '',
+    ...(item.dpPricingSnapshot
+      ? {
+          dpPricing: item.dpPricingSnapshot.selection,
+          dpPricingSnapshot: item.dpPricingSnapshot,
+        }
+      : {}),
+  }));
 
 interface InspectionDraft {
   nivelCombustible: FuelLevel | '';
@@ -549,18 +577,20 @@ const WorkOrderCreateForm = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { quotationId: quotationIdParam } = useParams();
-  const quotationId = Number(quotationIdParam);
-  const isConversion = quotationIdParam !== undefined;
+  const [attachedDpQuotationId, setAttachedDpQuotationId] = useState<number | null>(null);
+  const isConversionRoute = quotationIdParam !== undefined;
+  const quotationId = Number(quotationIdParam ?? attachedDpQuotationId ?? 0);
+  const isConversion = isConversionRoute || attachedDpQuotationId !== null;
   const quotationQuery = useQuotation(quotationId);
   const conversionMutation = useConvertToWorkOrderMutation();
   const requestedVehicleId = Number(searchParams.get('vehicleId'));
   const requestedClientId = Number(searchParams.get('clientId'));
-  const preselectedClientId = isConversion
+  const preselectedClientId = isConversionRoute
     ? (quotationQuery.data?.clientId ?? null)
     : Number.isInteger(requestedClientId) && requestedClientId > 0
       ? requestedClientId
       : null;
-  const preselectedVehicleId = isConversion
+  const preselectedVehicleId = isConversionRoute
     ? (quotationQuery.data?.vehicleId ?? null)
     : Number.isInteger(requestedVehicleId) && requestedVehicleId > 0
       ? requestedVehicleId
@@ -571,6 +601,9 @@ const WorkOrderCreateForm = () => {
   const canAssignMechanic = Boolean(user && ['desarrollador', 'admin', 'jefe'].includes(user.role));
   const canUploadPhotos = canUploadWorkOrderInspectionPhotos(user);
   const canReadWorkOrders = Boolean(user && hasUserPermission(user, 'taller', 'read'));
+  const canReadQuotations = Boolean(user && (
+    hasUserPermission(user, 'comercial', 'read') || hasUserPermission(user, 'finanzas', 'read')
+  ));
   const mechanicsQuery = useMechanics(canAssignMechanic);
   const [assignedMechanicId, setAssignedMechanicId] = useState<number | null>(null);
   const [discount, setDiscount] = useState<DiscountDraft>({
@@ -603,6 +636,19 @@ const WorkOrderCreateForm = () => {
   const [fechaIngreso, setFechaIngreso] = useState(toLocalDateTime(new Date()));
   const [fechaEntrega, setFechaEntrega] = useState('');
   const [items, setItems] = useState<EditableWorkOrderItem[]>([]);
+  const attachedQuotation = attachedDpQuotationId === null ? undefined : quotationQuery.data;
+  const attachedLoading = attachedDpQuotationId !== null && quotationQuery.isPending;
+  const attachedError = attachedDpQuotationId === null || attachedLoading ? '' :
+    !attachedQuotation || quotationQuery.isError ? 'No se pudo cargar la cotización D&P.' :
+    attachedQuotation.workOrderId !== null || attachedQuotation.archivedAt
+      ? 'Esta cotización D&P ya no está disponible.' :
+    attachedQuotation.origen !== 'dp' || attachedQuotation.vehicleId !== vehicle?.id
+      ? 'La cotización D&P corresponde a otro vehículo o listado.' : '';
+  const receiptItems = useMemo(() => attachedQuotation ? quotationReceptionItems(attachedQuotation) : items, [attachedQuotation, items]);
+  const receiptDiscount = attachedQuotation ? {
+    descuentoTipo: attachedQuotation.descuentoTipo ?? null,
+    descuentoValor: String(attachedQuotation.descuentoValor ?? 0),
+  } : discount;
   const [inspection, setInspection] = useState<InspectionDraft>({
     nivelCombustible: '',
     llantaDelanteraIzquierda: 'no_revisado',
@@ -654,6 +700,7 @@ const WorkOrderCreateForm = () => {
     () => ({
       activeStep,
       stepVersion: 2,
+      attachedDpQuotationId,
       client,
       contactClient,
       billingClient,
@@ -678,6 +725,7 @@ const WorkOrderCreateForm = () => {
     }),
     [
       activeStep,
+      attachedDpQuotationId,
       client,
       contactClient,
       billingClient,
@@ -699,7 +747,7 @@ const WorkOrderCreateForm = () => {
   );
   const recovery = useFormRecovery<WorkOrderRecovery>({
     userId: user?.id,
-    form: isConversion ? 'work-order:convert:' + quotationId : 'work-order:new',
+    form: isConversionRoute ? 'work-order:convert:' + quotationId : 'work-order:new',
     schema: workOrderRecoverySchema,
     value: draftValue,
     paused: submissionInFlight.current || createdOrderId !== null,
@@ -728,6 +776,7 @@ const WorkOrderCreateForm = () => {
     ),
     onRestore: (draft): void => {
       prefillApplied.current = true;
+      setAttachedDpQuotationId(draft.attachedDpQuotationId ?? null);
       setActiveStep(
         draft.stepVersion === 2
           ? (Math.min(draft.activeStep, 3) as StepIndex)
@@ -747,7 +796,7 @@ const WorkOrderCreateForm = () => {
       setItems(
         draft.items.map((item) => {
           const sourceId =
-            item.id ?? (isConversion ? Number(item.key.replace('quotation-item-', '')) : null);
+            item.id ?? (isConversionRoute ? Number(item.key.replace('quotation-item-', '')) : null);
           return {
             ...item,
             id: sourceId && Number.isSafeInteger(sourceId) ? sourceId : null,
@@ -795,7 +844,7 @@ const WorkOrderCreateForm = () => {
     billingPanelRef.current?.focus({ preventScroll: true });
   }, [billingEditing]);
   const submissionError = isConversion ? conversionMutation.error : createMutation.error;
-  const returnPath = isConversion ? `/quotations/${quotationId}` : '/work-orders';
+  const returnPath = isConversionRoute ? `/quotations/${quotationId}` : '/work-orders';
   const vehicleOwnerIsDifferent = Boolean(
     client && vehicle?.client && vehicle.client.id !== client.id,
   );
@@ -839,10 +888,10 @@ const WorkOrderCreateForm = () => {
       !recovery.ready ||
       createdOrderId ||
       prefillApplied.current ||
-      (!isConversion && preselectedClientId === null && preselectedVehicleId === null)
+      (!isConversionRoute && preselectedClientId === null && preselectedVehicleId === null)
     )
       return;
-    if (isConversion && !quotationQuery.data) return;
+    if (isConversionRoute && !quotationQuery.data) return;
     if (preselectedVehicleId !== null && preselectedVehicleQuery.isPending) return;
     if (initialClientId !== null && preselectedClientQuery.isPending) return;
     const selectedVehicle = preselectedVehicleQuery.data;
@@ -863,46 +912,20 @@ const WorkOrderCreateForm = () => {
         setKilometrajeIngreso(String(selectedVehicle.kilometraje));
       }
     }
-    if (isConversion && quotationQuery.data) {
+    if (isConversionRoute && quotationQuery.data) {
       setDescripcion(quotationQuery.data.notas ?? '');
       setDiscount({
         descuentoTipo: quotationQuery.data.descuentoTipo ?? null,
         descuentoValor: String(quotationQuery.data.descuentoValor ?? 0),
       });
-      setItems(
-        (quotationQuery.data.items ?? []).map((item) => ({
-          key: `quotation-item-${item.id}`,
-          id: item.id,
-          catalogItemId: item.catalogItemId,
-          catalogTipo: item.tipoLinea,
-          catalogStock: null,
-          division: item.division ?? undefined,
-          subtipo: item.subtipo ?? undefined,
-          descripcion: item.descripcion,
-          tipoLinea: item.tipoLinea,
-          unidadMedida: item.unidadMedida,
-          cantidad: String(item.cantidad),
-          precioUnitario: String(item.precioUnitario),
-          descuentoTipo: item.descuentoTipo ?? null,
-          descuentoValor: String(item.descuentoValor ?? 0),
-          horasHombreEstimadas: '',
-          estadoOperativo: item.estadoOperativo,
-          notasOperativas: item.notasOperativas ?? '',
-          ...(item.dpPricingSnapshot
-            ? {
-                dpPricing: item.dpPricingSnapshot.selection,
-                dpPricingSnapshot: item.dpPricingSnapshot,
-              }
-            : {}),
-        })),
-      );
+      setItems(quotationReceptionItems(quotationQuery.data));
       setActiveStep(selectedResponsible ? 1 : 0);
     }
     prefillApplied.current = true;
   }, [
     recovery.ready,
     createdOrderId,
-    isConversion,
+    isConversionRoute,
     quotationQuery.data,
     initialClientId,
     preselectedClientId,
@@ -1125,7 +1148,7 @@ const WorkOrderCreateForm = () => {
         objetosValor: inspection.objetosValor,
         observaciones: inspection.observaciones,
       },
-      items: items
+      items: receiptItems
         .filter((item) => item.descripcion.trim().length > 0)
         .map((item) => ({
           catalogItemId: item.catalogItemId,
@@ -1159,6 +1182,10 @@ const WorkOrderCreateForm = () => {
       navigate(isConversion && !canReadWorkOrders ? returnPath : `/work-orders/${createdOrderId}`);
       return;
     }
+    if (attachedLoading || attachedError) {
+      setActiveStep(3);
+      return;
+    }
     // Validar pasos base antes de mostrar el resumen
     for (const step of [0, 1] as const) {
       if (!validateStep(step)) {
@@ -1167,7 +1194,7 @@ const WorkOrderCreateForm = () => {
       }
     }
     const result = buildPayload();
-    const invalidVehiclePricing = items.findIndex(
+    const invalidVehiclePricing = receiptItems.findIndex(
       (item) =>
         item.dpPricing &&
         (item.dpPricing.bodyTypeId !== vehicle?.dpBodyTypeId ||
@@ -1268,6 +1295,11 @@ const WorkOrderCreateForm = () => {
 
   const handleConfirmCreate = (): void => {
     if (!recovery.ready || submissionInFlight.current || createdOrderId) return;
+    if (attachedLoading || attachedError) {
+      setShowConfirm(false);
+      setActiveStep(3);
+      return;
+    }
     const result = buildPayload();
     if (!result.success) {
       setErrors(getFieldErrors(result.error.issues));
@@ -1292,7 +1324,7 @@ const WorkOrderCreateForm = () => {
                   ...result.data,
                   ...(canAssignMechanic
                     ? {
-                        itemAssignments: items.map((item) => ({
+                        itemAssignments: receiptItems.map((item) => ({
                           quotationItemId:
                             item.id ?? Number(item.key.replace('quotation-item-', '')),
                           assignedUserId: item.assignedUserId ?? null,
@@ -1333,7 +1365,7 @@ const WorkOrderCreateForm = () => {
   };
 
   if (
-    isConversion &&
+    isConversionRoute &&
     Number.isInteger(quotationId) &&
     quotationId > 0 &&
     (quotationQuery.isPending ||
@@ -1350,7 +1382,7 @@ const WorkOrderCreateForm = () => {
   const recoverableOrderId = createdOrderId ?? recovery.candidate?.payload.createdOrder?.id;
   const vehicleSelectionOpen = !vehicle || choosingVehicle;
   if (
-    isConversion &&
+    isConversionRoute &&
     (!Number.isInteger(quotationId) ||
       quotationId <= 0 ||
       quotationQuery.isError ||
@@ -1368,7 +1400,7 @@ const WorkOrderCreateForm = () => {
               ? 'La cotización está archivada.'
               : 'No se pudo cargar la cotización para recepción.'}
         </p>
-        <Link to="/quotations" className="font-semibold text-brand-primaryInk">
+        <Link to={quotationQuery.data?.origen === 'dp' ? '/quotations/dp' : '/quotations'} className="font-semibold text-brand-primaryInk">
           Volver a cotizaciones
         </Link>
       </section>
@@ -1415,7 +1447,7 @@ const WorkOrderCreateForm = () => {
           <Link
             to={returnPath}
             className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-brand-line bg-white text-brand-muted transition-colors hover:bg-brand-pale"
-            aria-label={isConversion ? 'Volver a cotización' : 'Volver a órdenes'}
+            aria-label={isConversionRoute ? 'Volver a cotización' : 'Volver a órdenes'}
             title="Volver"
           >
             <AnimateIcon variant="slide-left" animateOnHover>
@@ -1425,7 +1457,7 @@ const WorkOrderCreateForm = () => {
           <div>
             <p className="text-sm font-medium text-brand-muted">Recepción de taller</p>
             <h1 className="mt-1 text-2xl font-bold text-brand-primaryInk sm:text-3xl">
-              {isConversion
+              {isConversionRoute
                 ? `Recepción de ${quotationQuery.data?.codigo}`
                 : 'Nueva Orden de Trabajo'}
             </h1>
@@ -2107,7 +2139,24 @@ const WorkOrderCreateForm = () => {
 
                 {activeStep === 3 && (
                   <div className="reception-services-step space-y-4">
-                    {isConversion ? (
+                    {!isConversionRoute && vehicle && (
+                      attachedDpQuotationId !== null || canReadQuotations
+                    ) && (
+                      <ReceptionDpQuotations key={vehicle.id} vehicleId={vehicle.id}
+                        selectedId={attachedDpQuotationId} selectedCode={attachedQuotation?.codigo}
+                        onSelect={(id) => { setAttachedDpQuotationId(id); setErrors({}); }}
+                      />
+                    )}
+                    {attachedLoading ? (
+                      <p role="status" className="text-sm text-brand-muted">Cargando servicios de la cotización…</p>
+                    ) : attachedError ? (
+                      <p role="alert" className="text-sm text-brand-coralInk">
+                        {attachedError}{' '}
+                        {quotationQuery.isError && (
+                          <button type="button" className="font-semibold underline" onClick={() => void quotationQuery.refetch()}>Reintentar</button>
+                        )}
+                      </p>
+                    ) : isConversion ? (
                       <section
                         aria-label="Servicios de la cotización"
                         className="reception-imported-services min-w-0 space-y-3"
@@ -2126,7 +2175,7 @@ const WorkOrderCreateForm = () => {
                               </tr>
                             </thead>
                             <tbody>
-                              {items.map((item) => (
+                              {receiptItems.map((item) => (
                                 <tr key={item.key} className="border-b border-brand-line">
                                   <td className="p-3">
                                     {item.descripcion}
@@ -2157,14 +2206,14 @@ const WorkOrderCreateForm = () => {
                             </tbody>
                           </table>
                         </div>
-                        {items.length === 0 && (
+                        {receiptItems.length === 0 && (
                           <p className="text-sm text-brand-muted">
                             Sin servicios ni repuestos cotizados.
                           </p>
                         )}
                         <QuotationDiscountSummary
-                          items={items}
-                          value={discount}
+                          items={receiptItems}
+                          value={receiptDiscount}
                           onChange={setDiscount}
                           readOnly
                           testId="conversion-total"

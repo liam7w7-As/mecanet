@@ -24,7 +24,7 @@ import { getQuotationAttention } from '../../lib/quotation-attention';
 import { useAuthStore } from '../../stores/auth.store';
 
 import type { Quotation } from '../../types/entities';
-import type { QuotationStatus } from '@unithor/shared';
+import type { QuotationOrigin, QuotationStatus } from '@unithor/shared';
 import type { LucideIcon } from 'lucide-react';
 
 type StatusFilter = QuotationStatus | 'all' | 'sin_ot' | 'archived';
@@ -104,7 +104,7 @@ const QuotationEditLoadDialog = ({ loading, error, onClose, onRetry }: {
   );
 };
 
-export const QuotationsPage = () => {
+export const QuotationsPage = ({ origin = 'general' }: { origin?: QuotationOrigin }) => {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
   const [search, setSearch] = useState('');
@@ -122,6 +122,7 @@ export const QuotationsPage = () => {
   const unarchiveMutation = useUnarchiveQuotationMutation();
   const debouncedSearch = useDebouncedValue(search, 350);
   const filters = {
+    origen: origin,
     page,
     pageSize: 20,
     search: debouncedSearch || undefined,
@@ -138,6 +139,7 @@ export const QuotationsPage = () => {
   // Detalle completo para edición: igual que previewQuery, la lista no incluye ítems.
   const editQuery = useQuotation(editQuotationId ?? 0);
   const canCreate = Boolean(user && hasUserPermission(user, 'comercial', 'create'));
+  const isDp = origin === 'dp';
   const canPay = Boolean(user && (hasUserPermission(user, 'comercial', 'create') || hasUserPermission(user, 'finanzas', 'create')));
   const canEdit = Boolean(user && hasUserPermission(user, 'comercial', 'update'));
   const canConvert = Boolean(user && (hasUserPermission(user, 'comercial', 'update') || hasUserPermission(user, 'taller', 'create')));
@@ -148,21 +150,21 @@ export const QuotationsPage = () => {
   return (
     <div className="commercial-board commercial-reference-board min-w-0 space-y-5">
       <header className="commercial-heading flex flex-wrap items-center justify-between gap-3">
-        <h1>Comercial y Cotizaciones</h1>
-        {canCreate && (
+        <h1>{isDp ? 'Cotizaciones D&P' : 'Comercial y Cotizaciones'}</h1>
+        {!isDp && (
           <Link
-            to="/quotations/new-dp"
+            to="/quotations/dp"
             className="inline-flex h-9 items-center gap-1.5 rounded-full border border-purple-200 bg-purple-50 px-3.5 text-xs font-bold text-purple-800 transition hover:bg-purple-100"
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            Cotización D&amp;P
+            Cotizaciones D&amp;P
           </Link>
         )}
       </header>
       <div className="commercial-toolbar">
         <label className="commercial-search"><Search aria-hidden="true" /><span className="sr-only">Buscar cotizaciones</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="COT o nombre del cliente" />{search && <button type="button" aria-label="Limpiar búsqueda" onClick={() => setSearch('')}><X aria-hidden="true" /></button>}</label>
         <QuotationDateFilter from={fechaDesde} to={fechaHasta} onApply={(from, to) => { setFechaDesde(from); setFechaHasta(to); setPage(1); }} />
-        {canCreate && <Link to="/quotations/new" className="commercial-new primary-button"><Plus aria-hidden="true" /><span>Nueva Cotización</span></Link>}
+        {canCreate && <Link to={isDp ? '/quotations/new-dp' : '/quotations/new'} className="commercial-new primary-button"><Plus aria-hidden="true" /><span>Nueva Cotización</span></Link>}
         <div className="commercial-status-filters" role="tablist" aria-label="Filtrar cotizaciones por estado">
           {STATUS_FILTERS.map(({ value, label, icon: Icon }) => <button key={value} type="button" role="tab" aria-selected={status === value} aria-label={label} title={value === 'archived' ? 'Archivadas manualmente o con vigencia vencida, sin OT ni abonos' : label} onClick={() => setStatus(value)}><Icon aria-hidden="true" /><span>{label}</span>{status === value && quotationsQuery.data && !quotationsQuery.isPlaceholderData && <b aria-hidden="true">{quotationsQuery.data.total}</b>}</button>)}
         </div>

@@ -168,6 +168,16 @@ describe('QuotationsPage', () => {
     expect(api.post).not.toHaveBeenCalled();
   });
 
+  it('usa el origen D&P para el listado y su exportación y abre su propio formulario', async () => {
+    renderWithProviders(<QuotationsPage origin="dp" />, '/quotations/dp');
+    expect(await screen.findByRole('heading', { name: 'Cotizaciones D&P' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Nueva Cotización' })).toHaveAttribute('href', '/quotations/new-dp');
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/quotations', {
+      params: expect.objectContaining({ origen: 'dp', archiveStatus: 'active' }),
+    }));
+    expect(listExportSpy).toHaveBeenLastCalledWith(expect.objectContaining({ filters: expect.objectContaining({ origen: 'dp' }) }));
+  });
+
   it('conserva el abono, banco, referencia y comprobante al fallar y reintentar', async () => {
     vi.mocked(api.post).mockRejectedValueOnce(new Error('Sin conexión')).mockResolvedValueOnce({ data: { payment: initialPayment, quotation: { id: quotation.id } } });
     renderWithProviders(<QuotationsPage />);
@@ -870,7 +880,7 @@ describe('QuotationsPage', () => {
     await waitFor(() => {
       const props = listExportSpy.mock.lastCall?.[0];
       expect(props).toMatchObject({ target: 'quotations', disabled: false });
-      expect(props.filters).toEqual({ page: 2, pageSize: 20, search: 'Cliente',
+      expect(props.filters).toEqual({ origen: 'general', page: 2, pageSize: 20, search: 'Cliente',
         fechaDesde: '2026-09-01', fechaHasta: '2026-10-31', ...statusFilters,
       });
       expect(props.filters).toEqual(vi.mocked(api.get).mock.lastCall?.[1]?.params);

@@ -133,6 +133,14 @@ export const App = () => (
           }
         />
         <Route
+          path={APP_ROUTES.quotationsDp.path}
+          element={
+            <ProtectedRoute access={APP_ROUTES.quotationsDp}>
+              <QuotationsPage key="dp" origin="dp" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path={APP_ROUTES.quotationCreate.path}
           element={
             <ProtectedRoute access={APP_ROUTES.quotationCreate}>

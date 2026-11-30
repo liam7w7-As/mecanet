@@ -79,6 +79,7 @@ const cellText = (value: ExportValue, column?: ExportColumn): string => {
 
 const filterValue = (key: string, value: ExportValue): string => {
   if (typeof value !== 'string') return cellText(value);
+  if (key === 'origen' && (value === 'dp' || value === 'general')) return value === 'dp' ? 'D&P' : 'General';
   if (['fecha', 'fechaDesde', 'fechaHasta'].includes(key)) return dateText(value);
   if (!['archiveStatus', 'estado', 'estadoPago', 'tipo', 'vencimiento', 'metodo', 'formaPago', 'tipoDocumento'].includes(key)) return value;
   const labels: Record<string, string> = {

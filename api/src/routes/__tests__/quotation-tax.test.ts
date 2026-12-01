@@ -78,6 +78,13 @@ const pay = (quotationId: number, monto: number, transfer = false) =>
         }
       : {}),
   });
+const payConfirmed = async (quotationId: number, monto: number) => {
+  const created = await pay(quotationId, monto);
+  expect(created.status).toBe(201);
+  const approved = await mutate('patch', `/api/payments/${created.body.payment.id}/verify`, { decision: 'aprobar' });
+  expect(approved.status).toBe(200);
+  return approved;
+};
 const loadWorkbook = async (bytes: Buffer) => {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(bytes as unknown as ExcelJS.Buffer);
@@ -123,8 +130,7 @@ afterAll(async () => {
 describe('Quotation IVA remains net in storage and gross in payable summaries', () => {
   it('settles decimal net amounts without leaving a phantom balance or partial status', async () => {
     const quotation = await createQuotation(14.99);
-    const payment = await pay(quotation.id, 17.99);
-    expect(payment.status).toBe(201);
+    const payment = await payConfirmed(quotation.id, 17.99);
     expect(payment.body.quotation).toMatchObject({
       total: 17.99,
       pagado: 17.99,
@@ -143,8 +149,7 @@ describe('Quotation IVA remains net in storage and gross in payable summaries', 
   it('keeps the DTO net through partial/full payment and annulment without charging IVA twice', async () => {
     const quotation = await createQuotation(100000);
     expect(quotation.total).toBe(100000);
-    const partial = await pay(quotation.id, 100000);
-    expect(partial.status).toBe(201);
+    const partial = await payConfirmed(quotation.id, 100000);
     expect(partial.body.quotation).toMatchObject({
       total: 119000,
       pagado: 100000,
@@ -154,8 +159,7 @@ describe('Quotation IVA remains net in storage and gross in payable summaries', 
     const rejected = await pay(quotation.id, 19001);
     expect(rejected.status).toBe(400);
     expect(await Payment.count({ where: { quotationId: quotation.id } })).toBe(1);
-    const final = await pay(quotation.id, 19000);
-    expect(final.status).toBe(201);
+    const final = await payConfirmed(quotation.id, 19000);
     expect(final.body.quotation).toMatchObject({
       total: 119000,
       pagado: 119000,
@@ -192,8 +196,7 @@ describe('Quotation IVA remains net in storage and gross in payable summaries', 
       estadoPago: 'por_verificar',
     });
     expect((await pay(quotation.id, 1901)).status).toBe(400);
-    const cash = await pay(quotation.id, 1900);
-    expect(cash.status).toBe(201);
+    await payConfirmed(quotation.id, 1900);
     const approved = await mutate('patch', `/api/payments/${pending.body.payment.id}/verify`, {
       decision: 'aprobar',
     });
@@ -225,7 +228,7 @@ describe('Quotation IVA remains net in storage and gross in payable summaries', 
 
   it('compares quotation edits to paid gross and rolls back a reduction below confirmed payments', async () => {
     const quotation = await createQuotation(100000);
-    expect((await pay(quotation.id, 100000)).status).toBe(201);
+    await payConfirmed(quotation.id, 100000);
     const reduced = await mutate('patch', `/api/quotations/${quotation.id}`, {
       descuentoTipo: 'fijo',
       descuentoValor: 10000,

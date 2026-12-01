@@ -163,6 +163,31 @@ describe('Configuración de la empresa (E2E)', () => {
     expect(response.status).toBe(404);
   });
 
+  it('guarda el menú solo para la cuenta autenticada y permite restaurarlo', async () => {
+    const session = (cookie: LoginCookies) => request(app).get('/api/auth/me').set('Cookie', authCookie(cookie));
+    const change = (cookie: LoginCookies, body: object) => request(app)
+      .patch('/api/settings/sidebar')
+      .set('Cookie', authCookie(cookie))
+      .set('X-CSRF-Token', cookie.csrfToken)
+      .send(body);
+    const admin = (await session(devCookies)).body.user;
+    const actor = (await session(jefeCookies)).body.user;
+    const layout = { groups: [{ id: 'turno', title: 'Mi turno', items: ['/work-orders', '/reports'] }], hidden: ['/catalog'] };
+
+    expect((await change(jefeCookies, { accountId: admin.id, layout })).status).toBe(409);
+    const saved = await change(jefeCookies, { accountId: actor.id, layout });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toEqual({ layout });
+    expect((await session(jefeCookies)).body.user.sidebarLayout).toEqual(layout);
+    expect((await session(devCookies)).body.user.sidebarLayout).toEqual(admin.sidebarLayout);
+
+    const duplicate = { ...layout, hidden: ['/reports'] };
+    expect((await change(jefeCookies, { accountId: actor.id, layout: duplicate })).status).toBe(400);
+    expect((await session(jefeCookies)).body.user.sidebarLayout).toEqual(layout);
+    expect((await change(jefeCookies, { accountId: actor.id, layout: null })).status).toBe(200);
+    expect((await session(jefeCookies)).body.user.sidebarLayout).toBeUndefined();
+  });
+
   it('exige autenticación para leer la configuración completa', async () => {
     const response = await request(app).get('/api/settings/company');
     expect(response.status).toBe(401);

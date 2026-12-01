@@ -305,6 +305,32 @@
   font-size: 11px;
 }
 
+.import-conflict-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-top: 10px;
+  padding: 5px 12px;
+  border: 1px solid #efdfbb;
+  border-radius: 10px;
+  background: #fdf8ec;
+  color: #795810;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.import-conflict-filter[aria-pressed="true"] {
+  border-color: #1d396a;
+  background: #1d396a;
+  color: white;
+}
+
+.import-conflict-filter svg {
+  width: 14px;
+  height: 14px;
+}
+
 .import-preview-table-wrap {
   max-height: 300px;
   margin-top: 10px;

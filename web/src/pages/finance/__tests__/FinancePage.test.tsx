@@ -330,6 +330,29 @@ describe('FinancePage', () => {
     );
   });
 
+  it.each(['aprobar', 'rechazar'] as const)('permite %s un abono en efectivo sin comprobante', async (decision) => {
+    const originalGet = vi.mocked(api.get).getMockImplementation()!;
+    const payment = {
+      ...summary.pendingTransfers[0], metodo: 'efectivo', comprobantePago: null,
+      bancoOrigen: null, numeroTransaccion: null,
+    };
+    vi.mocked(api.get).mockImplementation((url, config) => url === '/payments'
+      ? Promise.resolve({ data: { items: [payment], total: 1, page: 1, pageSize: 20, totalPages: 1 } } as AxiosResponse)
+      : originalGet(url, config));
+    renderPage('/finance?tab=verifications');
+    fireEvent.click(await screen.findByRole('button', { name: decision === 'aprobar' ? 'Aprobar' : 'Rechazar' }));
+    const dialog = screen.getByRole('dialog', { name: decision === 'aprobar' ? 'Confirmar abono' : 'Rechazar abono' });
+    expect(within(dialog).getByText('Efectivo')).toBeVisible();
+    expect(within(dialog).getByText('Sin comprobante adjunto')).toBeVisible();
+    if (decision === 'rechazar') {
+      fireEvent.change(within(dialog).getByLabelText('Comentario de revisión'), { target: { value: 'No se recibió el efectivo' } });
+    }
+    fireEvent.click(within(dialog).getByRole('button', { name: decision === 'aprobar' ? 'Confirmar pago' : 'Rechazar pago' }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/payments/91/verify', {
+      decision, comentario: decision === 'rechazar' ? 'No se recibió el efectivo' : undefined,
+    }));
+  });
+
   it('permite ampliar los indicadores secundarios sin perder el listado de abonos', async () => {
     renderPage();
     await screen.findByText('TRX-0091');
@@ -337,7 +360,7 @@ describe('FinancePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Más indicadores' }));
     expect(screen.getByText('Recaudación de hoy')).toBeInTheDocument();
     expect(screen.getByText('Egresos de hoy')).toBeInTheDocument();
-    expect(screen.getByText('Transferencias pendientes')).toBeInTheDocument();
+    expect(screen.getByText('Abonos pendientes')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Menos indicadores' }));
     expect(screen.getByText('TRX-0091')).toBeInTheDocument();
     expect(screen.queryByText('Recaudación de hoy')).not.toBeInTheDocument();
@@ -615,7 +638,7 @@ describe('FinancePage', () => {
 
   it('abre todas las transferencias pendientes desde el indicador aunque existan filtros previos', async () => {
     renderPage('/finance?paymentSearch=anterior&paymentMethod=efectivo&paymentFrom=2026-01-01');
-    fireEvent.click(await screen.findByRole('button', { name: '1 transferencia(s) por verificar' }));
+    fireEvent.click(await screen.findByRole('button', { name: '1 abono(s) por verificar' }));
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/payments', { params: expect.objectContaining({ page: 1, estado: 'por_verificar', search: undefined, metodo: undefined, fechaDesde: undefined }) }));
     expect(screen.getByRole('searchbox', { name: 'Buscar abonos' })).toHaveValue('');
     expect(screen.getByLabelText('Método de los abonos')).toHaveValue('');

@@ -48,6 +48,7 @@ export interface DailyCashSummary {
     expenseTotal: number;
     netTotal: number;
     expectedCash: number;
+    // Nombres históricos de la API: incluyen abonos de todos los métodos.
     pendingTransferCount: number;
     pendingTransferAmount: number;
     byMethod: PaymentMethodTotals;
@@ -150,7 +151,6 @@ const getAggregates = async (
     Payment.count({
       where: {
         estado: 'por_verificar',
-        metodo: 'transferencia',
         fecha: { [Op.between]: [start, end] },
       },
       transaction,
@@ -158,7 +158,6 @@ const getAggregates = async (
     Payment.sum('monto', {
       where: {
         estado: 'por_verificar',
-        metodo: 'transferencia',
         fecha: { [Op.between]: [start, end] },
       },
       transaction,
@@ -256,7 +255,7 @@ export const closeCashDay = async (
       const totals = await getAggregates(data.fecha, transaction);
       if (totals.pendingTransferCount > 0) {
         throw ApiError.badRequest(
-          `No se puede cerrar la jornada: existen ${totals.pendingTransferCount} transferencia(s) pendientes de verificación`,
+          `No se puede cerrar la jornada: existen ${totals.pendingTransferCount} abono(s) pendientes de verificación`,
         );
       }
 

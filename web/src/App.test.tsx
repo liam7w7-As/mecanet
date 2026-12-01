@@ -359,7 +359,9 @@ describe('App routing and authentication', () => {
     expect(tabs.getByRole('button', { name: 'Abrir todas las secciones' })).toHaveAttribute('aria-haspopup', 'dialog');
     fireEvent.click(tabs.getByRole('button', { name: 'Abrir todas las secciones' }));
     const sheet = within(screen.getByRole('dialog', { name: 'Más opciones' }));
-    expect(sheet.queryAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(more);
+    const modules = within(sheet.getByRole('navigation', { name: 'Otras secciones' }));
+    expect(modules.queryAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(more);
+    expect(sheet.getByRole('link', { name: 'Mi menú' })).toHaveAttribute('href', '/settings/menu');
     expect(document.getElementById('shell-navigation')).not.toBeInTheDocument();
   });
 
@@ -467,7 +469,8 @@ describe('App routing and authentication', () => {
     renderRoute('/work-orders/mine');
     fireEvent.click(screen.getByRole('button', { name: 'Abrir todas las secciones' }));
     const more = within(screen.getByRole('dialog', { name: 'Más opciones' }));
-    expect(more.queryAllByRole('link')).toHaveLength(0);
+    expect(within(more.getByRole('navigation', { name: 'Otras secciones' })).queryAllByRole('link')).toHaveLength(0);
+    expect(more.getByRole('link', { name: 'Mi menú' })).toHaveAttribute('href', '/settings/menu');
     expect(more.getByRole('button', { name: 'Mi perfil' })).toBeInTheDocument();
     expect(document.getElementById('shell-navigation')).not.toBeInTheDocument();
   });

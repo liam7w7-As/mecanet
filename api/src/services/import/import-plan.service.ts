@@ -18,6 +18,8 @@ import type {
 } from '@unithor/shared';
 import type { Transaction } from 'sequelize';
 
+const IMPORT_DETAIL_ROW_LIMIT = 200;
+
 export interface ImportContext {
   userId?: number;
   role?: string;
@@ -244,6 +246,10 @@ export const buildImportPreview = (
   privateFields: string[] = [],
 ): ImportPreview => {
   const hidden = new Set(privateFields);
+  const additionalConflictRows = rows
+    .slice(IMPORT_DETAIL_ROW_LIMIT)
+    .filter((row) => row.status === 'conflict')
+    .map((row) => publicRow(row, privateFields));
   return {
     module,
     fileName,
@@ -264,7 +270,8 @@ export const buildImportPreview = (
     conflictRows: rows.filter((row) => row.status === 'conflict').length,
     duplicateRows: rows.filter((row) => row.status === 'duplicate').length,
     errorRows: rows.filter((row) => row.status === 'error').length,
-    rows: rows.slice(0, 200).map((row) => publicRow(row, privateFields)),
+    rows: rows.slice(0, IMPORT_DETAIL_ROW_LIMIT).map((row) => publicRow(row, privateFields)),
+    ...(additionalConflictRows.length > 0 && { additionalConflictRows }),
     truncated: sheet.truncated,
     maxRows: sheet.maxRows,
     previewToken: issuePreview(module, buffer, fileName, rows, context),
@@ -359,7 +366,7 @@ export const executePlannedImport = async (
     return {
       ...preview,
       previewToken: undefined,
-      rows: resultRows.slice(0, 200),
+      rows: resultRows.slice(0, IMPORT_DETAIL_ROW_LIMIT),
       created,
       updated,
       unchanged: preview.unchangedRows ?? 0,

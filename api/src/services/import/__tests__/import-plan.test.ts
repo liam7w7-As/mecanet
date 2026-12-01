@@ -122,6 +122,29 @@ describe('Vista previa vinculada al archivo y a los registros', () => {
     expect(JSON.stringify(preview)).not.toContain('privado');
   });
 
+  it('incluye los conflictos fuera de la tabla general y respeta la privacidad', () => {
+    const rows = Array.from({ length: 202 }, (_, index) => ({ ...row(), row: index + 2 }));
+    rows[200] = {
+      ...rows[200],
+      status: 'conflict',
+      values: { propietario: 'Dato privado' },
+      messages: ['La patente ya pertenece a un vehículo de taller.'],
+    };
+    const preview = buildImportPreview(
+      'fleet-vehicles', file, 'flota.xlsx', { ...sheet, totalRows: rows.length }, rows, actor, ['propietario'],
+    );
+    expect(preview.rows).toHaveLength(200);
+    expect(preview.conflictRows).toBe(1);
+    expect(preview.additionalConflictRows).toEqual([
+      expect.objectContaining({
+        row: 202,
+        status: 'conflict',
+        values: {},
+        messages: ['La patente ya pertenece a un vehículo de taller.'],
+      }),
+    ]);
+  });
+
   it('conserva el cero como cambio explícito y diferencia celdas vacías', () => {
     expect(hasCell(0)).toBe(true);
     expect(hasCell('  ')).toBe(false);

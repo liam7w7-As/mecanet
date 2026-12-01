@@ -163,6 +163,121 @@ export declare const companyLogoPublicSchema: z.ZodObject<{
     mimeType: string | null;
     sizeBytes: number | null;
 }>;
+export declare const SIDEBAR_MAX_GROUPS = 24;
+export declare const SIDEBAR_GROUP_TITLE_MAX = 40;
+export declare const sidebarLayoutSchema: z.ZodEffects<z.ZodObject<{
+    groups: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        title: z.ZodString;
+        items: z.ZodArray<z.ZodString, "many">;
+    }, "strict", z.ZodTypeAny, {
+        id: string;
+        title: string;
+        items: string[];
+    }, {
+        id: string;
+        title: string;
+        items: string[];
+    }>, "many">;
+    hidden: z.ZodArray<z.ZodString, "many">;
+}, "strict", z.ZodTypeAny, {
+    groups: {
+        id: string;
+        title: string;
+        items: string[];
+    }[];
+    hidden: string[];
+}, {
+    groups: {
+        id: string;
+        title: string;
+        items: string[];
+    }[];
+    hidden: string[];
+}>, {
+    groups: {
+        id: string;
+        title: string;
+        items: string[];
+    }[];
+    hidden: string[];
+}, {
+    groups: {
+        id: string;
+        title: string;
+        items: string[];
+    }[];
+    hidden: string[];
+}>;
+export declare const updateSidebarLayoutSchema: z.ZodObject<{
+    accountId: z.ZodNumber;
+    layout: z.ZodNullable<z.ZodEffects<z.ZodObject<{
+        groups: z.ZodArray<z.ZodObject<{
+            id: z.ZodString;
+            title: z.ZodString;
+            items: z.ZodArray<z.ZodString, "many">;
+        }, "strict", z.ZodTypeAny, {
+            id: string;
+            title: string;
+            items: string[];
+        }, {
+            id: string;
+            title: string;
+            items: string[];
+        }>, "many">;
+        hidden: z.ZodArray<z.ZodString, "many">;
+    }, "strict", z.ZodTypeAny, {
+        groups: {
+            id: string;
+            title: string;
+            items: string[];
+        }[];
+        hidden: string[];
+    }, {
+        groups: {
+            id: string;
+            title: string;
+            items: string[];
+        }[];
+        hidden: string[];
+    }>, {
+        groups: {
+            id: string;
+            title: string;
+            items: string[];
+        }[];
+        hidden: string[];
+    }, {
+        groups: {
+            id: string;
+            title: string;
+            items: string[];
+        }[];
+        hidden: string[];
+    }>>;
+}, "strict", z.ZodTypeAny, {
+    accountId: number;
+    layout: {
+        groups: {
+            id: string;
+            title: string;
+            items: string[];
+        }[];
+        hidden: string[];
+    } | null;
+}, {
+    accountId: number;
+    layout: {
+        groups: {
+            id: string;
+            title: string;
+            items: string[];
+        }[];
+        hidden: string[];
+    } | null;
+}>;
+export type SidebarLayout = z.infer<typeof sidebarLayoutSchema>;
+export type UpdateSidebarLayoutInput = z.infer<typeof updateSidebarLayoutSchema>;
 export type CompanySettings = z.infer<typeof companySettingsSchema>;
 export type UpdateCompanySettingsInput = z.infer<typeof updateCompanySettingsSchema>;
 export type PublicBranding = z.infer<typeof publicBrandingSchema>;

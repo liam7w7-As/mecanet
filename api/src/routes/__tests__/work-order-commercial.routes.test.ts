@@ -173,6 +173,8 @@ describe('Phase 3 work-order commercial policy and proposals (unithor_test only)
   const pay = async (f: Fixture, amount: number) => {
     const result = await mutate('post', '/api/payments', { quotationId: f.quotation.id, monto: amount, metodo: 'efectivo' }, 'admin');
     expect(result.status, JSON.stringify(result.body)).toBe(201);
+    const approved = await mutate('patch', `/api/payments/${result.body.payment.id}/verify`, { decision: 'aprobar' }, 'admin');
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
   };
 
   it('defaults to approval and exposes the supervisor policy and chief COT read access', async () => {

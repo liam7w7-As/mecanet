@@ -845,7 +845,7 @@ describe('Operational list exports (real authentication and role scope)', () => 
         expect(summary['Ingresos manuales']).toBe(ROWS);
         expect(summary['Egresos']).toBe(5);
         expect(summary['Neto del día']).toBe(15 + ROWS - 5);
-        expect(summary['Transferencias por verificar']).toBe(ROWS + 1);
+        expect(summary['Abonos por verificar']).toBe(ROWS + 1);
         const methods = sheetRecords(workbook.getWorksheet('Totales por método')!);
         expect(
           methods.find((row) => row['Método de pago'] === 'Efectivo')?.['Abonos confirmados'],

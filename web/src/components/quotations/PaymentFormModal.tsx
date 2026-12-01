@@ -137,9 +137,7 @@ export const PaymentFormModal = ({
       onSettled: () => { submissionInFlight.current = false; },
       onSuccess: () => {
         notifySuccess(
-          metodo === 'transferencia'
-            ? `Transferencia de ${formatClp(numericAmount, 2)} enviada a verificación.`
-            : `Abono de ${formatClp(numericAmount, 2)} registrado.`,
+          `Abono de ${formatClp(numericAmount, 2)} enviado a verificación de Finanzas.`,
         );
         onClose();
       },
@@ -166,7 +164,7 @@ export const PaymentFormModal = ({
     dirty={dirty} pending={createMutation.isPending} onClose={onClose} onSubmit={submit}
     className="commercial-form-dialog commercial-payment-dialog" headerVariant="brand" headerIcon={<Banknote aria-hidden="true" />}
     submitDisabled={!canCreate || loadingSummary || summaryError || availableBalance <= 0}
-    statusText={metodo === 'transferencia' ? 'Sujeto a verificación de Finanzas' : 'El abono se asociará a esta cotización'}>
+    statusText="Sujeto a verificación de Finanzas">
           {!canCreate && <p role="status">Tu permiso actual no permite registrar abonos. Conservamos los datos y el comprobante ingresados.</p>}
           <fieldset disabled={!canCreate} className="commercial-payment-grid min-w-0">
           <div className="commercial-payment-work">
@@ -266,9 +264,7 @@ export const PaymentFormModal = ({
                 aria-live="polite"
               >
                 <span className="text-xs text-brand-muted">
-                  {metodo === 'transferencia'
-                    ? 'Saldo al confirmar esta transferencia'
-                    : 'Saldo tras este abono'}
+                  Saldo al confirmar este abono
                 </span>
                 <strong
                   className="text-base text-brand-primaryInk"

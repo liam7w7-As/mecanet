@@ -200,8 +200,8 @@ export const FinancePage = () => {
         onSuccess: () => {
           notifySuccess(
             review.decision === 'aprobar'
-              ? 'Transferencia confirmada y saldo actualizado.'
-              : 'Transferencia rechazada sin afectar el monto pagado.',
+              ? 'Abono confirmado y saldo actualizado.'
+              : 'Abono rechazado sin afectar el monto pagado.',
           );
           setReview(null);
         },
@@ -363,7 +363,7 @@ export const FinancePage = () => {
                   tone="bg-brand-coralPale text-brand-coralInk"
                 />
                 <Metric
-                  label="Transferencias pendientes"
+                  label="Abonos pendientes"
                   value={String(summary.metrics.pendingTransferCount)}
                   detail={`${formatClp(summary.metrics.pendingTransferAmount)} por verificar`}
                   icon={Clock3}
@@ -396,7 +396,7 @@ export const FinancePage = () => {
                   )
                 }
               >
-                {summary.metrics.pendingTransferCount} transferencia(s) por verificar
+                {summary.metrics.pendingTransferCount} abono(s) por verificar
               </button>
             )}
             <button
@@ -661,7 +661,7 @@ export const FinancePage = () => {
                     </div>
                     {daily.totals.pendingTransferCount > 0 && (
                       <div className="mt-4 border-l-4 border-brand-gold bg-brand-goldPale px-3 py-2 text-sm text-brand-ink">
-                        <strong>{daily.totals.pendingTransferCount}</strong> transferencia(s) por{' '}
+                        <strong>{daily.totals.pendingTransferCount}</strong> abono(s) por{' '}
                         {formatClp(daily.totals.pendingTransferAmount)} impiden cerrar la jornada.
                       </div>
                     )}
@@ -1065,7 +1065,7 @@ export const FinancePage = () => {
         <FormDialog
           id="review-payment-title"
           title={
-            review.decision === 'aprobar' ? 'Confirmar transferencia' : 'Rechazar transferencia'
+            review.decision === 'aprobar' ? 'Confirmar abono' : 'Rechazar abono'
           }
           code={review.payment.quotation?.codigo ?? 'COT #' + review.payment.quotationId}
           context={formatClp(review.payment.monto)}
@@ -1094,6 +1094,12 @@ export const FinancePage = () => {
             </p>
             <dl className="my-4 grid grid-cols-2 gap-3 border-y border-brand-line py-3 text-sm">
               <div className="min-w-0">
+                <dt className="text-xs text-brand-muted">Método de pago</dt>
+                <dd className="mt-1 break-words font-semibold text-brand-ink">
+                  {methodLabels[review.payment.metodo as PaymentMethod] ?? 'No registrado'}
+                </dd>
+              </div>
+              <div className="min-w-0">
                 <dt className="text-xs text-brand-muted">Banco de procedencia</dt>
                 <dd className="mt-1 break-words font-semibold text-brand-ink">
                   {review.payment.bancoOrigen || 'No registrado'}
@@ -1115,7 +1121,7 @@ export const FinancePage = () => {
                 maxLength={1000}
                 rows={3}
                 className="mt-2 w-full rounded-lg border border-brand-line px-3 py-2 font-normal outline-none focus:border-brand-primary"
-                placeholder="Referencia bancaria, motivo del rechazo u observación"
+                placeholder="Referencia del pago, motivo del rechazo u observación"
               />
             </label>
             {verifyMutation.isError && (

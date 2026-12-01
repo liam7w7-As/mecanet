@@ -16,7 +16,7 @@ import {
 } from '../utils/jwt.js';
 import { verifyPassword } from '../utils/password.js';
 
-import type { PermissionDefinition } from '@unithor/shared';
+import type { PermissionDefinition, SidebarLayout } from '@unithor/shared';
 
 export interface UserPublic {
   id: number;
@@ -25,6 +25,7 @@ export interface UserPublic {
   email: string;
   role: string;
   permissions: PermissionDefinition[];
+  sidebarLayout?: SidebarLayout;
 }
 
 const toUserPublic = async (user: User): Promise<UserPublic> => {
@@ -39,6 +40,7 @@ const toUserPublic = async (user: User): Promise<UserPublic> => {
     email: user.email,
     role: user.role.nombre,
     permissions: await getPermissionsForRole(user.role.nombre),
+    ...(user.sidebarLayout && { sidebarLayout: user.sidebarLayout }),
   };
 };
 

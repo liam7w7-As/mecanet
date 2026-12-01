@@ -323,7 +323,7 @@ describe('Finance Routes (E2E)', () => {
         .set('X-CSRF-Token', csrfToken ?? '')
         .send({ fecha: accountingDate, efectivoDeclarado: 21000 });
       expect(blockedClose.status).toBe(400);
-      expect(blockedClose.body.error.message).toContain('transferencia(s) pendientes');
+      expect(blockedClose.body.error.message).toContain('abono(s) pendientes');
 
       await Payment.update(
         { estado: 'rechazado' },

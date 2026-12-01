@@ -234,7 +234,7 @@ export default function FinancePayments({
                           <button
                             type="button"
                             className="finance-approve"
-                            title="Aprobar transferencia"
+                            title="Aprobar abono"
                             onClick={() => onReview(payment, 'aprobar')}
                           >
                             <Check aria-hidden="true" />
@@ -243,7 +243,7 @@ export default function FinancePayments({
                           <button
                             type="button"
                             className="finance-reject"
-                            title="Rechazar transferencia"
+                            title="Rechazar abono"
                             onClick={() => onReview(payment, 'rechazar')}
                           >
                             <X aria-hidden="true" />

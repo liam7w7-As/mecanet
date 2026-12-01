@@ -3,7 +3,7 @@ import { create } from 'zustand';
 
 import { api, getCookie, setSessionExpiredHandler } from '../lib/api';
 
-import type { PermissionDefinition, Role } from '@unithor/shared';
+import type { PermissionDefinition, Role, SidebarLayout } from '@unithor/shared';
 
 export interface UserPublic {
   id: number;
@@ -12,6 +12,7 @@ export interface UserPublic {
   email: string;
   role: Role;
   permissions?: PermissionDefinition[];
+  sidebarLayout?: SidebarLayout;
 }
 
 export interface AuthResponse {

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../../../lib/api';
 import { useAuthStore } from '../../../stores/auth.store';
+import { useToastStore } from '../../../stores/toast.store';
 import QuotationDetailPage from '../QuotationDetailPage';
 import QuotationsPage from '../QuotationsPage';
 
@@ -698,6 +699,29 @@ describe('QuotationsPage', () => {
     expect(payload.get('bancoOrigen')).toBe('Banco Santander');
   });
 
+  it.each(['efectivo', 'cheque', 'otro'] as const)('envía %s a revisión sin exigir datos bancarios ni comprobante', async (metodo) => {
+    useToastStore.getState().clear();
+    vi.mocked(api.post).mockResolvedValue({ data: {
+      payment: { ...initialPayment, metodo, estado: 'por_verificar' },
+      quotation: { id: quotation.id, codigo: quotation.codigo, total: 50000, pagado: 10000, saldoPendiente: 40000, estadoPago: 'por_verificar' },
+    } });
+    renderWithProviders(<QuotationsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Abonar a COT-2026-0031' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Registrar abono' });
+    expect(within(dialog).getByText('Sujeto a verificación de Finanzas')).toBeVisible();
+    fireEvent.change(within(dialog).getByLabelText('Método de pago'), { target: { value: metodo } });
+    fireEvent.change(within(dialog).getByLabelText('Monto del abono'), { target: { value: '12000' } });
+    expect(within(dialog).getByText('Saldo al confirmar este abono')).toBeVisible();
+    expect(within(dialog).queryByLabelText('Banco de procedencia')).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Registrar abono' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/payments', expect.objectContaining({
+      metodo, monto: 12000, bancoOrigen: undefined, numeroTransaccion: undefined, comprobantePago: undefined,
+    })));
+    await waitFor(() => expect(useToastStore.getState().toasts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'success', message: expect.stringContaining('enviado a verificación de Finanzas') }),
+    ])));
+  });
+
   it('distingue los trabajos terminados de los pendientes y calcula el saldo del nuevo abono', async () => {
     const detailed: Quotation = { ...quotation, items: [
       { ...quotation.items![0], id: 101, descripcion: 'Servicio terminado', subtotal: 20000, precioUnitario: 20000, estadoOperativo: 'completado' },
@@ -737,7 +761,7 @@ describe('QuotationsPage', () => {
     expect(within(dialog).getByLabelText('Monto del abono')).toHaveValue('28.000');
     expect(within(dialog).getByTestId('payment-projected-balance')).toHaveTextContent('12.000');
     fireEvent.change(within(dialog).getByLabelText('Método de pago'), { target: { value: 'transferencia' } });
-    expect(within(dialog).getByText('Saldo al confirmar esta transferencia')).toBeVisible();
+    expect(within(dialog).getByText('Saldo al confirmar este abono')).toBeVisible();
     fireEvent.change(within(dialog).getByLabelText('Monto del abono'), { target: { value: '30000' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Registrar abono' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('28.000');

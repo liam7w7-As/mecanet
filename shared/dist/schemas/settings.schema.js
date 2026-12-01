@@ -74,3 +74,26 @@ export const companyLogoPublicSchema = z.object({
     sizeBytes: z.number().int().nonnegative().nullable(),
     updatedAt: z.string().datetime().nullable(),
 });
+const sidebarItemKey = z.string().max(80).regex(/^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*$/);
+export const SIDEBAR_MAX_GROUPS = 24;
+export const SIDEBAR_GROUP_TITLE_MAX = 40;
+export const sidebarLayoutSchema = z.object({
+    groups: z.array(z.object({
+        id: z.string().max(48).regex(/^[a-z0-9-]+$/),
+        title: z.string().trim().min(1, 'Escribe el nombre del bloque').max(SIDEBAR_GROUP_TITLE_MAX),
+        items: z.array(sidebarItemKey).max(60),
+    }).strict()).max(SIDEBAR_MAX_GROUPS),
+    hidden: z.array(sidebarItemKey).max(60),
+}).strict().superRefine(({ groups, hidden }, ctx) => {
+    if (new Set(groups.map(({ id }) => id)).size !== groups.length) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['groups'], message: 'Hay bloques repetidos' });
+    }
+    const items = [...groups.flatMap((group) => group.items), ...hidden];
+    if (new Set(items).size !== items.length) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['groups'], message: 'Cada acceso puede estar en un solo lugar' });
+    }
+});
+export const updateSidebarLayoutSchema = z.object({
+    accountId: z.number().int().positive(),
+    layout: sidebarLayoutSchema.nullable(),
+}).strict();

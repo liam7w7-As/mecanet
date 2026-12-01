@@ -132,6 +132,9 @@ export const APP_ROUTES = {
     path: '/settings',
     requiredAnyPermission: [{ modulo: 'admin', accion: 'read' }],
   },
+  sidebarSettings: {
+    path: '/settings/menu',
+  },
 } as const satisfies Record<string, RouteAccess>;
 
 export const hasRouteAccess = (user: UserPublic, route: RouteAccess): boolean =>

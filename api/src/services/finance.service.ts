@@ -29,6 +29,7 @@ export interface FinanceSummary {
     netCashToday: number;
     receivableTotal: number;
     receivableCount: number;
+    // Nombres históricos de la API: incluyen abonos de todos los métodos.
     pendingTransferCount: number;
     pendingTransferAmount: number;
   };

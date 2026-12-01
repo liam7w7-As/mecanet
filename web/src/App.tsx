@@ -22,6 +22,7 @@ import QuotationDpCreatePage from './pages/quotations/QuotationDpCreatePage';
 import QuotationsPage from './pages/quotations/QuotationsPage';
 import ReportsPage from './pages/reports/ReportsPage';
 import SettingsPage from './pages/settings/SettingsPage';
+import SidebarSettingsPage from './pages/settings/SidebarSettingsPage';
 import UsersPage from './pages/users/UsersPage';
 import VehicleDetailPage from './pages/vehicles/VehicleDetailPage';
 import VehiclesPage from './pages/vehicles/VehiclesPage';
@@ -276,6 +277,7 @@ export const App = () => (
             </ProtectedRoute>
           }
         />
+        <Route path={APP_ROUTES.sidebarSettings.path} element={<SidebarSettingsPage />} />
         <Route path="/forbidden" element={<ForbiddenPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

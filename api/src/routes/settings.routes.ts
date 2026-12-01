@@ -1,4 +1,4 @@
-import { updateCompanySettingsSchema } from '@unithor/shared';
+import { updateCompanySettingsSchema, updateSidebarLayoutSchema } from '@unithor/shared';
 import { Router } from 'express';
 
 import { dpConfigurationRouter } from './dp-configuration.routes.js';
@@ -8,6 +8,7 @@ import {
   getCompanySettingsHandler,
   getPublicBrandingHandler,
   updateCompanySettingsHandler,
+  updateSidebarLayoutHandler,
   uploadCompanyLogoHandler,
 } from '../controllers/settings.controller.js';
 import { authenticate } from '../middlewares/authenticate.js';
@@ -21,6 +22,13 @@ settingsRouter.use('/dp', dpConfigurationRouter);
 // --- Endpoints públicos: el login se pinta sin sesión -------------------
 settingsRouter.get('/branding', getPublicBrandingHandler);
 settingsRouter.get('/company/logo', getCompanyLogoHandler);
+
+settingsRouter.patch(
+  '/sidebar',
+  authenticate,
+  validate({ body: updateSidebarLayoutSchema }),
+  updateSidebarLayoutHandler,
+);
 
 // --- Configuración: solo lectura con admin:read -------------------------
 settingsRouter.get('/company', authenticate, authorize('admin', 'read'), getCompanySettingsHandler);

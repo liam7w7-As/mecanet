@@ -34,6 +34,7 @@ import { up as ensureCatalogDivisionsAndDpWorkflow } from './database/migrations
 import { up as ensureDpTimeStage } from './database/migrations/063-dp-time-stage.js';
 import { up as ensureDpConfiguration } from './database/migrations/064-dp-configuration.js';
 import { up as ensureDpWorkSnapshots } from './database/migrations/065-dp-work-snapshots.js';
+import { up as ensureUserSidebarLayout } from './database/migrations/075-user-sidebar-layout.js';
 import { csrfProtection } from './middlewares/csrf-protection.js';
 import { errorHandler } from './middlewares/error-handler.js';
 import { notFoundHandler } from './middlewares/not-found.js';
@@ -197,6 +198,7 @@ if (env.NODE_ENV !== 'test') {
     .then(async () => {
       logger.info('Conexión a base de datos MySQL establecida correctamente.');
       await ensureUserSalesAccessAll(sequelize.getQueryInterface());
+      await ensureUserSidebarLayout(sequelize.getQueryInterface());
       await ensureStartedWorkOrders(sequelize.getQueryInterface());
       await ensureFleetVehicles(sequelize.getQueryInterface());
       await ensureVehiclePhotos(sequelize.getQueryInterface());

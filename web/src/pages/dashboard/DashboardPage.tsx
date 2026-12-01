@@ -131,7 +131,7 @@ export const DashboardPage = () => {
             {isFinance ? <>
               <StaggerItem className="dashboard-kpi dashboard-kpi-green"><KpiCard title="Recaudación del mes" value={formatClp(summary.metrics.monthlyRevenue)} detail="Pagos registrados desde el día 1" icon={Coins} testId="monthly-revenue" /></StaggerItem>
               <StaggerItem className="dashboard-kpi"><KpiCard title="Saldos por cobrar" value={formatClp(summary.metrics.pendingBalance)} detail={`${summary.metrics.pendingQuotations} cotización(es) pendientes`} icon={ReceiptText} testId="pending-balance" /></StaggerItem>
-              <StaggerItem className="dashboard-kpi dashboard-kpi-amber"><KpiCard title="Abonos por verificar" value={String(summary.operationalInbox.counts.paymentVerifications)} detail="Comprobantes pendientes de revisión" icon={ClipboardCheck} testId="finance-verifications" /></StaggerItem>
+              <StaggerItem className="dashboard-kpi dashboard-kpi-amber"><KpiCard title="Abonos por verificar" value={String(summary.operationalInbox.counts.paymentVerifications)} detail="Pagos pendientes de revisión" icon={ClipboardCheck} testId="finance-verifications" /></StaggerItem>
             </> : isWarehouse ? <>
               <StaggerItem className="dashboard-kpi"><KpiCard title="Despachos pendientes" value={String(summary.operationalInbox.counts.warehouseDeliveries)} detail="Solicitudes aprobadas por entregar" icon={PackageCheck} testId="warehouse-deliveries" /></StaggerItem>
               <StaggerItem className="dashboard-kpi dashboard-kpi-amber"><KpiCard title="Esperando repuestos" value={String(summary.metrics.waitingForParts)} detail="Vehículos detenidos por piezas" icon={PackageX} testId="waiting-for-parts" /></StaggerItem>

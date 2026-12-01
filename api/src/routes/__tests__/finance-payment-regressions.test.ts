@@ -42,6 +42,13 @@ const movement = (monto: number, tipo = 'ingreso', metodo = 'efectivo') =>
   });
 const verify = (id: number, decision = 'aprobar') =>
   mutate('patch', `/api/payments/${id}/verify`, { decision, comentario: 'Revisión fase 6' });
+const payConfirmed = async (id: number, monto: number) => {
+  const created = await pay(id, monto);
+  expect(created.status).toBe(201);
+  const approved = await verify(created.body.payment.id);
+  expect(approved.status).toBe(200);
+  return approved;
+};
 const close = () => mutate('post', '/api/finance/cash-closures', { fecha: DAY, efectivoDeclarado: 0 });
 
 beforeAll(async () => {
@@ -73,8 +80,7 @@ describe('Finance and payments corrective regressions', () => {
 
   it('charges the discounted net plus rounded IVA and releases rejected reservations', async () => {
     const q = await quotation(14.99, { subtotal: 25, descuentoTipo: 'fijo', descuentoValor: 10.01 });
-    const cash = await pay(q.id, 7.99);
-    expect(cash.status).toBe(201);
+    await payConfirmed(q.id, 7.99);
     const pending = await pay(q.id, 10, true);
     expect(pending.status).toBe(201);
     expect(pending.body.quotation).toMatchObject({ total: 17.99, pagado: 7.99, saldoPendiente: 10, estadoPago: 'por_verificar' });
@@ -82,8 +88,7 @@ describe('Finance and payments corrective regressions', () => {
     const rejected = await verify(pending.body.payment.id, 'rechazar');
     expect(rejected.status).toBe(200);
     expect(rejected.body.quotation).toMatchObject({ pagado: 7.99, saldoPendiente: 10, estadoPago: 'parcial' });
-    const final = await pay(q.id, 10);
-    expect(final.status).toBe(201);
+    const final = await payConfirmed(q.id, 10);
     expect(final.body.quotation).toMatchObject({ total: 17.99, pagado: 17.99, saldoPendiente: 0, estadoPago: 'total' });
     const removed = await mutate('delete', `/api/payments/${pending.body.payment.id}`);
     expect(removed.status).toBe(200);
@@ -97,6 +102,10 @@ describe('Finance and payments corrective regressions', () => {
     const q = await quotation();
     const responses = await Promise.all([pay(q.id, 59), pay(q.id, 60)]);
     expect(responses.map((r) => r.status)).toEqual([201, 201]);
+    expect(Number((await q.reload()).pagado)).toBe(0);
+    expect(q.estadoPago).toBe('por_verificar');
+    const approvals = await Promise.all(responses.map((r) => verify(r.body.payment.id)));
+    expect(approvals.map((r) => r.status)).toEqual([200, 200]);
     expect(Number((await q.reload()).pagado)).toBe(119);
     expect(q.estadoPago).toBe('total');
     expect(await Payment.sum('monto', { where: { quotationId: q.id } })).toBe(119);
@@ -107,7 +116,7 @@ describe('Finance and payments corrective regressions', () => {
     const responses = await Promise.all([pay(q.id, 80, transfer), pay(q.id, 80, transfer)]);
     expect(responses.map((r) => r.status).sort()).toEqual([201, 400]);
     expect(await Payment.count({ where: { quotationId: q.id } })).toBe(1);
-    expect(Number((await q.reload()).pagado)).toBe(transfer ? 0 : 80);
+    expect(Number((await q.reload()).pagado)).toBe(0);
   });
 
   it('approves separate concurrent transfers without leaving a phantom pending status', async () => {
@@ -172,19 +181,9 @@ describe('Finance and payments corrective regressions', () => {
     expect(await CashClosure.count({ where: { fecha: DAY } })).toBe(1);
   });
 
-  it('keeps the closure consistent when a cash payment races it', async () => {
+  it.each([false, true])('never closes over an unverified payment inserted concurrently, transfer=%s', async (transfer) => {
     const q = await quotation();
-    const [payment, closure] = await Promise.all([pay(q.id, 119), close()]);
-    expect(closure.status).toBe(201);
-    expect([201, 400]).toContain(payment.status);
-    const day = await get('/api/finance/day', { fecha: DAY });
-    expect(day.body.closure.totalConfirmado).toBe(day.body.totals.confirmedTotal);
-    expect(day.body.closure.efectivoEsperado).toBe(day.body.totals.expectedCash);
-  });
-
-  it('never closes over a transfer inserted concurrently without verifying it', async () => {
-    const q = await quotation();
-    const [payment, closure] = await Promise.all([pay(q.id, 119, true), close()]);
+    const [payment, closure] = await Promise.all([pay(q.id, 119, transfer), close()]);
     expect([201, 400]).toContain(payment.status);
     expect([201, 400]).toContain(closure.status);
     expect([payment.status, closure.status].sort()).toEqual([201, 400]);
@@ -212,7 +211,7 @@ describe('Finance and payments corrective regressions', () => {
 
   it('keeps closure totals stable when annulling a confirmed payment concurrently', async () => {
     const q = await quotation();
-    const payment = await pay(q.id, 119);
+    const payment = await payConfirmed(q.id, 119);
     const [annulment, closure] = await Promise.all([
       mutate('delete', `/api/payments/${payment.body.payment.id}`), close(),
     ]);
@@ -270,7 +269,7 @@ describe('Finance and payments corrective regressions', () => {
 
   it('blocks verification, rejection, annulment and manual mutations on closed days', async () => {
     const q = await quotation();
-    const confirmed = await pay(q.id, 10);
+    const confirmed = await payConfirmed(q.id, 10);
     const pending = await pay(q.id, 10, true);
     const income = await movement(100);
     // A legacy pending row in a closed day must remain unchanged by either decision.
@@ -316,7 +315,7 @@ describe('Finance and payments corrective regressions', () => {
 
   it('keeps decimal receivables and discounted gross sales consistent across finance and analytics', async () => {
     const q = await quotation(14.99, { subtotal: 25, descuentoTipo: 'fijo', descuentoValor: 10.01 });
-    await pay(q.id, 7.98);
+    await payConfirmed(q.id, 7.98);
     const summary = await get('/api/finance/summary');
     expect(summary.status).toBe(200);
     expect(summary.body.metrics.receivableTotal).toBe(10.01);
@@ -337,5 +336,30 @@ describe('Finance and payments corrective regressions', () => {
     expect(analytics.status).toBe(200);
     expect(analytics.body.kpis).toMatchObject({ quotationCount: 0, grossSales: 0 });
     expect(analytics.body.topItems).toEqual([]);
+  });
+
+  it.each(PAYMENT_METHODS)('reserves %s without collecting it or allowing a cash closure until review', async (metodo) => {
+    const q = await quotation();
+    const created = await mutate('post', '/api/payments', {
+      quotationId: q.id, monto: 50, metodo, fecha: `${DAY}T12:00:00.000Z`,
+      ...(metodo === 'transferencia' ? {
+        bancoOrigen: 'BCI', numeroTransaccion: 'REVIEW-ALL', comprobantePago: 'reference.pdf',
+      } : {}),
+    });
+    expect(created.status).toBe(201);
+    const before = await get('/api/finance/day', { fecha: DAY });
+    expect(before.body.totals).toMatchObject({
+      confirmedTotal: 0, expectedCash: 0, pendingTransferCount: 1, pendingTransferAmount: 50,
+    });
+    const blocked = await close();
+    expect(blocked.status).toBe(400);
+    expect(blocked.body.error.message).toContain('abono(s) pendientes de verificación');
+    expect((await verify(created.body.payment.id)).status).toBe(200);
+    const after = await get('/api/finance/day', { fecha: DAY });
+    expect(after.body.totals).toMatchObject({
+      confirmedTotal: 50, expectedCash: metodo === 'efectivo' ? 50 : 0,
+      pendingTransferCount: 0, pendingTransferAmount: 0, byMethod: { [metodo]: 50 },
+    });
+    expect((await close()).status).toBe(201);
   });
 });

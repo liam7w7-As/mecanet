@@ -357,7 +357,7 @@ const cashTables = (daily: DailyCashSummary, movements: CashMovementPublic[]): E
       { key: 'efectivoEsperado', header: 'Efectivo esperado', kind: 'money', width: 22 },
       {
         key: 'transferenciasPendientes',
-        header: 'Transferencias por verificar',
+        header: 'Abonos por verificar',
         kind: 'number',
         width: 28,
         pdf: false,

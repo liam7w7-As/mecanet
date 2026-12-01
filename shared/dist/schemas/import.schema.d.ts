@@ -67,6 +67,8 @@ export interface ImportPreview {
     updateRows?: number;
     unchangedRows?: number;
     conflictRows?: number;
+    /** Conflictos que quedan fuera del límite de la tabla general. */
+    additionalConflictRows?: ImportRowPreview[];
     previewToken?: string;
     warehouseId?: number;
 }

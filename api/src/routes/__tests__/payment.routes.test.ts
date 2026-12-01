@@ -2,7 +2,7 @@ import { Op } from 'sequelize';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { getQuotationGrossTotal } from '@unithor/shared';
+import { getQuotationGrossTotal, PAYMENT_METHODS } from '@unithor/shared';
 
 import { sequelize } from '../../config/database.js';
 import { app } from '../../main.js';
@@ -209,7 +209,7 @@ describe('Payment Routes (E2E)', () => {
     expect(forbiddenResponse.status).toBe(403);
   });
 
-  it('registra abonos parciales y completa automáticamente la cotización', async () => {
+  it('actualiza el saldo y completa la cotización solo al confirmar cada abono', async () => {
     const devCookies = await loginAs('dev@unithor.local');
     const quotation = await createQuotationFixture('01', clientId, 100000);
     // El saldo se cobra sobre el total con IVA, igual que el PDF.
@@ -232,14 +232,25 @@ describe('Payment Routes (E2E)', () => {
       quotationId: quotation.id,
       monto: firstAmount,
       metodo: 'efectivo',
+      estado: 'por_verificar',
       createdBy: devUserId,
     });
     expect(firstResponse.body.quotation).toMatchObject({
       id: quotation.id,
       total: grossTotal,
-      pagado: firstAmount,
-      saldoPendiente: grossTotal - firstAmount,
-      estadoPago: 'parcial',
+      pagado: 0,
+      saldoPendiente: grossTotal,
+      estadoPago: 'por_verificar',
+    });
+
+    const firstApproval = await request(app)
+      .patch(`/api/payments/${firstResponse.body.payment.id as number}/verify`)
+      .set('Cookie', authCookie(devCookies))
+      .set('X-CSRF-Token', devCookies.csrfToken)
+      .send({ decision: 'aprobar' });
+    expect(firstApproval.status).toBe(200);
+    expect(firstApproval.body.quotation).toMatchObject({
+      pagado: firstAmount, saldoPendiente: secondAmount, estadoPago: 'parcial',
     });
 
     const secondResponse = await request(app)
@@ -256,6 +267,18 @@ describe('Payment Routes (E2E)', () => {
     expect(secondResponse.body.quotation).toMatchObject({
       id: quotation.id,
       total: grossTotal,
+      pagado: firstAmount,
+      saldoPendiente: secondAmount,
+      estadoPago: 'por_verificar',
+    });
+
+    const secondApproval = await request(app)
+      .patch(`/api/payments/${secondResponse.body.payment.id as number}/verify`)
+      .set('Cookie', authCookie(devCookies))
+      .set('X-CSRF-Token', devCookies.csrfToken)
+      .send({ decision: 'aprobar' });
+    expect(secondApproval.status).toBe(200);
+    expect(secondApproval.body.quotation).toMatchObject({
       pagado: grossTotal,
       saldoPendiente: 0,
       estadoPago: 'total',
@@ -343,6 +366,12 @@ describe('Payment Routes (E2E)', () => {
     expect(createResponse.status).toBe(201);
 
     const paymentId = createResponse.body.payment.id as number;
+    const approval = await request(app)
+      .patch(`/api/payments/${paymentId}/verify`)
+      .set('Cookie', authCookie(devCookies))
+      .set('X-CSRF-Token', devCookies.csrfToken)
+      .send({ decision: 'aprobar' });
+    expect(approval.status).toBe(200);
     const deleteResponse = await request(app)
       .delete(`/api/payments/${paymentId}`)
       .set('Cookie', authCookie(devCookies))
@@ -397,12 +426,55 @@ describe('Payment Routes (E2E)', () => {
     expect(statuses).toEqual([201, 400]);
 
     const reloadedQuotation = await Quotation.findByPk(quotation.id);
-    expect(Number(reloadedQuotation?.pagado)).toBe(80);
-    expect(reloadedQuotation?.estadoPago).toBe('parcial');
+    expect(Number(reloadedQuotation?.pagado)).toBe(0);
+    expect(reloadedQuotation?.estadoPago).toBe('por_verificar');
 
     const payments = await Payment.findAll({ where: { quotationId: quotation.id } });
     expect(payments).toHaveLength(1);
     expect(Number(payments[0]?.monto)).toBe(80);
+  });
+
+  it.each(PAYMENT_METHODS)('requiere confirmación de Finanzas para %s y permite rechazar sin cobrar', async (metodo) => {
+    const creator = await loginAs('dev@unithor.local');
+    const finance = await loginAs(`${TEST_EMAIL_PREFIX}finanzas@unithor.local`);
+    const quotation = await createQuotationFixture(`METHOD-${metodo}`, clientId, 10000);
+    const total = getQuotationGrossTotal(10000);
+    const payload = {
+      quotationId: quotation.id, monto: 1000, metodo,
+      ...(metodo === 'transferencia' ? {
+        bancoOrigen: 'Banco de Chile', numeroTransaccion: 'ALL-METHODS',
+        comprobantePago: 'method-receipt.pdf',
+      } : {}),
+    };
+    const created = await request(app).post('/api/payments')
+      .set('Cookie', authCookie(creator)).set('X-CSRF-Token', creator.csrfToken)
+      .send({ ...payload, estado: 'confirmado' });
+    expect(created.status).toBe(201);
+    expect(created.body.payment).toMatchObject({ metodo, estado: 'por_verificar', reviewedBy: null });
+    expect(created.body.quotation).toMatchObject({ pagado: 0, saldoPendiente: total, estadoPago: 'por_verificar' });
+    const paymentId = created.body.payment.id as number;
+    expect(await Notification.findOne({
+      where: { userId: financeUserId, paymentId, tipo: 'pago_por_verificar' },
+    })).toMatchObject({ href: '/finance?tab=verifications' });
+    const pending = await request(app).get('/api/payments')
+      .set('Cookie', authCookie(finance)).query({ quotationId: quotation.id, estado: 'por_verificar' });
+    expect(pending.status).toBe(200);
+    expect(pending.body.items).toEqual([expect.objectContaining({ id: paymentId, metodo })]);
+    const approved = await request(app).patch(`/api/payments/${paymentId}/verify`)
+      .set('Cookie', authCookie(finance)).set('X-CSRF-Token', finance.csrfToken)
+      .send({ decision: 'aprobar' });
+    expect(approved.status).toBe(200);
+    expect(approved.body.payment).toMatchObject({ estado: 'confirmado', reviewedBy: financeUserId });
+    expect(approved.body.quotation).toMatchObject({ pagado: 1000, saldoPendiente: total - 1000, estadoPago: 'parcial' });
+    const second = await request(app).post('/api/payments')
+      .set('Cookie', authCookie(creator)).set('X-CSRF-Token', creator.csrfToken).send(payload);
+    expect(second.status).toBe(201);
+    const rejected = await request(app).patch(`/api/payments/${second.body.payment.id as number}/verify`)
+      .set('Cookie', authCookie(finance)).set('X-CSRF-Token', finance.csrfToken)
+      .send({ decision: 'rechazar', comentario: 'Pago no recibido' });
+    expect(rejected.status).toBe(200);
+    expect(rejected.body.payment).toMatchObject({ estado: 'rechazado', reviewedBy: financeUserId });
+    expect(rejected.body.quotation).toMatchObject({ pagado: 1000, saldoPendiente: total - 1000, estadoPago: 'parcial' });
   });
 
   it('mantiene transferencias pendientes hasta que finanzas las aprueba o rechaza', async () => {

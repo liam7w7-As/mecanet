@@ -56,6 +56,7 @@ export const getPostLoginPath = (user: UserPublic, from?: string): string => {
   if (user.role === 'mecanico') {
     return route.path === APP_ROUTES.myWorkOrders.path
       || route.path === APP_ROUTES.workshopJournal.path
+      || route.path === APP_ROUTES.sidebarSettings.path
       || /^\/work-orders\/\d+\/ficha$/.test(pathname)
       ? from : home;
   }

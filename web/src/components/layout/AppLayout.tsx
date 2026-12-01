@@ -5,7 +5,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 
 import MobileMoreSheet from './MobileMoreSheet';
 import MobileTabBar from './MobileTabBar';
-import { getNavigationGroups, navigationGroups } from './navigation';
+import { getSidebarGroups, navigationGroups } from './navigation';
 import NotificationBell from './NotificationBell';
 import UserMenu from './UserMenu';
 import { useLogoutMutation } from '../../hooks/useAuth';
@@ -47,7 +47,7 @@ const SidebarContent = ({ onToggle, isCollapsed }: SidebarContentProps) => {
     vehicles: inbox?.counts.fleetDocumentAlerts ?? 0,
   };
 
-  const groups = getNavigationGroups(user);
+  const groups = getSidebarGroups(user);
   const toggleLabel = isCollapsed ? 'Abrir navegación' : 'Plegar navegación';
   const showRailHint = (element: HTMLElement, path: string, label: string) => {
     if (!isCollapsed) return;
@@ -76,17 +76,17 @@ const SidebarContent = ({ onToggle, isCollapsed }: SidebarContentProps) => {
         {groups.map((group, index) => {
           // A folded rail always exposes every authorized icon, retaining the
           // expanded sidebar's group preferences for when it opens again.
-          const groupClosed = !isCollapsed && collapsedGroups.includes(group.heading);
-          return <div key={group.heading} className="shell-nav-group">
+          const groupClosed = !isCollapsed && collapsedGroups.includes(group.id);
+          return <div key={group.id} className="shell-nav-group">
             <button
               type="button"
               className="nav-heading shell-nav-heading"
               hidden={isCollapsed}
               aria-expanded={!groupClosed}
               aria-controls={`shell-nav-group-${index}`}
-              onClick={() => setCollapsedGroups((current) => current.includes(group.heading)
-                ? current.filter((heading) => heading !== group.heading)
-                : [...current, group.heading])}
+              onClick={() => setCollapsedGroups((current) => current.includes(group.id)
+                ? current.filter((id) => id !== group.id)
+                : [...current, group.id])}
             >
               <span>{group.heading}</span>
               <ChevronDown className={cn(groupClosed && '-rotate-90')} aria-hidden="true" />

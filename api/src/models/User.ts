@@ -1,3 +1,4 @@
+import { sidebarLayoutSchema } from '@unithor/shared';
 import {
   AutoIncrement,
   BeforeBulkCreate,
@@ -16,6 +17,7 @@ import {
 import { RefreshToken } from './RefreshToken.js';
 import { Role } from './Role.js';
 
+import type { SidebarLayout } from '@unithor/shared';
 import type { CreationOptional, InferAttributes, InferCreationAttributes } from 'sequelize';
 
 @Table({
@@ -76,6 +78,21 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
 
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
   declare salesAccessAll: CreationOptional<boolean>;
+
+  @Column({
+    type: DataType.JSON,
+    allowNull: true,
+    get(this: User): SidebarLayout | null {
+      const stored: unknown = this.getDataValue('sidebarLayout');
+      try {
+        const parsed = sidebarLayoutSchema.safeParse(typeof stored === 'string' ? JSON.parse(stored) : stored);
+        return parsed.success ? parsed.data : null;
+      } catch {
+        return null;
+      }
+    },
+  })
+  declare sidebarLayout: CreationOptional<SidebarLayout | null>;
 
   @Column(DataType.DATE)
   declare createdAt: CreationOptional<Date>;

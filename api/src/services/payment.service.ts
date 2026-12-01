@@ -396,8 +396,8 @@ export const createPayment = async (
         );
       }
 
-      const estado: PaymentStatus =
-        data.metodo === 'transferencia' ? 'por_verificar' : 'confirmado';
+      // Todo abono, sin importar el método, requiere revisión de Finanzas.
+      const estado: PaymentStatus = 'por_verificar';
       const payment = await Payment.create(
         {
           quotationId: data.quotationId,
@@ -414,9 +414,8 @@ export const createPayment = async (
         { transaction },
       );
 
-      const nuevoPagado = estado === 'confirmado' ? moneyValue(pagado + monto) : pagado;
-      const nuevoPendiente =
-        estado === 'por_verificar' ? moneyValue(pendingAmount + monto) : pendingAmount;
+      const nuevoPagado = pagado;
+      const nuevoPendiente = moneyValue(pendingAmount + monto);
       await quotation.update(
         {
           pagado: nuevoPagado,
@@ -507,7 +506,7 @@ export const verifyPayment = async (
     const paymentAmount = numberValue(payment.monto);
 
     if (approved && paymentAmount > moneyValue(total - pagado - otherPending)) {
-      throw ApiError.badRequest('La transferencia supera el saldo disponible de la cotización');
+      throw ApiError.badRequest('El abono supera el saldo disponible de la cotización');
     }
 
     const nuevoPagado = approved ? moneyValue(pagado + paymentAmount) : pagado;

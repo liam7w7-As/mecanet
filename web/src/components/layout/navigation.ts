@@ -1,10 +1,11 @@
+import { SIDEBAR_MAX_GROUPS } from '@unithor/shared';
 import { BookOpen, Car, ClipboardList, FileBarChart2, Gauge, Landmark, ReceiptText, Settings, ShoppingCart, Sparkles, Timer, UserCog, Users, Warehouse } from 'lucide-react';
 
 import { hasUserPermission } from '../../lib/permissions';
 
 import type { UserPublic } from '../../stores/auth.store';
 import type { AnimateIconVariant } from '../animate-ui/animate-icon';
-import type { PermissionDefinition, Role } from '@unithor/shared';
+import type { PermissionDefinition, Role, SidebarLayout } from '@unithor/shared';
 import type { LucideIcon } from 'lucide-react';
 
 /** Contadores del inbox operativo que se pintan como badge en la navegación. */
@@ -24,12 +25,14 @@ export interface NavigationItem {
 }
 
 export interface NavigationGroup {
+  id: string;
   heading: string;
   items: NavigationItem[];
 }
 
 export const navigationGroups: NavigationGroup[] = [
   {
+    id: 'principal',
     heading: 'Principal',
     items: [
       { label: 'Dashboard', path: '/dashboard', icon: Gauge, variant: 'pulse', badge: 'dashboard', permissions: [{ modulo: 'taller', accion: 'read' }, { modulo: 'comercial', accion: 'read' }] },
@@ -37,6 +40,7 @@ export const navigationGroups: NavigationGroup[] = [
     ],
   },
   {
+    id: 'taller',
     heading: 'Taller',
     items: [
       { label: 'Mi taller', path: '/work-orders/mine', icon: ClipboardList, variant: 'bounce', badge: 'workOrders', permissions: [{ modulo: 'taller', accion: 'read' }], roles: ['mecanico'] },
@@ -48,6 +52,7 @@ export const navigationGroups: NavigationGroup[] = [
     ],
   },
   {
+    id: 'comercial',
     heading: 'Comercial',
     items: [
       { label: 'Cotizaciones', path: '/quotations', icon: ReceiptText, variant: 'slide-right', badge: 'quotations', permissions: [{ modulo: 'comercial', accion: 'read' }] },
@@ -57,6 +62,7 @@ export const navigationGroups: NavigationGroup[] = [
     ],
   },
   {
+    id: 'administracion',
     heading: 'Administración',
     items: [
       { label: 'Compras express', path: '/purchases', icon: ShoppingCart, variant: 'bounce', permissions: [{ modulo: 'compras', accion: 'read' }] },
@@ -79,3 +85,42 @@ export const getNavigationGroups = (user: UserPublic | null): NavigationGroup[] 
     ? { ...item, path: '/quotations/new-dp' }
     : item),
 })).filter((group) => group.items.length > 0);
+
+export const getNavigationItemKey = (item: NavigationItem): string =>
+  item.path === '/quotations/new-dp' ? '/quotations/dp' : item.path;
+
+export const completeSidebarLayout = (
+  defaults: NavigationGroup[],
+  saved?: SidebarLayout,
+): SidebarLayout => {
+  const groups = saved?.groups.map((group) => ({ ...group, items: [...group.items] })) ?? [];
+  const hidden = saved?.hidden ?? [];
+  const assigned = new Set([...groups.flatMap((group) => group.items), ...hidden]);
+
+  // New modules or permissions appear in the sidebar without replacing a user's layout.
+  for (const { id, heading, items } of defaults) {
+    const unassigned = items.map(getNavigationItemKey).filter((key) => !assigned.has(key));
+    if (!unassigned.length) continue;
+    const target = groups.find((group) => group.id === id)
+      ?? (groups.length >= SIDEBAR_MAX_GROUPS ? groups.at(-1) : undefined);
+    if (target) target.items.push(...unassigned);
+    else groups.push({ id, title: heading, items: unassigned });
+  }
+
+  return { groups, hidden };
+};
+
+export const getSidebarGroups = (user: UserPublic | null): NavigationGroup[] => {
+  const defaults = getNavigationGroups(user);
+  if (!user?.sidebarLayout) return defaults;
+  const itemsByKey = new Map(defaults.flatMap((group) => group.items)
+    .map((item) => [getNavigationItemKey(item), item]));
+  return completeSidebarLayout(defaults, user.sidebarLayout).groups.map(({ id, title, items }) => ({
+    id,
+    heading: title,
+    items: items.flatMap((key) => {
+      const item = itemsByKey.get(key);
+      return item ? [item] : [];
+    }),
+  })).filter((group) => group.items.length > 0);
+};

@@ -1,7 +1,7 @@
 import { updateCompanySettingsSchema } from '@unithor/shared';
-import { AlertCircle, Building2, Image as ImageIcon, LoaderCircle, RefreshCcw, RotateCcw, Save, Settings2, Trash2, Upload } from 'lucide-react';
+import { AlertCircle, Building2, Image as ImageIcon, LoaderCircle, PanelLeft, RefreshCcw, RotateCcw, Save, Settings2, Trash2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import FormDialog from '../../components/common/FormDialog';
 import { canReadDpSettings } from '../../components/settings/dp-configuration-ui';
@@ -12,6 +12,7 @@ import { getApiErrorMessage } from '../../lib/api-error';
 import { getFieldErrors } from '../../lib/form-errors';
 import { formatDateTime } from '../../lib/formatters';
 import { hasUserPermission } from '../../lib/permissions';
+import { APP_ROUTES } from '../../lib/route-access';
 import { useAuthStore } from '../../stores/auth.store';
 import { notifyError, notifySuccess } from '../../stores/toast.store';
 
@@ -131,7 +132,10 @@ export const SettingsPage = () => {
   </div>;
 
   return <div className="workspace-page workspace-settings administration-page settings-reference-page">
-    <header className="administration-heading"><h1>Configuración</h1><p>Identidad y documentos de la empresa</p></header>
+    <header className="administration-heading flex flex-wrap items-center justify-between gap-3">
+      <div><h1>Configuración</h1><p>Identidad y documentos de la empresa</p></div>
+      <Link to={APP_ROUTES.sidebarSettings.path} className="administration-secondary"><PanelLeft aria-hidden="true" />Mi menú</Link>
+    </header>
     {canReadDpSettings(user) && <section className="administration-settings-panel" aria-labelledby="settings-dp-title">
       <header className="administration-panel-heading"><Settings2 aria-hidden="true" /><div><h2 id="settings-dp-title">Desabolladura y pintura · D&P</h2></div></header>
       <div className="dp-catalog-launcher"><div><strong>Catálogo, tarifas y pasos D&P</strong><p>Configura piezas, carrocerías, tamaños, precios base y factores.</p></div>

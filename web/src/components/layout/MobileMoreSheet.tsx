@@ -1,11 +1,12 @@
-import { LogOut, UserRound, X } from 'lucide-react';
-import { NavLink } from 'react-router-dom';
+import { LogOut, PanelLeft, UserRound, X } from 'lucide-react';
+import { Link, NavLink } from 'react-router-dom';
 
 import { getNavigationGroups } from './navigation';
 import NotificationBell from './NotificationBell';
 import { useLogoutMutation } from '../../hooks/useAuth';
 import { useDashboardSummary } from '../../hooks/useDashboard';
 import { getMobilePrimaryItems } from '../../hooks/useShellNavigation';
+import { APP_ROUTES } from '../../lib/route-access';
 import { useAuthStore } from '../../stores/auth.store';
 import PwaInstallButton from '../pwa/PwaInstallButton';
 import PwaUpdateButton from '../pwa/PwaUpdateButton';
@@ -50,6 +51,7 @@ export default function MobileMoreSheet({ onClose, onProfile, panelRef }: Props)
           </nav>
           <div className="mobile-more-account" aria-label="Cuenta y aplicación">
             <button type="button" onClick={onProfile}><UserRound aria-hidden="true" /><span>Mi perfil</span></button>
+            <Link to={APP_ROUTES.sidebarSettings.path} onClick={onClose}><PanelLeft aria-hidden="true" /><span>Mi menú</span></Link>
             <div className="mobile-more-notifications"><NotificationBell /><span>Notificaciones</span></div>
             <PwaInstallButton className="mobile-more-install" />
             <PwaUpdateButton onClick={onClose} />

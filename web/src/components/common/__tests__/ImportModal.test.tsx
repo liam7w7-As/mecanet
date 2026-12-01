@@ -125,6 +125,44 @@ describe('ImportModal', () => {
     expect(mocks.previewMutation.mutate).not.toHaveBeenCalled();
   });
 
+  it('muestra solo los conflictos, incluso fuera de las 200 filas, sin cambiar la importación', () => {
+    useAuthStore.setState({
+      user: { id: 1, role: 'admin', nombre: 'Prueba', email: 'test@example.test' },
+    });
+    const [valid] = buildPreview().rows;
+    const firstConflict = {
+      row: 5, status: 'conflict' as const, label: 'QAFL-31', values: {},
+      messages: ['La patente ya pertenece a un vehículo de taller.'],
+    };
+    const secondConflict = { ...firstConflict, row: 202, label: 'QAFL-53' };
+    mocks.previewMutation.mutate.mockImplementation((_input, options) => options.onSuccess(buildPreview({
+      module: 'fleet-vehicles',
+      totalRows: 201,
+      conflictRows: 2,
+      duplicateRows: 0,
+      rows: [valid, firstConflict],
+      additionalConflictRows: [secondConflict],
+    })));
+    render(<ImportModal target="fleet-vehicles" onClose={vi.fn()} />);
+    selectFile(new File(['xlsx'], 'flota.xlsx'));
+
+    const toggle = screen.getByRole('button', { name: 'Solo conflictos (2)' });
+    const importButton = screen.getByRole('button', { name: 'Importar 1 registro' });
+    expect(screen.getByRole('cell', { name: valid.label })).toBeInTheDocument();
+    expect(screen.queryByRole('cell', { name: secondConflict.label })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('cell', { name: valid.label })).not.toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: firstConflict.label })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: secondConflict.label })).toBeInTheDocument();
+    expect(importButton).toBeEnabled();
+    expect(mocks.confirmMutation.mutate).not.toHaveBeenCalled();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('cell', { name: valid.label })).toBeInTheDocument();
+  });
+
   it('previsualiza el archivo y resume válidos, omitidos y errores', async () => {
     const preview = buildPreview();
     mocks.previewMutation.mutate.mockImplementation((_file, options) => {

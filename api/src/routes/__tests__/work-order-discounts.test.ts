@@ -219,6 +219,7 @@ describe('OT discounts persisted in its financial COT', () => {
     const order = await create();
     const payment = await mutate('post', '/api/payments', { quotationId: order.quotation.id, monto: 18000, metodo: 'efectivo' });
     expect(payment.status, JSON.stringify(payment.body)).toBe(201);
+    expect((await mutate('patch', `/api/payments/${payment.body.payment.id}/verify`, { decision: 'aprobar' })).status).toBe(200);
     const accepted = await mutate('patch', `/api/work-orders/${order.id}`, { descuentoTipo: 'fijo', descuentoValor: 4000 });
     expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
     expect(accepted.body.workOrder.quotation).toMatchObject({ neto: 16000, total: 19040, pagado: 18000, saldoPendiente: 1040, estadoPago: 'parcial' });
@@ -236,6 +237,7 @@ describe('OT discounts persisted in its financial COT', () => {
     expect(Number((await lines(order.quotation.id))[0].descuentoValor)).toBe(0);
     const balance = await mutate('post', '/api/payments', { quotationId: order.quotation.id, monto: 1040, metodo: 'efectivo' });
     expect(balance.status).toBe(201);
+    expect((await mutate('patch', `/api/payments/${balance.body.payment.id}/verify`, { decision: 'aprobar' })).status).toBe(200);
     const paidEdit = await mutate('patch', `/api/work-orders/${order.id}`, { descuentoValor: 3000 });
     expect(paidEdit.status).toBe(400);
     expect(paidEdit.body.error.message).toContain('pagada en su totalidad');
@@ -255,6 +257,7 @@ describe('OT discounts persisted in its financial COT', () => {
     const previous = await lines(cot.id);
     const payment = await mutate('post', '/api/payments', { quotationId: cot.id, monto: 10000, metodo: 'efectivo' });
     expect(payment.status).toBe(201);
+    expect((await mutate('patch', `/api/payments/${payment.body.payment.id}/verify`, { decision: 'aprobar' })).status).toBe(200);
     for (const extra of [{ descuentoTipo: 'fijo' }, { descuentoValor: 0 }, { items: [] }]) {
       const rejected = await mutate('post', `/api/quotations/${cot.id}/convert-to-ot`, { vehicleId: vehicle.id, ...extra });
       expect(rejected.status).toBe(400);

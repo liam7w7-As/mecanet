@@ -574,18 +574,40 @@ const ImportPreviewPanel = ({ preview }: { preview: ImportPreview }) => {
 
 const formatCell = (value: ImportCellValue): string => value === null || value === '' ? 'Sin valor' : String(value);
 
-const ImportRowsTable = ({ preview }: { preview: ImportPreview }) => (
+const ImportRowsTable = ({ preview }: { preview: ImportPreview }) => {
+  const [onlyConflicts, setOnlyConflicts] = useState(false);
+  const conflicts = [
+    ...preview.rows.filter((row) => row.status === 'conflict'),
+    ...(preview.additionalConflictRows ?? []),
+  ];
+  const conflictCount = preview.conflictRows ?? conflicts.length;
+  const rows = onlyConflicts ? conflicts : preview.rows;
+  const totalRows = onlyConflicts ? conflictCount : preview.totalRows;
+
+  return (
   <>
-    {preview.totalRows > preview.rows.length && (
+    {conflictCount > 0 && (
+      <button
+        type="button"
+        className="import-conflict-filter"
+        aria-pressed={onlyConflicts}
+        onClick={() => setOnlyConflicts((active) => !active)}
+      >
+        <AlertTriangle aria-hidden="true" />
+        Solo conflictos ({conflictCount})
+      </button>
+    )}
+    {totalRows > rows.length && (
       <div className="import-alert import-alert--warning" role="status">
         <AlertTriangle aria-hidden="true" />
         <span>
-          Se muestran las primeras {preview.rows.length} de {preview.totalRows} filas (máximo 200).
-          Los conteos y la importación incluyen todas las filas del archivo.
+          {onlyConflicts
+            ? `Se muestran ${rows.length} de ${totalRows} conflictos.`
+            : `Se muestran las primeras ${rows.length} de ${totalRows} filas (máximo 200). Los conteos y la importación incluyen todas las filas del archivo.`}
         </span>
       </div>
     )}
-    <div className="import-preview-table-wrap" role="region" aria-label="Detalle de filas" tabIndex={0}>
+    <div key={onlyConflicts ? 'conflicts' : 'all'} className="import-preview-table-wrap" role="region" aria-label="Detalle de filas" tabIndex={0}>
         <table className="import-preview-table" aria-label="Registros de la importación">
           <thead>
             <tr>
@@ -596,7 +618,7 @@ const ImportRowsTable = ({ preview }: { preview: ImportPreview }) => (
             </tr>
           </thead>
           <tbody>
-            {preview.rows.map((row) => {
+            {rows.map((row) => {
               const meta = STATUS_META[row.status];
               const Icon = meta.icon;
               return (
@@ -639,7 +661,8 @@ const ImportRowsTable = ({ preview }: { preview: ImportPreview }) => (
         </table>
     </div>
   </>
-);
+  );
+};
 
 const ImportResultPanel = ({ result }: { result: ImportResult }) => (
   <div className="import-result">

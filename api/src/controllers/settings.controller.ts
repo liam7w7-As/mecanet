@@ -1,8 +1,9 @@
+import { User } from '../models/User.js';
 import * as settingsService from '../services/settings.service.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
-import type { UpdateCompanySettingsInput } from '@unithor/shared';
+import type { UpdateCompanySettingsInput, UpdateSidebarLayoutInput } from '@unithor/shared';
 import type { Request, Response } from 'express';
 
 const getCurrentUserId = (req: Request): number => {
@@ -12,6 +13,17 @@ const getCurrentUserId = (req: Request): number => {
 
   return req.user.id;
 };
+
+export const updateSidebarLayoutHandler = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const userId = getCurrentUserId(req);
+    const { accountId, layout } = req.body as UpdateSidebarLayoutInput;
+    if (accountId !== userId) throw ApiError.conflict('La sesión cambió. Vuelve a abrir Mi menú.');
+    await User.update({ sidebarLayout: layout }, { where: { id: userId, activo: true } });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ layout });
+  },
+);
 
 /** Público: el login lo necesita antes de que exista sesión. */
 export const getPublicBrandingHandler = asyncHandler(

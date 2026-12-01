@@ -142,7 +142,12 @@ describe('Supervisor PDF acceptance: productivity, recovery, quality and immutab
   });
 
   it('separates receipt of money from hours and financial recovery without counting IVA as labor', async () => {
-    ok(await post('/api/payments', { quotationId: quotation.id, monto: 35700, metodo: 'efectivo' }, 'admin'), 201);
+    const payment = await post('/api/payments', { quotationId: quotation.id, monto: 35700, metodo: 'efectivo' }, 'admin');
+    ok(payment, 201);
+    expect((await preview()).body.analysis.commercial.services[0].receivedNet).toBe(0);
+    const approved = await request(app).patch(`/api/payments/${payment.body.payment.id}/verify`)
+      .set('Cookie', headers('admin')).set('X-CSRF-Token', csrf).send({ decision: 'aprobar' });
+    ok(approved);
     const result = await preview(); ok(result);
     expect(result.body.analysis.commercial.services[0]).toMatchObject({ receivedNet: 30000, equivalentReceivedHours: 3, actualHours: 5 });
     expect(await Payment.count({ where: { quotationId: quotation.id } })).toBe(1);

@@ -493,6 +493,9 @@ describe('Sincronización OT → COT espejo (E2E)', () => {
       .set('Cookie', authCookie(cookies)).set('X-CSRF-Token', cookies.csrfToken)
       .send({ quotationId: mirror!.id, monto: 5000, metodo: 'efectivo' });
     expect(pay.status, JSON.stringify(pay.body)).toBe(201);
+    const approved = await request(app).patch(`/api/payments/${pay.body.payment.id}/verify`)
+      .set('Cookie', authCookie(cookies)).set('X-CSRF-Token', cookies.csrfToken).send({ decision: 'aprobar' });
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
     const afterPay = await request(app).get(`/api/work-orders/${id}`).set('Cookie', authCookie(cookies));
     expect(afterPay.body.workOrder.quotation).toMatchObject({
       total: getQuotationGrossTotal(17000),
@@ -524,6 +527,9 @@ describe('Sincronización OT → COT espejo (E2E)', () => {
       .set('Cookie', authCookie(cookies)).set('X-CSRF-Token', cookies.csrfToken)
       .send({ quotationId: mirror!.id, monto: getQuotationGrossTotal(26000) - 5000, metodo: 'efectivo' });
     expect(finalPay.status, JSON.stringify(finalPay.body)).toBe(201);
+    const finalApproval = await request(app).patch(`/api/payments/${finalPay.body.payment.id}/verify`)
+      .set('Cookie', authCookie(cookies)).set('X-CSRF-Token', cookies.csrfToken).send({ decision: 'aprobar' });
+    expect(finalApproval.status, JSON.stringify(finalApproval.body)).toBe(200);
     const advance = await request(app).patch(`/api/work-orders/${id}/execution`)
       .set('Cookie', authCookie(cookies)).set('X-CSRF-Token', cookies.csrfToken)
       .send({ items: [{ id: itemId, estadoOperativo: 'completado', notasOperativas: 'Trabajo terminado' }] });
@@ -558,6 +564,9 @@ describe('Sincronización OT → COT espejo (E2E)', () => {
       .set('Cookie', authCookie(cookies)).set('X-CSRF-Token', cookies.csrfToken)
       .send({ quotationId: mirror!.id, monto: 5000, metodo: 'efectivo' });
     expect(payment.status, JSON.stringify(payment.body)).toBe(201);
+    const approved = await request(app).patch(`/api/payments/${payment.body.payment.id}/verify`)
+      .set('Cookie', authCookie(cookies)).set('X-CSRF-Token', cookies.csrfToken).send({ decision: 'aprobar' });
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
     const update = await request(app).patch(`/api/work-orders/${id}`)
       .set('Cookie', authCookie(cookies)).set('X-CSRF-Token', cookies.csrfToken)
       .send({ vehicleId: replacement.id });

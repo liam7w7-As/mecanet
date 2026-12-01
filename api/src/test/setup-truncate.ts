@@ -43,6 +43,7 @@ import { up as ensureExpressPurchaseDestinations } from '../database/migrations/
 import { up as ensureQuotationPhoto } from '../database/migrations/072-quotation-photo.js';
 import { up as ensureQuotationPhotos } from '../database/migrations/073-quotation-photos.js';
 import { up as ensureQuotationOrigin } from '../database/migrations/074-quotation-origin.js';
+import { up as ensureUserSidebarLayout } from '../database/migrations/075-user-sidebar-layout.js';
 
 /**
  * Vacia las tablas transaccionales antes de cada archivo de test.
@@ -104,6 +105,7 @@ const TRANSIENT = [
 
 beforeAll(async () => {
   if (sequelize.getDatabaseName() !== 'unithor_test') throw new Error('Las pruebas requieren unithor_test');
+  await ensureUserSidebarLayout(sequelize.getQueryInterface());
   await ensureQuotationCommercial(sequelize.getQueryInterface());
   await ensureStartedWorkOrders(sequelize.getQueryInterface());
   await ensureFleetVehicles(sequelize.getQueryInterface());

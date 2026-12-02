@@ -386,6 +386,7 @@ describe('Import Routes (E2E)', () => {
   it('requiere autenticación para importar', async () => {
     const response = await request(app).get('/api/catalog/import/template');
     expect(response.status).toBe(401);
+    await request(app).get('/api/clients/import/template').expect(401);
   });
 
   it('rechaza a un rol sin permiso de importación', async () => {
@@ -395,6 +396,7 @@ describe('Import Routes (E2E)', () => {
       .set('Cookie', authCookie(cookies));
 
     expect(response.status).toBe(403);
+    await request(app).get('/api/clients/import/template').set('Cookie', authCookie(cookies)).expect(403);
   });
 
   it('permite a un administrador descargar la plantilla', async () => {
@@ -424,6 +426,61 @@ describe('Import Routes (E2E)', () => {
     expect(response.headers['content-disposition']).toContain('plantilla-catalogo.xlsx');
     expect(Buffer.isBuffer(response.body)).toBe(true);
     expect((response.body as Buffer).subarray(0, 2).toString()).toBe('PK');
+  });
+
+  it('importa clientes con la plantilla, actualiza por RUN/RUT o ID y omite filas en conflicto', async () => {
+    const cookies = await loginAs(adminEmail);
+    const existing = await Client.create({
+      nombre: `${NAME_MARKER} persona`, tipo: 'cliente', rut: '29.111.200-k', email: 'actual@example.com',
+      telefono: '1234567', direccion: 'Dirección actual', region: null, comuna: null, notas: null,
+    });
+    const noRut = await Client.create({
+      nombre: `${NAME_MARKER} sin RUT`, tipo: 'cliente', rut: null, email: null,
+      telefono: null, direccion: null, region: null, comuna: null, notas: null,
+    });
+    const download = await request(app).get('/api/clients/import/template').set('Cookie', authCookie(cookies))
+      .buffer(true).parse((res, callback) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => callback(null, Buffer.concat(chunks)));
+      }).expect(200);
+    expect(download.headers['content-disposition']).toContain('plantilla-clientes.xlsx');
+    const workbook = await readWorkbook(download.body as Buffer);
+    const sheet = workbook.getWorksheet('Datos')!;
+    expect(sheet.getCell('B1').value).toBe('Nombre o razón social');
+    expect(sheet.getCell('C1').value).toBe('RUN/RUT');
+    expect(sheet.getCell('B2').value).toBeNull();
+    expect(sheet.getColumn(3).numFmt).toBe('@');
+    sheet.getRow(2).values = [null, `${NAME_MARKER} empresa`, '77.111.200-5', 'Empresa', 'CONTACTO@EXAMPLE.COM', '+56 9 2345 6789'];
+    sheet.getRow(3).values = [null, null, '29111200K', null, null, '00123456'];
+    sheet.getRow(4).values = [noRut.id, null, null, null, null, '55501234'];
+    sheet.getRow(5).values = [null, `${NAME_MARKER} sin RUT`, null, 'Persona', 'otro@example.com'];
+    sheet.getRow(6).values = [null, `${NAME_MARKER} error`, null, 'Persona', 'correo-inválido'];
+    const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+
+    const submit = (dryRun: boolean, token?: string) => {
+      const req = request(app).post('/api/clients/import').query({ dryRun })
+        .set('Cookie', authCookie(cookies)).set('X-CSRF-Token', cookies.csrfToken);
+      if (token) req.set('X-Import-Preview', token);
+      return req.attach('file', buffer, { filename: 'plantilla-clientes.xlsx', contentType: EXCEL_MIME });
+    };
+    const { body: { preview } } = await submit(true).expect(200);
+    expect(preview).toMatchObject({ module: 'clients', newRows: 1, updateRows: 2, conflictRows: 1, errorRows: 1 });
+    expect((await existing.reload()).telefono).toBe('1234567');
+    expect(await Client.count({ where: { rut: '771112005' } })).toBe(0);
+    await submit(false).expect(400);
+    const { body: { result } } = await submit(false, preview.previewToken).expect(201);
+    expect(result).toMatchObject({ created: 1, updated: 2, conflicts: 1, failed: 1 });
+    expect((await existing.reload()).get()).toMatchObject({
+      rut: '29111200K', telefono: '00123456', email: 'actual@example.com', direccion: 'Dirección actual',
+    });
+    expect((await noRut.reload()).telefono).toBe('55501234');
+    expect((await Client.findOne({ where: { rut: '771112005' } }))?.get()).toMatchObject({
+      tipo: 'empresa', email: 'contacto@example.com', telefono: '+56 9 2345 6789',
+    });
+    await submit(false, preview.previewToken).expect(409);
+    const repeated = await submit(true).expect(200);
+    expect(repeated.body.preview).toMatchObject({ newRows: 0, updateRows: 0, unchangedRows: 3 });
   });
 
   it('previsualiza el catálogo sin escribir y señala stock inconsistente como conflicto', async () => {

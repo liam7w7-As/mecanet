@@ -6,6 +6,7 @@ export interface ImportColumnDefinition {
   example: string | number | null;
   aliases: readonly string[];
   width?: number;
+  text?: boolean;
   /** Valores sugeridos; se usan para la lista desplegable de la plantilla. */
   list?: readonly string[];
 }
@@ -29,6 +30,58 @@ const IMPORT_ID_COLUMN: ImportColumnDefinition = {
   ],
   width: 12,
 };
+
+export const CLIENT_IMPORT_COLUMNS: readonly ImportColumnDefinition[] = [
+  {
+    ...IMPORT_ID_COLUMN, description: 'Opcional. Usa el ID de un cliente existente para actualizarlo, incluso si no tiene RUN/RUT.',
+    aliases: [...IMPORT_ID_COLUMN.aliases, 'id cliente'],
+  },
+  {
+    key: 'nombre', header: 'Nombre o razón social', required: false, width: 34,
+    description: 'Obligatorio al crear. Usa el nombre completo o la razón social de la empresa.',
+    example: 'Andrea Pérez', aliases: ['nombre o razon social', 'nombre', 'nombre completo', 'nombre cliente', 'razon social', 'cliente'],
+  },
+  {
+    key: 'rut', header: 'RUN/RUT', required: false, width: 19, text: true,
+    description: 'Identifica al cliente si no se indica ID. Incluye el dígito final o K. Acepta puntos y guion.',
+    example: '12.345.678-5', aliases: ['run rut', 'rut', 'run', 'rut cliente', 'run cliente', 'dni', 'cedula'],
+  },
+  {
+    key: 'tipo', header: 'Tipo', required: false, width: 16,
+    description: 'Persona o Empresa. Vacío crea una persona o conserva el tipo del cliente existente.',
+    example: 'Persona', aliases: ['tipo', 'tipo cliente', 'tipo de cliente'], list: ['Persona', 'Empresa'],
+  },
+  {
+    key: 'email', header: 'Correo electrónico', required: false, width: 29,
+    description: 'Correo electrónico de contacto.',
+    example: 'contacto@example.com', aliases: ['correo electronico', 'correo', 'email', 'e mail'],
+  },
+  {
+    key: 'telefono', header: 'Teléfono', required: false, width: 21, text: true,
+    description: 'Teléfono de contacto, con código de país si corresponde.',
+    example: '+56 9 1234 5678', aliases: ['telefono', 'fono', 'celular', 'movil'],
+  },
+  {
+    key: 'direccion', header: 'Dirección', required: false, width: 32,
+    description: 'Calle, número y complemento si corresponde.',
+    example: 'Av. Central 123', aliases: ['direccion', 'domicilio'],
+  },
+  {
+    key: 'region', header: 'Región', required: false, width: 24,
+    description: 'Región del domicilio.',
+    example: 'Metropolitana de Santiago', aliases: ['region'],
+  },
+  {
+    key: 'comuna', header: 'Comuna', required: false, width: 23,
+    description: 'Comuna del domicilio.',
+    example: 'Santiago', aliases: ['comuna'],
+  },
+  {
+    key: 'notas', header: 'Notas', required: false, width: 37,
+    description: 'Observaciones internas sobre el cliente.',
+    example: 'Prefiere contacto por correo', aliases: ['notas', 'observacion', 'observaciones'],
+  },
+];
 
 export const CATALOG_IMPORT_COLUMNS: readonly ImportColumnDefinition[] = [
   IMPORT_ID_COLUMN,

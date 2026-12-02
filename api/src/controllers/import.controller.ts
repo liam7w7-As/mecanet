@@ -1,4 +1,5 @@
 import { importCatalog } from '../services/import/catalog-import.service.js';
+import { importClients } from '../services/import/client-import.service.js';
 import {
   canAccessFleetOwner,
   importFleetVehicles,
@@ -26,6 +27,7 @@ const IMPORTERS: Record<ImportModule, ImportRunner> = {
   catalog: importCatalog,
   vehicles: importVehicles,
   'fleet-vehicles': importFleetVehicles,
+  clients: importClients,
 };
 
 const EXCEL_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

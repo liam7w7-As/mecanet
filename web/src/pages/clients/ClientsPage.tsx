@@ -7,6 +7,7 @@ import {
   Phone,
   Plus,
   Search,
+  Upload,
   UserRound,
   Users,
 } from 'lucide-react';
@@ -16,12 +17,13 @@ import { useSearchParams } from 'react-router-dom';
 import { AnimateIcon } from '../../components/animate-ui';
 import ClientDetailModal from '../../components/clients/ClientDetailModal';
 import ClientFormModal from '../../components/clients/ClientFormModal';
+import ImportModal from '../../components/common/ImportModal';
 import ListExportButtons from '../../components/common/ListExportButtons';
 import Pagination from '../../components/common/Pagination';
 import { useClients } from '../../hooks/useClients';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { getApiErrorMessage } from '../../lib/api-error';
-import { hasUserPermission } from '../../lib/permissions';
+import { canImportTarget, hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
 
 import type { Client } from '../../types/entities';
@@ -40,6 +42,7 @@ export const ClientsPage = () => {
   const [tab, setTab] = useState<ClientTab>('all');
   const [page, setPage] = useState(1);
   const [formClient, setFormClient] = useState<Client | null | undefined>(undefined);
+  const [importOpen, setImportOpen] = useState(false);
   const requestedClientId = Number(searchParams.get('clientId'));
   const detailClientId =
     Number.isInteger(requestedClientId) && requestedClientId > 0 ? requestedClientId : null;
@@ -171,12 +174,18 @@ export const ClientsPage = () => {
             <><strong>{clientsQuery.data?.total ?? 0}</strong> {clientsQuery.data?.total === 1 ? 'cliente' : 'clientes'}</>
           )}
         </p>
-        <ListExportButtons
-          target="clients"
-          filters={filters}
-          disabled={clientsQuery.isPending || clientsQuery.isError}
-          className="shrink-0"
-        />
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <ListExportButtons
+            target="clients"
+            filters={filters}
+            disabled={clientsQuery.isPending || clientsQuery.isError}
+          />
+          {canImportTarget(user, 'clients') && (
+            <button type="button" className="secondary-button inline-flex min-h-10 items-center gap-2 rounded-full px-3 py-2 text-xs" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" aria-hidden="true" /> Importar Excel
+            </button>
+          )}
+        </div>
       </div>
 
       <section
@@ -294,6 +303,7 @@ export const ClientsPage = () => {
       {formClient !== undefined && (
         <ClientFormModal client={formClient} onClose={() => setFormClient(undefined)} />
       )}
+      {importOpen && <ImportModal target="clients" onClose={() => setImportOpen(false)} />}
       {detailClientId !== null && (
         <ClientDetailModal
           key={detailClientId}

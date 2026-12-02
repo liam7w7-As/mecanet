@@ -1,4 +1,4 @@
-import { clientQuerySchema, createClientSchema, updateClientSchema } from '@unithor/shared';
+import { IMPORT_PERMISSION_MODULES, clientQuerySchema, createClientSchema, importRequestQuerySchema, updateClientSchema } from '@unithor/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -9,8 +9,10 @@ import {
   getClientsHandler,
   updateClientHandler,
 } from '../controllers/client.controller.js';
+import { downloadImportTemplateHandler, importSpreadsheetHandler } from '../controllers/import.controller.js';
 import { authenticate } from '../middlewares/authenticate.js';
 import { authorize } from '../middlewares/authorize.js';
+import { spreadsheetUpload } from '../middlewares/spreadsheet-upload.js';
 import { validate } from '../middlewares/validate.js';
 import { hasPermission } from '../services/permission.service.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -51,6 +53,10 @@ const authorizeAny = (
 };
 
 clientRouter.use(authenticate);
+
+const authorizeImport = authorizeAny(IMPORT_PERMISSION_MODULES.clients.map((modulo) => ({ modulo, accion: 'import' })));
+clientRouter.get('/import/template', authorizeImport, downloadImportTemplateHandler('clients'));
+clientRouter.post('/import', authorizeImport, validate({ query: importRequestQuerySchema }), spreadsheetUpload, importSpreadsheetHandler('clients'));
 
 clientRouter.get(
   '/',

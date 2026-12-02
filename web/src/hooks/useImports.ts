@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { catalogKeys } from './useCatalog';
+import { clientKeys } from './useClients';
 import { fleetVehicleKeys } from './useFleetVehicles';
 import { vehicleKeys } from './useVehicles';
 import { warehouseKeys } from './useWarehouses';
@@ -9,9 +10,9 @@ import { hasUserPermission } from '../lib/permissions';
 import { useAuthStore } from '../stores/auth.store';
 
 import type { PaginatedResponse, Warehouse } from '../types/entities';
-import type { ImportPreview, ImportResult } from '@unithor/shared';
+import type { ImportModule, ImportPreview, ImportResult } from '@unithor/shared';
 
-export type ImportTarget = 'catalog' | 'vehicles' | 'fleet-vehicles';
+export type ImportTarget = ImportModule;
 
 export interface ImportOptions {
   warehouseId?: number;
@@ -29,12 +30,14 @@ const BASE_PATH: Record<ImportTarget, string> = {
   catalog: '/catalog',
   vehicles: '/vehicles',
   'fleet-vehicles': '/fleet-vehicles',
+  clients: '/clients',
 };
 
 const TEMPLATE_FILE_NAME: Record<ImportTarget, string> = {
   catalog: 'plantilla-catalogo.xlsx',
   vehicles: 'plantilla-vehiculos-taller.xlsx',
   'fleet-vehicles': 'plantilla-vehiculos-flota.xlsx',
+  clients: 'plantilla-clientes.xlsx',
 };
 
 export const downloadImportTemplate = async (target: ImportTarget): Promise<void> => {
@@ -121,6 +124,13 @@ export const useConfirmImportMutation = (target: ImportTarget) => {
     mutationFn: ({ file, warehouseId, previewToken }: ImportMutationInput) =>
       confirmImport(target, file, { warehouseId, previewToken }),
     onSuccess: () => {
+      if (target === 'clients') {
+        void queryClient.invalidateQueries({ queryKey: clientKeys.all });
+        void queryClient.invalidateQueries({ queryKey: ['search', 'quick'] });
+        void queryClient.invalidateQueries({ queryKey: vehicleKeys.all });
+        return;
+      }
+
       if (target === 'catalog') {
         void queryClient.invalidateQueries({ queryKey: catalogKeys.all });
         void queryClient.invalidateQueries({ queryKey: warehouseKeys.all });

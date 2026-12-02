@@ -1,7 +1,7 @@
-import { MODULES, PERSONAL_MENU_ACTIONS } from '@unithor/shared';
+import { IMPORT_PERMISSION_MODULES, MODULES, PERSONAL_MENU_ACTIONS } from '@unithor/shared';
 
 import type { UserPublic } from '../stores/auth.store';
-import type { Action, Module, Role } from '@unithor/shared';
+import type { Action, ImportModule, Module, Role } from '@unithor/shared';
 
 export type RolePermissionMap = Record<Role, Partial<Record<Module, readonly Action[]>>>;
 
@@ -118,6 +118,9 @@ export const getRolePermissionEntries = (role: Role): [Module, readonly Action[]
     cotizaciones_dp: ROLE_PERMISSIONS[role].comercial?.filter((action) => action !== 'import') ?? [],
     mi_menu: PERSONAL_MENU_ACTIONS,
   }).filter(([, actions]) => actions.length > 0) as [Module, readonly Action[]][];
+
+export const canImportTarget = (user: UserPublic | null, target: ImportModule): boolean =>
+  Boolean(user && IMPORT_PERMISSION_MODULES[target].some((module) => hasUserPermission(user, module, 'import')));
 
 export const canUploadWorkOrderInspectionPhotos = (user: UserPublic | null): boolean =>
   Boolean(

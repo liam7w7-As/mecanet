@@ -23,7 +23,7 @@ import {
 } from '../../hooks/useImports';
 import { useModalOverlay } from '../../hooks/useModalOverlay';
 import { getApiErrorMessage, isApiConflict } from '../../lib/api-error';
-import { hasUserPermission } from '../../lib/permissions';
+import { canImportTarget, hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
 import { notifySuccess } from '../../stores/toast.store';
 
@@ -39,6 +39,11 @@ const COPY: Record<
   ImportTarget,
   { title: string; description: string; success: string }
 > = {
+  clients: {
+    title: 'Importar clientes',
+    description: 'Sube un Excel con personas y empresas. Usa el ID o RUN/RUT para actualizar clientes existentes.',
+    success: 'Clientes importados',
+  },
   catalog: {
     title: 'Importar catálogo',
     description: 'Sube un Excel con repuestos y servicios.',
@@ -112,9 +117,7 @@ const formatFileSize = (bytes: number): string => {
 export default function ImportModal({ target, onClose }: ImportModalProps) {
   const copy = COPY[target];
   const user = useAuthStore((state) => state.user);
-  const canImport = Boolean(user && (target === 'fleet-vehicles'
-    ? hasUserPermission(user, 'flota', 'import')
-    : hasUserPermission(user, 'taller', 'import') || hasUserPermission(user, 'admin', 'import')));
+  const canImport = canImportTarget(user, target);
   const actorKey = JSON.stringify([user?.id, user?.role, user?.permissions
     ? user.permissions.map((permission) => `${permission.modulo}:${permission.accion}`).sort()
     : 'role-defaults']);

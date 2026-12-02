@@ -138,11 +138,11 @@ export const ensurePurchasePermissions = (): Promise<void> => ensureModulePermis
 
 /**
  * Asegura que admin y desarrollador tengan la acción `import` en los módulos
- * donde se habilitó la importación (taller y admin). Las bases creadas antes
+ * donde se habilitó la importación (taller, comercial y admin). Las bases creadas antes
  * de esta función pueden no tener esas filas en role_permissions.
  */
 export async function ensureImportPermissions(): Promise<void> {
-  const modules = ['taller', 'admin'] as const;
+  const modules = ['taller', 'comercial', 'admin'] as const;
   const permissionIds = new Map<string, number>();
 
   for (const modulo of modules) {

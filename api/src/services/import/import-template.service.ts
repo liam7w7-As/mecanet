@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs';
 
 import {
   CATALOG_IMPORT_COLUMNS,
+  CLIENT_IMPORT_COLUMNS,
   FLEET_IMPORT_COLUMNS,
   VEHICLE_IMPORT_COLUMNS,
 } from './import-columns.js';
@@ -17,6 +18,12 @@ const MODULE_COPY: Record<
   ImportModule,
   { title: string; intro: string; columns: readonly ImportColumnDefinition[]; fileName: string }
 > = {
+  clients: {
+    title: 'Importar clientes',
+    intro: 'Crea personas y empresas. Para actualizar, identifica al cliente por ID o RUN/RUT. Las celdas vacías conservan los datos existentes. Si dos personas tienen el mismo nombre, identifica cada una por su RUN/RUT o ID.',
+    columns: CLIENT_IMPORT_COLUMNS,
+    fileName: 'plantilla-clientes.xlsx',
+  },
   catalog: {
     title: 'Importar catálogo',
     intro:
@@ -127,6 +134,7 @@ const addDataSheet = (
   sheet.columns = columns.map((column) => ({
     key: column.key,
     width: column.width ?? 18,
+    ...(column.text && { style: { numFmt: '@' } }),
   }));
 
   const headerRow = sheet.getRow(1);

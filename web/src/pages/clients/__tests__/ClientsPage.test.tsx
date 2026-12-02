@@ -175,6 +175,27 @@ describe('ClientsPage', () => {
     expect(screen.getByText('2 vehículos')).toBeInTheDocument();
   });
 
+  it('abre el importador de clientes con acceso a su plantilla', async () => {
+    useAuthStore.setState({ user: {
+      id: 2, nombre: 'Asesor', email: 'asesor@example.com', role: 'vendedor',
+      permissions: [{ modulo: 'comercial', accion: 'read' }, { modulo: 'comercial', accion: 'import' }],
+    } });
+    createWrapper(<ClientsPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Importar Excel' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Importar clientes' });
+    expect(within(dialog).getByRole('button', { name: 'Descargar plantilla' })).toBeEnabled();
+  });
+
+  it('oculta la importación sin permiso aunque se pueda crear clientes manualmente', () => {
+    useAuthStore.setState({ user: {
+      id: 2, nombre: 'Asesor', email: 'asesor@example.com', role: 'vendedor',
+      permissions: [{ modulo: 'comercial', accion: 'read' }, { modulo: 'comercial', accion: 'create' }],
+    } });
+    createWrapper(<ClientsPage />);
+    expect(screen.getByRole('button', { name: 'Nuevo cliente' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Importar Excel' })).not.toBeInTheDocument();
+  });
+
   it('omite el conteo de vehículos cuando el servidor no lo informa', async () => {
     vi.mocked(api.get).mockResolvedValue({
       data: { ...clientsResponse, items: [{ ...client, vehiclesCount: undefined }] },

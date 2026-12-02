@@ -6,7 +6,13 @@ import { z } from 'zod';
  * archivo y muestra este resultado. Así no hace falta empaquetar una librería
  * de hojas de cálculo en el frontend.
  */
-export const IMPORT_MODULES = ['catalog', 'vehicles', 'fleet-vehicles'];
+export const IMPORT_MODULES = ['catalog', 'vehicles', 'fleet-vehicles', 'clients'];
+export const IMPORT_PERMISSION_MODULES = {
+    catalog: ['taller', 'admin'],
+    vehicles: ['taller', 'admin'],
+    'fleet-vehicles': ['flota'],
+    clients: ['comercial', 'admin'],
+};
 /** Tope de filas de datos por archivo. Evita importaciones eternas y bloqueos. */
 export const IMPORT_MAX_ROWS = 1_000;
 /** Tope de tamaño del archivo subido. */

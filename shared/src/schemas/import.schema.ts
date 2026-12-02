@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { Module } from '../constants/permissions.js';
+
 /**
  * Contrato común de las importaciones masivas desde Excel.
  *
@@ -8,9 +10,16 @@ import { z } from 'zod';
  * de hojas de cálculo en el frontend.
  */
 
-export const IMPORT_MODULES = ['catalog', 'vehicles', 'fleet-vehicles'] as const;
+export const IMPORT_MODULES = ['catalog', 'vehicles', 'fleet-vehicles', 'clients'] as const;
 
 export type ImportModule = (typeof IMPORT_MODULES)[number];
+
+export const IMPORT_PERMISSION_MODULES: Record<ImportModule, readonly Module[]> = {
+  catalog: ['taller', 'admin'],
+  vehicles: ['taller', 'admin'],
+  'fleet-vehicles': ['flota'],
+  clients: ['comercial', 'admin'],
+};
 
 /** Tope de filas de datos por archivo. Evita importaciones eternas y bloqueos. */
 export const IMPORT_MAX_ROWS = 1_000;

@@ -600,11 +600,12 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
               to="/quotations/dp"
               aria-label="Volver a cotizaciones D&P"
               title="Volver a cotizaciones D&P"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-brand-line bg-white text-brand-muted transition-colors hover:bg-brand-pale hover:text-brand-ink"
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-brand-line bg-white px-3 text-sm font-semibold text-brand-muted transition-colors hover:bg-brand-pale hover:text-brand-ink"
             >
               <AnimateIcon variant="slide-left" animateOnHover>
-                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               </AnimateIcon>
+              Volver
             </Link>
           ) : (
             <button
@@ -612,11 +613,12 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
               onClick={() => navigate(-1)}
               aria-label="Volver a cotizaciones D&P"
               title="Volver a cotizaciones D&P"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-brand-line bg-white text-brand-muted transition-colors hover:bg-brand-pale hover:text-brand-ink"
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-brand-line bg-white px-3 text-sm font-semibold text-brand-muted transition-colors hover:bg-brand-pale hover:text-brand-ink"
             >
               <AnimateIcon variant="slide-left" animateOnHover>
-                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               </AnimateIcon>
+              Volver
             </button>
           )}
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-700 text-white shadow-xs">

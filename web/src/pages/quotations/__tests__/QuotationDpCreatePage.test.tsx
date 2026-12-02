@@ -215,6 +215,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     renderPage();
     const back = await screen.findByRole('link', { name: 'Volver a cotizaciones D&P' });
     expect(back).toHaveAttribute('href', '/quotations/dp');
+    expect(back).toHaveTextContent('Volver');
     fireEvent.click(back);
     expect(await screen.findByRole('heading', { name: 'Cotizaciones D&P' })).toBeInTheDocument();
   });

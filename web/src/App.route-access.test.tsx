@@ -21,6 +21,7 @@ vi.mock('./pages/work-orders/WorkshopDailyReportPage', () => ({ default: () => <
 vi.mock('./pages/work-orders/WorkOrderDetailPage', () => ({ default: () => <div data-testid="route-page">workOrderDetail</div> }));
 vi.mock('./pages/quotations/QuotationsPage', () => ({ default: () => <div data-testid="route-page">quotations</div> }));
 vi.mock('./pages/quotations/QuotationCreatePage', () => ({ default: () => <div data-testid="route-page">quotationCreate</div> }));
+vi.mock('./pages/quotations/QuotationDpCreatePage', () => ({ default: () => <div data-testid="route-page">quotationDpCreate</div> }));
 vi.mock('./pages/quotations/QuotationDetailPage', () => ({ default: () => <div data-testid="route-page">quotationDetail</div> }));
 vi.mock('./pages/purchases/PurchasesPage', () => ({ default: () => <div data-testid="route-page">purchases</div> }));
 vi.mock('./pages/purchases/PurchaseCreatePage', () => ({ default: () => <div data-testid="route-page">purchaseCreate</div> }));
@@ -35,6 +36,7 @@ vi.mock('./pages/catalog/CatalogPage', () => ({ default: () => <div data-testid=
 vi.mock('./pages/warehouses/WarehousesPage', () => ({ default: () => <div data-testid="route-page">warehouses</div> }));
 vi.mock('./pages/users/UsersPage', () => ({ default: () => <div data-testid="route-page">users</div> }));
 vi.mock('./pages/settings/SettingsPage', () => ({ default: () => <div data-testid="route-page">settings</div> }));
+vi.mock('./pages/settings/SidebarSettingsPage', () => ({ default: () => <div data-testid="route-page">sidebarSettings</div> }));
 vi.mock('./lib/api', () => ({
   api: { get: vi.fn(), post: vi.fn() }, getCookie: vi.fn(), setSessionExpiredHandler: vi.fn(),
 }));
@@ -66,11 +68,13 @@ const guards: Array<{ path: string; page: string; permissions: PermissionDefinit
   { path: '/work-orders', page: 'workOrders', permissions: [{ modulo: 'taller', accion: 'read' }] },
   { path: '/work-orders/new', page: 'workOrderCreate', permissions: [{ modulo: 'taller', accion: 'create' }] },
   { path: '/work-orders/mine', page: 'myWorkOrders', permissions: [{ modulo: 'taller', accion: 'read' }] },
-  { path: '/work-orders/daily-report', page: 'dailyReport', permissions: [], role: 'jefe' },
+  { path: '/work-orders/daily-report', page: 'dailyReport', permissions: [{ modulo: 'taller', accion: 'read' }], role: 'jefe' },
   { path: '/work-orders/42/ficha', page: 'workOrders', permissions: [{ modulo: 'taller', accion: 'read' }] },
   { path: '/work-orders/42', page: 'workOrderDetail', permissions: [{ modulo: 'taller', accion: 'read' }] },
   { path: '/quotations', page: 'quotations', permissions: [{ modulo: 'comercial', accion: 'read' }] },
   { path: '/quotations/new', page: 'quotationCreate', permissions: [{ modulo: 'comercial', accion: 'create' }] },
+  { path: '/quotations/dp', page: 'quotations', permissions: [{ modulo: 'cotizaciones_dp', accion: 'read' }] },
+  { path: '/quotations/new-dp', page: 'quotationDpCreate', permissions: [{ modulo: 'cotizaciones_dp', accion: 'create' }] },
   { path: '/quotations/42/convert-to-ot', page: 'workOrderCreate', permissions: [{ modulo: 'comercial', accion: 'update' }] },
   { path: '/quotations/42', page: 'quotationDetail', permissions: [{ modulo: 'comercial', accion: 'read' }] },
   { path: '/purchases', page: 'purchases', permissions: [{ modulo: 'compras', accion: 'read' }] },
@@ -86,6 +90,7 @@ const guards: Array<{ path: string; page: string; permissions: PermissionDefinit
   { path: '/warehouses', page: 'warehouses', permissions: [{ modulo: 'almacen', accion: 'read' }] },
   { path: '/users', page: 'users', permissions: [{ modulo: 'admin', accion: 'read' }] },
   { path: '/settings', page: 'settings', permissions: [{ modulo: 'admin', accion: 'read' }] },
+  { path: '/settings/menu', page: 'sidebarSettings', permissions: [{ modulo: 'mi_menu', accion: 'read' }] },
 ];
 
 beforeEach(() => {
@@ -95,6 +100,11 @@ beforeEach(() => {
 });
 
 describe('App route guards', () => {
+  it('reserva el reporte diario al jefe con lectura de taller', async () => {
+    signIn([{ modulo: 'taller', accion: 'export' }], 'jefe');
+    renderRoute('/work-orders/daily-report');
+    expect(await screen.findByRole('heading', { name: 'Acceso restringido' })).toBeInTheDocument();
+  });
   it.each([
     ['jefe', '/work-orders?manage=42', 'workOrders'],
     ['mecanico', '/work-orders/mine?manage=42', 'myWorkOrders'],

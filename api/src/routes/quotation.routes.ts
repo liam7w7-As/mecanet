@@ -31,8 +31,8 @@ import {
 } from '../controllers/sales-access.controller.js';
 import { authenticate } from '../middlewares/authenticate.js';
 import { authorizeAny } from '../middlewares/authorize-any.js';
+import { authorizeQuotation } from '../middlewares/authorize-quotation.js';
 import { authorizeRoles } from '../middlewares/authorize-roles.js';
-import { authorize } from '../middlewares/authorize.js';
 import { quotationPhotoUpload } from '../middlewares/quotation-photo-upload.js';
 import { salesRecordAccess } from '../middlewares/sales-record-access.js';
 import { validate } from '../middlewares/validate.js';
@@ -67,44 +67,45 @@ quotationRouter.delete(
 
 quotationRouter.get(
   '/',
-  authorizeAny([{ modulo: 'comercial', accion: 'read' }, { modulo: 'finanzas', accion: 'read' }]),
   validate({ query: quotationQuerySchema }),
   getQuotationsHandler,
 );
 
 quotationRouter.get(
   '/:id/payments',
-  authorizeAny([{ modulo: 'comercial', accion: 'read' }, { modulo: 'finanzas', accion: 'read' }]),
   validate({ params: idParamSchema }),
+  authorizeQuotation('read', [{ modulo: 'finanzas', accion: 'read' }]),
   getQuotationPaymentsHandler,
 );
 
 quotationRouter.get(
   '/:id/inspection/photos/:slot',
-  authorizeAny([{ modulo: 'comercial', accion: 'read' }, { modulo: 'finanzas', accion: 'read' }]),
   validate({ params: idParamSchema.extend({ slot: z.enum(WORK_ORDER_INSPECTION_PHOTO_SLOTS) }) }),
+  authorizeQuotation('read', [{ modulo: 'finanzas', accion: 'read' }]),
   getQuotationInspectionPhotoHandler,
 );
 
 quotationRouter.get(
   ['/:id/foto', '/:id/fotos/:photoNumber'],
-  authorizeAny([{ modulo: 'comercial', accion: 'read' }, { modulo: 'finanzas', accion: 'read' }, { modulo: 'comercial', accion: 'update' }]),
   validate({ params: idParamSchema.extend({
     photoNumber: z.coerce.number().int().min(1).max(QUOTATION_MAX_PHOTOS).optional(),
   }) }),
+  authorizeQuotation('read', [{ modulo: 'finanzas', accion: 'read' }, { modulo: 'comercial', accion: 'update' }],
+    [{ modulo: 'finanzas', accion: 'read' }, { modulo: 'cotizaciones_dp', accion: 'update' }]),
   getQuotationPhotoHandler,
 );
 
 quotationRouter.get(
   '/:id',
-  authorizeAny([{ modulo: 'comercial', accion: 'read' }, { modulo: 'finanzas', accion: 'read' }, { modulo: 'taller', accion: 'create' }, { modulo: 'comercial', accion: 'update' }]),
   validate({ params: idParamSchema }),
+  authorizeQuotation('read', [{ modulo: 'finanzas', accion: 'read' }, { modulo: 'taller', accion: 'create' }, { modulo: 'comercial', accion: 'update' }],
+    [{ modulo: 'finanzas', accion: 'read' }, { modulo: 'cotizaciones_dp', accion: 'update' }]),
   getQuotationByIdHandler,
 );
 
 quotationRouter.post(
   '/',
-  authorize('comercial', 'create'),
+  authorizeAny([{ modulo: 'comercial', accion: 'create' }, { modulo: 'cotizaciones_dp', accion: 'create' }]),
   quotationPhotoUpload,
   validate({ body: createQuotationSchema }),
   createQuotationHandler,
@@ -112,38 +113,36 @@ quotationRouter.post(
 
 quotationRouter.post(
   '/:id/convert-to-ot',
-  authorizeAny([
-    { modulo: 'comercial', accion: 'update' },
-    { modulo: 'taller', accion: 'create' },
-  ]),
+  authorizeAny([{ modulo: 'comercial', accion: 'update' }, { modulo: 'cotizaciones_dp', accion: 'update' }, { modulo: 'taller', accion: 'create' }]),
   validate({ params: idParamSchema, body: convertQuotationToWorkOrderSchema }),
+  authorizeQuotation('update', [{ modulo: 'taller', accion: 'create' }]),
   convertToWorkOrderHandler,
 );
 
 quotationRouter.patch(
   '/:id/archive',
-  authorize('comercial', 'update'),
   validate({ params: idParamSchema }),
+  authorizeQuotation('update'),
   archiveQuotationHandler,
 );
 
 quotationRouter.patch(
   '/:id/unarchive',
-  authorize('comercial', 'update'),
   validate({ params: idParamSchema }),
+  authorizeQuotation('update'),
   unarchiveQuotationHandler,
 );
 
 quotationRouter.patch(
   '/:id',
-  authorize('comercial', 'update'),
   validate({ params: idParamSchema, body: updateQuotationSchema }),
+  authorizeQuotation('update'),
   updateQuotationHandler,
 );
 
 quotationRouter.delete(
   '/:id',
-  authorize('comercial', 'delete'),
   validate({ params: idParamSchema }),
+  authorizeQuotation('delete'),
   deleteQuotationHandler,
 );

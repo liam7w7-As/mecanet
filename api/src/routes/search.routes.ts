@@ -26,7 +26,9 @@ const authorizeReadSearch: RequestHandler = async (
       hasPermission(req.user.id, 'comercial', 'read'),
     ]);
 
-    if (!canReadTaller && !canReadComercial) {
+    const canSearchPlateForDp = req.path === '/quick' && req.query.plateOnly === 'true'
+      && await hasPermission(req.user.id, 'cotizaciones_dp', 'create');
+    if (!canReadTaller && !canReadComercial && !canSearchPlateForDp) {
       throw ApiError.forbidden('No tienes permiso para esta acción');
     }
 

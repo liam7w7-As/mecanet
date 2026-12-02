@@ -67,6 +67,7 @@ catalogRouter.use(authenticate);
 catalogRouter.use('/dp', authorizeAny([
   { modulo: 'taller', accion: 'read' },
   { modulo: 'comercial', accion: 'read' },
+  { modulo: 'cotizaciones_dp', accion: 'create' },
 ]), dpCatalogRouter);
 
 catalogRouter.get(
@@ -80,11 +81,12 @@ catalogRouter.get(
 
 catalogRouter.get(
   '/',
-  authorizeAny([
+  validate({ query: catalogItemQuerySchema }),
+  (req, res, next) => authorizeAny([
     { modulo: 'taller', accion: 'read' },
     { modulo: 'comercial', accion: 'read' },
-  ]),
-  validate({ query: catalogItemQuerySchema }),
+    ...(res.locals.validatedQuery.division === 'ACC' ? [{ modulo: 'cotizaciones_dp', accion: 'create' }] : []),
+  ])(req, res, next),
   getCatalogItemsHandler,
 );
 

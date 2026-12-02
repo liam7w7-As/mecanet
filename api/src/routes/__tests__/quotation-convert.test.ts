@@ -478,7 +478,10 @@ describe('Quotation to Work Order Conversion (E2E)', () => {
     expect(await WorkOrder.count({ where: { descripcion: 'Concurrente cotización fase 52' } })).toBe(1);
   });
 
-  it('permite cotizar D&P sin patente y exige vehículo al convertir a OT inicializando 5 etapas', async () => {
+  it.each([
+    { origen: undefined, reference: 'Toyota RAV4', unknownPlate: false },
+    { origen: 'dp', reference: 'XLPR56', unknownPlate: true },
+  ])('conserva la referencia D&P $reference y exige vehículo al convertir a OT', async ({ origen, reference, unknownPlate }) => {
     const cookies = await loginAs('dev@unithor.local');
     const dpRes = await request(app).get('/api/catalog/dp').set('Cookie', authCookie(cookies));
     expect(dpRes.status).toBe(200);
@@ -489,11 +492,12 @@ describe('Quotation to Work Order Conversion (E2E)', () => {
       .set('Cookie', authCookie(cookies))
       .set('X-CSRF-Token', cookies.csrfToken)
       .send({
-        clientId,
+        clientId: unknownPlate ? null : clientId,
+        origen,
         vehicleId: null,
         dpBodyTypeId: 'suv',
         dpSizeId: 'L',
-        dpVehicleRef: 'Toyota RAV4',
+        dpVehicleRef: reference,
         notas: 'Cotización D&P sin patente cotización fase 52',
         items: [
           {
@@ -522,7 +526,7 @@ describe('Quotation to Work Order Conversion (E2E)', () => {
     expect(createdQuotation.vehicleId).toBeNull();
     expect(createdQuotation.dpBodyTypeId).toBe('suv');
     expect(createdQuotation.dpSizeId).toBe('L');
-    expect(createdQuotation.dpVehicleRef).toBe('Toyota RAV4');
+    expect(createdQuotation.dpVehicleRef).toBe(unknownPlate ? 'XLPR-56' : reference);
     expect(createdQuotation.items[0].dpPricingSnapshot).toBeTruthy();
 
     const failConvert = await request(app)
@@ -532,14 +536,28 @@ describe('Quotation to Work Order Conversion (E2E)', () => {
       .send({ clientId, vehicleId: null });
     expect(failConvert.status).toBe(400);
 
+    let selectedVehicleId = vehicleId;
+    if (unknownPlate) {
+      const wrongVehicle = await request(app)
+        .post(`/api/quotations/${createdQuotation.id}/convert-to-ot`)
+        .set('Cookie', authCookie(cookies)).set('X-CSRF-Token', cookies.csrfToken)
+        .send({ clientId, vehicleId });
+      expect(wrongVehicle.status).toBe(400);
+      const registered = await Vehicle.create({ patente: 'XLPR56', marca: 'Toyota', modelo: 'RAV4', clientId, dpBodyTypeId: 'suv', dpSizeId: 'L' });
+      selectedVehicleId = registered.id;
+      const available = await request(app).get(`/api/quotations?origen=dp&vehicleId=${registered.id}`).set('Cookie', authCookie(cookies));
+      expect(available.status).toBe(200);
+      expect(available.body.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: createdQuotation.id })]));
+    }
+
     const okConvert = await request(app)
       .post(`/api/quotations/${createdQuotation.id}/convert-to-ot`)
       .set('Cookie', authCookie(cookies))
       .set('X-CSRF-Token', cookies.csrfToken)
-      .send({ clientId, vehicleId, descripcion: 'Conversión D&P cotización fase 52' });
+      .send({ clientId, vehicleId: selectedVehicleId, descripcion: 'Conversión D&P cotización fase 52' });
     expect(okConvert.status).toBe(201);
-    expect(okConvert.body.quotation.vehicleId).toBe(vehicleId);
-    expect(okConvert.body.workOrder.vehicleId).toBe(vehicleId);
+    expect(okConvert.body.quotation.vehicleId).toBe(selectedVehicleId);
+    expect(okConvert.body.workOrder.vehicleId).toBe(selectedVehicleId);
     expect(okConvert.body.workOrder.items[0].division).toBe('DP');
     expect(okConvert.body.workOrder.items[0].dpStages).toHaveLength(5);
 
@@ -548,5 +566,6 @@ describe('Quotation to Work Order Conversion (E2E)', () => {
     await WorkOrder.destroy({ where: { id: okConvert.body.workOrder.id }, force: true });
     await QuotationItem.destroy({ where: { quotationId: createdQuotation.id } });
     await Quotation.destroy({ where: { id: createdQuotation.id }, force: true });
+    if (unknownPlate) await Vehicle.destroy({ where: { id: selectedVehicleId }, force: true });
   });
 });

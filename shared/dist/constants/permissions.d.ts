@@ -1,4 +1,4 @@
-export declare const MODULES: readonly ["taller", "comercial", "finanzas", "flota", "almacen", "compras", "admin"];
+export declare const MODULES: readonly ["taller", "comercial", "finanzas", "flota", "almacen", "compras", "admin", "cotizaciones_dp", "mi_menu"];
 export type Module = (typeof MODULES)[number];
 export declare const ACTIONS: readonly ["read", "create", "update", "delete", "export", "import"];
 export type Action = (typeof ACTIONS)[number];
@@ -7,4 +7,6 @@ export interface PermissionDefinition {
     accion: Action;
 }
 export type Permission = `${Module}:${Action}`;
+export declare const DP_QUOTATION_ACTIONS: readonly ["read", "create", "update", "delete", "export"];
+export declare const PERSONAL_MENU_ACTIONS: readonly ["read", "update"];
 export declare const PERMISSIONS: readonly PermissionDefinition[];

@@ -50,7 +50,7 @@ export const QuotationEditModal = ({ quotation, onClose, onSaved }: QuotationEdi
   useSalesAccessRecord('quotation', quotation.id, onClose);
   const updateMutation = useUpdateQuotationMutation();
   const user = useAuthStore((state) => state.user);
-  const canUpdate = Boolean(user && hasUserPermission(user, 'comercial', 'update'));
+  const canUpdate = Boolean(user && hasUserPermission(user, quotation.origen === 'dp' ? 'cotizaciones_dp' : 'comercial', 'update'));
   const canEditPricing = canUpdate && quotation.estadoPago !== 'total';
   const canEditItems = canEditPricing
     && quotation.workOrder?.estado !== 'entregada' && quotation.workOrder?.estado !== 'cancelada';

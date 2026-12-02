@@ -1,4 +1,4 @@
-export const MODULES = ['taller', 'comercial', 'finanzas', 'flota', 'almacen', 'compras', 'admin'] as const;
+export const MODULES = ['taller', 'comercial', 'finanzas', 'flota', 'almacen', 'compras', 'admin', 'cotizaciones_dp', 'mi_menu'] as const;
 export type Module = (typeof MODULES)[number];
 
 export const ACTIONS = ['read', 'create', 'update', 'delete', 'export', 'import'] as const;
@@ -11,6 +11,10 @@ export interface PermissionDefinition {
 
 export type Permission = `${Module}:${Action}`;
 
+export const DP_QUOTATION_ACTIONS = ['read', 'create', 'update', 'delete', 'export'] as const;
+export const PERSONAL_MENU_ACTIONS = ['read', 'update'] as const;
+
 export const PERMISSIONS: readonly PermissionDefinition[] = MODULES.flatMap((modulo) =>
-  ACTIONS.map((accion) => ({ modulo, accion })),
+  (modulo === 'cotizaciones_dp' ? DP_QUOTATION_ACTIONS : modulo === 'mi_menu' ? PERSONAL_MENU_ACTIONS : ACTIONS)
+    .map((accion) => ({ modulo, accion })),
 );

@@ -1,5 +1,5 @@
 import { MODULES, updateRolePermissionsSchema } from '@unithor/shared';
-import { AlertCircle, CheckCheck, Coins, Layers, LoaderCircle, Package, RotateCcw, Save, Shield, ShieldCheck, ShoppingCart, Truck, UserCheck, Wrench } from 'lucide-react';
+import { AlertCircle, CheckCheck, Coins, Layers, LoaderCircle, Package, PanelLeft, RotateCcw, Save, Shield, ShieldCheck, ShoppingCart, Sparkles, Truck, UserCheck, Wrench } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { usePermissions, useRolePermissions, useUpdateRolePermissionsMutation } from '../../hooks/useUsers';
@@ -14,6 +14,7 @@ interface RolePermissionsPanelProps { roles: RoleOption[]; canUpdate: boolean }
 
 const MODULE_ICONS: Record<Module, typeof Layers> = {
   taller: Wrench, comercial: UserCheck, finanzas: Coins, flota: Truck, almacen: Package, compras: ShoppingCart, admin: Shield,
+  cotizaciones_dp: Sparkles, mi_menu: PanelLeft,
 };
 const ROLE_ICONS: Record<string, typeof Shield> = {
   admin: ShieldCheck, desarrollador: Shield, jefe: Wrench, vendedor: UserCheck, mecanico: Wrench, bodeguero: Package, finanzas: Coins,
@@ -105,6 +106,9 @@ export const RolePermissionsPanel = ({ roles, canUpdate }: RolePermissionsPanelP
         <div className="administration-module-grid">{groupedPermissions.map(([module, permissions]) => {
           const ModuleIcon = MODULE_ICONS[module];
           const allChecked = permissions.every((permission) => displayedIds.has(permission.id));
+          const readPermission = permissions.find((permission) => permission.accion === 'read');
+          const readMissing = Boolean(readPermission && !displayedIds.has(readPermission.id)
+            && permissions.some((permission) => displayedIds.has(permission.id)));
           return <section key={module} className="administration-module" aria-label={`Permisos de ${MODULE_LABELS[module]}`}>
             <header><h3><ModuleIcon aria-hidden="true" />{MODULE_LABELS[module]}</h3>
               {!isProtectedRole && canUpdate && <button type="button" disabled={locked} onClick={() => toggleModule(permissions.map((permission) => permission.id))}
@@ -115,6 +119,7 @@ export const RolePermissionsPanel = ({ roles, canUpdate }: RolePermissionsPanelP
               <input type="checkbox" checked={displayedIds.has(permission.id)} disabled={locked}
                 onChange={() => togglePermission(permission.id)} aria-label={ACTION_LABELS[permission.accion]} />{ACTION_LABELS[permission.accion]}
             </label>)}</div>
+            {readMissing && <p className="mt-2 text-xs text-brand-muted">Activa Lectura para acceder al listado de este módulo.</p>}
           </section>;
         })}</div>
       </>}

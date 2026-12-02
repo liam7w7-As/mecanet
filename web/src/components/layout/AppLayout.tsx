@@ -11,6 +11,7 @@ import UserMenu from './UserMenu';
 import { useLogoutMutation } from '../../hooks/useAuth';
 import { useDashboardSummary } from '../../hooks/useDashboard';
 import { useSalesAccessSession } from '../../hooks/useSalesAccessSession';
+import { useSessionPermissions } from '../../hooks/useSessionPermissions';
 import { useShellNavigation } from '../../hooks/useShellNavigation';
 import { cn } from '../../lib/utils';
 import { useAuthStore } from '../../stores/auth.store';
@@ -160,6 +161,7 @@ const SidebarContent = ({ onToggle, isCollapsed }: SidebarContentProps) => {
 export const AppLayout = () => {
   const user = useAuthStore((state) => state.user);
   useSalesAccessSession();
+  useSessionPermissions();
   const { pathname } = useLocation();
   const navigation = useShellNavigation(pathname);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -197,7 +199,7 @@ export const AppLayout = () => {
       <main id="shell-content" className="shell-main" tabIndex={-1} {...backgroundAttributes}>
         <div className="container">
           <PageTransition key={user.id} routeKey={pathname}>
-            <Outlet />
+            <Outlet key={`${user.id}:${user.role}`} />
           </PageTransition>
         </div>
       </main>

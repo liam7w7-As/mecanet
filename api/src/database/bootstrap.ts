@@ -23,6 +23,7 @@ import { up as ensureExpressPurchaseDestinations } from './migrations/071-expres
 import { up as ensureQuotationPhoto } from './migrations/072-quotation-photo.js';
 import { up as ensureQuotationPhotos } from './migrations/073-quotation-photos.js';
 import { up as ensureQuotationOrigin } from './migrations/074-quotation-origin.js';
+import { up as ensureModulePermissionCatalog } from './migrations/076-module-permissions.js';
 import { sequelize } from '../config/database.js';
 import { env } from '../config/env.js';
 import { CatalogItem } from '../models/CatalogItem.js';
@@ -99,21 +100,6 @@ const ROLE_PERMISSIONS_MATRIX: Record<RoleName, Partial<Record<Module, readonly 
   },
 };
 
-const FLEET_ROLE_MATRIX: Partial<Record<RoleName, readonly Action[]>> = {
-  desarrollador: ACTIONS,
-  admin: ACTIONS,
-  jefe: ['read'],
-  vendedor: ['read'],
-  bodeguero: ['read'],
-};
-
-const PURCHASE_ROLE_MATRIX: Partial<Record<RoleName, readonly Action[]>> = {
-  desarrollador: ACTIONS,
-  admin: ACTIONS,
-  jefe: ['read', 'create', 'update', 'export'],
-  finanzas: ['read', 'export'],
-  bodeguero: ['read'],
-};
 const CATALOG_ITEMS_SEED = [
   { tipo: 'estandar' as const, codigo: null, nombre: 'Cambio de aceite', descripcion: 'Servicio estándar de cambio de aceite para motor', precio: 25000, stock: 0 },
   { tipo: 'estandar' as const, codigo: null, nombre: 'Cambio de filtro de aire', descripcion: 'Reemplazo e instalación de filtro de aire', precio: 12000, stock: 0 },
@@ -126,77 +112,29 @@ const CATALOG_ITEMS_SEED = [
   { tipo: 'parte' as const, codigo: 'BUJ-IRID-001', nombre: 'Bujía de Iridio NGK', descripcion: 'Bujía de alto rendimiento con electrodo de iridio', precio: 12500, stock: 40 },
 ];
 
-/**
- * Garantiza las filas de permisos de flota y su matriz por rol en bases ya
- * existentes. El seed general solo actúa cuando role_permissions está vacío.
- */
-export async function ensureFleetPermissions(): Promise<void> {
-  const permissionIds = new Map<Action, number>();
+/** Grant defaults only when introducing a permission into an older database. */
+async function ensureModulePermissions(modulo: 'flota' | 'compras'): Promise<void> {
+  const existing = await Permission.findAll({ where: { modulo }, attributes: ['accion'] });
+  const knownActions = new Set(existing.map((permission) => permission.accion));
+  const missing = ACTIONS.filter((action) => !knownActions.has(action));
+  if (!missing.length) return;
 
-  for (const accion of ACTIONS) {
-    const [permission] = await Permission.findOrCreate({
-      where: { modulo: 'flota', accion },
-      defaults: { modulo: 'flota', accion },
-    });
-    permissionIds.set(accion, permission.id);
-  }
-
-  const roles = await Role.findAll();
-  const roleIds = new Map(roles.map((role) => [role.nombre, role.id]));
-
-  for (const [roleName, actions] of Object.entries(FLEET_ROLE_MATRIX) as Array<
-    [RoleName, readonly Action[] | undefined]
-  >) {
-    const roleId = roleIds.get(roleName);
-    if (!roleId || !actions) {
-      continue;
+  await sequelize.transaction(async (transaction) => {
+    const roles = await Role.findAll({ transaction });
+    for (const accion of missing) {
+      const definition = { modulo, accion };
+      const [permission, created] = await Permission.findOrCreate({ where: definition, defaults: definition, transaction });
+      if (!created) continue;
+      const grants = roles.flatMap((role) => ROLE_PERMISSIONS_MATRIX[role.nombre as RoleName]?.[modulo]?.includes(accion)
+        ? [{ roleId: role.id, permissionId: permission.id }]
+        : []);
+      await RolePermission.bulkCreate(grants, { transaction });
     }
-
-    for (const accion of actions) {
-      const permissionId = permissionIds.get(accion);
-      if (!permissionId) {
-        continue;
-      }
-
-      await RolePermission.findOrCreate({
-        where: { roleId, permissionId },
-        defaults: { roleId, permissionId },
-      });
-    }
-  }
+  });
 }
 
-export async function ensurePurchasePermissions(): Promise<void> {
-  const permissionIds = new Map<Action, number>();
-
-  for (const accion of ACTIONS) {
-    const [permission] = await Permission.findOrCreate({
-      where: { modulo: 'compras', accion },
-      defaults: { modulo: 'compras', accion },
-    });
-    permissionIds.set(accion, permission.id);
-  }
-
-  const roles = await Role.findAll();
-  const roleIds = new Map(roles.map((role) => [role.nombre, role.id]));
-
-  for (const [roleName, actions] of Object.entries(PURCHASE_ROLE_MATRIX) as Array<
-    [RoleName, readonly Action[] | undefined]
-  >) {
-    const roleId = roleIds.get(roleName);
-    if (!roleId || !actions) continue;
-
-    for (const accion of actions) {
-      const permissionId = permissionIds.get(accion);
-      if (!permissionId) continue;
-
-      await RolePermission.findOrCreate({
-        where: { roleId, permissionId },
-        defaults: { roleId, permissionId },
-      });
-    }
-  }
-}
+export const ensureFleetPermissions = (): Promise<void> => ensureModulePermissions('flota');
+export const ensurePurchasePermissions = (): Promise<void> => ensureModulePermissions('compras');
 
 /**
  * Asegura que admin y desarrollador tengan la acción `import` en los módulos
@@ -391,6 +329,7 @@ export async function ensureDatabaseBootstrapped(): Promise<void> {
     await ensureFleetPermissions();
     await ensurePurchasePermissions();
     await ensureImportPermissions();
+    await ensureModulePermissionCatalog(sequelize.getQueryInterface());
 
     // 4. Usuario Administrador Inicial
     const userCount = await User.count();

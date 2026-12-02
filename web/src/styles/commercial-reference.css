@@ -215,6 +215,16 @@
     white-space: nowrap;
   }
   .commercial-board .commercial-new svg { width: 20px; height: 20px; }
+  .commercial-board .commercial-dp-mobile-toolbar { display: block; }
+  .commercial-board .commercial-dp-mobile-toolbar .commercial-new { width: 100%; padding: 0 16px; font-size: 14px; font-weight: 600; }
+  .commercial-board .commercial-dp-mobile-toolbar .commercial-new > span {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+  }
   .commercial-board .commercial-status-filters { grid-row: 2; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 5px; }
   .commercial-board .commercial-status-filters > button { min-height: 44px; padding: 8px 3px; }
   .commercial-board .commercial-status-filters > button > svg { width: 19px; height: 19px; }

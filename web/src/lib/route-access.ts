@@ -32,6 +32,7 @@ export const APP_ROUTES = {
   dailyReport: {
     path: '/work-orders/daily-report',
     allowedRoles: ['desarrollador', 'admin', 'jefe'],
+    requiredAnyPermission: [{ modulo: 'taller', accion: 'read' }],
   },
   workshopJournal: {
     path: '/work-orders/journal',
@@ -56,19 +57,19 @@ export const APP_ROUTES = {
   },
   quotationDpCreate: {
     path: '/quotations/new-dp',
-    requiredAnyPermission: [{ modulo: 'comercial', accion: 'create' }],
+    requiredAnyPermission: [{ modulo: 'cotizaciones_dp', accion: 'create' }],
   },
   quotationsDp: {
     path: '/quotations/dp',
-    requiredAnyPermission: [{ modulo: 'comercial', accion: 'read' }],
+    requiredAnyPermission: [{ modulo: 'cotizaciones_dp', accion: 'read' }],
   },
   quotationConvert: {
     path: '/quotations/:quotationId/convert-to-ot',
-    requiredAnyPermission: [{ modulo: 'comercial', accion: 'update' }, { modulo: 'taller', accion: 'create' }],
+    requiredAnyPermission: [{ modulo: 'comercial', accion: 'update' }, { modulo: 'cotizaciones_dp', accion: 'update' }, { modulo: 'taller', accion: 'create' }],
   },
   quotationDetail: {
     path: '/quotations/:id',
-    requiredAnyPermission: [{ modulo: 'comercial', accion: 'read' }],
+    requiredAnyPermission: [{ modulo: 'comercial', accion: 'read' }, { modulo: 'cotizaciones_dp', accion: 'read' }],
   },
   purchases: {
     path: '/purchases',
@@ -134,6 +135,7 @@ export const APP_ROUTES = {
   },
   sidebarSettings: {
     path: '/settings/menu',
+    requiredAnyPermission: [{ modulo: 'mi_menu', accion: 'read' }],
   },
 } as const satisfies Record<string, RouteAccess>;
 
@@ -142,6 +144,19 @@ export const hasRouteAccess = (user: UserPublic, route: RouteAccess): boolean =>
   (!route.requiredAnyPermission || route.requiredAnyPermission.some((permission) =>
     hasUserPermission(user, permission.modulo, permission.accion),
   ));
+
+/** Workshop read gives mechanics their assigned work. Separate module grants
+ * can add destinations without exposing the general workshop navigation. */
+export const hasNavigationAccess = (user: UserPublic, route: RouteAccess): boolean =>
+  hasRouteAccess(user, route) && (
+    user.role !== 'mecanico' ||
+    route.path === APP_ROUTES.myWorkOrders.path ||
+    route.path === APP_ROUTES.workshopJournal.path ||
+    route.path === APP_ROUTES.sidebarSettings.path ||
+    (route.path !== APP_ROUTES.dashboard.path && Boolean(route.requiredAnyPermission?.some(
+      ({ modulo, accion }) => modulo !== 'taller' && hasUserPermission(user, modulo, accion),
+    )))
+  );
 
 // Use the router's ranking and exact matching: /new must not inherit /:id's read rule.
 export const getRouteAccess = (pathname: string): RouteAccess | undefined =>

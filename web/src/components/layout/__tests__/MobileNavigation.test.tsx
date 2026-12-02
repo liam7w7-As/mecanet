@@ -10,6 +10,7 @@ import AppLayout from '../AppLayout';
 // Keep real layout, navigation, modal stack, install hook and draft state.
 // No transport or operational queries are needed for these shell regressions.
 vi.mock('../../../hooks/useSalesAccessSession', () => ({ useSalesAccessSession: () => 'test' }));
+vi.mock('../../../hooks/useSessionPermissions', () => ({ useSessionPermissions: () => undefined }));
 vi.mock('../../../hooks/useDashboard', () => ({ useDashboardSummary: () => ({ data: undefined }) }));
 vi.mock('../../../hooks/useAuth', () => ({ useLogoutMutation: () => ({ mutate: vi.fn(), isPending: false }) }));
 vi.mock('../NotificationBell', () => ({ default: () => <button>Notificaciones</button> }));

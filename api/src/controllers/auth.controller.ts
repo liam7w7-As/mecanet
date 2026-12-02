@@ -99,6 +99,7 @@ export const meController = asyncHandler(
 
     const user = await authService.getMe(req.user.id);
 
+    res.setHeader('Cache-Control', 'private, no-store');
     res.status(200).json({ user });
   },
 );

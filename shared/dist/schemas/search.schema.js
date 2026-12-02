@@ -4,6 +4,7 @@ const normalizePatente = (value) => isValidChilePatente(value) ? normalizeChileP
 export const quickSearchQuerySchema = z.object({
     q: z.string().trim().min(2, 'El término de búsqueda debe tener al menos 2 caracteres').max(50),
     limit: z.coerce.number().int().min(1).max(20).default(10),
+    plateOnly: z.literal('true').optional(),
 });
 export const lookupByPlateSchema = z.object({
     patente: z

@@ -1,4 +1,4 @@
-import { MODULES } from '@unithor/shared';
+import { MODULES, PERSONAL_MENU_ACTIONS } from '@unithor/shared';
 
 import type { UserPublic } from '../stores/auth.store';
 import type { Action, Module, Role } from '@unithor/shared';
@@ -30,8 +30,10 @@ export const MODULE_LABELS: Record<Module, string> = {
   finanzas: 'Finanzas',
   flota: 'Flota',
   almacen: 'Almacén',
-  compras: 'Compras',
+  compras: 'Compras Express',
   admin: 'Administración',
+  cotizaciones_dp: 'Cotizaciones D&P',
+  mi_menu: 'Mi menú',
 };
 
 const ALL_ACTIONS: readonly Action[] = ['read', 'create', 'update', 'delete', 'export', 'import'];
@@ -89,7 +91,7 @@ export const ROLE_PERMISSIONS: RolePermissionMap = {
 export const getRoleLabel = (role: Role): string => ROLE_LABELS[role];
 
 export const hasRolePermission = (role: Role, module: Module, action: Action): boolean =>
-  ROLE_PERMISSIONS[role][module]?.includes(action) ?? false;
+  getRolePermissionEntries(role).some(([area, actions]) => area === module && actions.includes(action));
 
 export const hasUserPermission = (
   user: UserPublic,
@@ -111,7 +113,11 @@ export const hasUserPermission = (
 };
 
 export const getRolePermissionEntries = (role: Role): [Module, readonly Action[]][] =>
-  Object.entries(ROLE_PERMISSIONS[role]) as [Module, readonly Action[]][];
+  Object.entries({
+    ...ROLE_PERMISSIONS[role],
+    cotizaciones_dp: ROLE_PERMISSIONS[role].comercial?.filter((action) => action !== 'import') ?? [],
+    mi_menu: PERSONAL_MENU_ACTIONS,
+  }).filter(([, actions]) => actions.length > 0) as [Module, readonly Action[]][];
 
 export const canUploadWorkOrderInspectionPhotos = (user: UserPublic | null): boolean =>
   Boolean(

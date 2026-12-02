@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { getNavigationGroups } from '../../components/layout/navigation';
 import { APP_ROUTES, getRouteAccess, hasRouteAccess } from '../route-access';
 import { getPostLoginPath, getSessionHomePath } from '../session-navigation';
 
@@ -32,6 +33,7 @@ describe('authorized session homes', () => {
     ['admin', 'read', '/users'],
   ] satisfies Array<[Module, PermissionDefinition['accion'], string]>)('lands %s:%s on %s without dashboard access', (module, action, home) => {
     expect(getSessionHomePath(only(module, action))).toBe(home);
+    expect(getNavigationGroups(only(module, action)).flatMap((group) => group.items.map((item) => item.path))).toContain(home);
   });
 
   it.each(['finanzas', 'almacen', 'flota'] satisfies Module[])('does not treat %s write/export as read access', (module) => {
@@ -47,15 +49,16 @@ describe('authorized session homes', () => {
     expect(getSessionHomePath(user('bodeguero', []))).toBe('/forbidden');
   });
 
-  it('keeps administrator overrides and the jefe role-only daily-report rule', () => {
+  it('keeps administrator overrides and requires workshop read for the jefe report', () => {
     expect(getSessionHomePath(user('admin', []))).toBe('/dashboard');
     expect(getSessionHomePath(user('desarrollador', []))).toBe('/dashboard');
-    expect(getSessionHomePath(user('jefe', []))).toBe('/work-orders/daily-report');
+    expect(getSessionHomePath(user('jefe', []))).toBe('/forbidden');
   });
 
-  it('keeps mechanics in their authorized workshop and otherwise stops at forbidden', () => {
+  it('prefers assigned work and supports explicitly granted modules for mechanics', () => {
     expect(getSessionHomePath(user('mecanico', [{ modulo: 'taller', accion: 'read' }]))).toBe('/work-orders/mine');
-    expect(getSessionHomePath(user('mecanico', [{ modulo: 'comercial', accion: 'read' }]))).toBe('/forbidden');
+    expect(getSessionHomePath(user('mecanico', [{ modulo: 'comercial', accion: 'read' }]))).toBe('/quotations');
+    expect(getPostLoginPath(user('mecanico', [{ modulo: 'finanzas', accion: 'read' }]), '/finance?from=daily')).toBe('/finance?from=daily');
     expect(getSessionHomePath(user('mecanico', []))).toBe('/forbidden');
   });
 
@@ -115,9 +118,11 @@ describe('post-login route permission checks', () => {
     );
   });
 
-  it('keeps daily report role-only and settings permission-based for custom accounts', () => {
-    expect(getPostLoginPath(user('jefe', []), '/work-orders/daily-report?date=2026-11-12#summary')).toBe('/work-orders/daily-report?date=2026-11-12#summary');
-    expect(getPostLoginPath(user('jefe', []), '/settings')).toBe('/work-orders/daily-report');
+  it('checks role and permission for the daily report and admin read for settings', () => {
+    const report = '/work-orders/daily-report?date=2026-11-12#summary';
+    expect(getPostLoginPath(user('jefe', [{ modulo: 'taller', accion: 'read' }]), report)).toBe(report);
+    expect(getPostLoginPath(user('jefe', []), report)).toBe('/forbidden');
+    expect(getPostLoginPath(user('jefe', []), '/settings')).toBe('/forbidden');
     expect(getPostLoginPath(only('admin'), '/settings')).toBe('/settings');
     expect(getPostLoginPath(only('taller'), '/work-orders/daily-report')).toBe('/dashboard');
   });

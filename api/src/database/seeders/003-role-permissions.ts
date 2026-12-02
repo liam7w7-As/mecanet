@@ -1,7 +1,7 @@
 import type { QueryInterface } from 'sequelize';
 
 type Role = 'desarrollador' | 'admin' | 'jefe' | 'mecanico' | 'vendedor' | 'bodeguero' | 'finanzas';
-type Module = 'taller' | 'comercial' | 'finanzas' | 'flota' | 'almacen' | 'compras' | 'admin';
+type Module = 'taller' | 'comercial' | 'finanzas' | 'flota' | 'almacen' | 'compras' | 'admin' | 'cotizaciones_dp' | 'mi_menu';
 type Action = 'read' | 'create' | 'update' | 'delete' | 'export' | 'import';
 
 type PermissionMap = Partial<Record<Module, readonly Action[]>>;
@@ -88,7 +88,12 @@ export async function up(queryInterface: QueryInterface): Promise<void> {
     const roleId = roleMap.get(roleName);
     if (!roleId) continue;
 
-    for (const [modulo, acciones] of Object.entries(modulePermissions)) {
+    const permissions: PermissionMap = {
+      ...modulePermissions,
+      cotizaciones_dp: modulePermissions.comercial?.filter((action) => action !== 'import'),
+      mi_menu: ['read', 'update'],
+    };
+    for (const [modulo, acciones] of Object.entries(permissions)) {
       if (!acciones) continue;
       for (const accion of acciones) {
         const permissionId = permMap.get(`${modulo}:${accion}`);

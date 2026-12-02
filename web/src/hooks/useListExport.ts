@@ -1,4 +1,4 @@
-import { LIST_EXPORT_POLICIES } from '@unithor/shared';
+import { getListExportPolicy } from '@unithor/shared';
 import axios from 'axios';
 import { useRef, useState } from 'react';
 
@@ -11,9 +11,9 @@ import { notifyError, notifySuccess } from '../stores/toast.store';
 import type { UserPublic } from '../stores/auth.store';
 import type { ListExportFormat, ListExportTarget } from '@unithor/shared';
 
-export const canExportList = (user: UserPublic | null, target: ListExportTarget): boolean => {
+export const canExportList = (user: UserPublic | null, target: ListExportTarget, origen?: unknown): boolean => {
   if (!user) return false;
-  const policy = LIST_EXPORT_POLICIES[target];
+  const policy = getListExportPolicy(target, origen);
   if (policy.roles && !policy.roles.includes(user.role)) return false;
   return (
     policy.read.some((area) => hasUserPermission(user, area, 'read')) &&
@@ -72,9 +72,10 @@ export const useListExport = (
   const user = useAuthStore((state) => state.user);
   const [pendingFormat, setPendingFormat] = useState<ListExportFormat | null>(null);
   const pending = useRef(false);
-  const allowed = canExportList(user, target);
+  const origen = 'origen' in filters ? filters.origen : undefined;
+  const allowed = canExportList(user, target, origen);
   const exportList = async (format: ListExportFormat): Promise<void> => {
-    if (pending.current || !canExportList(useAuthStore.getState().user, target)) return;
+    if (pending.current || !canExportList(useAuthStore.getState().user, target, origen)) return;
     const actor = useAuthStore.getState().user;
     // Open during the click event so browsers/PWA do not block the PDF after await.
     const pdfWindow = format === 'pdf' ? window.open('about:blank', '_blank') : null;
@@ -96,7 +97,7 @@ export const useListExport = (
       if (
         current?.id !== actor?.id ||
         current?.role !== actor?.role ||
-        !canExportList(current, target)
+        !canExportList(current, target, origen)
       ) {
         pdfWindow?.close();
         return;

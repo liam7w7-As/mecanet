@@ -8,3 +8,4 @@ export interface ListExportPolicy {
     roles?: readonly string[];
 }
 export declare const LIST_EXPORT_POLICIES: Record<ListExportTarget, ListExportPolicy>;
+export declare const getListExportPolicy: (target: ListExportTarget, origen?: unknown) => ListExportPolicy;

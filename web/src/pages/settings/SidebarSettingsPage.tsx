@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { completeSidebarLayout, getNavigationGroups, getNavigationItemKey } from '../../components/layout/navigation';
 import { api } from '../../lib/api';
 import { getApiErrorMessage } from '../../lib/api-error';
+import { hasUserPermission } from '../../lib/permissions';
 import { APP_ROUTES, hasRouteAccess } from '../../lib/route-access';
 import { useAuthStore } from '../../stores/auth.store';
 import { notifySuccess } from '../../stores/toast.store';
@@ -52,6 +53,7 @@ const SidebarEditor = ({ user }: { user: UserPublic }) => {
   const layout = draft === undefined ? saved : completeSidebarLayout(defaults, draft ?? undefined);
   const hiddenItems = layout.hidden.filter((key) => itemsByKey.has(key));
   const dirty = draft === null ? Boolean(user.sidebarLayout) : draft !== undefined && JSON.stringify(layout) !== JSON.stringify(saved);
+  const canEdit = hasUserPermission(user, 'mi_menu', 'update');
 
   const saveMutation = useMutation({
     mutationFn: async (input: UpdateSidebarLayoutInput) => (
@@ -153,7 +155,7 @@ const SidebarEditor = ({ user }: { user: UserPublic }) => {
   };
 
   const save = (): void => {
-    if (!dirty || saveMutation.isPending) return;
+    if (!canEdit || !dirty || saveMutation.isPending) return;
     const parsed = updateSidebarLayoutSchema.safeParse({ accountId: user.id, layout: draft === null ? null : layout });
     if (!parsed.success) {
       setValidationError(parsed.error.issues[0]?.message ?? 'Revisa los nombres y el orden de tus bloques.');
@@ -172,16 +174,16 @@ const SidebarEditor = ({ user }: { user: UserPublic }) => {
           <h1>Mi menú</h1>
           <p>Organiza los accesos del menú lateral de tu cuenta.</p>
         </div>
-        <button className="administration-primary" type="button" onClick={save} disabled={!dirty || saveMutation.isPending}>
+        {canEdit && <button className="administration-primary" type="button" onClick={save} disabled={!dirty || saveMutation.isPending}>
           {saveMutation.isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
           {saveMutation.isPending ? 'Guardando…' : 'Guardar menú'}
-        </button>
+        </button>}
       </header>
 
       {validationError && <p role="alert" className="administration-alert">{validationError}</p>}
       {saveMutation.error && <p role="alert" className="administration-alert">{getApiErrorMessage(saveMutation.error, 'No se pudo guardar tu menú.')}</p>}
 
-      <fieldset className="sidebar-editor" disabled={saveMutation.isPending}>
+      <fieldset className="sidebar-editor" disabled={!canEdit || saveMutation.isPending}>
         <div className="sidebar-editor-toolbar">
           <button className="administration-secondary" type="button" onClick={addBlock} disabled={layout.groups.length >= SIDEBAR_MAX_GROUPS}>
             <Plus aria-hidden="true" />Nuevo bloque
@@ -203,7 +205,7 @@ const SidebarEditor = ({ user }: { user: UserPublic }) => {
                 onDragOver={(event) => allowDrop(event, { groupId: group.id })}
                 onDrop={(event) => drop(event, { groupId: group.id })}>
                 <div className="sidebar-editor-block-header">
-                  <span className="sidebar-editor-grip" draggable onDragStart={(event) => startDrag(event, { groupId: group.id })} onDragEnd={endDrag}>
+                  <span className="sidebar-editor-grip" draggable={canEdit} onDragStart={(event) => startDrag(event, { groupId: group.id })} onDragEnd={endDrag}>
                     <GripVertical aria-hidden="true" />
                   </span>
                   <label className="sr-only" htmlFor={`sidebar-${group.id}`}>Nombre del bloque {index + 1}</label>
@@ -227,7 +229,7 @@ const SidebarEditor = ({ user }: { user: UserPublic }) => {
                         data-drop-target={over?.groupId === group.id && over.item === key || undefined}
                         onDragOver={(event) => allowDrop(event, target)}
                         onDrop={(event) => drop(event, target)}>
-                        <span className="sidebar-editor-grip" draggable onDragStart={(event) => startDrag(event, target)} onDragEnd={endDrag}>
+                        <span className="sidebar-editor-grip" draggable={canEdit} onDragStart={(event) => startDrag(event, target)} onDragEnd={endDrag}>
                           <GripVertical aria-hidden="true" />
                         </span>
                         <span className="sidebar-editor-item-label"><Icon aria-hidden="true" />{item.label}</span>

@@ -1,3 +1,4 @@
+import { assertQuotationPermission, scopeQuotationList } from '../middlewares/authorize-quotation.js';
 import * as quotationService from '../services/quotation.service.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -24,7 +25,8 @@ const getCurrentUserId = (req: Request): number => {
 export const getQuotationsHandler = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
     const query = res.locals.validatedQuery as QuotationQueryInput;
-    const result = await quotationService.listQuotations(query, getCurrentUserId(req));
+    const userId = getCurrentUserId(req);
+    const result = await quotationService.listQuotations(await scopeQuotationList(userId, query), userId);
     res.status(200).json(result);
   },
 );
@@ -65,9 +67,12 @@ export const getQuotationPhotoHandler = asyncHandler(
 
 export const createQuotationHandler = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
+    const input = req.body as CreateQuotationInput;
+    const userId = getCurrentUserId(req);
+    await assertQuotationPermission(userId, input.origen ?? 'general', 'create');
     const quotation = await quotationService.createQuotation(
-      req.body as CreateQuotationInput,
-      getCurrentUserId(req),
+      input,
+      userId,
       Array.isArray(req.files) ? req.files : [],
     );
     res.status(201).json({ quotation });

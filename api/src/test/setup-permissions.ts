@@ -1,4 +1,5 @@
 import { sequelize } from '../config/database.js';
+import { up as ensureModulePermissions } from '../database/migrations/076-module-permissions.js';
 import { up as seedRolePermissions } from '../database/seeders/003-role-permissions.js';
 
 /**
@@ -12,6 +13,7 @@ export default async function setup(): Promise<void> {
   }
   try {
     const queryInterface = sequelize.getQueryInterface();
+    await ensureModulePermissions(queryInterface);
     await queryInterface.bulkDelete('role_permissions', {});
     await seedRolePermissions(queryInterface);
   } finally {

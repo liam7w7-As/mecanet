@@ -40,7 +40,6 @@ export const dpQuotationRecoverySchema = z.object({
   }).nullable(),
   bodyTypeId: z.string(),
   sizeId: z.string(),
-  vehicleRef: z.string(),
   plateReference: z.string().default(''),
   // Older drafts stored their only image under `photo`.
   photo: photoSchema.nullish(),
@@ -48,7 +47,7 @@ export const dpQuotationRecoverySchema = z.object({
   items: z.array(dpQuotationLineSchema),
   commercial: quotationRecoverySchema.shape.commercial,
   notas: z.string(),
-  workspaceMode: z.enum(['piece', 'global', 'acc']),
+  workspaceMode: z.enum(['piece', 'global', 'acc']).nullable(),
   selectedPieceKey: z.string().nullable(),
   editingLineKey: z.string().nullable(),
   opIds: z.array(z.string()),

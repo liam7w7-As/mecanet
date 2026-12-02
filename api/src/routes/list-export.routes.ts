@@ -1,4 +1,4 @@
-import { LIST_EXPORT_POLICIES, LIST_EXPORT_TARGETS } from '@unithor/shared';
+import { getListExportPolicy, LIST_EXPORT_TARGETS } from '@unithor/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -20,7 +20,7 @@ listExportRouter.get(
   }),
   asyncHandler(async (req, _res, next) => {
     if (!req.user) throw ApiError.unauthorized();
-    const policy = LIST_EXPORT_POLICIES[req.params.target as ListExportTarget];
+    const policy = getListExportPolicy(req.params.target as ListExportTarget, req.query.origen);
     if (policy.roles && !policy.roles.includes(req.user.role)) throw ApiError.forbidden('No tienes acceso a este reporte.');
     const [read, allowedExport] = await Promise.all([
       Promise.all(policy.read.map((area) => hasPermission(req.user!.id, area, 'read'))),

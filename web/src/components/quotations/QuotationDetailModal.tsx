@@ -140,7 +140,7 @@ export const QuotationDetailModal = ({
   const summary = paymentsQuery.data;
 
   // Permissions
-  const canUpdate = Boolean(user && hasUserPermission(user, 'comercial', 'update'));
+  const canUpdate = Boolean(user && quotation && hasUserPermission(user, quotation.origen === 'dp' ? 'cotizaciones_dp' : 'comercial', 'update'));
   const canPay = Boolean(user && (hasUserPermission(user, 'comercial', 'create') || hasUserPermission(user, 'finanzas', 'create')));
   const canViewWorkOrder = Boolean(user && hasUserPermission(user, 'taller', 'read'));
   const canManageWork = canViewWorkOrder && Boolean(user && ['desarrollador', 'admin', 'jefe'].includes(user.role));
@@ -152,7 +152,7 @@ export const QuotationDetailModal = ({
   const canSuggest = canEditItems;
   const canApprove = canEditItems;
   const canConvert = Boolean(
-    user && (hasUserPermission(user, 'comercial', 'update') || hasUserPermission(user, 'taller', 'create')),
+    user && (canUpdate || hasUserPermission(user, 'taller', 'create')),
   );
 
   const rawItems = quotation?.items ?? [];

@@ -26,6 +26,8 @@ settingsRouter.get('/company/logo', getCompanyLogoHandler);
 settingsRouter.patch(
   '/sidebar',
   authenticate,
+  authorize('mi_menu', 'read'),
+  authorize('mi_menu', 'update'),
   validate({ body: updateSidebarLayoutSchema }),
   updateSidebarLayoutHandler,
 );

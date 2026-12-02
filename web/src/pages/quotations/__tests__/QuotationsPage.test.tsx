@@ -173,10 +173,33 @@ describe('QuotationsPage', () => {
     renderWithProviders(<QuotationsPage origin="dp" />, '/quotations/dp');
     expect(await screen.findByRole('heading', { name: 'Cotizaciones D&P' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Nueva Cotización' })).toHaveAttribute('href', '/quotations/new-dp');
+    expect(screen.getByRole('searchbox', { name: 'Buscar cotizaciones' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Archivadas' })).toBeInTheDocument();
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/quotations', {
       params: expect.objectContaining({ origen: 'dp', archiveStatus: 'active' }),
     }));
     expect(listExportSpy).toHaveBeenLastCalledWith(expect.objectContaining({ filters: expect.objectContaining({ origen: 'dp' }) }));
+  });
+
+  it('oculta y desactiva los filtros D&P al pasar a móvil y conserva el acceso a Nueva Cotización', async () => {
+    const media = Object.assign(new EventTarget(), { matches: false });
+    const original = window.matchMedia;
+    const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation((query) =>
+      query === '(max-width: 1023px)' ? media as unknown as MediaQueryList : original(query));
+    try {
+      renderWithProviders(<QuotationsPage origin="dp" />, '/quotations/dp');
+      fireEvent.click(screen.getByRole('tab', { name: 'Archivadas' }));
+      await waitFor(() => expect(listExportSpy).toHaveBeenLastCalledWith(expect.objectContaining({ filters: expect.objectContaining({ archiveStatus: 'archived' }) })));
+
+      act(() => { media.matches = true; media.dispatchEvent(new Event('change')); });
+
+      expect(screen.queryByRole('searchbox', { name: 'Buscar cotizaciones' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('tablist', { name: 'Filtrar cotizaciones por estado' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Nueva Cotización' })).toHaveAttribute('href', '/quotations/new-dp');
+      expect(listExportSpy).toHaveBeenLastCalledWith(expect.objectContaining({ filters: expect.objectContaining({ origen: 'dp', archiveStatus: 'active' }) }));
+    } finally {
+      matchMedia.mockRestore();
+    }
   });
 
   it('conserva el abono, banco, referencia y comprobante al fallar y reintentar', async () => {

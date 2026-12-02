@@ -4,12 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../../lib/api';
 import { purchaseFixture, supplierFixture } from '../../pages/purchases/__tests__/fixtures';
+import { useAuthStore } from '../../stores/auth.store';
 import { purchaseKeys, useCreatePurchaseMutation, useRegisterPurchasePaymentMutation, useVoidPurchaseMutation } from '../usePurchases';
 
 import type { CreatePurchaseInput } from '@unithor/shared';
 import type { ReactNode } from 'react';
 
-vi.mock('../../lib/api', () => ({ api: { post: vi.fn(), patch: vi.fn() } }));
+vi.mock('../../lib/api', () => ({ api: { post: vi.fn(), patch: vi.fn() }, setSessionExpiredHandler: vi.fn() }));
 
 const setup = () => {
   const client = new QueryClient({
@@ -29,7 +30,13 @@ const createInput: CreatePurchaseInput = {
 };
 
 describe('purchase mutations', () => {
-  beforeEach(() => vi.clearAllMocks());
+  const viewer = { id: 1, nombre: 'Jefe de Taller', email: 'jefe@example.test', role: 'jefe' } as const;
+  const detailKey = [...purchaseKeys.detail(purchaseFixture.id), `${viewer.id}:${viewer.role}`];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAuthStore.setState({ user: viewer, isAuthenticated: true });
+  });
 
   it('no reintenta automáticamente un alta aunque el cliente tenga retries globales', async () => {
     vi.mocked(api.post).mockRejectedValue(new Error('Respuesta perdida'));
@@ -50,7 +57,7 @@ describe('purchase mutations', () => {
     await act(async () => { await result.current.mutateAsync({
       data: createInput, comprobante: new File(['%PDF-1.4'], 'comprobante.pdf'),
     }); });
-    expect(client.getQueryData(purchaseKeys.detail(purchaseFixture.id))).toEqual(purchaseFixture);
+    expect(client.getQueryData(detailKey)).toEqual(purchaseFixture);
     expect(client.getQueryState(purchaseKeys.supplierList({ page: 1 }))?.isInvalidated).toBe(true);
   });
 
@@ -60,17 +67,17 @@ describe('purchase mutations', () => {
     vi.mocked(api.post).mockResolvedValue({ data: { purchase: paid } });
     vi.mocked(api.patch).mockResolvedValue({ data: { purchase: voided } });
     const { client, wrapper } = setup();
-    client.setQueryData(purchaseKeys.detail(purchaseFixture.id), purchaseFixture);
+    client.setQueryData(detailKey, purchaseFixture);
     const { result } = renderHook(() => ({
       pay: useRegisterPurchasePaymentMutation(), void: useVoidPurchaseMutation(),
     }), { wrapper });
     await act(async () => { await result.current.pay.mutateAsync({
       purchaseId: purchaseFixture.id, data: { metodo: 'transferencia' },
     }); });
-    expect(client.getQueryData(purchaseKeys.detail(purchaseFixture.id))).toEqual(paid);
+    expect(client.getQueryData(detailKey)).toEqual(paid);
     await act(async () => { await result.current.void.mutateAsync({
       purchaseId: purchaseFixture.id, motivo: 'Compra duplicada',
     }); });
-    expect(client.getQueryData(purchaseKeys.detail(purchaseFixture.id))).toEqual(voided);
+    expect(client.getQueryData(detailKey)).toEqual(voided);
   });
 });

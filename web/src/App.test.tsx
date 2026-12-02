@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from './App';
-import { api } from './lib/api';
+import { api, getCookie } from './lib/api';
 import { useAuthStore } from './stores/auth.store';
 
 import type { AuthResponse } from './stores/auth.store';
@@ -37,8 +37,10 @@ const mobileRoleCases: { role: Role; permissions?: PermissionDefinition[]; prima
   { role: 'bodeguero', primary: demoPrimaryPaths, more: ['/reports', '/warehouses', '/quotations', '/quotations/dp', '/clients', '/catalog'] },
   { role: 'finanzas', primary: ['/dashboard', '/vehicles', '/purchases'], more: ['/reports', '/quotations', '/quotations/dp', '/clients', '/catalog', '/finance'] },
   { role: 'mecanico', primary: ['/work-orders/mine', '/work-orders/journal'], more: [] },
-  { role: 'vendedor', permissions: [{ modulo: 'comercial', accion: 'read' }, { modulo: 'taller', accion: 'read' }], primary: ['/dashboard', '/work-orders', '/vehicles', '/quotations'], more: ['/reports', '/quotations/dp', '/clients', '/catalog'] },
-  { role: 'vendedor', permissions: [{ modulo: 'comercial', accion: 'read' }], primary: ['/dashboard', '/vehicles', '/quotations'], more: ['/reports', '/quotations/dp', '/clients', '/catalog'] },
+  { role: 'mecanico', permissions: [{ modulo: 'taller', accion: 'read' }, { modulo: 'almacen', accion: 'read' }],
+    primary: ['/work-orders/mine', '/work-orders/journal'], more: ['/reports', '/warehouses'] },
+  { role: 'vendedor', permissions: [{ modulo: 'comercial', accion: 'read' }, { modulo: 'taller', accion: 'read' }, { modulo: 'cotizaciones_dp', accion: 'read' }, { modulo: 'mi_menu', accion: 'read' }], primary: ['/dashboard', '/work-orders', '/vehicles', '/quotations'], more: ['/reports', '/quotations/dp', '/clients', '/catalog'] },
+  { role: 'vendedor', permissions: [{ modulo: 'comercial', accion: 'read' }], primary: ['/dashboard', '/vehicles', '/quotations'], more: ['/reports', '/clients', '/catalog'] },
   { role: 'bodeguero', permissions: [{ modulo: 'almacen', accion: 'read' }], primary: ['/warehouses'], more: ['/reports'] },
 ];
 
@@ -80,6 +82,7 @@ describe('App routing and authentication', () => {
     vi.stubGlobal('isSecureContext', true);
     Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {} });
     vi.mocked(api.get).mockReset();
+    vi.mocked(getCookie).mockReset();
     vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
     const stored = new Map<string, string>();
     const storage: Storage = {
@@ -228,6 +231,34 @@ describe('App routing and authentication', () => {
     expect(navigation.queryByRole('link', { name: 'Usuarios' })).not.toBeInTheDocument();
   });
 
+  it('actualiza el menú personalizado al recuperar permisos en una sesión abierta', async () => {
+    const user: AuthResponse['user'] = {
+      ...authenticatedUser,
+      role: 'mecanico',
+      permissions: [{ modulo: 'taller', accion: 'read' }],
+      sidebarLayout: { groups: [{ id: 'mio', title: 'Mi taller', items: ['/work-orders/mine'] }], hidden: [] },
+    };
+    let current = user;
+    vi.mocked(getCookie).mockReturnValue('csrf-demo');
+    vi.mocked(api.get).mockImplementation(async (path) =>
+      ({ data: path === '/auth/me' ? { user: current } : { items: [], total: 0, noLeidas: 0 } }) as AxiosResponse);
+    useAuthStore.getState().setUser(user);
+    renderRoute('/work-orders/mine');
+    const nav = within(screen.getByRole('navigation', { name: 'Navegación principal' }));
+    expect(nav.queryByRole('link', { name: 'Finanzas / Contabilidad' })).not.toBeInTheDocument();
+
+    current = { ...user, permissions: [...user.permissions!, { modulo: 'finanzas', accion: 'read' }] };
+    fireEvent(window, new Event('focus'));
+    expect(await nav.findByRole('link', { name: 'Finanzas / Contabilidad' })).toHaveAttribute('href', '/finance');
+    expect(nav.getByRole('link', { name: 'Mi taller' })).toBeInTheDocument();
+    expect(nav.queryByRole('link', { name: 'Taller / OT' })).not.toBeInTheDocument();
+
+    current = user;
+    fireEvent(window, new StorageEvent('storage', { key: 'unithor:permissions-changed' }));
+    await waitFor(() => expect(nav.queryByRole('link', { name: 'Finanzas / Contabilidad' })).not.toBeInTheDocument());
+    expect(screen.getByLabelText('Ubicación de prueba')).toHaveTextContent('/work-orders/mine');
+  });
+
   it.each(['/', '/login', '/dashboard'])('lleva al mecánico con sesión de %s a su ficha', async (path) => {
     useAuthStore.setState({ user: { ...authenticatedUser, role: 'mecanico' }, isAuthenticated: true, isLoading: false });
     renderRoute(path);
@@ -361,7 +392,9 @@ describe('App routing and authentication', () => {
     const sheet = within(screen.getByRole('dialog', { name: 'Más opciones' }));
     const modules = within(sheet.getByRole('navigation', { name: 'Otras secciones' }));
     expect(modules.queryAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(more);
-    expect(sheet.getByRole('link', { name: 'Mi menú' })).toHaveAttribute('href', '/settings/menu');
+    const menuLink = sheet.queryByRole('link', { name: 'Mi menú' });
+    if (permissions?.some(({ modulo }) => modulo === 'mi_menu') ?? true) expect(menuLink).toHaveAttribute('href', '/settings/menu');
+    else expect(menuLink).not.toBeInTheDocument();
     expect(document.getElementById('shell-navigation')).not.toBeInTheDocument();
   });
 

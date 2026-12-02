@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { notifyPermissionsChanged } from './useSessionPermissions';
 import { api } from '../lib/api';
 import { useAuthStore } from '../stores/auth.store';
 
@@ -116,6 +117,7 @@ export const useUpdateUserMutation = () => {
     ).data.user,
     onSuccess: (user) => {
       void queryClient.invalidateQueries({ queryKey: userKeys.all });
+      notifyPermissionsChanged();
       if (user.id === useAuthStore.getState().user?.id) {
         void useAuthStore.getState().checkAuth();
       }
@@ -129,7 +131,10 @@ export const useToggleUserStatusMutation = () => {
     mutationFn: async ({ id, activo }: { id: number; activo: boolean }) => (
       await api.patch<UserResponse>(`/users/${id}/status`, { activo })
     ).data.user,
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: userKeys.all }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: userKeys.all });
+      notifyPermissionsChanged();
+    },
   });
 };
 
@@ -140,7 +145,10 @@ export const useDeleteUserMutation = () => {
       await api.delete(`/users/${id}`);
       return id;
     },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: userKeys.all }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: userKeys.all });
+      notifyPermissionsChanged();
+    },
   });
 };
 
@@ -152,6 +160,7 @@ export const useUpdateRolePermissionsMutation = () => {
     ).data.permissions,
     onSuccess: (permissions, data) => {
       queryClient.setQueryData(userKeys.rolePermissions(data.roleId), permissions);
+      notifyPermissionsChanged();
       void useAuthStore.getState().checkAuth();
     },
   });

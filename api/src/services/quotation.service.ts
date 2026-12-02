@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { getQuotationGrossTotal } from '@unithor/shared';
+import { formatChilePatente, getQuotationGrossTotal, isValidChilePatente, normalizeChilePatente } from '@unithor/shared';
 import { col, literal, Op, Transaction, where as sequelizeWhere } from 'sequelize';
 import sharp from 'sharp';
 
@@ -767,6 +767,7 @@ export const listQuotations = async (
       sequelizeWhere(col('client.nombre'), { [Op.like]: searchPattern }),
       sequelizeWhere(col('client.rut'), { [Op.like]: searchPattern }),
       plateSearch('vehicle.patente', query.search),
+      plateSearch('Quotation.dp_vehicle_ref', query.search),
     ];
   }
 
@@ -777,7 +778,15 @@ export const listQuotations = async (
     where.clientId = query.clientId;
   }
   if (query.vehicleId !== undefined) {
-    where.vehicleId = query.vehicleId;
+    const vehicle = query.origen === 'dp' ? await Vehicle.findByPk(query.vehicleId, { attributes: ['patente'] }) : null;
+    if (vehicle && isValidChilePatente(vehicle.patente)) {
+      where[Op.and] = [...(where[Op.and] ?? []), { [Op.or]: [
+        { vehicleId: query.vehicleId },
+        { vehicleId: null, dpVehicleRef: formatChilePatente(vehicle.patente) },
+      ] }];
+    } else {
+      where.vehicleId = query.vehicleId;
+    }
   }
   if (query.origen === 'dp') {
     where.origen = 'dp';
@@ -978,7 +987,8 @@ export const createQuotation = async (
     const dpSelectionFromItems = items.find((item) => item.dpPricingSnapshot)?.dpPricingSnapshot?.selection;
     const dpBodyTypeId = data.dpBodyTypeId ?? vehicleRecord?.dpBodyTypeId ?? dpSelectionFromItems?.bodyTypeId ?? null;
     const dpSizeId = data.dpSizeId ?? vehicleRecord?.dpSizeId ?? dpSelectionFromItems?.sizeId ?? null;
-    const dpVehicleRef = data.dpVehicleRef ?? null;
+    const dpVehicleRef = data.origen === 'dp' && data.dpVehicleRef && isValidChilePatente(data.dpVehicleRef)
+      ? formatChilePatente(data.dpVehicleRef) : data.dpVehicleRef ?? null;
 
     const pricing = priceQuotation(items, data);
     const { total } = pricing;
@@ -1199,6 +1209,12 @@ export const convertQuotationToWorkOrder = async (
 
     if (quotation.archivedAt !== null) {
       throw ApiError.badRequest('No se puede convertir una cotización archivada');
+    }
+    if (quotation.origen === 'dp' && quotation.vehicleId === null && quotation.dpVehicleRef && isValidChilePatente(quotation.dpVehicleRef)) {
+      const vehicle = await assertVehicleExists(data.vehicleId, transaction);
+      if (normalizeChilePatente(vehicle.patente) !== normalizeChilePatente(quotation.dpVehicleRef)) {
+        throw ApiError.badRequest('Selecciona el vehículo registrado con la patente de la cotización D&P.');
+      }
     }
     const clientId = data.clientId ?? quotation.clientId;
     const itemAssignments = new Map((data.itemAssignments ?? []).map((item) => [item.quotationItemId, item]));

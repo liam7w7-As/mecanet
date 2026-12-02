@@ -1,3 +1,4 @@
+import { PERMISSIONS } from '@unithor/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -202,7 +203,7 @@ describe('Auth Routes (E2E)', () => {
         email: 'dev@unithor.local',
         role: 'desarrollador',
       }));
-      expect(meRes.body.user.permissions).toHaveLength(42);
+      expect(meRes.body.user.permissions).toHaveLength(PERMISSIONS.length);
       expect(meRes.body.user.permissions).toContainEqual({ modulo: 'admin', accion: 'read' });
     });
 

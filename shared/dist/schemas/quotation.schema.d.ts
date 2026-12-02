@@ -456,7 +456,7 @@ export declare const createQuotationSchema: z.ZodEffects<z.ZodEffects<z.ZodEffec
     clientId?: number | null | undefined;
     vehicleId?: number | null | undefined;
     workOrderId?: number | null | undefined;
-    origen?: "general" | "dp" | undefined;
+    origen?: "dp" | "general" | undefined;
     dpVehicleRef?: string | null | undefined;
     formaPago?: "transferencia" | "efectivo" | "efectivo_transferencia" | "a_convenir" | undefined;
     disponibilidadTrabajo?: string | null | undefined;
@@ -499,7 +499,7 @@ export declare const createQuotationSchema: z.ZodEffects<z.ZodEffects<z.ZodEffec
     clientId?: number | null | undefined;
     vehicleId?: number | null | undefined;
     workOrderId?: number | null | undefined;
-    origen?: "general" | "dp" | undefined;
+    origen?: "dp" | "general" | undefined;
     dpVehicleRef?: string | null | undefined;
     formaPago?: "transferencia" | "efectivo" | "efectivo_transferencia" | "a_convenir" | undefined;
     disponibilidadTrabajo?: string | null | undefined;
@@ -542,7 +542,7 @@ export declare const createQuotationSchema: z.ZodEffects<z.ZodEffects<z.ZodEffec
     clientId?: number | null | undefined;
     vehicleId?: number | null | undefined;
     workOrderId?: number | null | undefined;
-    origen?: "general" | "dp" | undefined;
+    origen?: "dp" | "general" | undefined;
     dpVehicleRef?: string | null | undefined;
     formaPago?: "transferencia" | "efectivo" | "efectivo_transferencia" | "a_convenir" | undefined;
     disponibilidadTrabajo?: string | null | undefined;
@@ -585,7 +585,7 @@ export declare const createQuotationSchema: z.ZodEffects<z.ZodEffects<z.ZodEffec
     clientId?: number | null | undefined;
     vehicleId?: number | null | undefined;
     workOrderId?: number | null | undefined;
-    origen?: "general" | "dp" | undefined;
+    origen?: "dp" | "general" | undefined;
     dpVehicleRef?: string | null | undefined;
     formaPago?: "transferencia" | "efectivo" | "efectivo_transferencia" | "a_convenir" | undefined;
     disponibilidadTrabajo?: string | null | undefined;
@@ -628,7 +628,7 @@ export declare const createQuotationSchema: z.ZodEffects<z.ZodEffects<z.ZodEffec
     clientId?: number | null | undefined;
     vehicleId?: number | null | undefined;
     workOrderId?: number | null | undefined;
-    origen?: "general" | "dp" | undefined;
+    origen?: "dp" | "general" | undefined;
     dpVehicleRef?: string | null | undefined;
     formaPago?: "transferencia" | "efectivo" | "efectivo_transferencia" | "a_convenir" | undefined;
     disponibilidadTrabajo?: string | null | undefined;
@@ -671,7 +671,7 @@ export declare const createQuotationSchema: z.ZodEffects<z.ZodEffects<z.ZodEffec
     clientId?: number | null | undefined;
     vehicleId?: number | null | undefined;
     workOrderId?: number | null | undefined;
-    origen?: "general" | "dp" | undefined;
+    origen?: "dp" | "general" | undefined;
     dpVehicleRef?: string | null | undefined;
     formaPago?: "transferencia" | "efectivo" | "efectivo_transferencia" | "a_convenir" | undefined;
     disponibilidadTrabajo?: string | null | undefined;
@@ -714,7 +714,7 @@ export declare const createQuotationSchema: z.ZodEffects<z.ZodEffects<z.ZodEffec
     clientId?: number | null | undefined;
     vehicleId?: number | null | undefined;
     workOrderId?: number | null | undefined;
-    origen?: "general" | "dp" | undefined;
+    origen?: "dp" | "general" | undefined;
     dpVehicleRef?: string | null | undefined;
     formaPago?: "transferencia" | "efectivo" | "efectivo_transferencia" | "a_convenir" | undefined;
     disponibilidadTrabajo?: string | null | undefined;
@@ -757,7 +757,7 @@ export declare const createQuotationSchema: z.ZodEffects<z.ZodEffects<z.ZodEffec
     clientId?: number | null | undefined;
     vehicleId?: number | null | undefined;
     workOrderId?: number | null | undefined;
-    origen?: "general" | "dp" | undefined;
+    origen?: "dp" | "general" | undefined;
     dpVehicleRef?: string | null | undefined;
     formaPago?: "transferencia" | "efectivo" | "efectivo_transferencia" | "a_convenir" | undefined;
     disponibilidadTrabajo?: string | null | undefined;
@@ -1160,7 +1160,7 @@ export declare const quotationQuerySchema: z.ZodEffects<z.ZodObject<{
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
     workOrderId?: number | undefined;
-    origen?: "general" | "dp" | undefined;
+    origen?: "dp" | "general" | undefined;
     workOrderLinked?: boolean | undefined;
     archiveStatus?: "active" | "archived" | undefined;
 }, {
@@ -1173,7 +1173,7 @@ export declare const quotationQuerySchema: z.ZodEffects<z.ZodObject<{
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
     workOrderId?: number | undefined;
-    origen?: "general" | "dp" | undefined;
+    origen?: "dp" | "general" | undefined;
     workOrderLinked?: boolean | "true" | "false" | undefined;
     archiveStatus?: "active" | "archived" | undefined;
 }>, {
@@ -1186,7 +1186,7 @@ export declare const quotationQuerySchema: z.ZodEffects<z.ZodObject<{
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
     workOrderId?: number | undefined;
-    origen?: "general" | "dp" | undefined;
+    origen?: "dp" | "general" | undefined;
     workOrderLinked?: boolean | undefined;
     archiveStatus?: "active" | "archived" | undefined;
 }, {
@@ -1199,7 +1199,7 @@ export declare const quotationQuerySchema: z.ZodEffects<z.ZodObject<{
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
     workOrderId?: number | undefined;
-    origen?: "general" | "dp" | undefined;
+    origen?: "dp" | "general" | undefined;
     workOrderLinked?: boolean | "true" | "false" | undefined;
     archiveStatus?: "active" | "archived" | undefined;
 }>;

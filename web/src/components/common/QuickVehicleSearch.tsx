@@ -58,7 +58,7 @@ export const QuickVehicleSearch = ({
   const [isFocused, setFocused] = useState(false);
   const [newVehiclePlate, setNewVehiclePlate] = useState<string | null>(null);
   const [newClientTerm, setNewClientTerm] = useState<string | null>(null);
-  const searchQuery = useQuickSearch(term);
+  const searchQuery = useQuickSearch(term, Boolean(plateInput));
   const normalizedTerm = normalizePlate(term);
   const trimmedTerm = term.trim();
   const reception = presentation === 'reception';
@@ -254,10 +254,10 @@ export const QuickVehicleSearch = ({
                     <span className="block font-mono text-sm font-bold text-brand-primaryInk">
                       {formatChilePatente(vehicle.patente)}
                     </span>
-                    <span className="block truncate text-xs text-brand-muted">
+                    {!plateInput && <span className="block truncate text-xs text-brand-muted">
                       {[vehicle.marca, vehicle.modelo].filter(Boolean).join(' ') || 'Sin modelo'}
                       {vehicle.client ? ` · ${vehicle.client.nombre}` : ' · Sin dueño'}
-                    </span>
+                    </span>}
                   </span>
                 </button>
               ))}

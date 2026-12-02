@@ -48,6 +48,11 @@ export const LIST_EXPORT_POLICIES: Record<ListExportTarget, ListExportPolicy> = 
   'workshop-daily': { ...policy(['taller']), roles: ['admin', 'desarrollador', 'jefe'] },
 };
 
+export const getListExportPolicy = (target: ListExportTarget, origen?: unknown): ListExportPolicy =>
+  target === 'quotations' && origen === 'dp'
+    ? { read: ['cotizaciones_dp'], export: ['cotizaciones_dp', 'finanzas'] }
+    : LIST_EXPORT_POLICIES[target];
+
 // Finance already has cross-area report export rights; viewing the source
 // module still requires its normal read permission.
 for (const target of ['clients', 'vehicles', 'catalog', 'quotations', 'work-orders'] as const) {

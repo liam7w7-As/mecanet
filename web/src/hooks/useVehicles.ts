@@ -91,14 +91,14 @@ export const useDeleteVehicleMutation = () => {
   });
 };
 
-export const useQuickSearch = (term: string) => {
+export const useQuickSearch = (term: string, plateOnly = false) => {
   const debouncedTerm = useDebouncedValue(term.trim(), 300);
 
   const query = useQuery({
-    queryKey: vehicleKeys.quickSearch(debouncedTerm),
+    queryKey: plateOnly ? [...vehicleKeys.quickSearch(debouncedTerm), 'plate'] : vehicleKeys.quickSearch(debouncedTerm),
     queryFn: async () => {
       const response = await api.get<QuickSearchResult>('/search/quick', {
-        params: { q: debouncedTerm, limit: 10 },
+        params: { q: debouncedTerm, limit: 10, ...(plateOnly ? { plateOnly: 'true' } : {}) },
       });
       return response.data;
     },

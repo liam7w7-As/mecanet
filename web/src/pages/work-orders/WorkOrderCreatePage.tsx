@@ -4,6 +4,7 @@ import {
   convertQuotationToWorkOrderSchema,
   getQuotationGrossTotal,
   formatRut,
+  normalizeChilePatente,
   FUEL_LEVELS,
   TIRE_CONDITIONS,
   UNIT_MEASURE_LABELS,
@@ -601,9 +602,7 @@ const WorkOrderCreateForm = () => {
   const canAssignMechanic = Boolean(user && ['desarrollador', 'admin', 'jefe'].includes(user.role));
   const canUploadPhotos = canUploadWorkOrderInspectionPhotos(user);
   const canReadWorkOrders = Boolean(user && hasUserPermission(user, 'taller', 'read'));
-  const canReadQuotations = Boolean(user && (
-    hasUserPermission(user, 'comercial', 'read') || hasUserPermission(user, 'finanzas', 'read')
-  ));
+  const canReadQuotations = Boolean(user && hasUserPermission(user, 'cotizaciones_dp', 'read'));
   const mechanicsQuery = useMechanics(canAssignMechanic);
   const [assignedMechanicId, setAssignedMechanicId] = useState<number | null>(null);
   const [discount, setDiscount] = useState<DiscountDraft>({
@@ -637,12 +636,14 @@ const WorkOrderCreateForm = () => {
   const [fechaEntrega, setFechaEntrega] = useState('');
   const [items, setItems] = useState<EditableWorkOrderItem[]>([]);
   const attachedQuotation = attachedDpQuotationId === null ? undefined : quotationQuery.data;
+  const attachedPlateMatches = Boolean(vehicle && attachedQuotation?.vehicleId === null && attachedQuotation.dpVehicleRef
+    && normalizeChilePatente(attachedQuotation.dpVehicleRef) === normalizeChilePatente(vehicle.patente));
   const attachedLoading = attachedDpQuotationId !== null && quotationQuery.isPending;
   const attachedError = attachedDpQuotationId === null || attachedLoading ? '' :
     !attachedQuotation || quotationQuery.isError ? 'No se pudo cargar la cotización D&P.' :
     attachedQuotation.workOrderId !== null || attachedQuotation.archivedAt
       ? 'Esta cotización D&P ya no está disponible.' :
-    attachedQuotation.origen !== 'dp' || attachedQuotation.vehicleId !== vehicle?.id
+    attachedQuotation.origen !== 'dp' || (attachedQuotation.vehicleId !== vehicle?.id && !attachedPlateMatches)
       ? 'La cotización D&P corresponde a otro vehículo o listado.' : '';
   const receiptItems = useMemo(() => attachedQuotation ? quotationReceptionItems(attachedQuotation) : items, [attachedQuotation, items]);
   const receiptDiscount = attachedQuotation ? {

@@ -28,6 +28,7 @@ import type { QuotationOrigin, QuotationStatus } from '@unithor/shared';
 import type { LucideIcon } from 'lucide-react';
 
 type StatusFilter = QuotationStatus | 'all' | 'sin_ot' | 'archived';
+const MOBILE_QUERY = '(max-width: 1023px)';
 
 const STATUS_FILTERS: Array<{ value: StatusFilter; label: string; icon: LucideIcon }> = [
   { value: 'all', label: 'Todas', icon: LayoutGrid },
@@ -107,8 +108,13 @@ const QuotationEditLoadDialog = ({ loading, error, onClose, onRetry }: {
 export const QuotationsPage = ({ origin = 'general' }: { origin?: QuotationOrigin }) => {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
+  const isDp = origin === 'dp';
+  const quoteModule = isDp ? 'cotizaciones_dp' : 'comercial';
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
+  const showFilters = !isDp || !isMobile;
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<StatusFilter>('all');
+  const [selectedStatus, setStatus] = useState<StatusFilter>('all');
+  const status = showFilters ? selectedStatus : 'all';
   const [page, setPage] = useState(1);
   const [fechaDesde, setFechaDesde] = useState('');
   const [fechaHasta, setFechaHasta] = useState('');
@@ -125,12 +131,12 @@ export const QuotationsPage = ({ origin = 'general' }: { origin?: QuotationOrigi
     origen: origin,
     page,
     pageSize: 20,
-    search: debouncedSearch || undefined,
+    search: (showFilters && debouncedSearch) || undefined,
     estadoPago: status === 'all' || status === 'sin_ot' || status === 'archived' ? undefined : status,
     workOrderLinked: status === 'sin_ot' ? false : undefined,
     archiveStatus: status === 'archived' ? 'archived' : 'active',
-    fechaDesde: fechaDesde || undefined,
-    fechaHasta: fechaHasta || undefined,
+    fechaDesde: (showFilters && fechaDesde) || undefined,
+    fechaHasta: (showFilters && fechaHasta) || undefined,
   } satisfies Parameters<typeof useQuotations>[0];
   const quotationsQuery = useQuotations(filters);
   // Detalle completo para la vista previa: la lista no trae ítems,
@@ -138,20 +144,28 @@ export const QuotationsPage = ({ origin = 'general' }: { origin?: QuotationOrigi
   const previewQuery = useQuotation(previewQuotationId ?? 0);
   // Detalle completo para edición: igual que previewQuery, la lista no incluye ítems.
   const editQuery = useQuotation(editQuotationId ?? 0);
-  const canCreate = Boolean(user && hasUserPermission(user, 'comercial', 'create'));
-  const isDp = origin === 'dp';
+  const canCreate = Boolean(user && hasUserPermission(user, quoteModule, 'create'));
   const canPay = Boolean(user && (hasUserPermission(user, 'comercial', 'create') || hasUserPermission(user, 'finanzas', 'create')));
-  const canEdit = Boolean(user && hasUserPermission(user, 'comercial', 'update'));
-  const canConvert = Boolean(user && (hasUserPermission(user, 'comercial', 'update') || hasUserPermission(user, 'taller', 'create')));
+  const canEdit = Boolean(user && hasUserPermission(user, quoteModule, 'update'));
+  const canConvert = Boolean(user && (canEdit || hasUserPermission(user, 'taller', 'create')));
   const pageTotal = quotationsQuery.data?.items.reduce((sum, quotation) => sum + getQuotationGrossTotal(Number(quotation.total)), 0);
 
-  useEffect(() => setPage(1), [debouncedSearch, fechaDesde, fechaHasta, status]);
+  useEffect(() => {
+    if (!isDp) return;
+    const media = window.matchMedia(MOBILE_QUERY);
+    const update = () => setIsMobile(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [isDp]);
+
+  useEffect(() => setPage(1), [debouncedSearch, fechaDesde, fechaHasta, showFilters, status]);
 
   return (
     <div className="commercial-board commercial-reference-board min-w-0 space-y-5">
       <header className="commercial-heading flex flex-wrap items-center justify-between gap-3">
         <h1>{isDp ? 'Cotizaciones D&P' : 'Comercial y Cotizaciones'}</h1>
-        {!isDp && (
+        {!isDp && user && hasUserPermission(user, 'cotizaciones_dp', 'read') && (
           <Link
             to="/quotations/dp"
             className="inline-flex h-9 items-center gap-1.5 rounded-full border border-purple-200 bg-purple-50 px-3.5 text-xs font-bold text-purple-800 transition hover:bg-purple-100"
@@ -161,17 +175,19 @@ export const QuotationsPage = ({ origin = 'general' }: { origin?: QuotationOrigi
           </Link>
         )}
       </header>
-      <div className="commercial-toolbar">
+      {(showFilters || canCreate) && <div className={`commercial-toolbar${showFilters ? '' : ' commercial-dp-mobile-toolbar'}`}>
+        {showFilters && <>
         <label className="commercial-search"><Search aria-hidden="true" /><span className="sr-only">Buscar cotizaciones</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="COT o nombre del cliente" />{search && <button type="button" aria-label="Limpiar búsqueda" onClick={() => setSearch('')}><X aria-hidden="true" /></button>}</label>
         <QuotationDateFilter from={fechaDesde} to={fechaHasta} onApply={(from, to) => { setFechaDesde(from); setFechaHasta(to); setPage(1); }} />
+        </>}
         {canCreate && <Link to={isDp ? '/quotations/new-dp' : '/quotations/new'} className="commercial-new primary-button"><Plus aria-hidden="true" /><span>Nueva Cotización</span></Link>}
-        <div className="commercial-status-filters" role="tablist" aria-label="Filtrar cotizaciones por estado">
+        {showFilters && <div className="commercial-status-filters" role="tablist" aria-label="Filtrar cotizaciones por estado">
           {STATUS_FILTERS.map(({ value, label, icon: Icon }) => <button key={value} type="button" role="tab" aria-selected={status === value} aria-label={label} title={value === 'archived' ? 'Archivadas manualmente o con vigencia vencida, sin OT ni abonos' : label} onClick={() => setStatus(value)}><Icon aria-hidden="true" /><span>{label}</span>{status === value && quotationsQuery.data && !quotationsQuery.isPlaceholderData && <b aria-hidden="true">{quotationsQuery.data.total}</b>}</button>)}
-        </div>
-      </div>
-      {(fechaDesde || fechaHasta) && <div className="commercial-date-context"><CalendarDays aria-hidden="true" /><span>{fechaDesde ? formatDate(fechaDesde + 'T12:00:00') : 'Desde el inicio'} — {fechaHasta ? formatDate(fechaHasta + 'T12:00:00') : 'Sin fecha final'}</span><button type="button" aria-label="Quitar filtro de fechas" onClick={() => { setFechaDesde(''); setFechaHasta(''); }}><X aria-hidden="true" /></button></div>}
+        </div>}
+      </div>}
+      {showFilters && (fechaDesde || fechaHasta) && <div className="commercial-date-context"><CalendarDays aria-hidden="true" /><span>{fechaDesde ? formatDate(fechaDesde + 'T12:00:00') : 'Desde el inicio'} — {fechaHasta ? formatDate(fechaHasta + 'T12:00:00') : 'Sin fecha final'}</span><button type="button" aria-label="Quitar filtro de fechas" onClick={() => { setFechaDesde(''); setFechaHasta(''); }}><X aria-hidden="true" /></button></div>}
       <div className="commercial-results-context">
-        <span><strong>{quotationsQuery.data?.total ?? 0}</strong> cotizaciones · {STATUS_FILTERS.find((filter) => filter.value === status)?.label}</span>
+        <span><strong>{quotationsQuery.data?.total ?? 0}</strong> cotizaciones{showFilters && ` · ${STATUS_FILTERS.find((filter) => filter.value === status)?.label}`}</span>
         <div className="commercial-results-actions">
           {pageTotal !== undefined && !quotationsQuery.isError && !quotationsQuery.isPlaceholderData && <span className="commercial-view-total">{quotationsQuery.data?.total === quotationsQuery.data?.items.length ? 'Total cotizado' : 'Total de esta página'} <b>{formatClp(pageTotal)}</b></span>}
           <ListExportButtons
@@ -289,10 +305,10 @@ export const QuotationsPage = ({ origin = 'general' }: { origin?: QuotationOrigi
                     <td data-label="Cliente" className="px-3.5 py-3">
                       <span className="block break-words text-sm font-semibold text-brand-ink">{quotation.client?.nombre ?? 'Sin cliente'}</span>
                       <span className="block text-xs font-mono text-brand-muted">{quotation.client?.rut ?? 'Sin identificación'}</span>
-                      {quotation.vehicle?.patente && (
+                      {(quotation.vehicle?.patente || (isDp && quotation.dpVehicleRef)) && (
                         <span className="commercial-client-vehicle">
-                          <b>{quotation.vehicle.patente}</b>
-                          {[quotation.vehicle.marca, quotation.vehicle.modelo].filter(Boolean).length > 0 && <span> · {[quotation.vehicle.marca, quotation.vehicle.modelo].filter(Boolean).join(' · ')}</span>}
+                          <b>{quotation.vehicle?.patente ?? quotation.dpVehicleRef}</b>
+                          {quotation.vehicle && (quotation.vehicle.marca || quotation.vehicle.modelo) && <span> · {[quotation.vehicle.marca, quotation.vehicle.modelo].filter(Boolean).join(' · ')}</span>}
                         </span>
                       )}
                     </td>
@@ -389,7 +405,7 @@ export const QuotationsPage = ({ origin = 'general' }: { origin?: QuotationOrigi
             </tbody>
           </table>
         </div>
-        {!quotationsQuery.isPending && quotationsQuery.data?.items.length === 0 && <div className="flex min-h-56 flex-col items-center justify-center px-4 text-center"><FileText className="h-10 w-10 text-brand-muted/40" aria-hidden="true" /><p className="mt-3 font-semibold text-brand-ink">{status === 'archived' ? 'No hay cotizaciones archivadas' : 'No se encontraron cotizaciones'}</p><p className="mt-1 text-sm text-brand-muted">Cambie los filtros o emita el primer presupuesto.</p><button type="button" className="commercial-reset" onClick={() => { setSearch(''); setStatus('all'); setFechaDesde(''); setFechaHasta(''); }}>Limpiar filtros</button></div>}
+        {!quotationsQuery.isPending && quotationsQuery.data?.items.length === 0 && <div className="flex min-h-56 flex-col items-center justify-center px-4 text-center"><FileText className="h-10 w-10 text-brand-muted/40" aria-hidden="true" /><p className="mt-3 font-semibold text-brand-ink">{status === 'archived' ? 'No hay cotizaciones archivadas' : 'No se encontraron cotizaciones'}</p>{showFilters && <><p className="mt-1 text-sm text-brand-muted">Cambie los filtros o emita el primer presupuesto.</p><button type="button" className="commercial-reset" onClick={() => { setSearch(''); setStatus('all'); setFechaDesde(''); setFechaHasta(''); }}>Limpiar filtros</button></>}</div>}
         <Pagination page={page} totalPages={quotationsQuery.data?.totalPages ?? 0} total={quotationsQuery.data?.total ?? 0} onPageChange={setPage} />
       </section>
 

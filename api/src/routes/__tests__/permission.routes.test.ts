@@ -2,6 +2,8 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { sequelize } from '../../config/database.js';
+import { ensureFleetPermissions, ensurePurchasePermissions } from '../../database/bootstrap.js';
+import { up as ensureModulePermissions } from '../../database/migrations/076-module-permissions.js';
 import { app } from '../../main.js';
 import { Permission } from '../../models/Permission.js';
 import { RefreshToken } from '../../models/RefreshToken.js';
@@ -208,7 +210,12 @@ describe('Permission Matrix Routes (E2E)', () => {
       .get('/api/permissions')
       .set('Cookie', [`access_token=${adminCookies.accessToken}`]);
     expect(permissionsResponse.status).toBe(200);
-    expect(permissionsResponse.body.permissions).toHaveLength(42);
+    expect(permissionsResponse.body.permissions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ modulo: 'cotizaciones_dp', accion: 'read' }),
+      expect.objectContaining({ modulo: 'cotizaciones_dp', accion: 'create' }),
+      expect.objectContaining({ modulo: 'mi_menu', accion: 'update' }),
+      expect.objectContaining({ modulo: 'compras', accion: 'read' }),
+    ]));
     expect(permissionsResponse.body.permissions[0]).toHaveProperty('modulo');
     expect(permissionsResponse.body.permissions[0]).toHaveProperty('accion');
   });
@@ -270,6 +277,85 @@ describe('Permission Matrix Routes (E2E)', () => {
       });
 
     expect(response.status).toBe(400);
+  });
+
+  it('refresca permisos de una sesión existente y conserva revocaciones al inicializar los módulos', async () => {
+    const admin = await loginAs(`${TEST_EMAIL_PREFIX}admin@unithor.local`);
+    const seller = await loginAs(`${TEST_EMAIL_PREFIX}vendedor@unithor.local`);
+    const [fleetRead, purchasesRead] = await Promise.all([
+      Permission.findOne({ where: { modulo: 'flota', accion: 'read' }, rejectOnEmpty: true }),
+      Permission.findOne({ where: { modulo: 'compras', accion: 'read' }, rejectOnEmpty: true }),
+    ]);
+    const update = (permissionIds: number[]) => request(app)
+      .put(`/api/roles/${vendedorRoleId}/permissions`)
+      .set('Cookie', authCookie(admin))
+      .set('X-CSRF-Token', admin.csrfToken)
+      .send({ roleId: vendedorRoleId, permissionIds })
+      .expect(200);
+    const sellerGet = (path: string) => request(app).get(path).set('Cookie', authCookie(seller));
+
+    await update([comercialReadPermissionId]);
+    await sellerGet('/api/purchases').expect(403);
+    await update([comercialReadPermissionId, fleetRead.id, purchasesRead.id]);
+
+    const session = await sellerGet('/api/auth/me').expect('Cache-Control', 'private, no-store').expect(200);
+    expect(session.body.user.permissions).toEqual(expect.arrayContaining([
+      { modulo: 'flota', accion: 'read' }, { modulo: 'compras', accion: 'read' },
+    ]));
+    await sellerGet('/api/purchases').expect(200);
+    await sellerGet('/api/fleet-vehicles').expect(200);
+
+    await update([comercialReadPermissionId, purchasesRead.id]);
+    await ensureFleetPermissions();
+    await ensurePurchasePermissions();
+    const refreshed = await sellerGet('/api/auth/me').expect(200);
+    expect(refreshed.body.user.permissions).not.toContainEqual({ modulo: 'flota', accion: 'read' });
+    await sellerGet('/api/fleet-vehicles').expect(403);
+    await sellerGet('/api/purchases').expect(200);
+  });
+
+  it('controla por separado D&P y Mi menú y conserva las revocaciones', async () => {
+    const admin = await loginAs(`${TEST_EMAIL_PREFIX}admin@unithor.local`);
+    const seller = await loginAs(`${TEST_EMAIL_PREFIX}vendedor@unithor.local`);
+    const definitions = await Permission.findAll({ where: { modulo: ['cotizaciones_dp', 'mi_menu'] } });
+    const ids = definitions.filter(({ accion }) => accion !== 'delete' && accion !== 'update' && accion !== 'export').map(({ id }) => id);
+    const menuUpdate = definitions.find(({ modulo, accion }) => modulo === 'mi_menu' && accion === 'update')!.id;
+    const update = (permissionIds: number[]) => request(app)
+      .put(`/api/roles/${vendedorRoleId}/permissions`)
+      .set('Cookie', authCookie(admin))
+      .set('X-CSRF-Token', admin.csrfToken)
+      .send({ roleId: vendedorRoleId, permissionIds }).expect(200);
+    const get = (path: string) => request(app).get(path).set('Cookie', authCookie(seller));
+    const saveMenu = () => request(app).patch('/api/settings/sidebar').set('Cookie', authCookie(seller))
+      .set('X-CSRF-Token', seller.csrfToken).send({ accountId: vendedorUserId, layout: null });
+    const quote = () => request(app).post('/api/quotations').set('Cookie', authCookie(seller))
+      .set('X-CSRF-Token', seller.csrfToken)
+      .send({ origen: 'dp', dpBodyTypeId: 'hatchback', dpSizeId: 'M', dpVehicleRef: 'ZXYZ98' });
+
+    await update([comercialReadPermissionId, comercialCreatePermissionId]);
+    await get('/api/quotations?origen=dp').expect(403);
+    await quote().expect(403);
+    await saveMenu().expect(403);
+
+    await update(ids);
+    await get('/api/quotations?origen=general').expect(403);
+    await get('/api/catalog/dp').expect(200);
+    await get('/api/search/quick?q=ZXYZ&plateOnly=true').expect(200);
+    await saveMenu().expect(403);
+    const { body: { quotation } } = await quote().expect(201);
+    expect(quotation).toMatchObject({ origen: 'dp', vehicleId: null, clientId: null, dpVehicleRef: 'ZXYZ-98' });
+    const dp = await get('/api/quotations?origen=dp&search=ZXYZ98').expect(200);
+    expect(dp.body.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: quotation.id })]));
+
+    await update([...ids, menuUpdate]);
+    await saveMenu().expect(200);
+    await update([comercialReadPermissionId]);
+    await ensureModulePermissions(sequelize.getQueryInterface());
+    await get('/api/quotations?origen=dp').expect(403);
+    await get(`/api/quotations/${quotation.id}`).expect(403);
+    const general = await get('/api/quotations').expect(200);
+    expect(general.body.items).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: quotation.id })]));
+    await saveMenu().expect(403);
   });
 
   it('rechaza IDs inexistentes y revierte sin modificar permisos del rol', async () => {

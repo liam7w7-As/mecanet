@@ -277,7 +277,9 @@ export const App = () => (
             </ProtectedRoute>
           }
         />
-        <Route path={APP_ROUTES.sidebarSettings.path} element={<SidebarSettingsPage />} />
+        <Route path={APP_ROUTES.sidebarSettings.path} element={
+          <ProtectedRoute access={APP_ROUTES.sidebarSettings}><SidebarSettingsPage /></ProtectedRoute>
+        } />
         <Route path="/forbidden" element={<ForbiddenPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

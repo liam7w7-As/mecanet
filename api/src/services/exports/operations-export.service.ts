@@ -169,7 +169,7 @@ const quotationsTable = (quotations: QuotationPublic[]): ExportTable =>
       codigo: quotation.codigo,
       fecha: quotation.createdAt,
       cliente: quotation.client?.nombre ?? 'Sin cliente',
-      patente: quotation.vehicle?.patente ?? 'Sin patente',
+      patente: quotation.vehicle?.patente ?? (quotation.origen === 'dp' ? quotation.dpVehicleRef : null) ?? 'Sin patente',
       ordenTrabajo:
         quotation.workOrder?.codigo ?? (quotation.workOrderId === null ? 'Sin OT' : 'OT vinculada'),
       estadoOT: workOrderStatusLabel(quotation.workOrder?.estado),
@@ -434,7 +434,8 @@ export const buildOperationsExport: ExportBuilder = async (target, rawQuery, act
       };
     }
     case 'quotations': {
-      const query = quotationQuerySchema.parse(exportQuery(rawQuery));
+      const parsed = quotationQuerySchema.parse(exportQuery(rawQuery));
+      const query = { ...parsed, origen: parsed.origen ?? 'general' } as const;
       const rows = await collectExportPages((page) => listQuotations({ ...query, page }, actor.id));
       const scope =
         query.workOrderId !== undefined || query.workOrderLinked === true

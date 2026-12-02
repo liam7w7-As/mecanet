@@ -14,6 +14,7 @@ import {
 import { isAxiosError } from 'axios';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowUp,
   Car,
   Check,
@@ -27,10 +28,12 @@ import {
   Search,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
+import { AnimateIcon } from '../../components/animate-ui';
 import FormRecoveryBanner from '../../components/common/FormRecoveryBanner';
 import QuickVehicleSearch from '../../components/common/QuickVehicleSearch';
 import SavingOverlay from '../../components/common/SavingOverlay';
@@ -38,7 +41,6 @@ import DpVehicleMap, { type PieceVisualStatus } from '../../components/quotation
 import { createCommercialDraft } from '../../components/quotations/QuotationCommercialFields';
 import QuotationDiscountSummary from '../../components/quotations/QuotationDiscountSummary';
 import QuotationPhotoPicker from '../../components/quotations/QuotationPhotoPicker';
-import VehicleDpDetailsModal from '../../components/vehicles/VehicleDpDetailsModal';
 import { useCatalogItems } from '../../hooks/useCatalog';
 import { useDpConfiguration, useDpQuotePreview } from '../../hooks/useDpConfiguration';
 import { useFormRecovery } from '../../hooks/useFormRecovery';
@@ -58,10 +60,7 @@ import type { CatalogItem } from '../../types/entities';
 
 import '../../styles/quotation-dp.css';
 
-type WorkspaceMode = 'piece' | 'global' | 'acc';
-
-const factorLabel = (v: number) =>
-  new Intl.NumberFormat('es-CL', { maximumFractionDigits: 3 }).format(v);
+const selectClass = 'dp-quote-field h-11 w-full min-w-0 rounded-lg border border-brand-line bg-[#f8fafc] px-2.5 text-brand-ink outline-none focus:border-brand-primary focus:bg-white';
 
 function showSection(section: HTMLElement | null) {
   if (!section) return;
@@ -75,8 +74,8 @@ function showSection(section: HTMLElement | null) {
 const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
-  const canReadQuotations = Boolean(user && hasUserPermission(user, 'comercial', 'read'));
-  const savedPath = (id: number) => canReadQuotations ? '/quotations/dp' : `/quotations/${id}`;
+  const canReadQuotations = Boolean(user && hasUserPermission(user, 'cotizaciones_dp', 'read'));
+  const savedPath = canReadQuotations ? '/quotations/dp' : '/';
   const dpQuery = useDpConfiguration('catalog', true);
   const dpPreview = useDpQuotePreview();
   const createMutation = useCreateQuotationMutation();
@@ -86,7 +85,6 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   const previewInFlight = useRef(false);
   const mapRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLElement>(null);
-  const vehicleSectionRef = useRef<HTMLElement>(null);
   const [sectionToShow, setSectionToShow] = useState<'editor' | 'map' | null>(null);
   const [lastSavedPiece, setLastSavedPiece] = useState<{ key: string; message: string } | null>(null);
 
@@ -109,7 +107,6 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   const revision = dpQuery.data?.revision ?? 1;
 
   const [selectedVehicle, setSelectedVehicle] = useState<DpQuotationRecovery['selectedVehicle']>(null);
-  const [candidateVehicleId, setCandidateVehicleId] = useState<number | null>(null);
   const [plateReference, setPlateReference] = useState('');
   const registeredVehicle = selectedVehicle &&
     normalizeChilePatente(selectedVehicle.patente) === normalizeChilePatente(plateReference)
@@ -117,10 +114,10 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
 
   const [bodyTypeId, setBodyTypeId] = useState('');
   const [sizeId, setSizeId] = useState('');
-  const [vehicleRef, setVehicleRef] = useState('');
+  const [pendingBodyTypeId, setPendingBodyTypeId] = useState('');
 
   // Workspace activo: pieza / global / ACC
-  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('piece');
+  const [workspaceMode, setWorkspaceMode] = useState<DpQuotationRecovery['workspaceMode']>(null);
 
   // Estado de edición de pieza D&P
   const [selectedPieceKey, setSelectedPieceKey] = useState<string | null>(null);
@@ -134,15 +131,6 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   // Estado de repuestos ACC
   const [accSearch, setAccSearch] = useState('');
   const [accSubtype, setAccSubtype] = useState<'all' | 'en_stock' | 'a_pedido'>('all');
-  const accCatalogQuery = useCatalogItems(
-    {
-      search: accSearch || undefined,
-      division: 'ACC',
-      subtipo: accSubtype === 'all' ? undefined : accSubtype,
-      pageSize: 8,
-    },
-    workspaceMode === 'acc',
-  );
 
   // Líneas del presupuesto + condiciones comerciales
   const [items, setItems] = useState<DraftLine[]>([]);
@@ -157,36 +145,40 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   // Derivar carrocería y tamaño activos
   const bodies = useMemo(() => config?.bodyTypes.filter((b) => b.active) ?? [], [config]);
   const activeBody = useMemo(
-    () => bodyTypeId ? bodies.find((b) => b.id === bodyTypeId) : bodies[0],
+    () => bodies.find((b) => b.id === bodyTypeId),
     [bodies, bodyTypeId],
   );
-  const sizes = useMemo(() => activeBody?.sizes.filter((s) => s.active) ?? [], [activeBody]);
-  const activeSize = useMemo(
-    () => sizeId ? sizes.find((s) => s.id === sizeId) : sizes[0],
-    [sizes, sizeId],
+  const activeSize = activeBody?.sizes.find((s) => s.active && s.id === sizeId);
+  const displayedBody = pendingBodyTypeId ? bodies.find((b) => b.id === pendingBodyTypeId) : activeBody;
+  const availableSizes = displayedBody?.sizes.filter((s) => s.active) ?? [];
+  const hasPlate = Boolean(registeredVehicle) || isValidChilePatente(plateReference);
+  const classificationFromVehicle = Boolean(registeredVehicle?.dpBodyTypeId && registeredVehicle.dpSizeId
+    && registeredVehicle.dpBodyTypeId === activeBody?.id && registeredVehicle.dpSizeId === activeSize?.id);
+  const vehicleReady = hasPlate && Boolean(activeBody && activeSize) && !pendingBodyTypeId;
+  const accCatalogQuery = useCatalogItems(
+    { search: accSearch || undefined, division: 'ACC', subtipo: accSubtype === 'all' ? undefined : accSubtype, pageSize: 8 },
+    vehicleReady && workspaceMode === 'acc',
   );
 
   const draftValue = useMemo<DpQuotationRecovery>(() => ({
-    selectedVehicle: registeredVehicle, bodyTypeId, sizeId, vehicleRef, plateReference, photos, items, commercial, notas,
+    selectedVehicle: registeredVehicle, bodyTypeId, sizeId, plateReference, photos, items, commercial, notas,
     workspaceMode, selectedPieceKey, editingLineKey, opIds, damageLevelId, pieceDiscountType,
     pieceDiscountValue, accSearch, accSubtype, createdQuotationId,
-  }), [registeredVehicle, bodyTypeId, sizeId, vehicleRef, plateReference, photos, items, commercial, notas,
+  }), [registeredVehicle, bodyTypeId, sizeId, plateReference, photos, items, commercial, notas,
     workspaceMode, selectedPieceKey, editingLineKey, opIds, damageLevelId, pieceDiscountType,
     pieceDiscountValue, accSearch, accSubtype, createdQuotationId]);
   const recovery = useFormRecovery<DpQuotationRecovery>({
     userId, form: 'quotation:dp:new', schema: dpQuotationRecoverySchema, value: draftValue,
     paused: submissionInFlight.current,
-    hasContent: Boolean(plateReference || vehicleRef || photos.length || items.length || notas
-      || workspaceMode !== 'piece' || selectedPieceKey || opIds.length || pieceDiscountType || pieceDiscountValue
-      || accSearch || accSubtype !== 'all' || createdQuotationId
-      || (bodyTypeId && bodyTypeId !== bodies[0]?.id) || (sizeId && sizeId !== sizes[0]?.id)
+    hasContent: Boolean(plateReference || photos.length || items.length || notas
+      || workspaceMode || selectedPieceKey || opIds.length || pieceDiscountType || pieceDiscountValue
+      || accSearch || accSubtype !== 'all' || createdQuotationId || bodyTypeId || sizeId
       || JSON.stringify(commercial) !== JSON.stringify(createCommercialDraft())),
     onRestore: (draft) => {
       if (draft.createdQuotationId) {
         submissionInFlight.current = true;
         setCreatedQuotationId(draft.createdQuotationId);
-        const destination = savedPath(draft.createdQuotationId);
-        void recovery.clear().then(() => { if (mounted.current) navigate(destination); });
+        void recovery.clear().then(() => { if (mounted.current) navigate(savedPath); });
         return;
       }
       setSelectedVehicle(draft.selectedVehicle);
@@ -194,7 +186,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
       setPhotos(draft.photos.length || !draft.photo
         ? draft.photos
         : [{ ...draft.photo, id: 'legacy-photo' }]);
-      setBodyTypeId(draft.bodyTypeId); setSizeId(draft.sizeId); setVehicleRef(draft.vehicleRef);
+      setBodyTypeId(draft.bodyTypeId); setSizeId(draft.sizeId);
       setItems(draft.items); setCommercial(draft.commercial); setNotas(draft.notas);
       setWorkspaceMode(draft.workspaceMode); setSelectedPieceKey(draft.selectedPieceKey);
       setEditingLineKey(draft.editingLineKey); setOpIds(draft.opIds); setDamageLevelId(draft.damageLevelId);
@@ -202,12 +194,6 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
       setAccSearch(draft.accSearch); setAccSubtype(draft.accSubtype);
     },
   });
-
-  useEffect(() => {
-    if (!recovery.ready) return;
-    if (!bodyTypeId && activeBody) setBodyTypeId(activeBody.id);
-    if (!sizeId && activeSize) setSizeId(activeSize.id);
-  }, [recovery.ready, bodyTypeId, sizeId, activeBody, activeSize]);
 
   const pieceMap = useMemo(
     () => new Map(config?.pieces.filter((p) => p.active).map((p) => [p.id, p.label]) ?? []),
@@ -242,33 +228,14 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
     () => pieceOps.filter((o) => formulaFor(o.tableId) === 'painting'),
     [pieceOps, config],
   );
-  const dismantlingOp = useMemo(
-    () => pieceOps.find((o) => o.id === 'dismantling' || formulaFor(o.tableId) === 'dismantling'),
-    [pieceOps, config],
-  );
-  const polishingOp = useMemo(
-    () => pieceOps.find((o) => o.id === 'polishing_piece' || o.tableId === 'polishing'),
-    [pieceOps],
-  );
   const replacementOp = useMemo(
     () => pieceOps.find((o) => o.id === 'replacement_piece' || o.tableId === 'replacement'),
     [pieceOps],
   );
-  const coreIds = useMemo(
-    () =>
-      new Set([
-        ...repairOps.map((o) => o.id),
-        ...paintingOps.map((o) => o.id),
-        ...(dismantlingOp ? [dismantlingOp.id] : []),
-        ...(polishingOp ? [polishingOp.id] : []),
-        ...(replacementOp ? [replacementOp.id] : []),
-      ]),
-    [repairOps, paintingOps, dismantlingOp, polishingOp, replacementOp],
-  );
-  const additionalOps = useMemo(
-    () => allOps.filter((o) => o.scope === 'additional' || (o.scope === 'piece' && !coreIds.has(o.id))),
-    [allOps, coreIds],
-  );
+  const extraOps = pieceOps.filter((op) => (
+    !repairOps.includes(op) && !paintingOps.includes(op)
+  ));
+  const selectedExtras = extraOps.filter((op) => opIds.includes(op.id));
   const globalOps = useMemo(
     () => allOps.filter((o) => o.scope === 'global'),
     [allOps],
@@ -290,27 +257,33 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   };
 
   const handleChangeBody = (nextBodyId: string) => {
-    const nextBody = bodies.find((b) => b.id === nextBodyId);
-    const nextSizes = nextBody?.sizes.filter((s) => s.active) ?? [];
-    const nextSizeId = nextSizes.some((s) => s.id === sizeId) ? sizeId : (nextSizes[0]?.id ?? '');
-    if (applyDpClassification(nextBodyId, nextSizeId)) setSelectedVehicle(null);
+    setClassificationError('');
+    if (activeSize) {
+      setPendingBodyTypeId(nextBodyId === bodyTypeId ? '' : nextBodyId);
+      return;
+    }
+    setBodyTypeId(nextBodyId);
+    setSizeId('');
   };
 
   const handleChangeSize = (nextSizeId: string) => {
-    if (activeBody && nextSizeId) {
-      if (applyDpClassification(activeBody.id, nextSizeId)) setSelectedVehicle(null);
+    if (displayedBody && nextSizeId) {
+      applyDpClassification(displayedBody.id, nextSizeId);
+      setPendingBodyTypeId('');
     }
   };
 
   const selectRegisteredVehicle = (vehicle: NonNullable<DpQuotationRecovery['selectedVehicle']>) => {
-    if (vehicle.dpBodyTypeId && vehicle.dpSizeId && applyDpClassification(vehicle.dpBodyTypeId, vehicle.dpSizeId)) {
+    const savedBody = bodies.find(({ id }) => id === vehicle.dpBodyTypeId);
+    const savedSize = savedBody?.sizes.find(({ id, active }) => active && id === vehicle.dpSizeId);
+    if (!savedBody || !savedSize || applyDpClassification(savedBody.id, savedSize.id)) {
       setSelectedVehicle(dpQuotationRecoverySchema.shape.selectedVehicle.parse(vehicle));
       setPlateReference(formatChilePatente(vehicle.patente));
       setErrors({});
     } else if (selectedVehicle) {
       setPlateReference(formatChilePatente(selectedVehicle.patente));
     }
-    setCandidateVehicleId(null);
+    setPendingBodyTypeId('');
   };
 
   // Mapa visual de piezas ya configuradas en el presupuesto
@@ -368,7 +341,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
       const filtered = current.filter((id) => !group.some((g) => g.id === id));
       return opId ? [...filtered, opId] : filtered;
     });
-    if (group === repairOps && !opId) {
+    if (group === repairOps && !group.some((op) => op.id === opId && op.requiresDamage)) {
       setDamageLevelId('');
     }
   };
@@ -391,7 +364,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   const currentSelectionInput = useMemo((): DpQuoteInput | null => {
     if (!config || !activeBody || !activeSize || opIds.length === 0) return null;
     if (workspaceMode === 'piece' && !activeRate) return null;
-    if (workspaceMode === 'acc') return null;
+    if (!workspaceMode || workspaceMode === 'acc') return null;
 
     const candidate = {
       configurationRevision: revision,
@@ -427,13 +400,13 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   }, [liveDpQuote, pieceDiscountType, pieceDiscountValue]);
   const liveLineNet = liveLinePreview.pricing?.total ?? null;
 
-  const previewContext = useMemo(() => ({}), [config, revision, registeredVehicle, bodyTypeId, sizeId,
+  const previewContext = useMemo(() => ({}), [config, revision, registeredVehicle, plateReference, bodyTypeId, sizeId, pendingBodyTypeId,
     workspaceMode, selectedPieceKey, editingLineKey, opIds, damageLevelId, pieceDiscountType, pieceDiscountValue, items]);
   const latestPreviewContext = useRef(previewContext);
   latestPreviewContext.current = previewContext;
 
   const commitDpSelection = async () => {
-    if (!recovery.ready || submissionInFlight.current || previewInFlight.current) return;
+    if (!vehicleReady || !recovery.ready || submissionInFlight.current || previewInFlight.current) return;
     if (!currentSelectionInput || !liveDpQuote || liveLineNet === null || dpPreview.isPending) {
       setPieceError('Selecciona las operaciones y nivel de daño requerido.');
       return;
@@ -516,25 +489,18 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   };
 
   const handleCreateQuotation = async () => {
-    if (!recovery.ready || createdQuotationId || createMutation.isPending || submissionInFlight.current || previewInFlight.current) return;
+    if (!vehicleReady || !recovery.ready || createdQuotationId || createMutation.isPending || submissionInFlight.current || previewInFlight.current) return;
     if (items.length === 0) {
       setErrors({ _form: 'Agrega al menos una pieza o servicio al presupuesto.' });
       return;
     }
-    if (!registeredVehicle) {
-      setErrors({ vehicleId: 'Selecciona un vehículo registrado por patente para emitir la cotización.' });
-      showSection(vehicleSectionRef.current);
-      return;
-    }
-
     const parsed = createQuotationSchema.safeParse({
       ...commercial,
       origen: 'dp',
-      vehicleId: registeredVehicle.id,
+      vehicleId: registeredVehicle?.id ?? null,
       dpBodyTypeId: activeBody?.id ?? null,
       dpSizeId: activeSize?.id ?? null,
-      dpVehicleRef: [registeredVehicle.patente, registeredVehicle.marca, registeredVehicle.modelo]
-        .filter(Boolean).join(' ').slice(0, 140),
+      dpVehicleRef: formatChilePatente(registeredVehicle?.patente ?? plateReference),
       notas,
       items: items.map((item) => ({
         catalogItemId: item.catalogItemId,
@@ -584,7 +550,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
       await recovery.clear();
       if (mounted.current) {
         notifySuccess(`Cotización D&P ${created.codigo} creada.`);
-        navigate(savedPath(created.id));
+        navigate(savedPath);
       }
     } catch (error) {
       submissionInFlight.current = false;
@@ -629,6 +595,30 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
       {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
+          {canReadQuotations ? (
+            <Link
+              to="/quotations/dp"
+              aria-label="Volver a cotizaciones D&P"
+              title="Volver a cotizaciones D&P"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-brand-line bg-white text-brand-muted transition-colors hover:bg-brand-pale hover:text-brand-ink"
+            >
+              <AnimateIcon variant="slide-left" animateOnHover>
+                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+              </AnimateIcon>
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              aria-label="Volver a cotizaciones D&P"
+              title="Volver a cotizaciones D&P"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-brand-line bg-white text-brand-muted transition-colors hover:bg-brand-pale hover:text-brand-ink"
+            >
+              <AnimateIcon variant="slide-left" animateOnHover>
+                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+              </AnimateIcon>
+            </button>
+          )}
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-700 text-white shadow-xs">
             <Sparkles className="h-5 w-5" aria-hidden="true" />
           </span>
@@ -643,39 +633,14 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
         onRecover={recovery.recover} onDiscard={() => void recovery.discard()} onRetry={() => void recovery.retry()} />
 
       <fieldset disabled={!recovery.ready || submissionInFlight.current || createMutation.isPending || createdQuotationId !== null} className="min-w-0 space-y-4">
-        <section ref={vehicleSectionRef} tabIndex={-1} className="dp-quote-identity scroll-mt-24 rounded-2xl border border-brand-line bg-white p-4 shadow-2xs" aria-label="Vehículo">
+        <section className="dp-quote-identity rounded-2xl border border-brand-line bg-white p-4 shadow-2xs" aria-label="Vehículo">
           <h2 className="dp-quote-section-title mb-2.5 text-brand-primaryInk">Vehículo</h2>
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex flex-wrap gap-1" role="group" aria-label="Carrocería">
-                {bodies.map((body) => (
-                  <button key={body.id} type="button" aria-pressed={activeBody?.id === body.id}
-                    disabled={Boolean(registeredVehicle)}
-                    onClick={() => handleChangeBody(body.id)}
-                    className={`dp-quote-control rounded-lg px-2.5 py-1 ${activeBody?.id === body.id
-                      ? 'bg-[#1d396a] text-white' : 'bg-[#f3f6fa] text-brand-ink hover:bg-[#e7edf5]'}`}
-                  >
-                    {body.label}
-                  </button>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-1 border-l border-brand-line pl-2" role="group" aria-label="Tamaño">
-                {sizes.map((size) => (
-                  <button key={size.id} type="button" aria-pressed={activeSize?.id === size.id}
-                    disabled={Boolean(registeredVehicle)}
-                    onClick={() => handleChangeSize(size.id)}
-                    className={`dp-quote-control rounded-lg px-2 py-1 ${activeSize?.id === size.id
-                      ? 'bg-purple-700 text-white' : 'bg-[#f3f6fa] text-brand-ink hover:bg-purple-50'}`}
-                  >
-                    {size.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="grid max-w-lg grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-2">
+          <div className="dp-quote-vehicle-fields">
+            <div className="min-w-0 space-y-1">
+              <span className="dp-quote-control block text-brand-ink">Patente</span>
               <QuickVehicleSearch
                 mode="vehicles"
-                placeholder="Patente"
+                placeholder="Ej. ABCD-12"
                 allowCreateVehicle={false}
                 plateInput={{
                   value: plateReference,
@@ -685,34 +650,40 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                     setClassificationError('');
                   },
                 }}
-                onSelectVehicle={(vehicle) => {
-                  if (vehicle.dpBodyTypeId && vehicle.dpSizeId) selectRegisteredVehicle(vehicle);
-                  else setCandidateVehicleId(vehicle.id);
-                }}
-              />
-              <input
-                type="text"
-                value={registeredVehicle
-                  ? [registeredVehicle.marca, registeredVehicle.modelo].filter(Boolean).join(' ')
-                  : vehicleRef}
-                readOnly={Boolean(registeredVehicle)}
-                maxLength={140}
-                onChange={(event) => setVehicleRef(event.target.value)}
-                placeholder="Ej. Toyota"
-                aria-label="Referencia del vehículo"
-                className="dp-quote-field h-10 min-w-0 rounded-lg border border-brand-line bg-[#f8fafc] px-3 text-brand-ink outline-none focus:border-brand-primary focus:bg-white"
+                onSelectVehicle={selectRegisteredVehicle}
               />
             </div>
+            {hasPlate && (
+              <label className="dp-quote-control min-w-0 space-y-1 text-brand-ink">
+                <span className="block">Carrocería</span>
+                <select className={selectClass} value={displayedBody?.id ?? ''} disabled={classificationFromVehicle}
+                  onChange={(event) => handleChangeBody(event.target.value)}>
+                  <option value="" disabled>Seleccionar</option>
+                  {bodies.map((body) => <option key={body.id} value={body.id}>{body.label}</option>)}
+                </select>
+              </label>
+            )}
+            {hasPlate && displayedBody && (
+              <label className="dp-quote-control min-w-0 space-y-1 text-brand-ink">
+                <span className="block">Tamaño</span>
+                <select className={selectClass} value={pendingBodyTypeId ? '' : activeSize?.id ?? ''} disabled={classificationFromVehicle}
+                  onChange={(event) => handleChangeSize(event.target.value)}>
+                  <option value="" disabled>Seleccionar</option>
+                  {availableSizes.map((size) => <option key={size.id} value={size.id}>{size.label}</option>)}
+                </select>
+              </label>
+            )}
           </div>
+          {hasPlate && pendingBodyTypeId && <button type="button" className="dp-quote-control mt-2 text-brand-muted underline"
+            onClick={() => setPendingBodyTypeId('')}>Cancelar cambio</button>}
           {classificationError && <div role="alert" className="mt-2 rounded-lg border border-brand-coral/30 bg-brand-coralPale px-3 py-2 text-xs text-brand-coralInk">
             <p>{classificationError}</p>
             <button type="button" onClick={() => setClassificationError('')} className="mt-1 font-semibold underline">Cancelar cambio</button>
           </div>}
-          {errors.vehicleId && <p role="alert" className="dp-quote-control mt-2 text-brand-coralInk">{errors.vehicleId}</p>}
         </section>
 
       {/* Workspace principal de 2 columnas */}
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.9fr)] xl:items-start">
+      {vehicleReady && <div className={`grid gap-5 xl:items-start ${workspaceMode ? 'xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.9fr)]' : ''}`}>
         {/* Columna Izquierda: Selector Visual e Interactivo */}
         <div className="space-y-4">
           {/* Tabs de alcance */}
@@ -836,158 +807,64 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                     {pieceError || liveDpPreview.error || liveLinePreview.error}
                   </p>}
 
-                  {/* Reparación */}
-                  <div className="space-y-1.5">
-                    <h3 className="dp-quote-subtitle text-brand-ink">Reparación</h3>
-                    <div className="flex flex-wrap gap-1.5">
-                      <button
-                        type="button"
-                        aria-pressed={!opIds.some((id) => repairOps.some((op) => op.id === id))}
-                        onClick={() => setExclusiveGroupOp(repairOps, null)}
-                        className="dp-quote-control rounded-lg border border-brand-line px-3 py-1.5 text-brand-muted transition hover:bg-brand-pale aria-pressed:bg-brand-pale aria-pressed:text-brand-ink"
-                      >
-                        Sin reparación
-                      </button>
-                      {repairOps.map((op) => {
-                        const selected = opIds.includes(op.id);
-                        const disabled = isOpPending(op);
-                        return (
-                          <button
-                            key={op.id}
-                            type="button"
-                            disabled={disabled}
-                            aria-pressed={selected}
-                            onClick={() => setExclusiveGroupOp(repairOps, selected ? null : op.id)}
-                            className={`dp-quote-control rounded-lg border px-3 py-1.5 transition disabled:opacity-50 ${
-                              selected
-                                ? 'border-amber-400 bg-amber-50 text-amber-900'
-                                : 'border-brand-line bg-white text-brand-ink hover:border-amber-300'
-                            }`}
-                          >
-                            {op.label}
-                            {disabled && ' (Pend.)'}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Daño D1 / D2 / D3 */}
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {[
+                      { label: 'Reparación', empty: 'Sin reparación', operations: repairOps },
+                      { label: 'Pintura', empty: 'Sin pintura', operations: paintingOps },
+                    ].filter(({ operations }) => operations.length > 0).map(({ label, empty, operations }) => (
+                      <label key={label} className="dp-quote-control min-w-0 space-y-1 text-brand-ink">
+                        <span className="block">{label}</span>
+                        <select className={selectClass} value={operations.find((op) => opIds.includes(op.id))?.id ?? ''}
+                          onChange={(event) => setExclusiveGroupOp(operations, event.target.value || null)}>
+                          <option value="">{empty}</option>
+                          {operations.map((op) => (
+                            <option key={op.id} value={op.id} disabled={isOpPending(op)}>
+                              {op.label}{isOpPending(op) ? ' (Tarifa pendiente)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ))}
                     {needsDamage && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5 pt-1" role="group" aria-label="Nivel de daño">
-                        <span className="dp-quote-control text-brand-ink">Nivel de daño</span>
-                        {config.damageLevels.filter((d) => d.active).map((lvl) => (
-                          <button
-                            key={lvl.id}
-                            type="button"
-                            aria-pressed={damageLevelId === lvl.id}
-                            onClick={() => {
-                              setDamageLevelId(lvl.id);
-                              setPieceError('');
-                            }}
-                            className={`dp-quote-control rounded-lg border px-3 py-1 transition ${
-                              damageLevelId === lvl.id
-                                ? 'border-amber-700 bg-amber-700 text-white'
-                                : 'border-amber-300 bg-white text-amber-900 hover:bg-amber-50'
-                            }`}
-                          >
-                            {lvl.label} (+{factorLabel(lvl.increment)})
-                          </button>
-                        ))}
-                      </div>
+                      <label className="dp-quote-control min-w-0 space-y-1 text-brand-ink">
+                        <span className="block">Nivel de daño</span>
+                        <select className={selectClass} value={damageLevelId} onChange={(event) => {
+                          setDamageLevelId(event.target.value);
+                          setPieceError('');
+                        }}>
+                          <option value="" disabled>Seleccionar</option>
+                          {config.damageLevels.filter((level) => level.active).map((level) => (
+                            <option key={level.id} value={level.id}>{level.label}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {extraOps.length > 0 && (
+                      <label className="dp-quote-control min-w-0 space-y-1 text-brand-ink">
+                        <span className="block">Servicios adicionales</span>
+                        <select className={selectClass} value="" onChange={(event) => toggleSingleOp(event.target.value)}>
+                          <option value="" disabled>Agregar servicio</option>
+                          {extraOps.filter((op) => !opIds.includes(op.id)).map((op) => (
+                            <option key={op.id} value={op.id} disabled={isOpPending(op)}>
+                              {op.label}{isOpPending(op) ? ' (Tarifa pendiente)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                     )}
                   </div>
-
-                  {/* Pintura */}
-                  <div className="space-y-1.5">
-                    <h3 className="dp-quote-subtitle text-brand-ink">Pintura</h3>
-                    <div className="flex flex-wrap gap-1.5">
-                      <button
-                        type="button"
-                        aria-pressed={!opIds.some((id) => paintingOps.some((op) => op.id === id))}
-                        onClick={() => setExclusiveGroupOp(paintingOps, null)}
-                        className="dp-quote-control rounded-lg border border-brand-line px-3 py-1.5 text-brand-muted transition hover:bg-brand-pale aria-pressed:bg-brand-pale aria-pressed:text-brand-ink"
-                      >
-                        Sin pintura
-                      </button>
-                      {paintingOps.map((op) => {
-                        const selected = opIds.includes(op.id);
-                        const disabled = isOpPending(op);
-                        return (
-                          <button
-                            key={op.id}
-                            type="button"
-                            disabled={disabled}
-                            aria-pressed={selected}
-                            onClick={() => setExclusiveGroupOp(paintingOps, selected ? null : op.id)}
-                            className={`dp-quote-control rounded-lg border px-3 py-1.5 transition disabled:opacity-50 ${
-                              selected
-                                ? 'border-blue-600 bg-blue-600 text-white'
-                                : 'border-brand-line bg-white text-brand-ink hover:border-blue-300'
-                            }`}
-                          >
+                  {selectedExtras.length > 0 && (
+                    <ul aria-label="Servicios adicionales seleccionados" className="flex flex-wrap gap-1.5">
+                      {selectedExtras.map((op) => (
+                        <li key={op.id}>
+                          <button type="button" aria-label={`Quitar ${op.label}`} onClick={() => toggleSingleOp(op.id)}
+                            className="dp-quote-control inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-brand-line bg-white px-2.5 text-brand-ink hover:bg-brand-pale">
                             {op.label}
-                            {disabled && ' (Pend.)'}
+                            <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Complementos de pieza */}
-                  <div className="flex flex-wrap gap-2">
-                    {[dismantlingOp, polishingOp, replacementOp]
-                      .filter((op): op is DpConfiguration['operations'][number] => Boolean(op))
-                      .map((op) => {
-                        const selected = opIds.includes(op.id);
-                        const disabled = isOpPending(op);
-                        return (
-                          <button
-                            key={op.id}
-                            type="button"
-                            disabled={disabled}
-                            aria-pressed={selected}
-                            onClick={() => toggleSingleOp(op.id)}
-                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
-                              selected
-                                ? 'border-purple-700 bg-purple-700 text-white'
-                                : 'border-brand-line bg-white text-brand-ink hover:bg-brand-pale'
-                            }`}
-                          >
-                            {selected && <Check className="h-3 w-3" aria-hidden="true" />}
-                            {op.label}
-                            {disabled && ' (Pend.)'}
-                          </button>
-                        );
-                      })}
-                  </div>
-
-                  {/* Adicionales + Descuento compacto */}
-                  {additionalOps.length > 0 && (
-                    <details className="rounded-xl border border-brand-line bg-white px-3 py-2 text-xs">
-                      <summary className="cursor-pointer font-semibold text-brand-ink">
-                        Adicionales ({opIds.filter((id) => additionalOps.some((a) => a.id === id)).length})
-                      </summary>
-                      <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
-                        {additionalOps.map((op) => {
-                          const disabled = isOpPending(op);
-                          return (
-                            <label key={op.id} className="flex items-center gap-2 text-xs text-brand-ink">
-                              <input
-                                type="checkbox"
-                                disabled={disabled}
-                                checked={opIds.includes(op.id)}
-                                onChange={() => toggleSingleOp(op.id)}
-                                className="h-4 w-4 accent-[#1d396a]"
-                              />
-                              <span className={disabled ? 'text-brand-muted' : ''}>
-                                {op.label}
-                                {disabled && ' (Pend.)'}
-                              </span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </details>
+                        </li>
+                      ))}
+                    </ul>
                   )}
 
                   {/* Descuento y confirmación de la pieza */}
@@ -1186,7 +1063,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
         </div>
 
         {/* Columna Derecha: Presupuesto D&P en vivo */}
-        <aside
+        {workspaceMode && <aside
           className="dp-quote-budget space-y-4 rounded-2xl border border-brand-line bg-white p-4 shadow-xs"
           aria-label="Presupuesto D&P"
         >
@@ -1331,28 +1208,10 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
             )}
             Emitir Cotización D&amp;P
           </button>
-        </aside>
-      </div>
+        </aside>}
+      </div>}
       </fieldset>
 
-      {candidateVehicleId !== null && (
-        <VehicleDpDetailsModal
-          key={candidateVehicleId}
-          vehicleId={candidateVehicleId}
-          onClose={() => setCandidateVehicleId(null)}
-          onReady={(saved) => {
-            selectRegisteredVehicle({
-              id: saved.id,
-              patente: saved.patente,
-              marca: saved.marca,
-              modelo: saved.modelo,
-              ano: saved.ano,
-              dpBodyTypeId: saved.dpBodyTypeId,
-              dpSizeId: saved.dpSizeId,
-            });
-          }}
-        />
-      )}
     </div>
   );
 };

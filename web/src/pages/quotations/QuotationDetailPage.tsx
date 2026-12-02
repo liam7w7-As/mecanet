@@ -31,20 +31,21 @@ export const QuotationDetailPage = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
-  const canEdit = Boolean(user && hasUserPermission(user, 'comercial', 'update'));
   const canViewWorkOrder = Boolean(user && hasUserPermission(user, 'taller', 'read'));
   const canManageWork = canViewWorkOrder && Boolean(user && ['desarrollador', 'admin', 'jefe'].includes(user.role));
-  const canConvert = Boolean(user && (hasUserPermission(user, 'comercial', 'update') || hasUserPermission(user, 'taller', 'create')));
   const quotationId = Number(id);
   const quotationQuery = useQuotation(quotationId);
   const paymentsQuery = useQuotationPayments(quotationId);
   const deletePaymentMutation = useDeletePaymentMutation();
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const paymentLinkHandled = useRef(false);
-  const [showEditModal, setShowEditModal] = useState(searchParams.get('edit') === 'true' && canEdit);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const editLinkHandled = useRef(false);
   const [showPdfModal, setShowPdfModal] = useState(false);
   const [paymentToDelete, setPaymentToDelete] = useState<Payment | null>(null);
   const quotation = quotationQuery.data;
+  const canEdit = Boolean(user && quotation && hasUserPermission(user, quotation.origen === 'dp' ? 'cotizaciones_dp' : 'comercial', 'update'));
+  const canConvert = Boolean(user && (canEdit || hasUserPermission(user, 'taller', 'create')));
   const summary = paymentsQuery.data;
   const total = summary?.total ?? getQuotationGrossTotal(quotation?.total ?? 0);
   const paid = summary?.pagado ?? quotation?.pagado ?? 0;
@@ -62,6 +63,12 @@ export const QuotationDetailPage = () => {
     paymentLinkHandled.current = true;
     if (searchParams.get('payment') === 'true' && quotation && canRegisterPayment) setShowPaymentModal(true);
   }, [searchParams, quotationQuery.isPending, paymentsQuery.isPending, quotation, canRegisterPayment]);
+
+  useEffect(() => {
+    if (editLinkHandled.current || !quotation) return;
+    editLinkHandled.current = true;
+    if (searchParams.get('edit') === 'true' && canEdit) setShowEditModal(true);
+  }, [searchParams, quotation, canEdit]);
 
   if (quotationQuery.isPending) {
     return <div className="flex min-h-72 items-center justify-center"><LoaderCircle className="h-8 w-8 animate-spin text-brand-primaryInk" aria-label="Cargando cotización" /></div>;

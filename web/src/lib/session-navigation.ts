@@ -1,12 +1,13 @@
-import { APP_ROUTES, getRouteAccess, hasRouteAccess } from './route-access';
+import { APP_ROUTES, getRouteAccess, hasNavigationAccess, hasRouteAccess } from './route-access';
 
 import type { UserPublic } from '../stores/auth.store';
 
-// Prefer existing read destinations, then creation forms and the role-only report.
+// Prefer operational read destinations, then creation forms.
 const homeRoutes = [
   APP_ROUTES.dashboard,
   APP_ROUTES.workOrders,
   APP_ROUTES.quotations,
+  APP_ROUTES.quotationsDp,
   APP_ROUTES.purchases,
   APP_ROUTES.finance,
   APP_ROUTES.warehouses,
@@ -18,16 +19,17 @@ const homeRoutes = [
   APP_ROUTES.reports,
   APP_ROUTES.workOrderCreate,
   APP_ROUTES.quotationCreate,
+  APP_ROUTES.quotationDpCreate,
   APP_ROUTES.purchaseCreate,
   APP_ROUTES.dailyReport,
 ];
 
 export const getSessionHomePath = (user: UserPublic | null): string => {
   if (!user) return '/login';
-  if (user.role === 'mecanico') {
-    return hasRouteAccess(user, APP_ROUTES.myWorkOrders) ? APP_ROUTES.myWorkOrders.path : '/forbidden';
+  if (user.role === 'mecanico' && hasRouteAccess(user, APP_ROUTES.myWorkOrders)) {
+    return APP_ROUTES.myWorkOrders.path;
   }
-  return homeRoutes.find((route) => hasRouteAccess(user, route))?.path ?? '/forbidden';
+  return homeRoutes.find((route) => hasNavigationAccess(user, route))?.path ?? '/forbidden';
 };
 
 const getInternalPathname = (from: string): string | undefined => {
@@ -45,21 +47,17 @@ const getInternalPathname = (from: string): string | undefined => {
   }
 };
 
-/** Restore authorized internal deep links while keeping mechanics in their working area. */
+/** Restore authorized internal deep links. */
 export const getPostLoginPath = (user: UserPublic, from?: string): string => {
   const home = getSessionHomePath(user);
   if (typeof from !== 'string') return home;
   const pathname = getInternalPathname(from);
   if (!pathname) return home;
   const route = getRouteAccess(pathname);
-  if (!route || !hasRouteAccess(user, route)) return home;
-  if (user.role === 'mecanico') {
-    return route.path === APP_ROUTES.myWorkOrders.path
-      || route.path === APP_ROUTES.workshopJournal.path
-      || route.path === APP_ROUTES.sidebarSettings.path
-      || /^\/work-orders\/\d+\/ficha$/.test(pathname)
-      ? from : home;
+  if (!route) return home;
+  if (user.role === 'mecanico' && route.path === APP_ROUTES.worksheet.path) {
+    return hasRouteAccess(user, route) && /^\/work-orders\/\d+\/ficha$/.test(pathname) ? from : home;
   }
-  if (route.path === APP_ROUTES.myWorkOrders.path) return home;
-  return from;
+  if (user.role !== 'mecanico' && route.path === APP_ROUTES.myWorkOrders.path) return home;
+  return hasNavigationAccess(user, route) ? from : home;
 };

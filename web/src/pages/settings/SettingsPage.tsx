@@ -12,7 +12,7 @@ import { getApiErrorMessage } from '../../lib/api-error';
 import { getFieldErrors } from '../../lib/form-errors';
 import { formatDateTime } from '../../lib/formatters';
 import { hasUserPermission } from '../../lib/permissions';
-import { APP_ROUTES } from '../../lib/route-access';
+import { APP_ROUTES, hasRouteAccess } from '../../lib/route-access';
 import { useAuthStore } from '../../stores/auth.store';
 import { notifyError, notifySuccess } from '../../stores/toast.store';
 
@@ -134,7 +134,7 @@ export const SettingsPage = () => {
   return <div className="workspace-page workspace-settings administration-page settings-reference-page">
     <header className="administration-heading flex flex-wrap items-center justify-between gap-3">
       <div><h1>Configuración</h1><p>Identidad y documentos de la empresa</p></div>
-      <Link to={APP_ROUTES.sidebarSettings.path} className="administration-secondary"><PanelLeft aria-hidden="true" />Mi menú</Link>
+      {user && hasRouteAccess(user, APP_ROUTES.sidebarSettings) && <Link to={APP_ROUTES.sidebarSettings.path} className="administration-secondary"><PanelLeft aria-hidden="true" />Mi menú</Link>}
     </header>
     {canReadDpSettings(user) && <section className="administration-settings-panel" aria-labelledby="settings-dp-title">
       <header className="administration-panel-heading"><Settings2 aria-hidden="true" /><div><h2 id="settings-dp-title">Desabolladura y pintura · D&P</h2></div></header>

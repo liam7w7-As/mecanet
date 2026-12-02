@@ -146,7 +146,7 @@ const toPlateLookupClient = (client: Client | undefined): PlateLookupClient | nu
   };
 };
 
-export const quickSearch = async (term: string, limit = 10): Promise<QuickSearchResult> => {
+export const quickSearch = async (term: string, limit = 10, plateOnly = false): Promise<QuickSearchResult> => {
   const trimmedTerm = term.trim();
   const normalizedPlateTerm = normalizePatente(trimmedTerm);
   const termLike = `%${trimmedTerm}%`;
@@ -165,14 +165,16 @@ export const quickSearch = async (term: string, limit = 10): Promise<QuickSearch
       { patente: { [Op.like]: termLike } },
       { patente: { [Op.like]: normalizedPlateLike } },
       sqlWhere(fn('REPLACE', col('Vehicle.patente'), '-', ''), { [Op.like]: normalizedPlateLike }),
-      { marca: { [Op.like]: termLike } },
-      { modelo: { [Op.like]: termLike } },
-      { vinChasis: { [Op.like]: termLike } },
+      ...(plateOnly ? [] : [
+        { marca: { [Op.like]: termLike } },
+        { modelo: { [Op.like]: termLike } },
+        { vinChasis: { [Op.like]: termLike } },
+      ]),
     ],
   };
 
   const [clients, vehicles] = await Promise.all([
-    Client.findAll({
+    plateOnly ? [] : Client.findAll({
       where: clientWhere,
       attributes: ['id', 'rut', 'nombre', 'tipo', 'telefono', 'email'],
       include: [clientVehicleCountInclude],
@@ -182,7 +184,7 @@ export const quickSearch = async (term: string, limit = 10): Promise<QuickSearch
     Vehicle.findAll({
       where: vehicleWhere,
       attributes: ['id', 'patente', 'marca', 'modelo', 'ano', 'clientId', 'dpBodyTypeId', 'dpSizeId'],
-      include: [vehicleClientInclude],
+      include: plateOnly ? [] : [vehicleClientInclude],
       limit,
       order: [['patente', 'ASC']],
     }),

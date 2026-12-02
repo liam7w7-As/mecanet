@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { useLogoutMutation } from '../../hooks/useAuth';
-import { APP_ROUTES } from '../../lib/route-access';
+import { APP_ROUTES, hasRouteAccess } from '../../lib/route-access';
 import { useAuthStore } from '../../stores/auth.store';
 import { AnimateIcon } from '../animate-ui/animate-icon';
 import UserProfileModal, { getRoleLabel } from '../auth/UserProfileModal';
@@ -114,7 +114,7 @@ export const UserMenu = ({ placement = 'header' }: UserMenuProps) => {
                 </AnimateIcon>
                 Ver perfil
               </button>
-              <Link
+              {hasRouteAccess(user, APP_ROUTES.sidebarSettings) && <Link
                 to={APP_ROUTES.sidebarSettings.path}
                 onClick={() => setOpen(false)}
                 className="group flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-brand-ink transition-colors hover:bg-brand-pale hover:text-brand-primaryInk"
@@ -122,7 +122,7 @@ export const UserMenu = ({ placement = 'header' }: UserMenuProps) => {
               >
                 <PanelLeft className="h-4 w-4 text-brand-muted group-hover:text-brand-primaryInk" aria-hidden="true" />
                 Mi menú
-              </Link>
+              </Link>}
               <button
                 type="button"
                 className="flex w-full cursor-not-allowed items-center justify-between gap-3 px-4 py-2.5 text-left text-sm text-brand-muted"

@@ -57,8 +57,18 @@
 .dp-quotation .dp-quote-budget .quotation-pricing-summary { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 0; padding-top: 12px; }
 .dp-quotation .dp-quote-budget .quotation-discount-inputs { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
 
+.dp-quote-vehicle-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 8px;
+  max-width: 550px;
+}
+
+.dp-quote-vehicle-fields input { min-height: 44px; }
+
 @media (max-width: 639px) {
   .dp-quotation .dp-quote-page-title { font-size: 23px; }
+  .dp-quote-vehicle-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 106px), 1fr)); }
 
   /* iOS acerca la pantalla al enfocar campos con texto inferior a 16 px. */
   .dp-quotation :is(input, textarea, select).dp-quote-field,

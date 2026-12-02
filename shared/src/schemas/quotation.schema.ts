@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { dpQuoteInputSchema } from './dp-configuration.schema.js';
 import { paginationSchema } from './pagination.schema.js';
+import { isValidChilePatente } from './vehicle.schema.js';
 import { createWorkOrderSchema, workOrderTeamMembersSchema } from './work-order.schema.js';
 import {
   CATALOG_DIVISIONS,
@@ -82,7 +83,8 @@ export const createQuotationSchema = z
     (data) =>
       data.workOrderId != null ||
       data.clientId != null ||
-      data.vehicleId != null,
+      data.vehicleId != null ||
+      (data.origen === 'dp' && Boolean(data.dpBodyTypeId && data.dpSizeId && data.dpVehicleRef && isValidChilePatente(data.dpVehicleRef))),
     {
       message: 'Debe informar una orden de trabajo, cliente o vehículo',
     },

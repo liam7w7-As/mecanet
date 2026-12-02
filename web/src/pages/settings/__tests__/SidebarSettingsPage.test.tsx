@@ -63,7 +63,7 @@ describe('Mi menú', () => {
   it('muestra únicamente accesos autorizados y agrega los nuevos del rol', () => {
     const viewer: UserPublic = {
       ...admin, role: 'vendedor',
-      permissions: [{ modulo: 'comercial', accion: 'read' }],
+      permissions: [{ modulo: 'comercial', accion: 'read' }, { modulo: 'cotizaciones_dp', accion: 'read' }],
       sidebarLayout: { groups: [{ id: 'mio', title: 'Mi bloque', items: ['/finance', '/quotations'] }], hidden: ['/reports'] },
     };
     expect(getSidebarGroups(viewer)[0].items.map((item) => item.path)).toEqual(['/quotations']);

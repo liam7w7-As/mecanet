@@ -34,6 +34,7 @@ export const MODULE_LABELS: Record<Module, string> = {
   admin: 'Administración',
   cotizaciones_dp: 'Cotizaciones D&P',
   mi_menu: 'Mi menú',
+  rent_a_car: 'Rent a Car',
 };
 
 const ALL_ACTIONS: readonly Action[] = ['read', 'create', 'update', 'delete', 'export', 'import'];

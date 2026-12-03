@@ -44,6 +44,9 @@ import { up as ensureQuotationPhoto } from '../database/migrations/072-quotation
 import { up as ensureQuotationPhotos } from '../database/migrations/073-quotation-photos.js';
 import { up as ensureQuotationOrigin } from '../database/migrations/074-quotation-origin.js';
 import { up as ensureUserSidebarLayout } from '../database/migrations/075-user-sidebar-layout.js';
+import { up as ensureRentalReservations } from '../database/migrations/077-rental-reservations.js';
+import { up as ensureRentalContracts } from '../database/migrations/078-rental-contracts.js';
+import { up as ensureRentalReturns } from '../database/migrations/079-rental-return-details.js';
 
 /**
  * Vacia las tablas transaccionales antes de cada archivo de test.
@@ -83,6 +86,10 @@ const TRANSIENT = [
   'suppliers',
   'fleet_document_versions',
   'fleet_documents',
+  'rental_documents',
+  'rental_contracts',
+  'rental_reservations',
+  'rental_tariffs',
   'fleet_vehicles',
   'work_order_inspection_photos',
   'work_order_inspections',
@@ -143,6 +150,9 @@ beforeAll(async () => {
   await ensureQuotationPhoto(sequelize.getQueryInterface());
   await ensureQuotationPhotos(sequelize.getQueryInterface());
   await ensureQuotationOrigin(sequelize.getQueryInterface());
+  await ensureRentalReservations(sequelize.getQueryInterface());
+  await ensureRentalContracts(sequelize.getQueryInterface());
+  await ensureRentalReturns(sequelize.getQueryInterface());
   await ensureFleetPermissions();
   await ensurePurchasePermissions();
   await ensureImportPermissions();

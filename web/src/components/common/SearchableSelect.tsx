@@ -20,6 +20,7 @@ interface SearchableSelectProps extends Omit<
   onChange: (value: string) => void;
   clearLabel: string;
   listLabel: string;
+  exactMatch?: (option: SelectOption, query: string) => boolean;
 }
 
 const searchable = (value: string): string =>
@@ -35,6 +36,7 @@ export const SearchableSelect = ({
   onChange,
   clearLabel,
   listLabel,
+  exactMatch,
   disabled,
   onBlur,
   className,
@@ -124,7 +126,9 @@ export const SearchableSelect = ({
             return;
           const exact =
             query.trim() &&
-            visible.find((option) => searchable(option.label) === searchable(query));
+            visible.find((option) => exactMatch
+              ? exactMatch(option, query)
+              : searchable(option.label) === searchable(query));
           if (exact) onChange(exact.value);
           setOpen(false);
           setQuery('');

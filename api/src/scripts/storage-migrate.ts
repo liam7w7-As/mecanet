@@ -60,6 +60,12 @@ try {
     where: { fotoStorageKey: { [Op.ne]: null } },
     paranoid: false,
   });
+  if ((await sequelize.getQueryInterface().showAllTables()).includes('rental_documents')) {
+    references.push(...await sequelize.query<FileReference>(
+      'SELECT storage_key AS storageKey, mime_type AS mimeType, NULL AS sha256 FROM rental_documents',
+      { type: QueryTypes.SELECT },
+    ));
+  }
   for (const quotation of quotationsWithPhotos) {
     for (const storageKey of quotation.photoStorageKeys) {
       references.push({ storageKey, mimeType: 'image/webp', sha256: null });

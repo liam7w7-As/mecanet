@@ -1,0 +1,171 @@
+import { z } from 'zod';
+
+import { workshopDateSchema } from './workshop-personnel.schema.js';
+
+export const RENTAL_STATES = ['pendiente', 'activo', 'cancelado', 'vencido', 'devuelto'] as const;
+export type RentalState = (typeof RENTAL_STATES)[number];
+export const RENTAL_STATE_LABELS: Record<RentalState, string> = {
+  pendiente: 'Pendiente', activo: 'Activo', cancelado: 'Cancelado', vencido: 'Vencido', devuelto: 'Devuelto',
+};
+export const RENTAL_TIMEZONE = 'America/Santiago';
+export const RENTAL_NO_SHOW_MS = 2 * 60 * 60 * 1000;
+export const RENTAL_RETURN_GRACE_MS = 60 * 60 * 1000;
+export const RENTAL_RETURN_HALF_DAY_LIMIT_MS = 3 * RENTAL_RETURN_GRACE_MS;
+
+const amount = z.number().int('Ingresa un monto en pesos').nonnegative().max(999_999_999);
+const id = z.number().int().positive();
+const location = z.string().trim().min(1, 'Indica el lugar').max(180);
+const instant = z.string().datetime();
+export const RENTAL_FEE_LABELS = {
+  seguro: 'Seguro',
+  extra: 'Extra',
+  entrega: 'Entrega fuera de central',
+  devolucion: 'Devolución fuera de central',
+} as const;
+export type RentalFee = keyof typeof RENTAL_FEE_LABELS;
+export const RENTAL_FEES = ['seguro', 'extra', 'entrega', 'devolucion'] as const;
+
+export const rentalTariffSchema = z.object({
+  tipoVehiculo: z.string().trim().min(1, 'Indica el tipo de vehículo').max(80),
+  precioDiario: amount.min(1, 'Ingresa una tarifa diaria mayor a cero'),
+  seguro: amount,
+  extra: amount,
+  entrega: amount,
+  devolucion: amount,
+});
+
+export const createRentalReservationSchema = z.object({
+  requestId: z.string().uuid(),
+  fleetVehicleId: id,
+  clientId: id.nullable(),
+  nombre: z.string().trim().min(1, 'Indica el nombre del cliente').max(180),
+  rut: z.string().trim().max(20),
+  email: z.string().trim().email('Ingresa un correo válido').max(180),
+  telefono: z.string().trim().max(30),
+  retiroAt: instant,
+  devolucionAt: instant,
+  lugarRetiro: location,
+  lugarDevolucion: location,
+  precioDiario: amount.min(1, 'Ingresa una tarifa diaria mayor a cero'),
+  cargos: z.array(z.enum(RENTAL_FEES)).max(RENTAL_FEES.length)
+    .refine((cargos) => new Set(cargos).size === cargos.length, 'Revisa los cargos seleccionados'),
+  notas: z.string().trim().max(2000),
+}).refine((value) => Date.parse(value.devolucionAt) > Date.parse(value.retiroAt), {
+  path: ['devolucionAt'], message: 'La devolución debe ser posterior al retiro',
+});
+
+export const rentalDepositSchema = z.object({
+  monto: amount.min(1, 'Ingresa el monto del depósito'),
+  banco: z.string().trim().min(1, 'Indica el banco').max(80),
+  referencia: z.string().trim().min(1, 'Indica el número de transacción').max(100),
+});
+
+export const rentalDepositDecisionSchema = z.discriminatedUnion('decision', [
+  z.object({ decision: z.literal('confirmar') }),
+  z.object({ decision: z.literal('rechazar'), motivo: z.string().trim().min(1).max(300) }),
+]);
+
+export const rentalReturnSchema = z.object({
+  devueltoAt: instant.optional(),
+  notas: z.string().trim().max(500, 'Las observaciones admiten hasta 500 caracteres').default(''),
+}).default({});
+
+export const rentalReservationQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  estado: z.enum(RENTAL_STATES).optional(),
+  modelo: z.string().trim().max(161).optional(),
+  fechaDesde: workshopDateSchema.optional(),
+  fechaHasta: workshopDateSchema.optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+});
+
+export type RentalTariff = z.infer<typeof rentalTariffSchema>;
+export type CreateRentalReservation = z.infer<typeof createRentalReservationSchema>;
+export type RentalDeposit = z.infer<typeof rentalDepositSchema>;
+export type RentalDepositDecision = z.infer<typeof rentalDepositDecisionSchema>;
+export type RentalReturnInput = z.infer<typeof rentalReturnSchema>;
+export type RentalReservationQuery = z.infer<typeof rentalReservationQuerySchema>;
+export type RentalDepositView = 'pending' | 'history' | 'surcharges';
+
+interface RentalSurcharge {
+  atrasoMs: number;
+  horasCobradas: 0 | 12 | 24;
+  recargo: number;
+}
+
+export interface RentalReturnDetail extends RentalSurcharge {
+  tarifaDiaria: number;
+  notas: string;
+  registradoAt: string;
+  registradoPor: number;
+}
+
+export const getRentalSurcharge = (planned: Date, actual: Date, dailyRate: number): RentalSurcharge => {
+  const atrasoMs = Math.max(0, actual.getTime() - planned.getTime());
+  const horasCobradas = atrasoMs <= RENTAL_RETURN_GRACE_MS ? 0 :
+    atrasoMs <= RENTAL_RETURN_HALF_DAY_LIMIT_MS ? 12 : 24;
+  return { atrasoMs, horasCobradas, recargo: Math.round(dailyRate * horasCobradas / 24) };
+};
+
+export interface RentalVehicle {
+  id: number;
+  patente: string;
+  marca: string | null;
+  modelo: string | null;
+  sucursal: string | null;
+  tarifa: RentalTariff | null;
+}
+
+export type RentalBookingDetails = Pick<CreateRentalReservation,
+  'nombre' | 'rut' | 'email' | 'telefono' | 'lugarRetiro' | 'lugarDevolucion' | 'precioDiario' | 'notas'
+> & {
+  patente: string;
+  vehiculo: string;
+  tipoVehiculo: string;
+  dias: number;
+  cargos: Partial<Record<RentalFee, number>>;
+  total: number;
+};
+
+export interface RentalReservation {
+  id: number;
+  codigo: string;
+  fleetVehicleId: number;
+  detalle: RentalBookingDetails;
+  estado: RentalState;
+  retiroAt: string;
+  devolucionAt: string;
+  entregadoAt: string | null;
+  devueltoAt: string | null;
+  cierreDevolucion: RentalReturnDetail | null;
+  deposito: RentalDeposit | null;
+  depositoConfirmadoAt: string | null;
+  depositoRechazado: string | null;
+  createdAt: string;
+}
+
+export const getRentalDays = (start: Date, end: Date): number =>
+  Math.max(0, Math.ceil((end.getTime() - start.getTime()) / 86_400_000));
+
+const rentalClock = new Intl.DateTimeFormat('en-CA', {
+  timeZone: RENTAL_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+export const toRentalLocalTime = (date: Date): string => {
+  const parts = Object.fromEntries(rentalClock.formatToParts(date).map((part) => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+};
+
+/** Resolve Santiago wall time consistently across operation devices and the API. */
+export const fromRentalLocalTime = (value: string): Date | null => {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
+  const wall = Date.parse(`${value}:00Z`);
+  if (!Number.isFinite(wall)) return null;
+  for (const hours of [-36, 36]) {
+    const probe = wall + hours * 3_600_000;
+    const offset = Date.parse(`${toRentalLocalTime(new Date(probe))}:00Z`) - probe;
+    const candidate = new Date(wall - offset);
+    if (toRentalLocalTime(candidate) === value) return candidate;
+  }
+  return null;
+};

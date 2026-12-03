@@ -1,0 +1,191 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, expect, it, vi } from 'vitest';
+
+import RentalContractDialog from '../../../components/rentals/RentalContractDialog';
+import RentalReturnDialog from '../../../components/rentals/RentalReturnDialog';
+import { api } from '../../../lib/api';
+import { useAuthStore } from '../../../stores/auth.store';
+import RentACarPage from '../RentACarPage';
+
+import type { RentalCalendar, RentalContractDetail, RentalReservation, RentalVehicle } from '@unithor/shared';
+import type { AxiosResponse } from 'axios';
+
+vi.mock('../../../lib/api', () => ({
+  api: { get: vi.fn(), post: vi.fn(), put: vi.fn() },
+  getCookie: vi.fn(),
+  setSessionExpiredHandler: vi.fn(),
+}));
+
+const vehicle: RentalVehicle = {
+  id: 8, patente: 'RACQ-01', marca: 'Toyota', modelo: 'Hilux', sucursal: null,
+  tarifa: { tipoVehiculo: 'Pickup', precioDiario: 50000, entrega: 8000, seguro: 0, extra: 0, devolucion: 0 },
+};
+const date = '2026-12-03T12:00:00.000Z';
+const reservation: RentalReservation = {
+  id: 14, codigo: 'RAC-26-14', fleetVehicleId: 8, estado: 'activo', retiroAt: date,
+  devolucionAt: '2026-12-04T12:00:00.000Z', devueltoAt: null, cierreDevolucion: null, entregadoAt: null,
+  deposito: null, depositoConfirmadoAt: date, depositoRechazado: null, createdAt: date,
+  detalle: {
+    nombre: 'Cliente de prueba', email: 'cliente@example.com', rut: '', telefono: '',
+    patente: 'RACQ-01', vehiculo: 'Toyota Hilux', tipoVehiculo: 'Pickup',
+    precioDiario: 50000, dias: 1, total: 50000, cargos: {}, lugarRetiro: 'Central', lugarDevolucion: 'Central', notas: '',
+  },
+};
+
+afterEach(() => {
+  vi.resetAllMocks();
+  act(() => { useAuthStore.setState({ user: null }); });
+});
+
+it('conserva los cambios del contrato al capturar un adjunto y guarda antes de imprimir', async () => {
+  const detail: RentalContractDetail = {
+    reserva: reservation,
+    campos: {
+      nombre: 'Cliente de prueba', rut: '', email: 'cliente@example.com', telefono: '', domicilio: '',
+      conductor: { nombre: 'Cliente de prueba', licencia: '', clase: '', vencimiento: '' }, conductoresAdicionales: [],
+      kilometrajeSalida: null, combustibleSalida: '', montoGarantia: null, ultimosCuatro: '',
+      autorizacion: '', notas: '', condiciones: '',
+    },
+    documentos: [], revision: 0, updatedAt: null, maxFileSizeMb: 8,
+  };
+  vi.mocked(api.get).mockResolvedValue({ data: detail });
+  vi.mocked(api.put)
+    .mockResolvedValueOnce({ data: { tipo: 'ci_frente', mimeType: 'image/jpeg', revision: 1, sizeBytes: 10, updatedAt: date } })
+    .mockResolvedValueOnce({ data: { campos: { ...detail.campos, domicilio: 'Av. de prueba' }, revision: 1, updatedAt: date } });
+  const printTab = { closed: false, location: { href: '' }, opener: window };
+  const open = vi.spyOn(window, 'open').mockReturnValue(printTab as unknown as Window);
+  try {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RentalContractDialog id={14} tab="contrato" canEdit onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByLabelText('Nombre', { exact: true })).toHaveValue('Cliente de prueba');
+    fireEvent.change(screen.getByLabelText('Domicilio'), { target: { value: 'Av. de prueba' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Documentos' }));
+    const camera = screen.getByLabelText('Cámara · Cédula de identidad · Frente');
+    expect(camera).toHaveAttribute('capture', 'environment');
+    fireEvent.change(camera, { target: { files: [new File(['imagen'], 'ci.jpg', { type: 'image/jpeg' })] } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Adjuntar' })); });
+    expect(await screen.findByRole('link', { name: 'Ver Cédula de identidad · Frente' })).toHaveAttribute(
+      'href', '/api/rent-a-car/reservations/14/documents/ci_frente',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Contrato' }));
+    expect(screen.getByLabelText('Domicilio')).toHaveValue('Av. de prueba');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Guardar e imprimir' })); });
+    expect(api.put).toHaveBeenLastCalledWith('/rent-a-car/reservations/14/contract', expect.objectContaining({
+      revision: 0, campos: expect.objectContaining({ domicilio: 'Av. de prueba' }),
+    }));
+    expect(printTab.location.href).toBe('/api/rent-a-car/reservations/14/contract/pdf');
+  } finally {
+    open.mockRestore();
+  }
+});
+
+it('actualiza el recargo al cambiar la hora y conserva el total del cierre devuelto por la API', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-04T17:00:00.000Z'));
+  const returnedAt = '2026-12-04T14:00:00.000Z';
+  const delivered: RentalReservation = { ...reservation, entregadoAt: date };
+  const returned: RentalReservation = {
+    ...delivered, estado: 'devuelto', devueltoAt: returnedAt,
+    cierreDevolucion: {
+      atrasoMs: 7200_000, horasCobradas: 12, recargo: 25000, tarifaDiaria: 50000,
+      notas: 'Vehículo recibido', registradoPor: 1, registradoAt: '2026-12-04T17:00:00.000Z',
+    },
+  };
+  vi.mocked(api.post).mockResolvedValue({ data: returned });
+  try {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RentalReturnDialog booking={delivered} onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const time = screen.getByLabelText(/Fecha y hora real de devolución/);
+    fireEvent.change(time, { target: { value: '2026-12-04T10:00' } });
+    const quote = within(screen.getByLabelText('Cálculo de devolución'));
+    expect(quote.getByText('$0')).toBeInTheDocument();
+    fireEvent.change(time, { target: { value: '2026-12-04T11:00' } });
+    expect(screen.getByText('$25.000')).toBeInTheDocument();
+    fireEvent.change(time, { target: { value: '2026-12-04T12:01' } });
+    expect(screen.getByText('Recargo por atraso · 24 h')).toBeInTheDocument();
+    expect(screen.getByText('$100.000')).toBeInTheDocument();
+    fireEvent.change(time, { target: { value: '2026-12-04T11:00' } });
+    fireEvent.change(screen.getByLabelText('Observaciones'), { target: { value: 'Vehículo recibido' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirmar devolución' })); });
+    expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations/14/actions/devolver', {
+      devueltoAt: returnedAt, notas: 'Vehículo recibido',
+    });
+    expect(await screen.findByRole('dialog', { name: 'Cierre de devolución' })).toBeInTheDocument();
+    expect(screen.getByText('$75.000')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Imprimir devolución' })).toBeInTheDocument();
+  } finally { vi.useRealTimers(); }
+});
+
+it('abre Reservas, completa tipo, modelo y tarifa por patente y guarda el precio editado', async () => {
+  useAuthStore.setState({
+    user: { id: 1, nombre: 'Administración', role: 'admin', email: 'admin@example.com' },
+  });
+  vi.mocked(api.get).mockImplementation(async (path: string) => ({
+    data: path.endsWith('/vehicles') ? [vehicle] : { items: [], total: 0, page: 1, pageSize: 20 },
+  }) as AxiosResponse);
+  vi.mocked(api.post).mockResolvedValue({ data: { id: 14 } });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><RentACarPage /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText('Aún no hay reservas')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Nueva reserva' }));
+  const form = within(await screen.findByRole('dialog', { name: 'Nueva reserva' }));
+  const plate = form.getByRole('combobox', { name: 'Patente' });
+  fireEvent.focus(plate);
+  fireEvent.change(plate, { target: { value: 'RACQ01' } });
+  fireEvent.blur(plate);
+  expect(form.getByLabelText('Tipo de vehículo')).toHaveValue('Pickup');
+  expect(form.getByLabelText('Modelo')).toHaveValue('Toyota Hilux');
+  expect(form.getByLabelText('Precio por 24 horas')).toHaveValue('50.000');
+  fireEvent.change(form.getByLabelText('Precio por 24 horas'), { target: { value: '47000' } });
+  fireEvent.change(form.getByLabelText('Nombre completo'), { target: { value: 'Cliente de prueba' } });
+  fireEvent.change(form.getByLabelText('Correo'), { target: { value: 'cliente@example.com' } });
+  await act(async () => { fireEvent.click(form.getByRole('button', { name: 'Guardar reserva' })); });
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations',
+    expect.objectContaining({ fleetVehicleId: 8, precioDiario: 47000, email: 'cliente@example.com' }),
+  ));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Nueva reserva' })).not.toBeInTheDocument());
+});
+
+it('navega por meses y abre el detalle de una reserva desde su barra', async () => {
+  const response: RentalCalendar = {
+    mes: '2026-12', dias: 31,
+    vehiculos: [{ id: 8, patente: vehicle.patente, modelo: 'Toyota Hilux', disponibleEnFlota: true }],
+    reservas: [{
+      id: reservation.id, codigo: reservation.codigo, fleetVehicleId: 8, estado: 'activo', cliente: reservation.detalle.nombre,
+      retiroAt: date, devolucionAt: reservation.devolucionAt, finOcupacionAt: reservation.devolucionAt,
+      entregadoAt: null, devueltoAt: null, lugarRetiro: 'Central', lugarDevolucion: 'Aeropuerto', total: 50000, recargo: 0,
+    }],
+  };
+  vi.mocked(api.get).mockResolvedValue({ data: response });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/rent-a-car?tab=calendario&mes=2026-12']}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><RentACarPage /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  const bar = await screen.findByRole('button', { name: /RAC-26-14.*RACQ-01.*Cliente de prueba.*Confirmada/ });
+  expect(parseFloat(bar.style.width)).toBeCloseTo(100 / 31);
+  fireEvent.focus(bar);
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Cliente de prueba');
+  fireEvent.click(bar);
+  const modal = within(screen.getByRole('dialog', { name: 'Detalle del arriendo' }));
+  expect(modal.getByText('Aeropuerto')).toBeInTheDocument();
+  expect(modal.getByRole('link', { name: 'Ver PDF' })).toHaveAttribute('href', '/api/rent-a-car/reservations/14/pdf');
+  fireEvent.click(modal.getByRole('button', { name: 'Cancelar' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Mostrar pendientes' }));
+  expect(api.get).toHaveBeenLastCalledWith('/rent-a-car/calendar', expect.objectContaining({ params: { mes: '2026-12', pendientes: '1' } }));
+  fireEvent.click(screen.getByRole('button', { name: 'Mes siguiente' }));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/rent-a-car/calendar',
+    expect.objectContaining({ params: { mes: '2027-01', pendientes: '1' } })));
+});

@@ -7,6 +7,7 @@ import { env } from '../config/env.js';
 import { Client } from '../models/Client.js';
 import {
   CustomerEmail,
+  type CustomerEmailJobKind,
   type CustomerEmailKind,
   type CustomerEmailPayload,
 } from '../models/CustomerEmail.js';
@@ -64,7 +65,7 @@ export const resolveCustomerEmail = async (
 
 export const enqueueCustomerEmail = async (
   input: {
-    kind: CustomerEmailKind;
+    kind: CustomerEmailJobKind;
     entityId: number;
     userId: number | null;
     category?: 'document' | 'progress';
@@ -75,8 +76,8 @@ export const enqueueCustomerEmail = async (
   },
   transaction: Transaction,
 ): Promise<CustomerEmail | null> => {
-  const target =
-    input.target ?? (await resolveCustomerEmail(input.kind, input.entityId, transaction));
+  const target = input.target ?? (input.kind === 'rental_reservation'
+    ? null : await resolveCustomerEmail(input.kind, input.entityId, transaction));
   if (!target) return null;
   const recipient = z.string().email().safeParse(target.recipient?.trim());
   const category = input.category ?? 'document';
@@ -94,7 +95,7 @@ export const enqueueCustomerEmail = async (
         ? 'Avance de trabajo'
         : input.kind === 'quotation'
           ? 'Cotización'
-          : 'Orden de trabajo') +
+          : input.kind === 'rental_reservation' ? 'Reserva de vehículo' : 'Orden de trabajo') +
       ' ' +
       target.code +
       ' | UNITHOR',
@@ -106,7 +107,7 @@ export const enqueueCustomerEmail = async (
         ? ('missing_recipient' as const)
         : payload.expectedPhotoSlots?.length
           ? ('waiting_photos' as const)
-          : category === 'document'
+          : category === 'document' && input.kind !== 'rental_reservation'
             ? ('waiting_documents' as const)
             : ('pending' as const),
     nextAttemptAt: new Date(),

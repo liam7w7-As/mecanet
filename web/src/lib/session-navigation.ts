@@ -10,6 +10,7 @@ const homeRoutes = [
   APP_ROUTES.quotationsDp,
   APP_ROUTES.purchases,
   APP_ROUTES.finance,
+  APP_ROUTES.rentACar,
   APP_ROUTES.warehouses,
   APP_ROUTES.vehicles,
   APP_ROUTES.clients,

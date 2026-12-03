@@ -1,0 +1,135 @@
+.rental-calendar-control {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid #dce5ef;
+  border-radius: 11px;
+  background: #fff;
+  color: #0e2b4e;
+  font-size: 12px;
+  font-weight: 600;
+}
+.rental-calendar-control:hover { background: #edf3fa; }
+
+.rental-calendar-scroll {
+  --rental-vehicle-width: 156px;
+  --rental-day-width: 42px;
+  min-width: 0;
+  max-height: min(67dvh, 680px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #dce5ef;
+  border-radius: 14px;
+  background: #fff;
+  scrollbar-color: #93a9c5 #edf2f8;
+  scrollbar-width: thin;
+}
+.rental-calendar-scroll:focus-visible { outline: 2px solid #5275a9; outline-offset: 2px; }
+.rental-calendar-grid {
+  min-width: calc(var(--rental-vehicle-width) + var(--rental-days) * var(--rental-day-width));
+}
+.rental-calendar-line {
+  display: grid;
+  grid-template-columns: var(--rental-vehicle-width) repeat(var(--rental-days), minmax(var(--rental-day-width), 1fr));
+  border-bottom: 1px solid #e5ebf2;
+}
+.rental-calendar-row:last-child { border-bottom: 0; }
+.rental-calendar-head {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  background: #f3f6fb;
+  color: #0e2b4e;
+}
+.rental-calendar-head-vehicle,
+.rental-calendar-vehicle {
+  position: sticky;
+  z-index: 2;
+  left: 0;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 10px;
+  border-right: 1px solid #dce5ef;
+  background: #fff;
+  color: #0e2b4e;
+  font-size: 12px;
+}
+.rental-calendar-head-vehicle { min-height: 45px; background: #f3f6fb; font-weight: 700; }
+.rental-calendar-vehicle span {
+  overflow: hidden;
+  color: #526681;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rental-calendar-day {
+  display: grid;
+  place-content: center;
+  gap: 1px;
+  text-align: center;
+}
+.rental-calendar-day span { font-size: 10px; font-weight: 500; }
+.rental-calendar-day strong { font-size: 12px; }
+.rental-calendar-track { position: relative; grid-column: 2 / -1; min-width: 0; }
+.rental-calendar-cells {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--rental-days), minmax(0, 1fr));
+}
+.rental-calendar-day,
+.rental-calendar-cells span { border-right: 1px solid #edf1f6; }
+.rental-calendar-grid .is-weekend { background: #f6f8fb; }
+.rental-calendar-grid .is-today { background: #e9f1ff; border-right-color: #cbdcf4; }
+.rental-calendar-day.is-today { box-shadow: inset 0 -3px #43689f; }
+.rental-calendar-bar {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  height: 29px;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  padding-inline: 4px;
+  border-radius: 7px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rental-calendar-bar strong { flex: none; font-size: 11px; }
+.rental-calendar-bar span { overflow: hidden; font-size: 10px; text-overflow: ellipsis; }
+.rental-calendar-bar:hover { filter: brightness(0.95); }
+.rental-calendar-bar:focus-visible { z-index: 2; outline: 2px solid #0e2b4e; outline-offset: -2px; }
+.rental-calendar-tone { border: 1px solid; }
+.rental-calendar-tone--confirmada { border-color: #93b8ef; background: #dbeafe; color: #143b75; }
+.rental-calendar-tone--en_arriendo { border-color: #76bfaa; background: #cbf1e5; color: #075344; }
+.rental-calendar-tone--atrasada { border-color: #eba7a8; background: #fee0e0; color: #8c2020; }
+.rental-calendar-tone--devuelta { border-color: #aab9cc; background: #e7edf4; color: #324a67; }
+.rental-calendar-tone--pendiente { border-color: #cda849; border-style: dashed; background: #fff3ce; color: #6d4d00; }
+.rental-calendar-tooltip {
+  position: fixed;
+  z-index: 75;
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #0e2b4e;
+  color: #fff;
+  box-shadow: 0 8px 20px #0e2b4e40;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.rental-calendar-dialog.reception-edit-dialog { width: 620px; }
+.rental-calendar-dialog fieldset.reception-edit-body { padding: 0; }
+
+@media (max-width: 640px) {
+  .rental-calendar-scroll { --rental-vehicle-width: 112px; --rental-day-width: 40px; }
+  .rental-calendar-vehicle { padding-inline: 7px; }
+}

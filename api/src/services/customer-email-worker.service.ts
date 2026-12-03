@@ -8,10 +8,12 @@ import {
   OFFICIAL_DOCUMENT_TEMPLATE,
 } from './customer-document-pdf.service.js';
 import { setEmailQueueWakeup } from './customer-email-queue.service.js';
+import { buildRentalPdf } from './rental-pdf.service.js';
 import { sequelize } from '../config/database.js';
 import { env } from '../config/env.js';
 import { CustomerEmail } from '../models/CustomerEmail.js';
 import { Quotation } from '../models/Quotation.js';
+import { RentalBooking } from '../models/Rental.js';
 import { WorkOrder } from '../models/WorkOrder.js';
 import { WorkOrderInspection } from '../models/WorkOrderInspection.js';
 import { WorkOrderInspectionPhoto } from '../models/WorkOrderInspectionPhoto.js';
@@ -104,6 +106,7 @@ const claimEmail = async (): Promise<CustomerEmail | null> =>
     }
     if (
       email.category === 'document' &&
+      email.kind !== 'rental_reservation' &&
       (email.payload.documentTemplate !== OFFICIAL_DOCUMENT_TEMPLATE ||
         !email.payload.documents?.length)
     ) {
@@ -134,7 +137,8 @@ export const processCustomerEmailQueue = async (maxJobs = 10): Promise<number> =
     if (!email) break;
     const claim = { id: email.id, status: 'sending', lockToken: email.lockToken };
     try {
-      const exists =
+      const rental = email.kind === 'rental_reservation' ? await RentalBooking.findByPk(email.entityId) : null;
+      const exists = email.kind === 'rental_reservation' ? rental && !rental.canceladoAt :
         email.kind === 'quotation'
           ? await Quotation.findByPk(email.entityId, { attributes: ['id'] })
           : await WorkOrder.findByPk(email.entityId, { attributes: ['id'] });
@@ -147,7 +151,7 @@ export const processCustomerEmailQueue = async (maxJobs = 10): Promise<number> =
       }
       if (!email.recipient)
         throw Object.assign(new Error('Missing recipient'), { code: 'MISSING_RECIPIENT' });
-      const attachments =
+      const attachments = rental ? [await buildRentalPdf(rental, 'pendiente')] :
         email.category === 'document' ? await loadCustomerDocumentAttachments(email) : [];
       // Leave room for MIME/base64 overhead under Gmail's attachment limit.
       if (attachments.reduce((sum, file) => sum + file.content.length, 0) > 18 * 1024 * 1024) {

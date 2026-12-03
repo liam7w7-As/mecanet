@@ -59,6 +59,7 @@ export const navigationGroups: NavigationGroup[] = [
         fallback: { route: APP_ROUTES.quotationDpCreate, label: 'Cotizaciones D&P' } },
       { ...APP_ROUTES.clients, label: 'Clientes', icon: Users, variant: 'hover-lift' },
       { ...APP_ROUTES.catalog, label: 'Catálogo', icon: BookOpen, variant: 'wiggle' },
+      { ...APP_ROUTES.rentACar, label: 'Rent a Car', icon: Car, variant: 'slide-right' },
     ],
   },
   {

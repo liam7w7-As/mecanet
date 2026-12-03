@@ -3,6 +3,7 @@ import { Column, DataType, Model, Table, PrimaryKey, AutoIncrement } from 'seque
 import type { CreationOptional, InferAttributes, InferCreationAttributes } from 'sequelize';
 
 export type CustomerEmailKind = 'quotation' | 'work_order';
+export type CustomerEmailJobKind = CustomerEmailKind | 'rental_reservation';
 export type CustomerEmailStatus =
   | 'disabled'
   | 'missing_recipient'
@@ -46,7 +47,7 @@ export class CustomerEmail extends Model<
   declare dedupeKey: string;
 
   @Column({ type: DataType.STRING(20), allowNull: false })
-  declare kind: CustomerEmailKind;
+  declare kind: CustomerEmailJobKind;
 
   @Column({ type: DataType.INTEGER, allowNull: false })
   declare entityId: number;

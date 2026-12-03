@@ -20,6 +20,7 @@ import QuotationCreatePage from './pages/quotations/QuotationCreatePage';
 import QuotationDetailPage from './pages/quotations/QuotationDetailPage';
 import QuotationDpCreatePage from './pages/quotations/QuotationDpCreatePage';
 import QuotationsPage from './pages/quotations/QuotationsPage';
+import RentACarPage from './pages/rentals/RentACarPage';
 import ReportsPage from './pages/reports/ReportsPage';
 import SettingsPage from './pages/settings/SettingsPage';
 import SidebarSettingsPage from './pages/settings/SidebarSettingsPage';
@@ -210,6 +211,14 @@ export const App = () => (
           element={
             <ProtectedRoute access={APP_ROUTES.finance}>
               <FinancePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={APP_ROUTES.rentACar.path}
+          element={
+            <ProtectedRoute access={APP_ROUTES.rentACar}>
+              <RentACarPage />
             </ProtectedRoute>
           }
         />

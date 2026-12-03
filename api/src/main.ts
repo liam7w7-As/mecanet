@@ -35,6 +35,9 @@ import { up as ensureDpTimeStage } from './database/migrations/063-dp-time-stage
 import { up as ensureDpConfiguration } from './database/migrations/064-dp-configuration.js';
 import { up as ensureDpWorkSnapshots } from './database/migrations/065-dp-work-snapshots.js';
 import { up as ensureUserSidebarLayout } from './database/migrations/075-user-sidebar-layout.js';
+import { ensureRentalTables } from './database/migrations/077-rental-reservations.js';
+import { up as ensureRentalContracts } from './database/migrations/078-rental-contracts.js';
+import { up as ensureRentalReturns } from './database/migrations/079-rental-return-details.js';
 import { csrfProtection } from './middlewares/csrf-protection.js';
 import { errorHandler } from './middlewares/error-handler.js';
 import { notFoundHandler } from './middlewares/not-found.js';
@@ -222,6 +225,9 @@ if (env.NODE_ENV !== 'test') {
       await ensureDpTimeStage(sequelize.getQueryInterface());
       await ensureDpConfiguration(sequelize.getQueryInterface());
       await ensureDpWorkSnapshots(sequelize.getQueryInterface());
+      await ensureRentalTables(sequelize.getQueryInterface());
+      await ensureRentalContracts(sequelize.getQueryInterface());
+      await ensureRentalReturns(sequelize.getQueryInterface());
       try {
         await sequelize.sync({ alter: true });
         logger.info('Modelos sincronizados con la base de datos (alter: true).');

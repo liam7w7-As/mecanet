@@ -24,6 +24,7 @@ import { up as ensureQuotationPhoto } from './migrations/072-quotation-photo.js'
 import { up as ensureQuotationPhotos } from './migrations/073-quotation-photos.js';
 import { up as ensureQuotationOrigin } from './migrations/074-quotation-origin.js';
 import { up as ensureModulePermissionCatalog } from './migrations/076-module-permissions.js';
+import { up as ensureRentalReservations } from './migrations/077-rental-reservations.js';
 import { sequelize } from '../config/database.js';
 import { env } from '../config/env.js';
 import { CatalogItem } from '../models/CatalogItem.js';
@@ -330,6 +331,7 @@ export async function ensureDatabaseBootstrapped(): Promise<void> {
     await ensurePurchasePermissions();
     await ensureImportPermissions();
     await ensureModulePermissionCatalog(sequelize.getQueryInterface());
+    await ensureRentalReservations(sequelize.getQueryInterface());
 
     // 4. Usuario Administrador Inicial
     const userCount = await User.count();

@@ -14,6 +14,7 @@ import { paymentRouter } from './payment.routes.js';
 import { permissionRouter } from './permission.routes.js';
 import { purchaseRouter, supplierRouter } from './purchase.routes.js';
 import { quotationRouter } from './quotation.routes.js';
+import { financeRentalRouter, rentalRouter } from './rental.routes.js';
 import { reportRouter } from './report.routes.js';
 import { searchRouter } from './search.routes.js';
 import { settingsRouter } from './settings.routes.js';
@@ -38,7 +39,9 @@ apiRouter.use('/auth', authRouter);
 apiRouter.use('/dashboard', dashboardRouter);
 
 // Panel de Finanzas y Contabilidad (/api/finance)
+apiRouter.use('/finance/rental-deposits', financeRentalRouter);
 apiRouter.use('/finance', financeRouter);
+apiRouter.use('/rent-a-car', rentalRouter);
 
 // Notificaciones personales por rol (/api/notifications)
 apiRouter.use('/notifications', notificationRouter);

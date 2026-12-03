@@ -1,4 +1,4 @@
-import { PDFDocument, PDFFont, PDFImage, PDFPage, StandardFonts, rgb } from 'pdf-lib';
+import { breakTextIntoLines, PDFDocument, PDFFont, PDFImage, PDFPage, StandardFonts, rgb } from 'pdf-lib';
 
 import type { RGB } from 'pdf-lib';
 
@@ -28,6 +28,7 @@ export interface LayoutOptions {
   subtitle?: string;
   company?: string;
   companyDetail?: string;
+  footer?: string;
   logo?: Uint8Array | null;
   theme?: Partial<LayoutTheme>;
   page?: { width?: number; height?: number; marginTop?: number; marginBottom?: number; marginX?: number };
@@ -56,6 +57,7 @@ export class ReportDocument {
     subtitle?: string;
     company?: string;
     companyDetail?: string;
+    footer?: string;
     logo?: Uint8Array | null;
     width: number;
     height: number;
@@ -91,6 +93,7 @@ export class ReportDocument {
       subtitle: options.subtitle,
       company: options.company,
       companyDetail: options.companyDetail,
+      footer: options.footer,
       logo: options.logo,
       width: page.width ?? 595.28,
       height: page.height ?? 841.89,
@@ -204,7 +207,7 @@ export class ReportDocument {
       thickness: 0.5,
       color: this.theme.line,
     });
-    page.drawText(`${this.opts.company ?? 'UNITHOR'} - Uso interno y confidencial`, {
+    page.drawText(this.opts.footer ?? `${this.opts.company ?? 'UNITHOR'} - Uso interno y confidencial`, {
       x: marginX,
       y,
       size: 7,
@@ -258,6 +261,31 @@ export class ReportDocument {
     this.y -= 20;
     this.rule(this.y);
     this.y -= 12;
+    return this;
+  }
+
+  paragraph(value: string, { bold = false, size = 9 }: { bold?: boolean; size?: number } = {}): this {
+    const font = bold ? this.bold : this.regular;
+    const width = (text: string) => font.widthOfTextAtSize(text, size);
+    for (const paragraph of value.split('\n')) {
+      const lines = breakTextIntoLines(paragraph, [' '], this.contentWidth, width);
+      for (const line of lines.length ? lines : ['']) {
+        let chunk = '';
+        for (const char of line) {
+          if (chunk && width(chunk + char) > this.contentWidth) {
+            this.requireSpace(size + 4);
+            this.text(chunk, this.opts.marginX, this.y, { size, font });
+            this.y -= size + 4;
+            chunk = '';
+          }
+          chunk += char;
+        }
+        this.requireSpace(size + 4);
+        this.text(chunk, this.opts.marginX, this.y, { size, font });
+        this.y -= size + 4;
+      }
+    }
+    this.y -= 5;
     return this;
   }
 

@@ -1,0 +1,231 @@
+import { z } from 'zod';
+export declare const RENTAL_STATES: readonly ["pendiente", "activo", "cancelado", "vencido", "devuelto"];
+export type RentalState = (typeof RENTAL_STATES)[number];
+export declare const RENTAL_STATE_LABELS: Record<RentalState, string>;
+export declare const RENTAL_TIMEZONE = "America/Santiago";
+export declare const RENTAL_NO_SHOW_MS: number;
+export declare const RENTAL_RETURN_GRACE_MS: number;
+export declare const RENTAL_RETURN_HALF_DAY_LIMIT_MS: number;
+export declare const RENTAL_FEE_LABELS: {
+    readonly seguro: "Seguro";
+    readonly extra: "Extra";
+    readonly entrega: "Entrega fuera de central";
+    readonly devolucion: "Devolución fuera de central";
+};
+export type RentalFee = keyof typeof RENTAL_FEE_LABELS;
+export declare const RENTAL_FEES: readonly ["seguro", "extra", "entrega", "devolucion"];
+export declare const rentalTariffSchema: z.ZodObject<{
+    tipoVehiculo: z.ZodString;
+    precioDiario: z.ZodNumber;
+    seguro: z.ZodNumber;
+    extra: z.ZodNumber;
+    entrega: z.ZodNumber;
+    devolucion: z.ZodNumber;
+}, "strip", z.ZodTypeAny, {
+    entrega: number;
+    devolucion: number;
+    seguro: number;
+    extra: number;
+    tipoVehiculo: string;
+    precioDiario: number;
+}, {
+    entrega: number;
+    devolucion: number;
+    seguro: number;
+    extra: number;
+    tipoVehiculo: string;
+    precioDiario: number;
+}>;
+export declare const createRentalReservationSchema: z.ZodEffects<z.ZodObject<{
+    requestId: z.ZodString;
+    fleetVehicleId: z.ZodNumber;
+    clientId: z.ZodNullable<z.ZodNumber>;
+    nombre: z.ZodString;
+    rut: z.ZodString;
+    email: z.ZodString;
+    telefono: z.ZodString;
+    retiroAt: z.ZodString;
+    devolucionAt: z.ZodString;
+    lugarRetiro: z.ZodString;
+    lugarDevolucion: z.ZodString;
+    precioDiario: z.ZodNumber;
+    cargos: z.ZodEffects<z.ZodArray<z.ZodEnum<["seguro", "extra", "entrega", "devolucion"]>, "many">, ("entrega" | "devolucion" | "seguro" | "extra")[], ("entrega" | "devolucion" | "seguro" | "extra")[]>;
+    notas: z.ZodString;
+}, "strip", z.ZodTypeAny, {
+    nombre: string;
+    email: string;
+    rut: string;
+    telefono: string;
+    notas: string;
+    clientId: number | null;
+    fleetVehicleId: number;
+    requestId: string;
+    precioDiario: number;
+    retiroAt: string;
+    devolucionAt: string;
+    lugarRetiro: string;
+    lugarDevolucion: string;
+    cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
+}, {
+    nombre: string;
+    email: string;
+    rut: string;
+    telefono: string;
+    notas: string;
+    clientId: number | null;
+    fleetVehicleId: number;
+    requestId: string;
+    precioDiario: number;
+    retiroAt: string;
+    devolucionAt: string;
+    lugarRetiro: string;
+    lugarDevolucion: string;
+    cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
+}>, {
+    nombre: string;
+    email: string;
+    rut: string;
+    telefono: string;
+    notas: string;
+    clientId: number | null;
+    fleetVehicleId: number;
+    requestId: string;
+    precioDiario: number;
+    retiroAt: string;
+    devolucionAt: string;
+    lugarRetiro: string;
+    lugarDevolucion: string;
+    cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
+}, {
+    nombre: string;
+    email: string;
+    rut: string;
+    telefono: string;
+    notas: string;
+    clientId: number | null;
+    fleetVehicleId: number;
+    requestId: string;
+    precioDiario: number;
+    retiroAt: string;
+    devolucionAt: string;
+    lugarRetiro: string;
+    lugarDevolucion: string;
+    cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
+}>;
+export declare const rentalDepositSchema: z.ZodObject<{
+    monto: z.ZodNumber;
+    banco: z.ZodString;
+    referencia: z.ZodString;
+}, "strip", z.ZodTypeAny, {
+    referencia: string;
+    monto: number;
+    banco: string;
+}, {
+    referencia: string;
+    monto: number;
+    banco: string;
+}>;
+export declare const rentalDepositDecisionSchema: z.ZodDiscriminatedUnion<"decision", [z.ZodObject<{
+    decision: z.ZodLiteral<"confirmar">;
+}, "strip", z.ZodTypeAny, {
+    decision: "confirmar";
+}, {
+    decision: "confirmar";
+}>, z.ZodObject<{
+    decision: z.ZodLiteral<"rechazar">;
+    motivo: z.ZodString;
+}, "strip", z.ZodTypeAny, {
+    motivo: string;
+    decision: "rechazar";
+}, {
+    motivo: string;
+    decision: "rechazar";
+}>]>;
+export declare const rentalReturnSchema: z.ZodDefault<z.ZodObject<{
+    devueltoAt: z.ZodOptional<z.ZodString>;
+    notas: z.ZodDefault<z.ZodString>;
+}, "strip", z.ZodTypeAny, {
+    notas: string;
+    devueltoAt?: string | undefined;
+}, {
+    notas?: string | undefined;
+    devueltoAt?: string | undefined;
+}>>;
+export declare const rentalReservationQuerySchema: z.ZodObject<{
+    q: z.ZodOptional<z.ZodString>;
+    estado: z.ZodOptional<z.ZodEnum<["pendiente", "activo", "cancelado", "vencido", "devuelto"]>>;
+    modelo: z.ZodOptional<z.ZodString>;
+    fechaDesde: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
+    fechaHasta: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
+    page: z.ZodDefault<z.ZodNumber>;
+}, "strip", z.ZodTypeAny, {
+    page: number;
+    estado?: "pendiente" | "vencido" | "activo" | "cancelado" | "devuelto" | undefined;
+    modelo?: string | undefined;
+    fechaDesde?: string | undefined;
+    fechaHasta?: string | undefined;
+    q?: string | undefined;
+}, {
+    page?: number | undefined;
+    estado?: "pendiente" | "vencido" | "activo" | "cancelado" | "devuelto" | undefined;
+    modelo?: string | undefined;
+    fechaDesde?: string | undefined;
+    fechaHasta?: string | undefined;
+    q?: string | undefined;
+}>;
+export type RentalTariff = z.infer<typeof rentalTariffSchema>;
+export type CreateRentalReservation = z.infer<typeof createRentalReservationSchema>;
+export type RentalDeposit = z.infer<typeof rentalDepositSchema>;
+export type RentalDepositDecision = z.infer<typeof rentalDepositDecisionSchema>;
+export type RentalReturnInput = z.infer<typeof rentalReturnSchema>;
+export type RentalReservationQuery = z.infer<typeof rentalReservationQuerySchema>;
+export type RentalDepositView = 'pending' | 'history' | 'surcharges';
+interface RentalSurcharge {
+    atrasoMs: number;
+    horasCobradas: 0 | 12 | 24;
+    recargo: number;
+}
+export interface RentalReturnDetail extends RentalSurcharge {
+    tarifaDiaria: number;
+    notas: string;
+    registradoAt: string;
+    registradoPor: number;
+}
+export declare const getRentalSurcharge: (planned: Date, actual: Date, dailyRate: number) => RentalSurcharge;
+export interface RentalVehicle {
+    id: number;
+    patente: string;
+    marca: string | null;
+    modelo: string | null;
+    sucursal: string | null;
+    tarifa: RentalTariff | null;
+}
+export type RentalBookingDetails = Pick<CreateRentalReservation, 'nombre' | 'rut' | 'email' | 'telefono' | 'lugarRetiro' | 'lugarDevolucion' | 'precioDiario' | 'notas'> & {
+    patente: string;
+    vehiculo: string;
+    tipoVehiculo: string;
+    dias: number;
+    cargos: Partial<Record<RentalFee, number>>;
+    total: number;
+};
+export interface RentalReservation {
+    id: number;
+    codigo: string;
+    fleetVehicleId: number;
+    detalle: RentalBookingDetails;
+    estado: RentalState;
+    retiroAt: string;
+    devolucionAt: string;
+    entregadoAt: string | null;
+    devueltoAt: string | null;
+    cierreDevolucion: RentalReturnDetail | null;
+    deposito: RentalDeposit | null;
+    depositoConfirmadoAt: string | null;
+    depositoRechazado: string | null;
+    createdAt: string;
+}
+export declare const getRentalDays: (start: Date, end: Date) => number;
+export declare const toRentalLocalTime: (date: Date) => string;
+/** Resolve Santiago wall time consistently across operation devices and the API. */
+export declare const fromRentalLocalTime: (value: string) => Date | null;
+export {};

@@ -27,6 +27,7 @@ import ListExportButtons from '../../components/common/ListExportButtons';
 import FinanceAnalyticsDashboard from '../../components/finance/FinanceAnalyticsDashboard';
 import FinancePayments from '../../components/finance/FinancePayments';
 import PaymentReceiptLink from '../../components/finance/PaymentReceiptLink';
+import RentalDepositReview from '../../components/rentals/RentalDepositReview';
 import {
   useCashMovements,
   useCloseCashDayMutation,
@@ -115,7 +116,8 @@ export const FinancePage = () => {
   const [metricsExpanded, setMetricsExpanded] = useState(false);
   const requestedTab = financeParams.get('tab');
   const activeTab =
-    requestedTab === 'cash' || requestedTab === 'analytics' ? requestedTab : 'payments';
+    requestedTab === 'cash' || requestedTab === 'analytics' || requestedTab === 'rental-deposits'
+      ? requestedTab : 'payments';
   const summaryQuery = useFinanceSummary();
   const verifyMutation = useVerifyPaymentMutation();
   const closeDayMutation = useCloseCashDayMutation();
@@ -419,6 +421,7 @@ export const FinancePage = () => {
               { id: 'payments', label: 'Abonos', icon: WalletCards },
               { id: 'cash', label: 'Caja', icon: Banknote },
               { id: 'analytics', label: 'Análisis', icon: BarChart3 },
+              { id: 'rental-deposits', label: 'Depósitos Rent a Car', icon: ReceiptText },
             ] as const
           ).map(({ id, label, icon: Icon }) => (
             <button
@@ -444,7 +447,7 @@ export const FinancePage = () => {
             </button>
           ))}
         </div>
-        {activeTab !== 'analytics' && (
+        {(activeTab === 'payments' || activeTab === 'cash') && (
           <label className="finance-search finance-directory-search">
             <Search aria-hidden="true" />
             <span className="sr-only">
@@ -486,7 +489,7 @@ export const FinancePage = () => {
           <ReceiptText aria-hidden="true" />
           Reportes
         </Link>
-        {canCreate && (
+        {canCreate && activeTab !== 'rental-deposits' && (
           <button
             type="button"
             className="insights-primary"
@@ -498,6 +501,11 @@ export const FinancePage = () => {
           </button>
         )}
       </div>
+      {activeTab === 'rental-deposits' && (
+        <div id="finance-panel-rental-deposits" role="tabpanel" aria-labelledby="finance-tab-rental-deposits">
+          <RentalDepositReview canReview={canReview} />
+        </div>
+      )}
       {activeTab === 'payments' && (
         <div
           id="finance-panel-payments"

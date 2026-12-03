@@ -14,7 +14,7 @@ interface RolePermissionsPanelProps { roles: RoleOption[]; canUpdate: boolean }
 
 const MODULE_ICONS: Record<Module, typeof Layers> = {
   taller: Wrench, comercial: UserCheck, finanzas: Coins, flota: Truck, almacen: Package, compras: ShoppingCart, admin: Shield,
-  cotizaciones_dp: Sparkles, mi_menu: PanelLeft,
+  cotizaciones_dp: Sparkles, mi_menu: PanelLeft, rent_a_car: Truck,
 };
 const ROLE_ICONS: Record<string, typeof Shield> = {
   admin: ShieldCheck, desarrollador: Shield, jefe: Wrench, vendedor: UserCheck, mecanico: Wrench, bodeguero: Package, finanzas: Coins,

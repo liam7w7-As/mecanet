@@ -91,6 +91,10 @@ export const APP_ROUTES = {
     path: '/finance',
     requiredAnyPermission: [{ modulo: 'finanzas', accion: 'read' }],
   },
+  rentACar: {
+    path: '/rent-a-car',
+    requiredAnyPermission: [{ modulo: 'rent_a_car', accion: 'read' }],
+  },
   reports: {
     path: '/reports',
     requiredAnyPermission: [

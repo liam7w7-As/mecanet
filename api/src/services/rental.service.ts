@@ -1,0 +1,455 @@
+import {
+  getDaysInRentalMonth, getRentalDays, getRentalSurcharge, RENTAL_FEES, RENTAL_NO_SHOW_MS, RENTAL_STATE_LABELS, RENTAL_TIMEZONE, toRentalLocalTime,
+} from '@unithor/shared';
+import { Op, QueryTypes, Transaction } from 'sequelize';
+
+import { enqueueCustomerEmail } from './customer-email-queue.service.js';
+import { generateListExportExcel } from './exports/export-renderer.service.js';
+import { EXPORT_MAX_ROWS } from './exports/export-utils.js';
+import { getCivilDayRange } from './workshop-personnel.service.js';
+import { sequelize } from '../config/database.js';
+import { Client } from '../models/Client.js';
+import { FleetVehicle } from '../models/FleetVehicle.js';
+import { RentalBooking, RentalVehicleTariff } from '../models/Rental.js';
+import { ApiError } from '../utils/ApiError.js';
+
+import type {
+  CreateRentalReservation, RentalCalendar, RentalCalendarBooking, RentalCalendarQuery, RentalDeposit, RentalDepositDecision, RentalDepositView, RentalReservation,
+  RentalReservationQuery, RentalReturnInput, RentalState, RentalTariff, RentalVehicle,
+} from '@unithor/shared';
+import type { WhereOptions } from 'sequelize';
+
+const PAGE_SIZE = 20;
+const bookingIsolation = { isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED };
+const availabilityError = () => ApiError.conflict('El vehículo ya tiene una reserva activa para ese horario');
+const isEligible = (vehicle: FleetVehicle | null): vehicle is FleetVehicle =>
+  vehicle?.estadoOperativo === 'disponible';
+const noShowCutoff = (now: Date): Date => new Date(now.getTime() - RENTAL_NO_SHOW_MS);
+
+const isNoShow = (booking: RentalBooking, now: Date): boolean =>
+  !booking.entregadoAt && booking.retiroAt <= noShowCutoff(now);
+
+export const rentalCode = (booking: RentalBooking): string =>
+  `RAC-${toRentalLocalTime(booking.createdAt).slice(2, 4)}-${booking.id}`;
+
+export const rentalState = (booking: RentalBooking, now = new Date()): RentalState => {
+  if (booking.canceladoAt) return 'cancelado';
+  if (booking.devueltoAt) return 'devuelto';
+  if (!booking.depositoConfirmadoAt) return 'pendiente';
+  return isNoShow(booking, now) ? 'vencido' : 'activo';
+};
+
+export const serializeRentalBooking = (booking: RentalBooking, now = new Date()): RentalReservation => ({
+  id: booking.id,
+  codigo: rentalCode(booking),
+  estado: rentalState(booking, now),
+  fleetVehicleId: booking.fleetVehicleId,
+  detalle: booking.detalle,
+  retiroAt: booking.retiroAt.toISOString(),
+  devolucionAt: booking.devolucionAt.toISOString(),
+  entregadoAt: booking.entregadoAt?.toISOString() ?? null,
+  devueltoAt: booking.devueltoAt?.toISOString() ?? null,
+  cierreDevolucion: booking.cierreDevolucion ?? null,
+  deposito: booking.deposito ?? null,
+  depositoConfirmadoAt: booking.depositoConfirmadoAt?.toISOString() ?? null,
+  depositoRechazado: booking.depositoRechazado ?? null,
+  createdAt: booking.createdAt.toISOString(),
+});
+
+const confirmed = { canceladoAt: null, devueltoAt: null, depositoConfirmadoAt: { [Op.ne]: null } };
+const activeWhere = (now: Date): WhereOptions<RentalBooking> => ({
+  ...confirmed,
+  [Op.or]: [
+    { entregadoAt: { [Op.ne]: null } },
+    { retiroAt: { [Op.gt]: noShowCutoff(now) } },
+  ],
+});
+
+const listWhere = (state: RentalState | undefined, now: Date): WhereOptions<RentalBooking> => {
+  switch (state) {
+    case 'pendiente': return { canceladoAt: null, depositoConfirmadoAt: null };
+    case 'activo': return activeWhere(now);
+    case 'cancelado': return { canceladoAt: { [Op.ne]: null } };
+    case 'vencido': return { ...confirmed, entregadoAt: null, retiroAt: { [Op.lte]: noShowCutoff(now) } };
+    case 'devuelto': return { devueltoAt: { [Op.ne]: null } };
+    default: return {};
+  }
+};
+
+const list = async (where: WhereOptions<RentalBooking>, page: number, now: Date) => {
+  const { count, rows } = await RentalBooking.findAndCountAll({
+    where, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE, order: [['id', 'DESC']],
+  });
+  return { items: rows.map((row) => serializeRentalBooking(row, now)), total: count, page, pageSize: PAGE_SIZE };
+};
+
+const vehicleNameSql = "CAST(JSON_UNQUOTE(JSON_EXTRACT(detalle, '$.vehiculo')) AS CHAR(161))";
+const reservationWhere = (query: RentalReservationQuery, now: Date): WhereOptions<RentalBooking> => {
+  const { fechaDesde, fechaHasta, modelo } = query;
+  if (fechaDesde && fechaHasta && fechaDesde > fechaHasta) {
+    throw ApiError.badRequest('La fecha final debe ser igual o posterior a la inicial');
+  }
+  const desde = fechaDesde ? getCivilDayRange(fechaDesde, RENTAL_TIMEZONE).start : undefined;
+  const hasta = fechaHasta ? getCivilDayRange(fechaHasta, RENTAL_TIMEZONE).end : undefined;
+  const search = query.q?.replace(/[%_\\]/g, '').trim();
+  const codeMatch = search?.match(/^(?:RAC-\d{2}-)?(\d+)$/i);
+  const searchableId = codeMatch ? Number(codeMatch[1]) : 0;
+  return {
+    [Op.and]: [
+      listWhere(query.estado, now),
+      ...(desde || hasta ? [{ createdAt: { ...(desde && { [Op.gte]: desde }), ...(hasta && { [Op.lt]: hasta }) } }] : []),
+      ...(modelo ? [sequelize.where(sequelize.literal(vehicleNameSql), modelo)] : []),
+      ...(search ? [{
+        [Op.or]: [
+          { patente: { [Op.like]: `%${search}%` } },
+          { nombre: { [Op.like]: `%${search}%` } },
+          ...(searchableId > 0 && searchableId <= 2_147_483_647 ? [{ id: searchableId }] : []),
+        ],
+      }] : []),
+    ],
+  };
+};
+
+export const listRentalBookings = (query: RentalReservationQuery, inUse = false) => {
+  const now = new Date();
+  const where = reservationWhere(query, now);
+  return list(inUse ? {
+    [Op.and]: [where, activeWhere(now), { entregadoAt: { [Op.ne]: null } }],
+  } : where, query.page, now);
+};
+
+export const getRentalCalendar = async ({ mes, pendientes }: RentalCalendarQuery): Promise<RentalCalendar> => {
+  const dias = getDaysInRentalMonth(mes);
+  const start = getCivilDayRange(`${mes}-01`, RENTAL_TIMEZONE).start;
+  const end = getCivilDayRange(`${mes}-${dias}`, RENTAL_TIMEZONE).end;
+  const now = new Date();
+  const relevant: WhereOptions<RentalBooking>[] = [
+    { devueltoAt: { [Op.gt]: start } },
+    {
+      [Op.and]: [
+        activeWhere(now),
+        { [Op.or]: [
+          { devolucionAt: { [Op.gt]: start } },
+          ...(now > start ? [{ entregadoAt: { [Op.ne]: null } }] : []),
+        ] },
+      ],
+    },
+  ];
+  if (pendientes) relevant.push({
+    depositoConfirmadoAt: null, devueltoAt: null, devolucionAt: { [Op.gt]: start },
+  });
+  const bookings = await RentalBooking.findAll({
+    where: { canceladoAt: null, retiroAt: { [Op.lt]: end }, [Op.or]: relevant },
+    order: [['retiroAt', 'ASC'], ['id', 'ASC']],
+  });
+  const reservas = bookings.flatMap((booking): RentalCalendarBooking[] => {
+    const estado = rentalState(booking, now);
+    if (estado === 'cancelado' || estado === 'vencido') return [];
+    const fin = booking.devueltoAt ?? (booking.entregadoAt && now > booking.devolucionAt ? now : booking.devolucionAt);
+    if (fin <= start || fin <= booking.retiroAt) return [];
+    const { detalle } = booking;
+    return [{
+      id: booking.id, codigo: rentalCode(booking), fleetVehicleId: booking.fleetVehicleId, estado,
+      cliente: detalle.nombre,
+      retiroAt: booking.retiroAt.toISOString(), devolucionAt: booking.devolucionAt.toISOString(),
+      entregadoAt: booking.entregadoAt?.toISOString() ?? null, devueltoAt: booking.devueltoAt?.toISOString() ?? null,
+      finOcupacionAt: fin.toISOString(), lugarRetiro: detalle.lugarRetiro, lugarDevolucion: detalle.lugarDevolucion,
+      total: detalle.total + (booking.cierreDevolucion?.recargo ?? 0), recargo: booking.cierreDevolucion?.recargo ?? 0,
+    }];
+  });
+  const ids = [...new Set(reservas.map(({ fleetVehicleId }) => fleetVehicleId))];
+  const vehicles = await FleetVehicle.findAll({
+    where: { [Op.or]: [
+      { estadoOperativo: 'disponible', deletedAt: null },
+      ...(ids.length ? [{ id: ids }] : []),
+    ] },
+    attributes: ['id', 'patente', 'marca', 'modelo', 'estadoOperativo', 'deletedAt'],
+    order: [['patente', 'ASC']],
+    paranoid: false,
+  });
+  return {
+    mes, dias, reservas,
+    vehiculos: vehicles.map((vehicle) => ({
+      id: vehicle.id, patente: vehicle.patente,
+      modelo: [vehicle.marca, vehicle.modelo].filter(Boolean).join(' '),
+      disponibleEnFlota: isEligible(vehicle) && !vehicle.deletedAt,
+    })),
+  };
+};
+
+export const listRentalModels = async (): Promise<string[]> => {
+  const rows = await sequelize.query<{ modelo: string }>(`
+    SELECT DISTINCT ${vehicleNameSql} AS modelo
+    FROM rental_reservations
+    HAVING modelo IS NOT NULL AND modelo <> ''
+    ORDER BY modelo
+  `, { type: QueryTypes.SELECT });
+  return rows.map(({ modelo }) => modelo);
+};
+
+export const exportRentalBookings = async (query: RentalReservationQuery) => {
+  const now = new Date();
+  const bookings = await RentalBooking.findAll({
+    where: reservationWhere(query, now), limit: EXPORT_MAX_ROWS + 1, order: [['id', 'DESC']],
+  });
+  if (bookings.length > EXPORT_MAX_ROWS) {
+    throw ApiError.unprocessable('Acota los filtros para exportar hasta 10.000 reservas.');
+  }
+  return generateListExportExcel({
+    title: 'Reservas de Rent a Car',
+    filters: {
+      ...(query.q && { search: query.q }), ...(query.estado && { estado: RENTAL_STATE_LABELS[query.estado] }),
+      ...(query.fechaDesde && { fechaDesde: query.fechaDesde }), ...(query.fechaHasta && { fechaHasta: query.fechaHasta }),
+      ...(query.modelo && { Modelo: query.modelo }),
+    },
+    tables: [{
+      name: 'Reservas',
+      columns: [
+        { key: 'codigo', header: 'Reserva', width: 16 },
+        { key: 'fecha', header: 'Creación', kind: 'datetime', width: 21 },
+        { key: 'patente', header: 'Patente', width: 14 },
+        { key: 'modelo', header: 'Modelo', width: 25 },
+        { key: 'cliente', header: 'Cliente', width: 32 },
+        { key: 'retiro', header: 'Retiro', kind: 'datetime', width: 21 },
+        { key: 'lugarRetiro', header: 'Lugar de retiro', width: 32 },
+        { key: 'devolucion', header: 'Devolución', kind: 'datetime', width: 21 },
+        { key: 'lugarDevolucion', header: 'Lugar de devolución', width: 32 },
+        { key: 'devueltoAt', header: 'Devolución real', kind: 'datetime', width: 21 },
+        { key: 'total', header: 'Total reservado', kind: 'money', width: 17 },
+        { key: 'recargo', header: 'Recargo por atraso', kind: 'money', width: 21 },
+        { key: 'totalFinal', header: 'Total final', kind: 'money', width: 17 },
+        { key: 'estado', header: 'Estado', width: 18 },
+      ],
+      rows: bookings.map((booking) => ({
+        codigo: rentalCode(booking), fecha: booking.createdAt,
+        patente: booking.patente, modelo: booking.detalle.vehiculo, cliente: booking.nombre,
+        retiro: booking.retiroAt, lugarRetiro: booking.detalle.lugarRetiro,
+        devolucion: booking.devolucionAt, lugarDevolucion: booking.detalle.lugarDevolucion,
+        devueltoAt: booking.devueltoAt,
+        total: booking.detalle.total, recargo: booking.cierreDevolucion?.recargo,
+        totalFinal: booking.cierreDevolucion ? booking.detalle.total + booking.cierreDevolucion.recargo : undefined,
+        estado: RENTAL_STATE_LABELS[rentalState(booking, now)],
+      })),
+    }],
+  });
+};
+
+export const listRentalDeposits = (page: number, view: RentalDepositView) => {
+  const now = new Date();
+  if (view === 'surcharges') {
+    return list({
+      [Op.and]: [
+        { devueltoAt: { [Op.ne]: null } },
+        sequelize.where(sequelize.literal("CAST(JSON_EXTRACT(cierre_devolucion, '$.recargo') AS UNSIGNED)"), { [Op.gt]: 0 }),
+      ],
+    }, page, now);
+  }
+  return list(view === 'history' ? {
+    [Op.or]: [{ depositoConfirmadoAt: { [Op.ne]: null } }, { depositoRechazado: { [Op.ne]: null } }],
+  } : {
+    canceladoAt: null, depositoInformadoAt: { [Op.ne]: null }, depositoConfirmadoAt: null, depositoRechazado: null,
+  }, page, now);
+};
+
+export const listRentalVehicles = async (): Promise<RentalVehicle[]> => {
+  const vehicles = await FleetVehicle.findAll({
+    where: { estadoOperativo: 'disponible' },
+    attributes: ['id', 'patente', 'marca', 'modelo', 'sucursal'],
+    order: [['patente', 'ASC']],
+  });
+  const tariffs = await RentalVehicleTariff.findAll({
+    where: { fleetVehicleId: vehicles.map((vehicle) => vehicle.id) },
+  });
+  const byVehicle = new Map(tariffs.map((tariff) => [tariff.fleetVehicleId, tariff.tarifa]));
+  return vehicles.map(({ id, patente, marca, modelo, sucursal }) => ({
+    id, patente, marca, modelo, sucursal, tarifa: byVehicle.get(id) ?? null,
+  }));
+};
+
+export const findRentalClients = async (search: string) => {
+  const q = search.replace(/[%_\\]/g, '').trim();
+  if (q.length < 2) return [];
+  return Client.findAll({
+    where: { [Op.or]: [{ nombre: { [Op.like]: `%${q}%` } }, { rut: { [Op.like]: `%${q}%` } }] },
+    attributes: ['id', 'nombre', 'rut', 'email', 'telefono'],
+    order: [['nombre', 'ASC']],
+    limit: 12,
+  });
+};
+
+export const setRentalTariff = (id: number, tarifa: RentalTariff) =>
+  sequelize.transaction(bookingIsolation, async (transaction) => {
+    const vehicle = await FleetVehicle.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!isEligible(vehicle)) throw ApiError.conflict('El vehículo no está habilitado en Flota');
+    await RentalVehicleTariff.upsert({ fleetVehicleId: id, tarifa }, { transaction });
+    return tarifa;
+  });
+
+const assertAvailability = async (
+  fleetVehicleId: number, start: Date, end: Date, now: Date, transaction: Transaction,
+  skip?: number,
+): Promise<void> => {
+  const conflict = await RentalBooking.findOne({
+    where: {
+      [Op.and]: [
+        activeWhere(now),
+        { fleetVehicleId, retiroAt: { [Op.lt]: end }, devolucionAt: { [Op.gt]: start } },
+        ...(skip ? [{ id: { [Op.ne]: skip } }] : []),
+      ],
+    },
+    attributes: ['id'], transaction, lock: transaction.LOCK.UPDATE,
+  });
+  if (conflict) throw availabilityError();
+};
+
+export const createRentalBooking = (input: CreateRentalReservation, actor: number) =>
+  sequelize.transaction(bookingIsolation, async (transaction) => {
+    const vehicle = await FleetVehicle.findByPk(input.fleetVehicleId, {
+      transaction, lock: transaction.LOCK.UPDATE,
+    });
+    const old = await RentalBooking.findOne({ where: { requestId: input.requestId }, transaction });
+    if (old) {
+      if (old.createdBy !== actor || old.fleetVehicleId !== input.fleetVehicleId)
+        throw ApiError.conflict('La solicitud de reserva ya se utilizó');
+      return serializeRentalBooking(old);
+    }
+    if (!isEligible(vehicle)) throw ApiError.conflict('El vehículo no está habilitado en Flota');
+    const now = new Date();
+    const retiroAt = new Date(input.retiroAt);
+    const devolucionAt = new Date(input.devolucionAt);
+    if (retiroAt.getTime() < Math.floor(now.getTime() / 60_000) * 60_000) {
+      throw ApiError.unprocessable('El retiro debe ser en la fecha y hora actual o posterior');
+    }
+    const tariff = await RentalVehicleTariff.findByPk(vehicle.id, { transaction });
+    if (!tariff) throw ApiError.unprocessable('Configura la tarifa y el tipo de vehículo en Tarifas');
+    if (input.clientId && !(await Client.findByPk(input.clientId, { transaction, attributes: ['id'] }))) {
+      throw ApiError.notFound('El cliente seleccionado ya no está disponible');
+    }
+    await assertAvailability(vehicle.id, retiroAt, devolucionAt, now, transaction);
+
+    const cargos = Object.fromEntries(RENTAL_FEES
+      .filter((fee) => input.cargos.includes(fee))
+      .map((fee) => [fee, tariff.tarifa[fee]]));
+    if (Object.values(cargos).some((value) => value <= 0)) {
+      throw ApiError.conflict('Cambió la tarifa de uno de los servicios. Revisa los cargos seleccionados');
+    }
+    const dias = getRentalDays(retiroAt, devolucionAt);
+    const { nombre, rut, email, telefono, lugarRetiro, lugarDevolucion, precioDiario, notas } = input;
+    const booking = await RentalBooking.create({
+      requestId: input.requestId, fleetVehicleId: vehicle.id, clientId: input.clientId,
+      createdBy: actor, patente: vehicle.patente, nombre, retiroAt, devolucionAt,
+      detalle: {
+        patente: vehicle.patente, vehiculo: [vehicle.marca, vehicle.modelo].filter(Boolean).join(' '),
+        tipoVehiculo: tariff.tarifa.tipoVehiculo,
+        nombre, rut, email, telefono, lugarRetiro, lugarDevolucion, precioDiario, notas, dias, cargos,
+        total: dias * precioDiario + Object.values(cargos).reduce((sum, amount) => sum + amount, 0),
+      },
+    }, { transaction });
+    await enqueueCustomerEmail({
+      kind: 'rental_reservation', entityId: booking.id, userId: actor,
+      dedupeKey: `created:rental_reservation:${booking.id}`,
+      target: { recipient: email, name: nombre, code: rentalCode(booking) },
+      payload: {
+        message: 'Recibimos su solicitud de reserva. El documento adjunto está pendiente de depósito. El vehículo se apartará una vez que Finanzas confirme el depósito. Para coordinarlo, puede responder a este correo.',
+      },
+    }, transaction);
+    return serializeRentalBooking(booking, now);
+  });
+
+export const getRentalBooking = async (id: number): Promise<RentalBooking> => {
+  const booking = await RentalBooking.findByPk(id);
+  if (!booking) throw ApiError.notFound('No se encontró la reserva');
+  return booking;
+};
+
+/** All changes for the same vehicle share a lock with booking and tariff creation. */
+const changeBooking = async (
+  id: number,
+  change: (booking: RentalBooking, vehicle: FleetVehicle | null, transaction: Transaction) => Promise<void>,
+) => {
+  const initial = await getRentalBooking(id);
+  return sequelize.transaction(bookingIsolation, async (transaction) => {
+    const vehicle = await FleetVehicle.findByPk(initial.fleetVehicleId, {
+      transaction, lock: transaction.LOCK.UPDATE,
+    });
+    const booking = await RentalBooking.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!booking) throw ApiError.notFound('No se encontró la reserva');
+    await change(booking, vehicle, transaction);
+    return serializeRentalBooking(booking);
+  });
+};
+
+export const reportRentalDeposit = (id: number, deposito: RentalDeposit) =>
+  changeBooking(id, async (booking, _vehicle, transaction) => {
+    if (rentalState(booking) !== 'pendiente') throw ApiError.conflict('La reserva ya no admite depósitos');
+    if (booking.depositoInformadoAt && !booking.depositoRechazado) {
+      throw ApiError.conflict('Finanzas ya tiene un depósito para revisar');
+    }
+    await booking.update({
+      deposito, depositoInformadoAt: new Date(), depositoRechazado: null, depositoRevisadoPor: null,
+    }, { transaction });
+  });
+
+export const reviewRentalDeposit = (id: number, input: RentalDepositDecision, actor: number) =>
+  changeBooking(id, async (booking, vehicle, transaction) => {
+    const now = new Date();
+    if (rentalState(booking, now) !== 'pendiente' || !booking.depositoInformadoAt || booking.depositoRechazado) {
+      throw ApiError.conflict('La reserva ya no tiene un depósito pendiente de revisión');
+    }
+    if (input.decision === 'rechazar') {
+      await booking.update({ depositoRechazado: input.motivo, depositoRevisadoPor: actor }, { transaction });
+      return;
+    }
+    if (!isNoShow(booking, now)) {
+      if (!isEligible(vehicle)) throw ApiError.conflict('El vehículo ya no está disponible en Flota');
+      await assertAvailability(vehicle.id, booking.retiroAt, booking.devolucionAt, now, transaction, id);
+    }
+    await booking.update({ depositoConfirmadoAt: now, depositoRevisadoPor: actor }, { transaction });
+  });
+
+export const registerRentalReturn = (id: number, input: RentalReturnInput, actor: number) =>
+  changeBooking(id, async (booking, _vehicle, transaction) => {
+    const now = new Date();
+    const state = rentalState(booking, now);
+    if (state === 'devuelto') return;
+    if (state !== 'activo' || !booking.entregadoAt) {
+      throw ApiError.conflict('Solo puedes registrar la devolución de un vehículo entregado.');
+    }
+    const recorded = input.devueltoAt ? new Date(input.devueltoAt) : now;
+    if (recorded > now) throw ApiError.unprocessable('La fecha real de devolución no puede estar en el futuro.');
+    const actual = new Date(Math.floor(recorded.getTime() / 1000) * 1000);
+    if (actual < booking.entregadoAt) throw ApiError.unprocessable('La devolución debe ser posterior a la entrega del vehículo.');
+    const tarifaDiaria = booking.detalle.precioDiario;
+    await booking.update({
+      devueltoAt: actual,
+      cierreDevolucion: {
+        ...getRentalSurcharge(booking.devolucionAt, actual, tarifaDiaria),
+        tarifaDiaria, notas: input.notas, registradoAt: now.toISOString(), registradoPor: actor,
+      },
+    }, { transaction });
+  });
+
+export const changeRentalLifecycle = (id: number, action: 'cancelar' | 'entregar') =>
+  changeBooking(id, async (booking, vehicle, transaction) => {
+    const now = new Date();
+    const state = rentalState(booking, now);
+    if (action === 'cancelar' && !booking.entregadoAt && (state === 'activo' || state === 'pendiente')) {
+      if (booking.depositoInformadoAt && !booking.depositoConfirmadoAt && !booking.depositoRechazado) {
+        throw ApiError.conflict('Finanzas debe revisar el depósito informado antes de cancelar');
+      }
+      await booking.update({ canceladoAt: now }, { transaction });
+      return;
+    }
+    if (action === 'entregar' && state === 'activo' && !booking.entregadoAt) {
+      if (!isEligible(vehicle)) throw ApiError.conflict('El vehículo ya no está disponible en Flota');
+      if (now < booking.retiroAt) throw ApiError.conflict('Aún no llega la hora de retiro pactada');
+      const inUse = await RentalBooking.findOne({
+        where: { fleetVehicleId: vehicle.id, entregadoAt: { [Op.ne]: null }, devueltoAt: null },
+        attributes: ['id'], transaction, lock: transaction.LOCK.UPDATE,
+      });
+      if (inUse) throw ApiError.conflict('El vehículo aún figura entregado en otra reserva');
+      await booking.update({ entregadoAt: now }, { transaction });
+      return;
+    }
+    throw ApiError.conflict('La acción no corresponde al estado actual de la reserva');
+  });

@@ -17,6 +17,8 @@ import { PurchaseItem } from './PurchaseItem.js';
 import { Quotation } from './Quotation.js';
 import { QuotationItem } from './QuotationItem.js';
 import { RefreshToken } from './RefreshToken.js';
+import { RentalBooking, RentalVehicleTariff } from './Rental.js';
+import { RentalContract, RentalDocument } from './RentalContract.js';
 import { Role } from './Role.js';
 import { RolePermission } from './RolePermission.js';
 import { SalesAccessGrant } from './SalesAccessGrant.js';
@@ -77,6 +79,10 @@ export const models = [
   Client,
   Vehicle,
   FleetVehicle,
+  RentalBooking,
+  RentalVehicleTariff,
+  RentalContract,
+  RentalDocument,
   FleetDocument,
   FleetDocumentVersion,
   CatalogItem,

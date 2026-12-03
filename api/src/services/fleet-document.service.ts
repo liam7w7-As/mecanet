@@ -100,7 +100,7 @@ const isWebp = (buffer: Buffer): boolean =>
   buffer.subarray(8, 12).toString('ascii') === 'WEBP' &&
   buffer.readUInt32LE(4) + 8 === buffer.length;
 
-const detectDocumentFile = (buffer: Buffer): DetectedDocument => {
+export const detectDocumentFile = (buffer: Buffer): DetectedDocument => {
   if (isPdf(buffer)) {
     return { mimeType: 'application/pdf', extension: 'pdf' };
   }

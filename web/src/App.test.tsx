@@ -28,11 +28,17 @@ const authenticatedUser = {
 };
 
 const demoPrimaryPaths = ['/dashboard', '/work-orders', '/vehicles', '/purchases'];
-const adminMorePaths = ['/reports', '/work-orders/journal', '/work-orders/daily-report', '/warehouses', '/quotations', '/quotations/dp', '/clients', '/catalog', '/finance', '/users', '/settings'];
+const adminMorePaths = [
+  '/reports', '/work-orders/journal', '/work-orders/daily-report', '/warehouses',
+  '/quotations', '/quotations/dp', '/clients', '/catalog', '/rent-a-car',
+  '/finance', '/users', '/settings',
+];
 const mobileRoleCases: { role: Role; permissions?: PermissionDefinition[]; primary: string[]; more: string[] }[] = [
   { role: 'desarrollador', primary: demoPrimaryPaths, more: adminMorePaths },
   { role: 'admin', primary: demoPrimaryPaths, more: adminMorePaths },
-  { role: 'jefe', primary: demoPrimaryPaths, more: adminMorePaths.filter((path) => path !== '/finance') },
+  { role: 'jefe', primary: demoPrimaryPaths, more: adminMorePaths.filter(
+    (path) => path !== '/finance' && path !== '/rent-a-car',
+  ) },
   { role: 'vendedor', primary: ['/dashboard', '/work-orders', '/vehicles', '/quotations'], more: ['/reports', '/warehouses', '/quotations/dp', '/clients', '/catalog'] },
   { role: 'bodeguero', primary: demoPrimaryPaths, more: ['/reports', '/warehouses', '/quotations', '/quotations/dp', '/clients', '/catalog'] },
   { role: 'finanzas', primary: ['/dashboard', '/vehicles', '/purchases'], more: ['/reports', '/quotations', '/quotations/dp', '/clients', '/catalog', '/finance'] },

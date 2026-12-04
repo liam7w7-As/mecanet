@@ -234,7 +234,7 @@ export const useFinancialAnalytics = (filters: FinancialReportFilters, enabled =
     refetchOnWindowFocus: true,
   });
 
-export const useDailyCashSummary = (fecha: string) =>
+export const useDailyCashSummary = (fecha: string, enabled = true) =>
   useQuery({
     queryKey: financeKeys.day(fecha),
     queryFn: async () => {
@@ -243,7 +243,7 @@ export const useDailyCashSummary = (fecha: string) =>
       });
       return response.data;
     },
-    enabled: /^\d{4}-\d{2}-\d{2}$/.test(fecha),
+    enabled: enabled && /^\d{4}-\d{2}-\d{2}$/.test(fecha),
     staleTime: 15_000,
   });
 
@@ -263,7 +263,7 @@ export const useCloseCashDayMutation = () => {
   });
 };
 
-export const useCashMovements = (fecha: string) =>
+export const useCashMovements = (fecha: string, enabled = true) =>
   useQuery({
     queryKey: financeKeys.movements(fecha),
     queryFn: async () => {
@@ -272,7 +272,7 @@ export const useCashMovements = (fecha: string) =>
       });
       return response.data.items;
     },
-    enabled: /^\d{4}-\d{2}-\d{2}$/.test(fecha),
+    enabled: enabled && /^\d{4}-\d{2}-\d{2}$/.test(fecha),
     staleTime: 15_000,
   });
 

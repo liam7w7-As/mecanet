@@ -38,7 +38,7 @@ import {
   useVoidCashMovementMutation,
 } from '../../hooks/useFinance';
 import { useSalesAccessRecord } from '../../hooks/useSalesAccessRecord';
-import { getApiErrorMessage } from '../../lib/api-error';
+import { getApiErrorMessage, getApiFieldErrors } from '../../lib/api-error';
 import { formatClp, formatDateTime } from '../../lib/formatters';
 import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
@@ -124,8 +124,8 @@ export const FinancePage = () => {
   const createMovementMutation = useCreateCashMovementMutation();
   const voidMovementMutation = useVoidCashMovementMutation();
   const [selectedDate, setSelectedDate] = useState(todayIso());
-  const dailyQuery = useDailyCashSummary(selectedDate);
-  const movementsQuery = useCashMovements(selectedDate);
+  const dailyQuery = useDailyCashSummary(selectedDate, activeTab === 'cash');
+  const movementsQuery = useCashMovements(selectedDate, activeTab === 'cash');
   const [review, setReview] = useState<ReviewState | null>(null);
   useSalesAccessRecord('quotation', review?.payment.quotationId ?? 0, () => setReview(null));
   const [comment, setComment] = useState('');
@@ -304,11 +304,11 @@ export const FinancePage = () => {
         <h1>Finanzas y Contabilidad</h1>
         <p>Cobranza, caja y análisis ejecutivo</p>
       </header>
-      {(summaryQuery.isError || dailyQuery.isError || movementsQuery.isError) && (
+      {summaryQuery.isError && (
         <div className="finance-alert" role="alert">
           <AlertCircle aria-hidden="true" />
           {getApiErrorMessage(
-            summaryQuery.error ?? dailyQuery.error ?? movementsQuery.error,
+            summaryQuery.error,
             'No fue posible cargar el panel financiero.',
           )}
         </div>
@@ -604,7 +604,13 @@ export const FinancePage = () => {
                 )}
               </div>
             </div>
-            {dailyQuery.isPending ? (
+            {dailyQuery.isError ? (
+              <div className="finance-alert m-4" role="alert">
+                <AlertCircle aria-hidden="true" />
+                {getApiFieldErrors(dailyQuery.error).fecha ??
+                  getApiErrorMessage(dailyQuery.error, 'No fue posible cargar el arqueo.')}
+              </div>
+            ) : dailyQuery.isPending ? (
               <div className="flex min-h-36 items-center justify-center">
                 <LoaderCircle
                   className="h-6 w-6 animate-spin text-brand-primaryInk"
@@ -781,8 +787,8 @@ export const FinancePage = () => {
                   <LoaderCircle className="animate-spin" aria-label="Cargando movimientos" />
                 </div>
               ) : movementsQuery.isError ? (
-                <div className="finance-alert">
-                  {getApiErrorMessage(
+                <div className="finance-alert" role="alert">
+                  {getApiFieldErrors(movementsQuery.error).fecha ?? getApiErrorMessage(
                     movementsQuery.error,
                     'No se pudieron cargar los movimientos.',
                   )}

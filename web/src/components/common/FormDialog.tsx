@@ -21,6 +21,7 @@ interface Props {
   className?: string;
   headerIcon?: ReactNode;
   headerVariant?: 'plain' | 'brand';
+  scrollBody?: boolean;
   submitDisabled?: boolean;
   hideSubmit?: boolean;
   statusText?: ReactNode;
@@ -44,6 +45,8 @@ export default function FormDialog(props: Props) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [props.dirty, props.pending]);
 
+  const fields = <fieldset className="reception-edit-body" disabled={props.pending}>{props.children}</fieldset>;
+
   return createPortal(<div className={`reception-edit-overlay ${props.headerVariant ? 'reference-modal-overlay' : ''}`}>
     <button type="button" className="reception-edit-backdrop" onClick={requestClose}
       disabled={props.pending} aria-label={`Cerrar ${props.title.toLowerCase()}`} tabIndex={-1} />
@@ -55,7 +58,7 @@ export default function FormDialog(props: Props) {
         <button type="button" onClick={requestClose} disabled={props.pending} aria-label="Cerrar"><X aria-hidden="true" /></button>
       </header>}
       <form onSubmit={(event) => { if (props.pending || props.submitDisabled) event.preventDefault(); else props.onSubmit(event); }}>
-        <fieldset className="reception-edit-body" disabled={props.pending}>{props.children}</fieldset>
+        {props.scrollBody ? <div className="reception-edit-scroll">{fields}</div> : fields}
           <footer className="reception-edit-footer">
             {confirmLeave && <div role="alertdialog" aria-label="Descartar edición" className="reception-discard">
               <p>Hay cambios sin guardar.</p>

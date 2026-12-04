@@ -82,7 +82,7 @@ export default function ReservationForm({ vehicles, onClose }: {
   };
   return (
     <FormDialog id="rental-create" title="Nueva reserva" code="Rent a Car" headerVariant="brand"
-      headerIcon={<CalendarPlus aria-hidden="true" />} dirty={dirty} pending={mutation.isPending}
+      headerIcon={<CalendarPlus aria-hidden="true" />} dirty={dirty} pending={mutation.isPending} scrollBody
       onClose={onClose} onSubmit={submit} submitLabel="Guardar reserva" submitDisabled={!tariff}>
       <div className="grid gap-5 p-4 sm:p-6" onChange={() => setDirty(true)}>
         {error && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800" role="alert">{error}</p>}

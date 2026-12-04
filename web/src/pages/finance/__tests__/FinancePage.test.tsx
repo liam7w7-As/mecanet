@@ -317,6 +317,41 @@ describe('FinancePage', () => {
     expect(api.get).not.toHaveBeenCalledWith('/finance/analytics', expect.anything());
   });
 
+  it('consulta Caja solo en su pestaña y muestra el motivo de una fecha rechazada', async () => {
+    const baseGet = vi.mocked(api.get).getMockImplementation()!;
+    const dateError = Object.assign(new Error('Request failed'), {
+      isAxiosError: true,
+      response: {
+        data: {
+          error: {
+            message: 'Error de validación',
+            details: [{ field: 'fecha', message: 'No se puede operar sobre una fecha futura' }],
+          },
+        },
+      },
+    });
+    vi.mocked(api.get).mockImplementation((url, config) => {
+      if (url === '/finance/rental-deposits') {
+        return Promise.resolve({ data: { items: [], total: 0, page: 1, pageSize: 20, totalPages: 0 } } as AxiosResponse);
+      }
+      return url === '/finance/day' ? Promise.reject(dateError) : baseGet(url, config);
+    });
+
+    renderPage('/finance?tab=rental-deposits');
+    expect(await screen.findByText('No hay depósitos por verificar')).toBeInTheDocument();
+    await screen.findByText('$1.450.000');
+    expect(api.get).not.toHaveBeenCalledWith('/finance/day', expect.anything());
+    expect(api.get).not.toHaveBeenCalledWith('/finance/movements', expect.anything());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Caja' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se puede operar sobre una fecha futura');
+    expect(api.get).toHaveBeenCalledWith('/finance/movements', expect.anything());
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Depósitos Rent a Car' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('permite confirmar una transferencia pendiente', async () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Aprobar' }));

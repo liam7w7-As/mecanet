@@ -31,13 +31,15 @@ const demoPrimaryPaths = ['/dashboard', '/work-orders', '/vehicles', '/purchases
 const adminMorePaths = [
   '/reports', '/work-orders/journal', '/work-orders/daily-report', '/warehouses',
   '/quotations', '/quotations/dp', '/clients', '/catalog', '/rent-a-car',
+  '/rent-a-car/quotations', '/rent-a-car/vehicles', '/rent-a-car/contracts', '/rent-a-car/tariffs',
+  '/rent-a-car/documents', '/rent-a-car/calendar', '/rent-a-car/settings',
   '/finance', '/users', '/settings',
 ];
 const mobileRoleCases: { role: Role; permissions?: PermissionDefinition[]; primary: string[]; more: string[] }[] = [
   { role: 'desarrollador', primary: demoPrimaryPaths, more: adminMorePaths },
   { role: 'admin', primary: demoPrimaryPaths, more: adminMorePaths },
   { role: 'jefe', primary: demoPrimaryPaths, more: adminMorePaths.filter(
-    (path) => path !== '/finance' && path !== '/rent-a-car',
+    (path) => path !== '/finance' && !path.startsWith('/rent-a-car'),
   ) },
   { role: 'vendedor', primary: ['/dashboard', '/work-orders', '/vehicles', '/quotations'], more: ['/reports', '/warehouses', '/quotations/dp', '/clients', '/catalog'] },
   { role: 'bodeguero', primary: demoPrimaryPaths, more: ['/reports', '/warehouses', '/quotations', '/quotations/dp', '/clients', '/catalog'] },
@@ -333,7 +335,7 @@ describe('App routing and authentication', () => {
     renderRoute('/forbidden');
     const navigation = within(screen.getByRole('navigation', { name: 'Navegación principal' }));
     expect(navigation.getByRole('link', { name: first })).toBeInTheDocument();
-    expect(navigation.getByRole('link', { name: second })).toBeInTheDocument();
+    expect(navigation.getAllByRole('link', { name: second })).toHaveLength(second === 'Configuración' ? 2 : 1);
   });
 
   it.each(['desarrollador', 'admin', 'jefe', 'mecanico'] as const)('ofrece Registro diario al rol %s', (role) => {
@@ -416,7 +418,8 @@ describe('App routing and authentication', () => {
     fireEvent.click(tabs.getByRole('button', { name: 'Abrir todas las secciones' }));
     expect(screen.getByRole('link', { name: path.endsWith('/journal') ? 'Registro diario' : 'Reporte diario' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Almacenes' })).toHaveAttribute('href', '/warehouses');
-    expect(screen.getByRole('link', { name: 'Configuración' })).toHaveAttribute('href', '/settings');
+    expect(screen.getAllByRole('link', { name: 'Configuración' }).map((link) => link.getAttribute('href')))
+      .toEqual(['/rent-a-car/settings', '/settings']);
   });
 
   it('conserva los contadores y sus valores completos en el rail y en ambas superficies móviles', async () => {
@@ -428,8 +431,11 @@ describe('App routing and authentication', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Plegar navegación' }));
     const rail = within(screen.getByRole('navigation', { name: 'Navegación principal' }));
     await waitFor(() => expect(rail.getByRole('link', { name: 'Almacenes' })).toHaveAccessibleDescription('11 pendientes'));
-    expect(rail.getByRole('link', { name: 'Cotizaciones' })).toHaveAccessibleDescription('107 pendientes');
-    expect(within(rail.getByRole('link', { name: 'Cotizaciones' })).getByText('99+')).toBeInTheDocument();
+    const quotationLinks = rail.getAllByRole('link', { name: 'Cotizaciones' });
+    expect(quotationLinks.map((link) => link.getAttribute('href'))).toEqual(['/quotations', '/rent-a-car/quotations']);
+    expect(quotationLinks[0]).toHaveAccessibleDescription('107 pendientes');
+    expect(within(quotationLinks[0]).getByText('99+')).toBeInTheDocument();
+    expect(within(quotationLinks[1]).queryByText('99+')).not.toBeInTheDocument();
     const account = within(screen.getByRole('group', { name: 'Cuenta y aplicación' }));
     expect(account.getByRole('button', { name: 'Menú de usuario' })).toBeInTheDocument();
     expect(account.getByRole('button', { name: 'Cómo instalar UNITHOR' })).toBeInTheDocument();
@@ -443,7 +449,10 @@ describe('App routing and authentication', () => {
     fireEvent.click(tabs.getByRole('button', { name: 'Abrir todas las secciones' }));
     const sheet = within(screen.getByRole('dialog', { name: 'Más opciones' }));
     await waitFor(() => expect(sheet.getByRole('link', { name: 'Almacenes' })).toHaveAccessibleDescription('11 pendientes'));
-    expect(sheet.getByRole('link', { name: 'Cotizaciones' })).toHaveAccessibleDescription('107 pendientes');
+    const commercial = within(sheet.getByRole('region', { name: 'Comercial' }));
+    expect(commercial.getByRole('link', { name: 'Cotizaciones' })).toHaveAccessibleDescription('107 pendientes');
+    expect(within(sheet.getByRole('region', { name: 'Rent a Car' })).getByRole('link', { name: 'Cotizaciones' }))
+      .toHaveAttribute('href', '/rent-a-car/quotations');
     expect(sheet.getByRole('link', { name: 'Finanzas / Contabilidad' })).toHaveAccessibleDescription('1 pendientes');
   });
 

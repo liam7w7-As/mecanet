@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useModalOverlay } from '../../../hooks/useModalOverlay';
 import * as pwaUpdates from '../../../lib/pwa-updates';
 import { usePwaUpdateStore } from '../../../stores/pwa-update.store';
 import PwaReloadPrompt from '../PwaReloadPrompt';
@@ -30,6 +31,27 @@ function Workspace() {
   return <><label>Notas OT/COT<textarea value={notes} onChange={(event) => setNotes(event.target.value)} /></label><PwaReloadPrompt /></>;
 }
 
+function DraftDialog({ title, onClose, children }: { title: string; onClose: () => void; children?: React.ReactNode }) {
+  const ref = useModalOverlay({ isOpen: true, onClose });
+  return <section ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+    <button type="button" onClick={onClose}>Cerrar {title}</button>{children}
+  </section>;
+}
+
+function ModalWorkspace() {
+  const [parent, setParent] = useState(false);
+  const [child, setChild] = useState(false);
+  return <>
+    <button type="button" onClick={() => setParent(true)}>Abrir formulario</button>
+    {parent && <DraftDialog title="Contrato" onClose={() => setParent(false)}>
+      <textarea aria-label="Borrador del contrato" defaultValue="Conservar mi trabajo" />
+      <button type="button" onClick={() => setChild(true)}>Abrir acta</button>
+      {child && <DraftDialog title="Acta" onClose={() => setChild(false)} />}
+    </DraftDialog>}
+    <PwaReloadPrompt />
+  </>;
+}
+
 describe('PWA updates with open drafts', () => {
   beforeEach(() => {
     sw.needRefresh = true;
@@ -48,6 +70,41 @@ describe('PWA updates with open drafts', () => {
     act(() => sw.options.onRegisteredSW?.('/sw.js', registration as unknown as ServiceWorkerRegistration));
     return { registration, waiting };
   };
+
+  it('reserva los controles al formulario y vuelve a mostrar la actualización al cerrar el último modal', async () => {
+    render(<ModalWorkspace />);
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir formulario' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Aviso de actualización de UNITHOR' })).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir acta' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar Acta' }));
+    expect(screen.getByLabelText('Borrador del contrato')).toHaveValue('Conservar mi trabajo');
+    expect(screen.queryByRole('region', { name: 'Aviso de actualización de UNITHOR' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar Contrato' }));
+    expect(await screen.findByRole('button', { name: 'Actualizar ahora' })).toBeInTheDocument();
+    expect(sw.update).not.toHaveBeenCalled();
+  });
+
+  it('retiene un aviso que llega durante una captura sin cubrirla ni recargarla', async () => {
+    sw.needRefresh = false;
+    render(<ModalWorkspace />);
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir formulario' }));
+    act(() => { sw.options.onNeedReload?.(); });
+    expect(screen.getByLabelText('Borrador del contrato')).toHaveValue('Conservar mi trabajo');
+    expect(screen.queryByText('Nueva versión disponible')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar Contrato' }));
+    expect(await screen.findByText('Nueva versión disponible')).toBeInTheDocument();
+    expect(sw.update).not.toHaveBeenCalled();
+  });
+
+  it('pide nuevamente la confirmación de recarga después de abrir un formulario', async () => {
+    render(<ModalWorkspace />);
+    fireEvent.click(screen.getByRole('button', { name: 'Actualizar ahora' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir formulario' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Actualizar y recargar' })).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar Contrato' }));
+    expect(await screen.findByRole('button', { name: 'Actualizar ahora' })).toBeInTheDocument();
+    expect(sw.update).not.toHaveBeenCalled();
+  });
 
   it('completes a confirmed reload when activation does not claim the current page', async () => {
     const reload = vi.spyOn(pwaUpdates, 'reloadPwaPage').mockImplementation(() => {});

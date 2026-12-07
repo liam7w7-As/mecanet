@@ -95,6 +95,34 @@ export const APP_ROUTES = {
     path: '/rent-a-car',
     requiredAnyPermission: [{ modulo: 'rent_a_car', accion: 'read' }],
   },
+  rentACarQuotations: {
+    path: '/rent-a-car/quotations',
+    requiredAnyPermission: [{ modulo: 'rent_a_car', accion: 'read' }],
+  },
+  rentACarVehicles: {
+    path: '/rent-a-car/vehicles',
+    requiredAnyPermission: [{ modulo: 'rent_a_car', accion: 'read' }],
+  },
+  rentACarContracts: {
+    path: '/rent-a-car/contracts',
+    requiredAnyPermission: [{ modulo: 'rent_a_car', accion: 'read' }],
+  },
+  rentACarTariffs: {
+    path: '/rent-a-car/tariffs',
+    requiredAnyPermission: [{ modulo: 'rent_a_car', accion: 'read' }],
+  },
+  rentACarDocuments: {
+    path: '/rent-a-car/documents',
+    requiredAnyPermission: [{ modulo: 'rent_a_car', accion: 'read' }],
+  },
+  rentACarCalendar: {
+    path: '/rent-a-car/calendar',
+    requiredAnyPermission: [{ modulo: 'rent_a_car', accion: 'read' }],
+  },
+  rentACarSettings: {
+    path: '/rent-a-car/settings',
+    requiredAnyPermission: [{ modulo: 'rent_a_car', accion: 'read' }],
+  },
   reports: {
     path: '/reports',
     requiredAnyPermission: [

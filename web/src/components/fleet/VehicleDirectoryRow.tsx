@@ -29,7 +29,7 @@ interface Props {
   onDelete?: () => void;
 }
 
-/** The summary expands locally; the explicit record action opens the existing modal. */
+/** The summary expands locally; embedded controls keep their own interaction. */
 export default function VehicleDirectoryRow({ number, plate, fotoUrl, privateSubline, name, reference, owner, ownerLabel, facts, status, alerts, detailFacts, tone, open, onOpenChange, onOpen, onEdit, onDelete }: Props) {
   const controlled = open !== undefined && onOpenChange !== undefined;
   const displayPlate = formatChilePatente(plate);
@@ -40,7 +40,11 @@ export default function VehicleDirectoryRow({ number, plate, fotoUrl, privateSub
         <summary
           className="vehicle-directory-summary"
           aria-label={`Desplegar resumen de ${displayPlate}`}
-          onClick={controlled ? (event) => { event.preventDefault(); onOpenChange(!open); } : undefined}
+          onClick={controlled ? (event) => {
+            if ((event.target as HTMLElement).closest('.fleet-status-control')) return;
+            event.preventDefault();
+            onOpenChange(!open);
+          } : undefined}
         >
           <span className="vehicle-directory-number">#{number}</span>
           <span className="vehicle-directory-symbol" aria-hidden="true">

@@ -9,6 +9,7 @@ import {
 } from './customer-document-pdf.service.js';
 import { setEmailQueueWakeup } from './customer-email-queue.service.js';
 import { buildRentalPdf } from './rental-pdf.service.js';
+import { loadRentalResourceAttachments } from './rental-resource.service.js';
 import { sequelize } from '../config/database.js';
 import { env } from '../config/env.js';
 import { CustomerEmail } from '../models/CustomerEmail.js';
@@ -23,6 +24,16 @@ import type { Transporter } from 'nodemailer';
 import type SMTPTransport from 'nodemailer/lib/smtp-transport/index.js';
 
 let transport: Transporter<SMTPTransport.SentMessageInfo> | undefined;
+const rentalActAttachments = async (email: CustomerEmail, reservationId: number) => {
+  const reference = email.payload.rentalAct;
+  if (!reference) return [];
+  const { getRentalAct } = await import('./rental-act.service.js');
+  const act = await getRentalAct(reservationId, reference.stage);
+  if (act.estado !== 'confirmada' || act.revision !== reference.revision)
+    throw Object.assign(new Error('Rental act is not ready'), { code: 'RENTAL_ACT_NOT_READY' });
+  const { buildRentalActPdf } = await import('./rental-act-pdf.service.js');
+  return [await buildRentalActPdf(reservationId, reference.stage)];
+};
 const getTransport = () => {
   transport ??= nodemailer.createTransport({
     host: env.SMTP_HOST,
@@ -151,7 +162,11 @@ export const processCustomerEmailQueue = async (maxJobs = 10): Promise<number> =
       }
       if (!email.recipient)
         throw Object.assign(new Error('Missing recipient'), { code: 'MISSING_RECIPIENT' });
-      const attachments = rental ? [await buildRentalPdf(rental, 'pendiente')] :
+      const attachments = rental ? [
+        await buildRentalPdf(rental, email.payload.rentalState ?? 'pendiente'),
+          ...await rentalActAttachments(email, rental.id),
+        ...await loadRentalResourceAttachments(email.payload.rentalResources ?? []),
+      ] :
         email.category === 'document' ? await loadCustomerDocumentAttachments(email) : [];
       // Leave room for MIME/base64 overhead under Gmail's attachment limit.
       if (attachments.reduce((sum, file) => sum + file.content.length, 0) > 18 * 1024 * 1024) {

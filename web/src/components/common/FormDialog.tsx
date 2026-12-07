@@ -58,7 +58,11 @@ export default function FormDialog(props: Props) {
         <button type="button" onClick={requestClose} disabled={props.pending} aria-label="Cerrar"><X aria-hidden="true" /></button>
       </header>}
       <form onSubmit={(event) => { if (props.pending || props.submitDisabled) event.preventDefault(); else props.onSubmit(event); }}>
-        {props.scrollBody ? <div className="reception-edit-scroll">{fields}</div> : fields}
+        {props.scrollBody ? (
+          <div className="reception-edit-scroll" role="region" aria-label={`Contenido de ${props.title}`} tabIndex={0}>
+            {fields}
+          </div>
+        ) : fields}
           <footer className="reception-edit-footer">
             {confirmLeave && <div role="alertdialog" aria-label="Descartar edición" className="reception-discard">
               <p>Hay cambios sin guardar.</p>

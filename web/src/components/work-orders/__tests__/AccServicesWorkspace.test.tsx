@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -41,7 +41,7 @@ function Harness({ initial = [], readOnly = false }: { initial?: EditableWorkOrd
 async function mount(initial: EditableWorkOrderItem[] = [], readOnly = false) {
   render(<Harness initial={initial} readOnly={readOnly} />);
   fireEvent.click(within(screen.getByRole('group', { name: 'Tipo de catálogo' })).getByRole('button', { name: 'ACC' }));
-  await screen.findByRole('button', { name: `Configurar ${oil.nombre}` });
+  await waitFor(() => expect(screen.getByLabelText('Resultados del catálogo')).toHaveAttribute('aria-busy', 'false'));
 }
 async function prepareOil() {
   fireEvent.click(await screen.findByRole('button', { name: `Configurar ${oil.nombre}` }));
@@ -84,7 +84,8 @@ describe('ACC in the step 5 workspace', () => {
     expect(card.getByTestId('item-subtotal-0')).toHaveTextContent('$40.000');
     expect(screen.getByTestId('acc-total')).toHaveTextContent('$47.600');
     expect(screen.queryByLabelText('Tipo de descuento general')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: `Editar ${oil.nombre}` })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: `Configurar ${oil.nombre}` })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `Editar ${oil.nombre}` })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Preparar repuesto ACC' })).not.toBeInTheDocument();
   });
 
@@ -111,8 +112,7 @@ describe('ACC in the step 5 workspace', () => {
     expect(items()[0].descuentoTipo ?? null).toBeNull();
     expect(Number(items()[0].descuentoValor ?? 0)).toBe(0);
     expect(screen.getByTestId('acc-total')).toHaveTextContent('$47.600');
-    // An added catalogue result reopens its editor; it never toggles removal.
-    fireEvent.click(screen.getByRole('button', { name: `Editar ${oil.nombre}` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Editar repuesto ACC 1' }));
     expect(items()).toHaveLength(1);
     expect(screen.getByLabelText('Cantidad ACC')).toHaveValue(2);
   });
@@ -150,9 +150,11 @@ describe('ACC in the step 5 workspace', () => {
     expect(screen.getByTestId('acc-total')).toHaveTextContent('$21.420');
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar ítem 1' }));
     expect(items()).toEqual([]);
+    expect(screen.getByRole('button', { name: `Configurar ${oil.nombre}` })).toBeVisible();
     expect(screen.getByLabelText('Descuento general en porcentaje')).toHaveValue(10);
     fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
     expect(items()).toEqual([original]);
+    expect(screen.queryByRole('button', { name: `Configurar ${oil.nombre}` })).not.toBeInTheDocument();
     expect(screen.getByTestId('acc-total')).toHaveTextContent('$21.420');
   });
 
@@ -199,11 +201,12 @@ describe('ACC in the step 5 workspace', () => {
   });
 
   it('retains historical discounts, IDs and operational metadata when editing read-only prices', async () => {
-    const original: EditableWorkOrderItem = { ...createEmptyWorkOrderItem(), id: 88, key: 'existing-acc-88', catalogItemId: null,
+    const original: EditableWorkOrderItem = { ...createEmptyWorkOrderItem(), id: 88, key: 'existing-acc-88', catalogItemId: oil.id,
       descripcion: 'Repuesto histórico', division: 'ACC', subtipo: 'a_pedido', tipoLinea: 'parte', esAPedido: true,
       cantidad: '2', precioUnitario: '12500', descuentoTipo: 'fijo', descuentoValor: '5000',
       estadoOperativo: 'en_proceso', notasOperativas: 'Nota a conservar' };
     await mount([original], true);
+    expect(screen.queryByRole('button', { name: `Configurar ${oil.nombre}` })).not.toBeInTheDocument();
     expect(screen.getByTestId('item-subtotal-0')).toHaveTextContent('$20.000');
     expect(screen.getByTestId('acc-total')).toHaveTextContent('$23.800');
     const summary = screen.getByRole('region', { name: 'Resumen de importes' });
@@ -227,7 +230,9 @@ describe('ACC in the step 5 workspace', () => {
     fireEvent.change(screen.getByLabelText('Cantidad ACC'), { target: { value: '4' } });
     fireEvent.change(screen.getByLabelText('Buscar en catálogo por nombre o código'), { target: { value: 'aceite' } });
     expect(screen.queryByRole('region', { name: 'Preparar repuesto ACC' })).not.toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: `Editar ${oil.nombre}` })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/catalog', expect.objectContaining({ params: expect.objectContaining({ search: 'aceite' }) })));
+    expect(screen.queryByRole('button', { name: `Configurar ${oil.nombre}` })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `Editar ${oil.nombre}` })).not.toBeInTheDocument();
     expect(items()).toEqual([original]);
     expect(screen.getByTestId('acc-total')).toHaveTextContent('$11.900');
   });

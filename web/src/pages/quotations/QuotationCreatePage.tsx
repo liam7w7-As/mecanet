@@ -1,11 +1,10 @@
 import { calculateQuotationPricing, createQuotationSchema, getQuotationTaxBreakdown, QUOTATION_PAYMENT_LABELS } from '@unithor/shared';
-import { AlertCircle, ArrowLeft, CheckCircle2, LoaderCircle, Plus, ReceiptText, Save, UserRound } from 'lucide-react';
+import { ArrowLeft, Car, ChevronLeft, ChevronRight, LoaderCircle, Plus, ReceiptText, Save, UserRound } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 
-import { AnimateIcon } from '../../components/animate-ui';
 import ClientFormModal from '../../components/clients/ClientFormModal';
 import FormRecoveryBanner from '../../components/common/FormRecoveryBanner';
 import ModalHeader from '../../components/common/ModalHeader';
@@ -13,21 +12,28 @@ import QuickVehicleSearch from '../../components/common/QuickVehicleSearch';
 import SavingOverlay from '../../components/common/SavingOverlay';
 import QuotationCommercialFields, { createCommercialDraft } from '../../components/quotations/QuotationCommercialFields';
 import QuotationDiscountSummary from '../../components/quotations/QuotationDiscountSummary';
-import WorkOrderItemsEditor, { createEmptyWorkOrderItem } from '../../components/work-orders/WorkOrderItemsEditor';
+import VehicleFormModal from '../../components/vehicles/VehicleFormModal';
+import WorkOrderItemsEditor from '../../components/work-orders/WorkOrderItemsEditor';
 import { useFormRecovery } from '../../hooks/useFormRecovery';
 import { useModalOverlay } from '../../hooks/useModalOverlay';
 import { useCreateQuotationMutation } from '../../hooks/useQuotations';
+import { useVehicle } from '../../hooks/useVehicles';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { getFieldErrors } from '../../lib/form-errors';
 import { quotationRecoverySchema } from '../../lib/form-recovery.schemas';
 import { formatClp } from '../../lib/formatters';
+import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
 
 import type { CommercialDraft } from '../../components/quotations/QuotationCommercialFields';
 import type { EditableWorkOrderItem } from '../../components/work-orders/WorkOrderItemsEditor';
 import type { QuotationRecovery } from '../../lib/form-recovery.schemas';
-import type { QuickSearchClient } from '../../types/entities';
+import type { QuickSearchClient, QuickSearchVehicle } from '../../types/entities';
 import type { CreateQuotationInput } from '@unithor/shared';
+
+import './quotation-reception.css';
+
+const quotationSteps = ['Cliente', 'Vehículo', 'Servicios'] as const;
 
 const QuotationCreateForm = () => {
   const navigate = useNavigate();
@@ -42,20 +48,29 @@ const QuotationCreateForm = () => {
     return () => { mounted.current = false; window.removeEventListener('beforeunload', warn); };
   }, []);
   const [client, setClient] = useState<Pick<QuickSearchClient, 'id' | 'nombre' | 'rut'> | null>(null);
+  const [activeStep, setActiveStep] = useState<0 | 1 | 2>(0);
+  const [vehicle, setVehicle] = useState<QuickSearchVehicle | null>(null);
+  const [showVehicleModal, setShowVehicleModal] = useState(false);
+  const vehicleQuery = useVehicle(vehicle?.id ?? null);
   const [showClientModal, setShowClientModal] = useState(false);
   const [notas, setNotas] = useState('');
   const [commercial, setCommercial] = useState(() => createCommercialDraft());
-  const [items, setItems] = useState<EditableWorkOrderItem[]>([createEmptyWorkOrderItem()]);
+  const [items, setItems] = useState<EditableWorkOrderItem[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmData, setConfirmData] = useState<CreateQuotationInput | null>(null);
-  const userId = useAuthStore((state) => state.user?.id);
-  const draftValue = useMemo(() => ({ client, notas, commercial, items, createdQuotationId: null }), [client, notas, commercial, items]);
+  const user = useAuthStore((state) => state.user);
+  const userId = user?.id;
+  const canCreateClient = Boolean(user && hasUserPermission(user, 'comercial', 'create'));
+  const canCreateVehicle = Boolean(user && (hasUserPermission(user, 'taller', 'create') || hasUserPermission(user, 'comercial', 'create')));
+  const draftValue = useMemo(() => ({ activeStep, vehicle, client, notas, commercial, items, createdQuotationId: null }), [activeStep, vehicle, client, notas, commercial, items]);
   const recovery = useFormRecovery<QuotationRecovery>({
     userId, form: 'quotation:new', schema: quotationRecoverySchema, value: draftValue, paused: submissionInFlight.current,
-    hasContent: Boolean(client || notas || items.some((item) => item.descripcion || item.catalogItemId) || JSON.stringify(commercial) !== JSON.stringify(createCommercialDraft())),
+    hasContent: Boolean(client || vehicle || notas || items.some((item) => item.descripcion || item.catalogItemId) || JSON.stringify(commercial) !== JSON.stringify(createCommercialDraft())),
     onRestore: (draft): void => {
       if (draft.createdQuotationId) { void recovery.clear(); navigate('/quotations/' + draft.createdQuotationId); return; }
       setClient(draft.client); setNotas(draft.notas); setCommercial(draft.commercial); setItems(draft.items.map((item) => ({ ...item, key: "recovered-" + crypto.randomUUID() })));
+      setVehicle(draft.vehicle ?? null);
+      setActiveStep(draft.client ? draft.activeStep ?? 2 : 0);
     },
   });
 
@@ -63,18 +78,48 @@ const QuotationCreateForm = () => {
     if (!createMutation.isPending) setConfirmData(null);
   };
 
+  const matchesDpVehicle = (candidate: { dpBodyTypeId?: string | null; dpSizeId?: string | null } | null): boolean =>
+    items.every((item) => {
+      const selection = item.dpPricing ?? item.dpPricingSnapshot?.selection;
+      return !selection || (selection.bodyTypeId === candidate?.dpBodyTypeId && selection.sizeId === candidate?.dpSizeId);
+    });
+
+  const selectVehicle = (candidate: QuickSearchVehicle | null): void => {
+    if (!matchesDpVehicle(candidate)) {
+      setErrors({ _form: 'Los trabajos D&P corresponden a otra carrocería o tamaño. Quita esos trabajos antes de cambiar el vehículo.' });
+      return;
+    }
+    setVehicle(candidate);
+    setErrors({});
+  };
+
+  const goStep = (step: 0 | 1 | 2): void => {
+    if (createMutation.isPending || !recovery.ready) return;
+    if (step > 0 && !client) {
+      setErrors({ _form: 'Seleccione un cliente para emitir la cotización.' });
+      return;
+    }
+    setActiveStep(step);
+    setErrors({});
+  };
+
   const submit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     createMutation.reset();
     if (!recovery.ready || createMutation.isPending) return;
     if (!client) {
+      setActiveStep(0);
       setErrors({ _form: 'Seleccione un cliente para emitir la cotización.' });
+      return;
+    }
+    if (!matchesDpVehicle(vehicleQuery.data ?? vehicle)) {
+      setErrors({ _form: 'Revisa el vehículo de los trabajos D&P: la carrocería y el tamaño deben coincidir con lo cotizado.' });
       return;
     }
     const result = createQuotationSchema.safeParse({
       ...commercial,
       clientId: client.id,
-      vehicleId: null,
+      vehicleId: vehicle?.id ?? null,
       notas,
       items: items.map((item) => ({
         catalogItemId: item.catalogItemId,
@@ -123,100 +168,112 @@ const QuotationCreateForm = () => {
     })();
   };
 
+
   return (
-    <div className="commercial-create-page min-w-0 space-y-5" aria-busy={createMutation.isPending}>
+    <div className="reception-page reception-create-page quotation-reception-page space-y-4" data-form-active="true" aria-busy={createMutation.isPending}>
       {createMutation.isPending && <SavingOverlay message="Guardando cotización…" detail="El correo se preparará automáticamente después de guardar." />}
-      <header className="commercial-create-heading flex items-start gap-3">
-        <Link to="/quotations" className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-brand-line bg-white text-brand-muted transition-colors hover:bg-brand-pale" aria-label="Volver a cotizaciones">
-          <AnimateIcon variant="slide-left" animateOnHover>
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          </AnimateIcon>
+      <header className="reception-page-heading flex items-center gap-3">
+        <Link to="/quotations" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-brand-muted" aria-label="Volver a cotizaciones">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         </Link>
-        <div>
-          <p className="text-sm font-medium text-brand-muted">Cliente, servicios y revisión</p>
-          <h1 className="mt-1 text-2xl font-bold text-brand-primaryInk sm:text-3xl">Nueva Cotización</h1>
-        </div>
+        <h1 className="text-2xl font-bold text-brand-primaryInk">Nueva cotización</h1>
       </header>
       <FormRecoveryBanner candidateAt={recovery.candidate?.updatedAt ?? null} ready={recovery.ready} saving={recovery.saving} savedAt={recovery.savedAt} error={recovery.error} onRecover={recovery.recover} onDiscard={() => void recovery.discard()} onRetry={() => void recovery.retry()} />
-      <form onSubmit={submit} className="commercial-create-form overflow-hidden rounded-lg border border-brand-line bg-white shadow-sm">
+      <form onSubmit={(event) => {
+        if (activeStep < 2) { event.preventDefault(); goStep(activeStep === 0 ? 1 : 2); }
+        else submit(event);
+      }} className="reception-form bg-white">
         <fieldset disabled={!recovery.ready || createMutation.isPending} className="min-w-0">
-        <ol className="commercial-form-stages" aria-label="Etapas de cotización">
-          <li data-complete={Boolean(client)} aria-current={!client ? 'step' : undefined}><span aria-hidden="true">{client ? <CheckCircle2 /> : '1'}</span>Cliente</li>
-          <li aria-current={client ? 'step' : undefined}><span aria-hidden="true">2</span>Servicios</li>
-          <li><span aria-hidden="true">3</span>Revisión</li>
-        </ol>
-        <div className="commercial-create-scroll">
-        <section className="commercial-customer p-5 sm:p-6">
-          <div className="commercial-customer-heading"><h2 className="quotation-section-title font-bold text-brand-primaryInk"><UserRound aria-hidden="true" />Cliente</h2><span>Destinatario de la cotización</span></div>
-          <div className="commercial-client-picker mt-3 flex max-w-2xl items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <QuickVehicleSearch
-                mode="clients"
-                allowCreateClient
-                placeholder="Buscar cliente por nombre, RUT o teléfono"
-                onSelectClient={(selectedClient) => {
-                  setClient(selectedClient);
-                  setErrors({});
-                }}
-              />
+          <nav className="reception-navigation" aria-label="Etapas de cotización">
+            <ol data-active-step={activeStep}>
+              {quotationSteps.map((label, index) => (
+                <li key={label}>
+                  <button type="button" aria-label={`${index + 1}. ${label}`}
+                    aria-current={activeStep === index ? 'step' : undefined} data-complete={index < activeStep}
+                    onClick={() => goStep(index as 0 | 1 | 2)}>
+                    <span className="reception-step-icon" aria-hidden="true">{index + 1}</span>
+                    <span className="reception-step-label"><strong data-short-label={label}>{label}</strong></span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </nav>
+          <div className="reception-workspace">
+            <div className="reception-step-content">
+              {activeStep === 0 && <section className="quotation-reception-client rounded-2xl bg-white p-4 sm:p-5">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="flex items-center gap-2 font-bold text-brand-primaryInk"><UserRound className="h-5 w-5" aria-hidden="true" />Cliente</h2>
+                  {canCreateClient && <button type="button" onClick={() => setShowClientModal(true)} className="reception-secondary-button">
+                    <Plus className="h-4 w-4" aria-hidden="true" /> Nuevo cliente
+                  </button>}
+                </div>
+                <QuickVehicleSearch mode="clients" allowCreateClient={canCreateClient}
+                  placeholder="Buscar cliente por nombre, RUT o teléfono"
+                  onSelectClient={(selectedClient) => { setClient(selectedClient); setErrors({}); }} />
+                {client && <div className="mt-4 flex items-start justify-between gap-3 rounded-xl border border-brand-line bg-brand-pale p-4" role="status">
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold text-brand-primaryInk">{client.nombre}</p>
+                    {client.rut && <p className="text-sm text-brand-muted">{client.rut}</p>}
+                  </div>
+                  <button type="button" className="reception-secondary-button" onClick={() => setClient(null)}>Cambiar cliente</button>
+                </div>}
+              </section>}
+              {activeStep === 1 && <section className="quotation-reception-vehicle rounded-2xl bg-white p-4 sm:p-5">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="flex items-center gap-2 font-bold text-brand-primaryInk"><Car className="h-5 w-5" aria-hidden="true" />Vehículo</h2>
+                  {canCreateVehicle && <button type="button" className="reception-secondary-button" onClick={() => setShowVehicleModal(true)}>
+                    <Plus className="h-4 w-4" aria-hidden="true" /> Nuevo vehículo
+                  </button>}
+                </div>
+                <QuickVehicleSearch mode="vehicles" suggestedClient={client} allowCreateVehicle={canCreateVehicle}
+                  placeholder="Buscar vehículo por patente"
+                  onSelectVehicle={selectVehicle} />
+                {vehicle ? <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-line bg-brand-pale p-4" role="status">
+                  <div className="min-w-0">
+                    <p className="text-lg font-bold text-brand-primaryInk">{vehicle.patente}</p>
+                    <p className="text-sm text-brand-muted">{[vehicle.marca, vehicle.modelo, vehicle.ano].filter(Boolean).join(' · ')}</p>
+                  </div>
+                  <button type="button" className="reception-secondary-button" onClick={() => selectVehicle(null)}>Quitar vehículo</button>
+                </div> : <p className="mt-4 text-sm text-brand-muted">Puedes cotizar repuestos sin vehículo.</p>}
+              </section>}
+              {activeStep === 2 && <section className="reception-services-step" aria-label="Servicios de la cotización">
+                <WorkOrderItemsEditor presentation="reception" serviceWorkspace divisionOrder={['ACC', 'DP', 'MEC']}
+                  vehicle={vehicleQuery.data ?? vehicle} items={items} onChange={setItems} errors={errors}
+                  title="Servicios y repuestos" emptyMessage="Sin servicios ni repuestos seleccionados."
+                  showExecution={false} showDiscounts showTotal={false}
+                  catalogFooter={<>
+                    <QuotationDiscountSummary variant="controls" items={items} value={commercial} onChange={setCommercial} />
+                    <div className="mt-5 space-y-4 border-t border-brand-line pt-4">
+                      <QuotationCommercialFields value={commercial} onChange={setCommercial} errors={errors} />
+                      <label className="block text-sm font-semibold text-brand-primaryInk">Notas comerciales o garantía
+                        <textarea rows={3} value={notas} onChange={(event) => setNotas(event.target.value)}
+                          className="mt-2 w-full rounded-xl border border-brand-line bg-white px-3 py-2 font-normal" />
+                      </label>
+                    </div>
+                  </>}
+                  selectionFooter={<QuotationDiscountSummary variant="totals" items={items} value={commercial} onChange={setCommercial} />}
+                />
+              </section>}
+              {errors._form && <p role="alert" className="mt-3 text-sm text-brand-coralInk">{errors._form}</p>}
+              {Object.entries(errors).filter(([key]) => key !== '_form').map(([key, message]) => (
+                <p key={key} role="alert" className="mt-2 text-sm text-brand-coralInk">{message}</p>
+              ))}
+              {createMutation.isError && <p role="alert" className="mt-3 text-sm text-brand-coralInk">{getApiErrorMessage(createMutation.error)}</p>}
             </div>
-            <button
-              type="button"
-              onClick={() => setShowClientModal(true)}
-              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-brand-primaryInk px-3 text-sm font-bold text-white shadow-sm transition-all hover:bg-brand-primaryInkHover active:scale-95"
-              title="Crear un cliente nuevo"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span className="max-sm:sr-only">Nuevo cliente</span>
-            </button>
           </div>
-          {client ? (
-            <div className="commercial-client-selection mt-3 flex items-center gap-3 rounded-lg border border-brand-mint/40 bg-brand-mintPale px-4 py-3" role="status">
-              <CheckCircle2 className="h-5 w-5 shrink-0 text-brand-mintInk" aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold uppercase tracking-wide text-brand-mintInk">
-                  Cliente seleccionado
-                </p>
-                <p className="break-words font-semibold text-brand-ink">{client.nombre}</p>
-                {client.rut && <p className="text-xs text-brand-muted">{client.rut}</p>}
-              </div>
-              <button
-                type="button"
-                onClick={() => setClient(null)}
-                className="shrink-0 rounded-lg border border-brand-line bg-white px-3 py-1.5 text-xs font-semibold text-brand-muted transition-colors hover:bg-brand-pale hover:text-brand-primaryInk"
-              >
-                Cambiar
-              </button>
+          <footer className="reception-footer flex flex-wrap items-center justify-between gap-3 border-t border-brand-line bg-white p-4">
+            <Link to="/quotations" className="reception-secondary-button">Cancelar</Link>
+            <div className="flex flex-wrap gap-2">
+              {activeStep > 0 && <button type="button" className="reception-secondary-button"
+                onClick={() => goStep(activeStep === 2 ? 1 : 0)}><ChevronLeft className="h-4 w-4" aria-hidden="true" />Anterior</button>}
+              {activeStep < 2 ? <button type="submit" className="reception-primary-button">
+                {activeStep === 1 && !vehicle ? 'Continuar sin vehículo' : 'Siguiente'}<ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button> : <button type="submit" className="reception-primary-button" disabled={!recovery.ready || createMutation.isPending}>
+                {createMutation.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
+                Crear cotización
+              </button>}
             </div>
-          ) : null}
-          {errors._form && <p className="mt-3 text-sm text-brand-coralInk" role="alert">{errors._form}</p>}
-        </section>
-        <div className="commercial-create-workspace">
-          <section className="commercial-create-items">
-            <WorkOrderItemsEditor presentation="reception" items={items} onChange={setItems} errors={errors} title="Conceptos cotizados" emptyMessage="La cotización se emitirá sin conceptos y con total cero." showExecution={false} showDiscounts discountToggle showTotal={false} />
-          </section>
-          <aside className="commercial-create-terms" aria-label="Condiciones y total">
-            <QuotationCommercialFields value={commercial} onChange={setCommercial} errors={errors} />
-            <QuotationDiscountSummary items={items} value={commercial} onChange={setCommercial} />
-            {errors.descuentoValor && <p role="alert" className="text-sm text-brand-coralInk">{errors.descuentoValor}</p>}
-            <label className="commercial-notes-field block text-sm font-semibold text-brand-ink">Notas comerciales o garantía<textarea rows={3} value={notas} onChange={(event) => setNotas(event.target.value)} className="mt-2 w-full resize-y rounded-lg border border-brand-line px-3 py-2 font-normal outline-none focus:border-brand-primary" /></label>
-          </aside>
-        </div>
-        </div>
-        {createMutation.isError && <div className="mx-5 mb-5 flex items-center gap-2 rounded-lg border border-brand-coral/30 bg-brand-coralPale px-4 py-3 text-sm text-brand-coralInk" role="alert"><AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />{getApiErrorMessage(createMutation.error)}</div>}
-        <footer className="commercial-create-footer flex flex-col-reverse gap-2 border-t border-brand-line bg-brand-line/40 p-4 sm:flex-row sm:justify-end">
-          <Link to="/quotations" className="inline-flex h-10 items-center justify-center rounded-lg border border-brand-line bg-white px-4 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand-pale">Cancelar</Link>
-          <button type="submit" className="group inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-brand-primaryInk px-5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-brand-primaryInkHover hover:shadow disabled:opacity-60" disabled={createMutation.isPending}>
-            {createMutation.isPending ? (
-              <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <AnimateIcon variant="bounce" animateOnHover>
-                <Save className="h-4 w-4" aria-hidden="true" />
-              </AnimateIcon>
-            )}
-            Crear cotización
-          </button>
-        </footer>
+          </footer>
         </fieldset>
       </form>
       {showClientModal && (
@@ -229,9 +286,20 @@ const QuotationCreateForm = () => {
           }}
         />
       )}
+      {showVehicleModal && canCreateVehicle && <VehicleFormModal suggestedClient={client}
+        onClose={() => setShowVehicleModal(false)}
+        onSaved={(saved) => {
+          selectVehicle({
+            id: saved.id, patente: saved.patente, marca: saved.marca, modelo: saved.modelo, ano: saved.ano,
+            dpBodyTypeId: saved.dpBodyTypeId, dpSizeId: saved.dpSizeId,
+            client: saved.client ? { id: saved.client.id, nombre: saved.client.nombre, rut: saved.client.rut } : null,
+          });
+          setShowVehicleModal(false);
+        }} />}
       {confirmData && client && (
         <QuotationCreateConfirm
           clientName={client.nombre}
+          vehicle={vehicle}
           items={items}
           commercial={commercial}
           notas={notas}
@@ -253,6 +321,7 @@ export default QuotationCreatePage;
 
 const QuotationCreateConfirm = ({
   clientName,
+  vehicle,
   items,
   commercial,
   notas,
@@ -261,6 +330,7 @@ const QuotationCreateConfirm = ({
   onConfirm,
 }: {
   clientName: string;
+  vehicle: QuickSearchVehicle | null;
   items: EditableWorkOrderItem[];
   commercial: CommercialDraft;
   notas: string;
@@ -307,15 +377,14 @@ const QuotationCreateConfirm = ({
           closeLabel="Volver"
         />
         <div className="commercial-confirm-body">
-        <ol className="commercial-form-stages" aria-label="Etapas de cotización">
-          <li data-complete="true"><span aria-hidden="true"><CheckCircle2 /></span>Cliente</li>
-          <li data-complete="true"><span aria-hidden="true"><CheckCircle2 /></span>Servicios</li>
-          <li aria-current="step"><span aria-hidden="true">3</span>Revisión</li>
-        </ol>
         <dl className="commercial-confirm-summary space-y-2.5 text-sm tabular-nums">
           <div className="flex items-center justify-between gap-3">
             <dt className="text-brand-muted">Cliente</dt>
             <dd className="min-w-0 truncate font-semibold text-brand-ink">{clientName}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-brand-muted">Vehículo</dt>
+            <dd className="font-semibold text-brand-ink">{vehicle?.patente ?? 'Sin vehículo'}</dd>
           </div>
           <div className="flex items-center justify-between gap-3">
             <dt className="text-brand-muted">Conceptos</dt>

@@ -13,6 +13,7 @@ import { useSearchParams } from 'react-router-dom';
 import FleetVehicleDetail from './FleetVehicleDetail';
 import FleetVehicleFormModal from './FleetVehicleFormModal';
 import FleetVehicleStatusBadge from './FleetVehicleStatusBadge';
+import FleetVehicleStatusSelect from './FleetVehicleStatusSelect';
 import VehicleDirectoryRow from './VehicleDirectoryRow';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import {
@@ -277,7 +278,7 @@ export const FleetVehiclesTab = ({ navigation }: { navigation?: ReactNode }) => 
                     { label: 'Vencidos', value: String(summary.expired) },
                     { label: 'Por vencer', value: String(summary.expiringSoon) },
                   ]}
-                  status={<FleetVehicleStatusBadge status={vehicle.estadoOperativo} />}
+                  status={canEdit ? <FleetVehicleStatusSelect vehicle={vehicle} /> : <FleetVehicleStatusBadge status={vehicle.estadoOperativo} />}
                   alerts={<><span className={summary.expired > 0 ? 'text-brand-coralInk' : summary.expiringSoon > 0 || requiredPending > 0 ? 'text-amber-700' : summary.required?.complete === 3 ? 'text-brand-mintInk' : ''}>{summary.expired > 0 ? summary.expired + ' documento(s) vencido(s)' : summary.expiringSoon > 0 ? summary.expiringSoon + ' por vencer en 30 días' : requiredPending > 0 ? requiredPending + ' obligatorio(s) pendiente(s)' : summary.required?.complete === 3 ? 'Documentación al día' : summary.total === 0 ? 'Sin documentos registrados' : 'Documentos registrados'}</span>{summary.nextExpiry && <span> · <span>{formatDate(summary.nextExpiry.fechaVencimiento)}</span></span>}</>}
                   tone={vehicle.estadoOperativo === 'fuera_de_servicio' ? 'danger' : vehicle.estadoOperativo === 'dado_de_baja' ? 'muted' : undefined}
                   open={expandedVehicleId === vehicle.id}

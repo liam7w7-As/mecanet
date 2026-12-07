@@ -1,5 +1,5 @@
 import { SIDEBAR_MAX_GROUPS } from '@unithor/shared';
-import { BookOpen, Car, ClipboardList, FileBarChart2, Gauge, Landmark, ReceiptText, Settings, ShoppingCart, Sparkles, Timer, UserCog, Users, Warehouse } from 'lucide-react';
+import { BookOpen, CalendarDays, CalendarRange, Car, CircleDollarSign, ClipboardList, FileBarChart2, FileCheck2, FileText, FolderOpen, Gauge, Landmark, ReceiptText, Settings, ShoppingCart, Sparkles, Timer, UserCog, Users, Warehouse } from 'lucide-react';
 
 import { APP_ROUTES, hasNavigationAccess } from '../../lib/route-access';
 
@@ -59,7 +59,20 @@ export const navigationGroups: NavigationGroup[] = [
         fallback: { route: APP_ROUTES.quotationDpCreate, label: 'Cotizaciones D&P' } },
       { ...APP_ROUTES.clients, label: 'Clientes', icon: Users, variant: 'hover-lift' },
       { ...APP_ROUTES.catalog, label: 'Catálogo', icon: BookOpen, variant: 'wiggle' },
-      { ...APP_ROUTES.rentACar, label: 'Rent a Car', icon: Car, variant: 'slide-right' },
+    ],
+  },
+  {
+    id: 'rent-a-car',
+    heading: 'Rent a Car',
+    items: [
+      { ...APP_ROUTES.rentACar, label: 'Reservas', icon: CalendarDays, variant: 'slide-right' },
+      { ...APP_ROUTES.rentACarQuotations, label: 'Cotizaciones', icon: FileText, variant: 'slide-right' },
+      { ...APP_ROUTES.rentACarVehicles, label: 'Vehículos', icon: Car, variant: 'slide-right' },
+      { ...APP_ROUTES.rentACarContracts, label: 'Contratos', icon: FileCheck2, variant: 'hover-lift' },
+      { ...APP_ROUTES.rentACarTariffs, label: 'Tarifas', icon: CircleDollarSign, variant: 'pulse' },
+      { ...APP_ROUTES.rentACarDocuments, label: 'Documentos', icon: FolderOpen, variant: 'hover-lift' },
+      { ...APP_ROUTES.rentACarCalendar, label: 'Calendario', icon: CalendarRange, variant: 'slide-right' },
+      { ...APP_ROUTES.rentACarSettings, label: 'Configuración', icon: Settings, variant: 'hover-lift' },
     ],
   },
   {

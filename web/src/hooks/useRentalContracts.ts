@@ -4,12 +4,15 @@ import { useDebouncedValue } from './useDebouncedValue';
 import { rentalPath } from './useRentals';
 import { api } from '../lib/api';
 
-import type { RentalContractDetail, RentalContractWrite, RentalDocumentInfo, RentalDocumentType, RentalReservation } from '@unithor/shared';
+import type { CreateDirectRentalContract, RentalContractDetail, RentalContractWrite, RentalDocumentInfo, RentalDocumentType, RentalReservation } from '@unithor/shared';
 
 const reservationPath = (id: number) => `${rentalPath}/reservations/${id}`;
 export const rentalContractPdfUrl = (id: number) => `/api${reservationPath(id)}/contract/pdf`;
 export const rentalDocumentUrl = (id: number, type: RentalDocumentType) => `/api${reservationPath(id)}/documents/${type}`;
 export const rentalContractKey = (id: number) => ['rent-a-car', 'contract', id] as const;
+
+export const createDirectRentalContract = async (input: CreateDirectRentalContract) =>
+  (await api.post<RentalContractDetail>(`${rentalPath}/contracts/direct`, input)).data;
 
 export const useRentalContract = (id: number) => useQuery({
   queryKey: rentalContractKey(id),

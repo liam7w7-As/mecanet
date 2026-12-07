@@ -21,6 +21,7 @@ import QuotationDetailPage from './pages/quotations/QuotationDetailPage';
 import QuotationDpCreatePage from './pages/quotations/QuotationDpCreatePage';
 import QuotationsPage from './pages/quotations/QuotationsPage';
 import RentACarPage from './pages/rentals/RentACarPage';
+import RentalQuotationsPage from './pages/rentals/RentalQuotationsPage';
 import ReportsPage from './pages/reports/ReportsPage';
 import SettingsPage from './pages/settings/SettingsPage';
 import SidebarSettingsPage from './pages/settings/SidebarSettingsPage';
@@ -215,13 +216,28 @@ export const App = () => (
           }
         />
         <Route
-          path={APP_ROUTES.rentACar.path}
+          path={APP_ROUTES.rentACarQuotations.path}
           element={
-            <ProtectedRoute access={APP_ROUTES.rentACar}>
-              <RentACarPage />
+            <ProtectedRoute access={APP_ROUTES.rentACarQuotations}>
+              <RentalQuotationsPage />
             </ProtectedRoute>
           }
         />
+        {[
+          APP_ROUTES.rentACar,
+          APP_ROUTES.rentACarVehicles,
+          APP_ROUTES.rentACarContracts,
+          APP_ROUTES.rentACarTariffs,
+          APP_ROUTES.rentACarDocuments,
+          APP_ROUTES.rentACarCalendar,
+          APP_ROUTES.rentACarSettings,
+        ].map((access) => (
+          <Route key={access.path} path={access.path} element={
+            <ProtectedRoute access={access}>
+              <RentACarPage />
+            </ProtectedRoute>
+          } />
+        ))}
         <Route
           path={APP_ROUTES.reports.path}
           element={

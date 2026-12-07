@@ -881,17 +881,18 @@ describe('WorkOrdersPage', () => {
     fireEvent.change(screen.getByLabelText('Precio unitario 1'), { target: { value: '18000' } });
     expect(screen.getByTestId('work-order-total')).toHaveTextContent('42.840');
     expect(screen.queryByLabelText('Avance 1')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Quitar Cambio de aceite' }));
+    expect(screen.queryByRole('button', { name: 'Agregar Cambio de aceite' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar ítem 1' }));
     // La fila sale con animación (0.18 s): se espera a que se desmonte.
     await waitFor(() => expect(screen.queryByLabelText('Descripción 1')).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
     expect(screen.getByLabelText('Cantidad 1')).toHaveValue(2);
     expect(screen.getByTestId('work-order-total')).toHaveTextContent('42.840');
-    expect(screen.getByRole('button', { name: 'Quitar Cambio de aceite' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Agregar Cambio de aceite' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Repuestos' }));
     expect(screen.getByLabelText('Descripción 1')).toHaveValue('Cambio de aceite');
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar ítem 1' }));
-    expect(await screen.findByRole('button', { name: 'Agregar Cambio de aceite' })).toHaveAttribute('aria-pressed', 'false');
+    expect(await screen.findByRole('button', { name: 'Agregar Cambio de aceite' })).toBeInTheDocument();
   });
 
   it('conserva un borrador libre al seleccionar un ítem del catálogo', async () => {
@@ -930,7 +931,9 @@ describe('WorkOrdersPage', () => {
     expect(screen.getByLabelText('Descripción 1')).toHaveValue('Servicio página 2');
     expect(screen.getByLabelText('Descripción 2')).toHaveValue('Servicio página 1');
     fireEvent.click(screen.getByRole('button', { name: 'Página anterior del catálogo' }));
-    expect(await screen.findByRole('button', { name: 'Quitar Servicio página 1' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(screen.getByLabelText('Resultados del catálogo')).toHaveAttribute('aria-busy', 'false'));
+    expect(screen.queryByRole('button', { name: 'Agregar Servicio página 1' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Descripción 2')).toHaveValue('Servicio página 1');
   });
 
   it('registra un avance desde la tarjeta y conserva el tablero al cerrar', async () => {

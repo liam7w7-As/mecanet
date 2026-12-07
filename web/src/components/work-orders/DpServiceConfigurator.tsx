@@ -18,12 +18,14 @@ interface Props {
   scope: 'piece' | 'global';
   initial?: DpQuoteInput;
   editing?: boolean;
+  /** Other committed lines; the parent excludes the line explicitly being edited. */
+  committedSelections?: readonly DpQuoteInput[];
   onApply: (quote: DpWorkQuote) => void;
   onCancel?: () => void;
 }
 
 /** Inline service builder. Vehicle classification is never defaulted or changed here. */
-export default function DpServiceConfigurator({ vehicle, scope, initial, editing, onApply, onCancel }: Props) {
+export default function DpServiceConfigurator({ vehicle, scope, initial, editing, committedSelections = [], onApply, onCancel }: Props) {
   const query = useDpConfiguration('catalog');
   const pricing = useDpQuotePreview();
   const locked = useRef(false);
@@ -41,16 +43,23 @@ export default function DpServiceConfigurator({ vehicle, scope, initial, editing
   const body = config?.bodyTypes.find((entry) => entry.id === vehicle.dpBodyTypeId && entry.active);
   const size = body?.sizes.find((entry) => entry.id === vehicle.dpSizeId && entry.active);
   const pieces = new Map(config?.pieces.filter((entry) => entry.active).map((entry) => [entry.id, entry.label]));
-  const rates = config?.rates.filter((entry) => entry.active && entry.bodyTypeId === body?.id && pieces.has(entry.pieceId)) ?? [];
+  const matchingSelections = committedSelections.filter((selection) => selection.bodyTypeId === body?.id && selection.sizeId === size?.id);
+  const rates = config?.rates.filter((entry) => entry.active && entry.bodyTypeId === body?.id && pieces.has(entry.pieceId)
+    && !matchingSelections.some((selection) => selection.scope === 'piece' && selection.pieceId === entry.pieceId && selection.positionId === entry.positionId)) ?? [];
   const rate = rates.find((entry) => JSON.stringify([entry.pieceId, entry.positionId]) === location);
-  const available = config?.operations.filter((entry) => entry.active && (entry.scope === scope || entry.scope === 'additional')) ?? [];
+  const committedOperationIds = new Set(scope === 'global' ? matchingSelections
+    .filter((selection) => selection.scope === 'global').flatMap((selection) => selection.operations.map((entry) => entry.operationId)) : []);
+  const available = config?.operations.filter((entry) => entry.active && (entry.scope === scope || entry.scope === 'additional')
+    && !committedOperationIds.has(entry.id)) ?? [];
+  // A selection committed elsewhere while this draft is open must not be charged again.
+  const selectedOperations = operations.filter((entry) => !committedOperationIds.has(entry.operationId));
   const formula = (tableId: string) => config?.tables.find((entry) => entry.id === tableId)?.formula;
   const repair = available.filter((entry) => formula(entry.tableId) === 'repair');
   const painting = available.filter((entry) => formula(entry.tableId) === 'painting');
   const replacement = available.filter((entry) => entry.tableId === 'replacement' || entry.id === 'replacement_piece');
   const grouped = new Set([...repair, ...painting, ...replacement].map((entry) => entry.id));
   const additional = available.filter((entry) => !grouped.has(entry.id));
-  const needsDamage = operations.some((selection) => available.some((entry) =>
+  const needsDamage = selectedOperations.some((selection) => available.some((entry) =>
     entry.id === selection.operationId && entry.requiresDamage));
   const pending = (entry: typeof available[number]) => {
     const table = config?.tables.find((candidate) => candidate.id === entry.tableId);
@@ -61,7 +70,7 @@ export default function DpServiceConfigurator({ vehicle, scope, initial, editing
     bodyTypeId: body?.id, sizeId: size?.id, scope,
     ...(scope === 'piece' ? { pieceId: rate?.pieceId, positionId: rate?.positionId } : {}),
     ...(needsDamage && damage ? { damageLevelId: damage } : {}),
-    operations,
+    operations: selectedOperations,
   };
   let estimate: DpWorkQuote | null = null;
   if (config && query.data) {
@@ -70,8 +79,8 @@ export default function DpServiceConfigurator({ vehicle, scope, initial, editing
   }
 
   const changeGroup = (entries: typeof available, id: string) => {
-    const next = operations.filter((entry) => !entries.some((candidate) => candidate.id === entry.operationId));
-    if (id) next.push(operations.find((entry) => entry.operationId === id) ?? { operationId: id });
+    const next = selectedOperations.filter((entry) => !entries.some((candidate) => candidate.id === entry.operationId));
+    if (id) next.push(selectedOperations.find((entry) => entry.operationId === id) ?? { operationId: id });
     setOperations(next);
     if (entries === repair) setDamage('');
     setError(''); pricing.reset();
@@ -91,7 +100,7 @@ export default function DpServiceConfigurator({ vehicle, scope, initial, editing
   };
   const groupSelect = (label: string, entries: typeof available) => <label className="service-field">
     <span>{label}</span>
-    <select aria-label={label} value={operations.find((entry) => entries.some((candidate) => candidate.id === entry.operationId))?.operationId ?? ''}
+    <select aria-label={label} value={selectedOperations.find((entry) => entries.some((candidate) => candidate.id === entry.operationId))?.operationId ?? ''}
       onChange={(event) => changeGroup(entries, event.target.value)}>
       <option value="">Sin {label.toLocaleLowerCase('es')}</option>
       {entries.map((entry) => <option key={entry.id} value={entry.id} disabled={pending(entry)}>
@@ -133,10 +142,10 @@ export default function DpServiceConfigurator({ vehicle, scope, initial, editing
               </div>}
               <details className="dp-service-additional" open={scope === 'global' ? true : undefined}>
                 <summary>{scope === 'global' ? 'Servicios globales y adicionales' : 'Servicios adicionales'}
-                  <span>{operations.filter((entry) => !grouped.has(entry.operationId)).length} seleccionados</span>
+                  <span>{selectedOperations.filter((entry) => !grouped.has(entry.operationId)).length} seleccionados</span>
                 </summary>
                 <div>{additional.map((entry) => <label key={entry.id}>
-                  <input type="checkbox" checked={operations.some((selection) => selection.operationId === entry.id)}
+                  <input type="checkbox" checked={selectedOperations.some((selection) => selection.operationId === entry.id)}
                     disabled={pending(entry)} onChange={(event) => {
                       setOperations((current) => event.target.checked ? [...current, { operationId: entry.id }] : current.filter((selection) => selection.operationId !== entry.id));
                       setError(''); pricing.reset();

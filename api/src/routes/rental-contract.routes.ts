@@ -33,7 +33,7 @@ rentalContractRouter.put('/reservations/:id/contract', authorize('rent_a_car', '
     res.json(await saveRentalContract(Number(req.params.id), req.body as RentalContractWrite, req.user!.id));
   },
 );
-rentalContractRouter.get('/reservations/:id/contract/pdf', validate({ params }), async (req, res) => {
+rentalContractRouter.get('/reservations/:id/contract/pdf', authorize('rent_a_car', 'export'), validate({ params }), async (req, res) => {
   const file = await buildRentalContractPdf(await getRentalContract(Number(req.params.id), false));
   res.set({
     'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${file.filename}"`,

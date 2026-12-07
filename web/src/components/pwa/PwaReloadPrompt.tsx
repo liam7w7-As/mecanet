@@ -3,10 +3,12 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
+import { useHasOpenModal } from '../../hooks/useModalOverlay';
 import { monitorPwaUpdates, reloadPwaPage } from '../../lib/pwa-updates';
 import { usePwaUpdateStore } from '../../stores/pwa-update.store';
 
 export const PwaReloadPrompt = () => {
+  const hasOpenModal = useHasOpenModal();
   const reloadRequested = useRef(false);
   const reloadHandled = useRef(false);
   const [registration, setRegistration] = useState<ServiceWorkerRegistration | null>(null);
@@ -37,6 +39,10 @@ export const PwaReloadPrompt = () => {
   });
 
   const [isUpdating, setIsUpdating] = useState(false);
+
+  useEffect(() => {
+    if (hasOpenModal) setIsConfirming(false);
+  }, [hasOpenModal]);
 
   useEffect(() => {
     if (!registration) return;
@@ -89,7 +95,7 @@ export const PwaReloadPrompt = () => {
 
   return (
     <AnimatePresence>
-      {(needRefresh || workerActivated || offlineReady) && (
+      {!hasOpenModal && (needRefresh || workerActivated || offlineReady) && (
         <motion.aside
           initial={{ opacity: 0, y: 50, scale: 0.95 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}

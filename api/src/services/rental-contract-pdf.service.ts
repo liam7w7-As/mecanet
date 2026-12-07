@@ -50,7 +50,8 @@ export const buildRentalContractPdf = async ({ reserva, campos, revision }: Rent
     `Retiro: ${dateTime.format(new Date(reserva.retiroAt))}  |  ${detalle.lugarRetiro}`,
     `Devolución pactada: ${dateTime.format(new Date(reserva.devolucionAt))}  |  ${detalle.lugarDevolucion}`,
     `${detalle.dias} ${detalle.dias === 1 ? 'bloque' : 'bloques'} de 24 h × ${currency.format(detalle.precioDiario)}`,
-    ...RENTAL_FEES.flatMap((fee) => detalle.cargos[fee] ? [line(RENTAL_FEE_LABELS[fee], currency.format(detalle.cargos[fee]))] : []),
+    ...RENTAL_FEES.flatMap((fee) => detalle.cargos[fee] ? [line(detalle.cargoNombres?.[fee] ?? RENTAL_FEE_LABELS[fee], currency.format(detalle.cargos[fee]))] : []),
+    ...(detalle.adicionales ?? []).map((charge) => line(`${charge.nombre} (${charge.cantidad}${charge.cobro === 'diario' ? ` x ${detalle.dias} días` : ''})`, currency.format(charge.total))),
     depositoConfirmadoAt && deposito ? `Depósito confirmado: ${currency.format(deposito.monto)}` : '',
     campos.montoGarantia === null ? '' : `Garantía: ${currency.format(campos.montoGarantia)}`,
     [

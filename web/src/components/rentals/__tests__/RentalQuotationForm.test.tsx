@@ -1,0 +1,218 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { configurationRecord, conflict, mount, quotation, quoteVehicle, response, signIn } from './rental-quotation-fixtures';
+import { rentalConfigurationKeys } from '../../../hooks/useRentalConfiguration';
+import { api } from '../../../lib/api';
+import RentalQuotationForm from '../RentalQuotationForm';
+
+import type { CreateRentalQuotation } from '@unithor/shared';
+
+vi.mock('../../../lib/api', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn() }, getCookie: vi.fn(), setSessionExpiredHandler: vi.fn() }));
+
+async function fill() {
+  fireEvent.click(screen.getByRole('button', { name: 'Seleccionar RACQ-01 · Toyota Hilux' }));
+  fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Cliente nuevo' } });
+  fireEvent.change(screen.getByLabelText('Correo'), { target: { value: 'nuevo@example.com' } });
+  fireEvent.change(screen.getByLabelText('Fecha y hora de retiro'), { target: { value: '2026-12-10T09:00' } });
+  fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-12T09:00' } });
+  await screen.findByRole('checkbox', { name: /Silla infantil/ });
+}
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'Guardar cotización' }));
+
+describe('formulario de cotización Rent a Car', () => {
+  beforeEach(() => {
+    vi.resetAllMocks(); signIn();
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/vehicles') ? [quoteVehicle] : configurationRecord()));
+    vi.mocked(api.post).mockResolvedValue(response(quotation()));
+    vi.mocked(api.put).mockResolvedValue(response(quotation()));
+  });
+
+  it('aplica override diario × cantidad, ambos lugares y precio editable sin agregar impuestos', async () => {
+    mount(<RentalQuotationForm vehicles={[quoteVehicle]} onClose={vi.fn()} />); await fill();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Silla infantil/ }));
+    fireEvent.change(screen.getByLabelText('Cantidad de Silla infantil'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro configurado'), { target: { value: 'aeropuerto' } });
+    fireEvent.change(screen.getByLabelText('Lugar de devolución configurado'), { target: { value: 'aeropuerto' } });
+    expect(screen.getByRole('checkbox', { name: /Entrega fuera de central/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Entrega fuera de central/ })).toBeDisabled();
+    const budget = screen.getByRole('region', { name: 'Presupuesto' });
+    expect(within(budget).getByText('$143.000')).toBeInTheDocument();
+    expect(within(budget).getByText(/\$4.000 × 2 × 2 días/)).toBeInTheDocument();
+    expect(screen.queryByText(/IVA/)).not.toBeInTheDocument();
+    save();
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/quotations', expect.objectContaining({
+      configurationRevision: 7, tariffRevision: 'a'.repeat(64), precioDiario: 50000,
+      retiroAt: '2026-12-10T12:00:00.000Z', devolucionAt: '2026-12-12T12:00:00.000Z',
+      cargos: ['entrega', 'devolucion'], extras: [{ conceptoId: 'silla', cantidad: 2 }],
+      lugarRetiro: 'Aeropuerto', lugarDevolucion: 'Aeropuerto',
+    })));
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('usa bloques de 24h y permite dirección libre sin cargos automáticos de un lugar anterior', async () => {
+    mount(<RentalQuotationForm vehicles={[quoteVehicle]} onClose={vi.fn()} />); await fill();
+    fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-11T09:01' } });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro configurado'), { target: { value: 'aeropuerto' } });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro configurado'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro', { exact: true }), { target: { value: 'Av. Prueba 123' } });
+    expect(screen.getByRole('checkbox', { name: /Entrega fuera de central/ })).not.toBeChecked();
+    expect(within(screen.getByRole('region', { name: 'Presupuesto' })).getAllByText('$100.000')).toHaveLength(2);
+    save(); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({ lugarRetiro: 'Av. Prueba 123', cargos: [] });
+    expect(vi.mocked(api.post).mock.calls[0][1]).not.toHaveProperty('lugarRetiroId');
+  });
+
+  it('refresca configuración tras 409 sin perder borrador ni enviar automáticamente', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(conflict('RENTAL_CONFIGURATION_CHANGED'));
+    mount(<RentalQuotationForm vehicles={[quoteVehicle]} onClose={vi.fn()} />); await fill();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Silla infantil/ }));
+    fireEvent.change(screen.getByLabelText('Cantidad de Silla infantil'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Precio por 24 horas'), { target: { value: '47000' } });
+    save(); const refresh = await screen.findByRole('button', { name: 'Actualizar servicios y total' });
+    expect(screen.getByRole('button', { name: 'Guardar cotización' })).toBeDisabled();
+    const next = configurationRecord(); next.revision = 8;
+    vi.mocked(api.get).mockResolvedValue(response(next)); fireEvent.click(refresh);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar cotización' })).toBeEnabled());
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('Cliente nuevo');
+    expect(screen.getByLabelText('Cantidad de Silla infantil')).toHaveValue(2);
+    expect(screen.getByLabelText('Precio por 24 horas')).toHaveValue('47.000');
+    expect(api.post).toHaveBeenCalledTimes(1);
+    save(); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    const bodies = vi.mocked(api.post).mock.calls.map((call) => call[1] as CreateRentalQuotation);
+    expect(bodies[1]).toMatchObject({ configurationRevision: 8, requestId: bodies[0].requestId, precioDiario: 47000 });
+  });
+
+  it('mantiene el bloqueo tras fallar recarga de tarifa y conserva campos al recargar con hash nuevo', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(conflict('RENTAL_TARIFF_CHANGED'));
+    const next = { ...quoteVehicle, tariffRevision: 'b'.repeat(64), tarifa: { ...quoteVehicle.tarifa!, conceptos: { silla: 6000 } } };
+    let failed = false;
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url.endsWith('/vehicles')) {
+        if (!failed) { failed = true; throw new Error('offline'); }
+        return response([next]);
+      }
+      return response(configurationRecord());
+    });
+    mount(<RentalQuotationForm vehicles={[quoteVehicle]} onClose={vi.fn()} />); await fill();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Silla infantil/ }));
+    fireEvent.change(screen.getByLabelText('Cantidad de Silla infantil'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Precio por 24 horas'), { target: { value: '47000' } });
+    save(); fireEvent.click(await screen.findByRole('button', { name: 'Actualizar tarifa y presupuesto' }));
+    await screen.findByText('No se pudo actualizar la tarifa. Conservamos tus datos.');
+    expect(screen.getByRole('button', { name: 'Guardar cotización' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Actualizar tarifa y presupuesto' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar cotización' })).toBeEnabled());
+    expect(screen.getByLabelText('Correo')).toHaveValue('nuevo@example.com');
+    expect(screen.getByLabelText('Precio por 24 horas')).toHaveValue('47.000');
+    expect(screen.getByLabelText('Cantidad de Silla infantil')).toHaveValue(2);
+    expect(within(screen.getByRole('region', { name: 'Presupuesto' })).getByText('$118.000')).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledTimes(1); save();
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.post).mock.calls[1][1]).toMatchObject({ tariffRevision: 'b'.repeat(64), precioDiario: 47000 });
+    const bodies = vi.mocked(api.post).mock.calls.map((call) => call[1] as CreateRentalQuotation);
+    expect(bodies[1].requestId).toBe(bodies[0].requestId);
+  });
+
+  it('no guarda con configuración fallida ni usa precios de respaldo', async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('offline'));
+    mount(<RentalQuotationForm vehicles={[quoteVehicle]} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar RACQ-01 · Toyota Hilux' }));
+    fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Borrador' } });
+    const retry = await screen.findByRole('button', { name: 'Reintentar configuración' });
+    expect(screen.getByRole('button', { name: 'Guardar cotización' })).toBeDisabled();
+    expect(screen.queryByRole('region', { name: 'Presupuesto' })).not.toBeInTheDocument();
+    fireEvent.submit(screen.getByRole('button', { name: 'Guardar cotización' }).closest('form')!);
+    expect(api.post).not.toHaveBeenCalled(); fireEvent.click(retry);
+    await screen.findByRole('checkbox', { name: /Silla infantil/ });
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('Borrador');
+  });
+
+  it('edita desde input, conserva precios originales y envía revisión inicial sin sobrescribir conflicto', async () => {
+    const original = quotation();
+    vi.mocked(api.put).mockRejectedValueOnce(conflict('RENTAL_QUOTATION_REVISION', 'Otra persona editó la cotización.'));
+    mount(<RentalQuotationForm quote={original} vehicles={[quoteVehicle]} onClose={vi.fn()} />);
+    await screen.findByRole('checkbox', { name: /Silla infantil/ });
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue(original.input.nombre);
+    expect(screen.getByLabelText('Precio por 24 horas')).toHaveValue('40.000');
+    expect(within(screen.getByRole('region', { name: 'Precios originales' })).getByText('$90.000')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Total actual al guardar' })).getByText('$97.000')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await screen.findByText('Otra persona editó la cotización.');
+    expect(api.put).toHaveBeenCalledWith('/rent-a-car/quotations/18', expect.objectContaining({ revision: 3,
+      input: expect.objectContaining({ requestId: original.input.requestId, precioDiario: 40000, configurationRevision: 7, tariffRevision: 'a'.repeat(64) }) }));
+    fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Borrador protegido' } });
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
+    expect(screen.getByLabelText('Correo')).toHaveValue('cliente@example.com');
+    expect(api.put).toHaveBeenCalledTimes(1);
+    expect(original.detalle.total).toBe(90000); expect(original.input.precioDiario).toBe(40000);
+  });
+
+  it('permite corregir vehículo ante CONFLICT sin cerrar ni perder cliente', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(conflict('CONFLICT', 'El vehículo ya no está disponible.'));
+    const second = { ...quoteVehicle, id: 9, patente: 'RACQ-02', tarifa: { ...quoteVehicle.tarifa!, tamano: 'M' as const } };
+    mount(<RentalQuotationForm vehicles={[quoteVehicle, second]} onClose={vi.fn()} />); await fill(); save();
+    await screen.findByText('El vehículo ya no está disponible.');
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar RACQ-02 · Toyota Hilux' }));
+    expect(screen.getByRole('button', { name: 'Guardar cotización' })).toBeEnabled();
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('Cliente nuevo');
+    save(); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.post).mock.calls[1][1]).toMatchObject({ fleetVehicleId: 9, nombre: 'Cliente nuevo' });
+  });
+
+  it('conserva extra desactivado al refrescar y exige retirarlo explícitamente', async () => {
+    const { client } = mount(<RentalQuotationForm vehicles={[quoteVehicle]} onClose={vi.fn()} />); await fill();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Silla infantil/ }));
+    const next = configurationRecord(); next.configuration.conceptos.find((concept) => concept.id === 'silla')!.activo = false;
+    act(() => { client.setQueryData(rentalConfigurationKeys.configuration, next); });
+    expect(await screen.findByText(/Cambió un cargo seleccionado/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Guardar cotización' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar extra no disponible: silla' }));
+    expect(screen.getByRole('button', { name: 'Guardar cotización' })).toBeEnabled();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('filtra tipo/tamaño, descarta sin tarifa y amplía solo foto protegida con Escape y foco', async () => {
+    const second = { ...quoteVehicle, id: 9, patente: 'RACQ-02', fotoUrl: 'https://external.invalid/image.jpg', tarifa: { ...quoteVehicle.tarifa!, tipoVehiculo: 'Sedán', tamano: 'S' as const } };
+    mount(<RentalQuotationForm vehicles={[quoteVehicle, second, { ...quoteVehicle, id: 10, patente: 'SIN-TARIFA', tarifa: null }]} onClose={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /Seleccionar SIN-TARIFA/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ampliar foto de RACQ-02' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Tipo', { exact: true }), { target: { value: 'Pickup' } });
+    fireEvent.change(screen.getByLabelText('Tamaño', { exact: true }), { target: { value: 'L' } });
+    expect(screen.queryByRole('button', { name: /Seleccionar RACQ-02/ })).not.toBeInTheDocument();
+    const thumbnail = screen.getByRole('button', { name: 'Ampliar foto de RACQ-01' }); thumbnail.focus(); fireEvent.click(thumbnail);
+    const photoDialog = screen.getByRole('dialog', { name: 'Foto del vehículo' });
+    expect(within(photoDialog).getByRole('img')).toHaveAttribute('src', '/api/rent-a-car/vehicles/8/photo');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Foto del vehículo' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Nueva cotización' })).toBeInTheDocument(); expect(thumbnail).toHaveFocus();
+    fireEvent.error(screen.getByAltText('Toyota Hilux · RACQ-01'));
+    expect(screen.queryByRole('button', { name: 'Ampliar foto de RACQ-01' })).not.toBeInTheDocument();
+  });
+
+  it('exige correo válido y no crea clientes al seleccionar contacto existente', async () => {
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/clients')
+      ? [{ id: 4, nombre: 'Contacto guardado', rut: '123', email: '', telefono: '555' }] : configurationRecord()));
+    mount(<RentalQuotationForm vehicles={[quoteVehicle]} onClose={vi.fn()} />); await fill();
+    fireEvent.change(screen.getByLabelText('Buscar cliente por nombre o RUT'), { target: { value: 'Contacto' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Contacto guardado · 123' }));
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('Contacto guardado');
+    expect(screen.getByLabelText('Correo')).toBeRequired(); save(); expect(api.post).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Correo'), { target: { value: 'contacto@example.com' } }); save();
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledWith('/rent-a-car/quotations', expect.objectContaining({ clientId: 4, email: 'contacto@example.com' }));
+  });
+
+  it('protege cambios con confirmación al cerrar y bloquea cierre durante guardado', async () => {
+    const close = vi.fn(); let finish!: (value: ReturnType<typeof response>) => void;
+    vi.mocked(api.post).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    mount(<RentalQuotationForm vehicles={[quoteVehicle]} onClose={close} />); await fill();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByRole('alertdialog', { name: 'Descartar edición' })).toBeInTheDocument(); expect(close).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Seguir editando' })); save();
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled(); fireEvent.keyDown(document, { key: 'Escape' });
+    expect(close).not.toHaveBeenCalled(); await act(async () => finish(response(quotation())));
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+  });
+});

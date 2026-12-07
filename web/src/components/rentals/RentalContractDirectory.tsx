@@ -4,13 +4,17 @@ import { RentalPagination, RentalStatusBadge } from './RentalListControls';
 import { rentalContractPdfUrl, useRentalContractDirectory } from '../../hooks/useRentalContracts';
 import { formatRentalDate } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
+import { hasUserPermission } from '../../lib/permissions';
+import { useAuthStore } from '../../stores/auth.store';
 
-export type RentalContractTab = 'contrato' | 'documentos';
+export type RentalContractTab = 'contrato' | 'documentos' | 'entrega' | 'devolucion';
 
 export default function RentalContractDirectory({ tab, search, page, onPage, onOpen }: {
-  tab: RentalContractTab; search: string; page: number;
+  tab: Extract<RentalContractTab, 'contrato' | 'documentos'>; search: string; page: number;
   onPage: (page: number) => void; onOpen: (id: number, tab: RentalContractTab) => void;
 }) {
+  const user = useAuthStore((state) => state.user);
+  const canExport = Boolean(user && hasUserPermission(user, 'rent_a_car', 'export'));
   const documents = tab === 'documentos';
   const query = useRentalContractDirectory(documents, search, page);
   if (query.isError) return <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl bg-white p-4 text-sm">
@@ -43,10 +47,10 @@ export default function RentalContractDirectory({ tab, search, page, onPage, onO
                 {documents ? <FolderOpen aria-hidden="true" /> : <FileCheck2 aria-hidden="true" />}
                 {documents ? 'Ver documentos' : 'Abrir contrato'}
               </button>
-              <a className="insights-secondary" href={rentalContractPdfUrl(booking.id)} target="_blank"
+              {canExport && <a className="insights-secondary" href={rentalContractPdfUrl(booking.id)} target="_blank"
                 rel="noopener noreferrer" aria-label={`Imprimir contrato de ${booking.codigo}`}>
                 <Printer aria-hidden="true" /> Imprimir
-              </a>
+              </a>}
             </div>
           </li>
         ))}

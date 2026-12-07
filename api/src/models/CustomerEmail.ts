@@ -1,5 +1,6 @@
 import { Column, DataType, Model, Table, PrimaryKey, AutoIncrement } from 'sequelize-typescript';
 
+import type { RentalActStage, RentalResourceAttachment, RentalState } from '@unithor/shared';
 import type { CreationOptional, InferAttributes, InferCreationAttributes } from 'sequelize';
 
 export type CustomerEmailKind = 'quotation' | 'work_order';
@@ -17,6 +18,10 @@ export type CustomerEmailStatus =
 export interface CustomerEmailDocument { kind: CustomerEmailKind; entityId: number; filename: string; storageKey: string; sha256: string; }
 
 export interface CustomerEmailPayload {
+  rentalAct?: { stage: RentalActStage; revision: number };
+  rentalStage?: 'confirmacion' | 'entrega';
+  rentalState?: RentalState;
+  rentalResources?: RentalResourceAttachment[];
   documentTemplate?: string;
   documentRevision?: string;
   documents?: CustomerEmailDocument[];

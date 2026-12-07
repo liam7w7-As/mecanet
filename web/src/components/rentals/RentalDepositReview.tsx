@@ -13,6 +13,8 @@ import FormDialog from '../common/FormDialog';
 import type { RentalDepositView, RentalReservation } from '@unithor/shared';
 import type { FormEvent } from 'react';
 
+import './rental-dialog.css';
+
 export default function RentalDepositReview({ canReview }: { canReview: boolean }) {
   const [page, setPage] = useState(1);
   const [view, setView] = useState<RentalDepositView>('pending');
@@ -98,9 +100,9 @@ export default function RentalDepositReview({ canReview }: { canReview: boolean 
       </div>
       {review && canReview && (
         <FormDialog id="rental-finance-review" title={review.decision === 'confirmar' ? 'Confirmar depósito' : 'Rechazar depósito'}
-          code={review.booking.codigo} context={review.booking.detalle.patente} headerVariant="brand"
+          code={review.booking.codigo} context={review.booking.detalle.patente} headerVariant="brand" className="rental-dialog"
           submitLabel={review.decision === 'confirmar' ? 'Confirmar depósito' : 'Rechazar depósito'} dirty={Boolean(motivo)}
-          pending={mutation.isPending} onClose={() => setReview(null)} onSubmit={submit}>
+          pending={mutation.isPending} onClose={() => setReview(null)} onSubmit={submit} scrollBody>
           <div className="grid gap-3 p-5 text-sm text-brand-primaryInk">
             <p className="font-semibold">{review.booking.detalle.nombre} · {formatClp(review.booking.deposito?.monto ?? 0)}</p>
             <p>{review.booking.deposito?.banco} · {review.booking.deposito?.referencia}</p>

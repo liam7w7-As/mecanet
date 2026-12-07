@@ -14,13 +14,16 @@ export declare const RENTAL_FEE_LABELS: {
 };
 export type RentalFee = keyof typeof RENTAL_FEE_LABELS;
 export declare const RENTAL_FEES: readonly ["seguro", "extra", "entrega", "devolucion"];
+export declare const RENTAL_VEHICLE_SIZES: readonly ["S", "M", "L", "XL"];
 export declare const rentalTariffSchema: z.ZodObject<{
     tipoVehiculo: z.ZodString;
+    tamano: z.ZodOptional<z.ZodNullable<z.ZodEnum<["S", "M", "L", "XL"]>>>;
     precioDiario: z.ZodNumber;
     seguro: z.ZodNumber;
     extra: z.ZodNumber;
     entrega: z.ZodNumber;
     devolucion: z.ZodNumber;
+    conceptos: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodNumber>>;
 }, "strip", z.ZodTypeAny, {
     entrega: number;
     devolucion: number;
@@ -28,6 +31,8 @@ export declare const rentalTariffSchema: z.ZodObject<{
     extra: number;
     tipoVehiculo: string;
     precioDiario: number;
+    conceptos?: Record<string, number> | undefined;
+    tamano?: "L" | "S" | "M" | "XL" | null | undefined;
 }, {
     entrega: number;
     devolucion: number;
@@ -35,6 +40,8 @@ export declare const rentalTariffSchema: z.ZodObject<{
     extra: number;
     tipoVehiculo: string;
     precioDiario: number;
+    conceptos?: Record<string, number> | undefined;
+    tamano?: "L" | "S" | "M" | "XL" | null | undefined;
 }>;
 export declare const createRentalReservationSchema: z.ZodEffects<z.ZodObject<{
     requestId: z.ZodString;
@@ -50,6 +57,26 @@ export declare const createRentalReservationSchema: z.ZodEffects<z.ZodObject<{
     lugarDevolucion: z.ZodString;
     precioDiario: z.ZodNumber;
     cargos: z.ZodEffects<z.ZodArray<z.ZodEnum<["seguro", "extra", "entrega", "devolucion"]>, "many">, ("entrega" | "devolucion" | "seguro" | "extra")[], ("entrega" | "devolucion" | "seguro" | "extra")[]>;
+    extras: z.ZodOptional<z.ZodEffects<z.ZodArray<z.ZodObject<{
+        conceptoId: z.ZodString;
+        cantidad: z.ZodNumber;
+    }, "strict", z.ZodTypeAny, {
+        cantidad: number;
+        conceptoId: string;
+    }, {
+        cantidad: number;
+        conceptoId: string;
+    }>, "many">, {
+        cantidad: number;
+        conceptoId: string;
+    }[], {
+        cantidad: number;
+        conceptoId: string;
+    }[]>>;
+    configurationRevision: z.ZodOptional<z.ZodNumber>;
+    tariffRevision: z.ZodOptional<z.ZodString>;
+    lugarRetiroId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    lugarDevolucionId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     notas: z.ZodString;
 }, "strip", z.ZodTypeAny, {
     nombre: string;
@@ -66,6 +93,14 @@ export declare const createRentalReservationSchema: z.ZodEffects<z.ZodObject<{
     lugarRetiro: string;
     lugarDevolucion: string;
     cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
+    configurationRevision?: number | undefined;
+    extras?: {
+        cantidad: number;
+        conceptoId: string;
+    }[] | undefined;
+    tariffRevision?: string | undefined;
+    lugarRetiroId?: string | null | undefined;
+    lugarDevolucionId?: string | null | undefined;
 }, {
     nombre: string;
     email: string;
@@ -81,6 +116,14 @@ export declare const createRentalReservationSchema: z.ZodEffects<z.ZodObject<{
     lugarRetiro: string;
     lugarDevolucion: string;
     cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
+    configurationRevision?: number | undefined;
+    extras?: {
+        cantidad: number;
+        conceptoId: string;
+    }[] | undefined;
+    tariffRevision?: string | undefined;
+    lugarRetiroId?: string | null | undefined;
+    lugarDevolucionId?: string | null | undefined;
 }>, {
     nombre: string;
     email: string;
@@ -96,6 +139,14 @@ export declare const createRentalReservationSchema: z.ZodEffects<z.ZodObject<{
     lugarRetiro: string;
     lugarDevolucion: string;
     cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
+    configurationRevision?: number | undefined;
+    extras?: {
+        cantidad: number;
+        conceptoId: string;
+    }[] | undefined;
+    tariffRevision?: string | undefined;
+    lugarRetiroId?: string | null | undefined;
+    lugarDevolucionId?: string | null | undefined;
 }, {
     nombre: string;
     email: string;
@@ -111,6 +162,14 @@ export declare const createRentalReservationSchema: z.ZodEffects<z.ZodObject<{
     lugarRetiro: string;
     lugarDevolucion: string;
     cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
+    configurationRevision?: number | undefined;
+    extras?: {
+        cantidad: number;
+        conceptoId: string;
+    }[] | undefined;
+    tariffRevision?: string | undefined;
+    lugarRetiroId?: string | null | undefined;
+    lugarDevolucionId?: string | null | undefined;
 }>;
 export declare const rentalDepositSchema: z.ZodObject<{
     monto: z.ZodNumber;
@@ -199,6 +258,8 @@ export interface RentalVehicle {
     modelo: string | null;
     sucursal: string | null;
     tarifa: RentalTariff | null;
+    fotoUrl?: string | null;
+    tariffRevision?: string | null;
 }
 export type RentalBookingDetails = Pick<CreateRentalReservation, 'nombre' | 'rut' | 'email' | 'telefono' | 'lugarRetiro' | 'lugarDevolucion' | 'precioDiario' | 'notas'> & {
     patente: string;
@@ -206,7 +267,12 @@ export type RentalBookingDetails = Pick<CreateRentalReservation, 'nombre' | 'rut
     tipoVehiculo: string;
     dias: number;
     cargos: Partial<Record<RentalFee, number>>;
+    cargoNombres?: Partial<Record<RentalFee, string>>;
+    adicionales?: import('./rental-configuration.schema.js').RentalAdditionalCharge[];
+    configurationRevision?: number;
     total: number;
+    tamano?: typeof RENTAL_VEHICLE_SIZES[number] | null;
+    origen?: 'reserva' | 'contrato_directo';
 };
 export interface RentalReservation {
     id: number;

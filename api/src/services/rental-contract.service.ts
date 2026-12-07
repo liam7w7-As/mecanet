@@ -22,9 +22,9 @@ const lockReservation = async (id: number, transaction: Transaction) => {
   return row;
 };
 
-const initialFields = async (booking: RentalBooking): Promise<RentalContractFields> => {
+export const initialRentalContractFields = async (booking: RentalBooking, transaction?: Transaction): Promise<RentalContractFields> => {
   const { nombre, rut, email, telefono, notas } = booking.detalle;
-  const client = booking.clientId ? await Client.findByPk(booking.clientId, { attributes: ['direccion'] }) : null;
+  const client = booking.clientId ? await Client.findByPk(booking.clientId, { attributes: ['direccion'], transaction }) : null;
   return {
     nombre, rut, email, telefono, domicilio: client?.direccion?.slice(0, 220) ?? '',
     conductor: { nombre, licencia: '', clase: '', vencimiento: '' }, conductoresAdicionales: [],
@@ -46,7 +46,7 @@ export const getRentalContract = async (id: number, privateDocuments: boolean): 
   ]);
   return {
     reserva: serializeRentalBooking(booking),
-    campos: contract?.campos ?? await initialFields(booking),
+    campos: contract?.campos ?? await initialRentalContractFields(booking),
     revision: contract?.revision ?? 0,
     updatedAt: contract?.updatedAt.toISOString() ?? null,
     documentos: documents.filter(({ tipo }) => privateDocuments || !isPrivateRentalDocument(tipo)).map(serializeDocument),

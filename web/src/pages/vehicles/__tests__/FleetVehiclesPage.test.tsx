@@ -347,7 +347,7 @@ describe('FleetVehiclesPage', () => {
     renderFlota();
     await screen.findByText('ZZZZ-12');
     const list = within(screen.getByRole('region', { name: 'Listado de vehículos de flota' }));
-    expect(list.getByText('Dado de baja')).toBeInTheDocument();
+    expect(list.getByRole('combobox', { name: 'Estado operativo de ZZZZ-12' })).toHaveValue('dado_de_baja');
     expect(list.getAllByRole('button', { name: /Abrir ficha/ }).map((button) => button.getAttribute('aria-label')))
       .toEqual(['Abrir ficha de FLAB-12', 'Abrir ficha de ZZZZ-12']);
     fireEvent.change(screen.getByRole('combobox', { name: 'Estado operativo' }), { target: { value: 'dado_de_baja' } });

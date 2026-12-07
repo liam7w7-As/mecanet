@@ -1,3 +1,4 @@
+import { createDefaultRentalConfiguration } from '@unithor/shared';
 import { beforeAll } from 'vitest';
 
 import { sequelize } from '../config/database.js';
@@ -47,6 +48,9 @@ import { up as ensureUserSidebarLayout } from '../database/migrations/075-user-s
 import { up as ensureRentalReservations } from '../database/migrations/077-rental-reservations.js';
 import { up as ensureRentalContracts } from '../database/migrations/078-rental-contracts.js';
 import { up as ensureRentalReturns } from '../database/migrations/079-rental-return-details.js';
+import { up as ensureRentalConfiguration } from '../database/migrations/080-rental-configuration.js';
+import { up as ensureRentalQuotations } from '../database/migrations/081-rental-quotations.js';
+import { up as ensureRentalActs } from '../database/migrations/082-rental-acts.js';
 
 /**
  * Vacia las tablas transaccionales antes de cada archivo de test.
@@ -87,7 +91,11 @@ const TRANSIENT = [
   'fleet_document_versions',
   'fleet_documents',
   'rental_documents',
+  'rental_act_photos',
+  'rental_acts',
+  'rental_resources',
   'rental_contracts',
+  'rental_quotations',
   'rental_reservations',
   'rental_tariffs',
   'fleet_vehicles',
@@ -151,8 +159,15 @@ beforeAll(async () => {
   await ensureQuotationPhotos(sequelize.getQueryInterface());
   await ensureQuotationOrigin(sequelize.getQueryInterface());
   await ensureRentalReservations(sequelize.getQueryInterface());
+  await ensureRentalQuotations(sequelize.getQueryInterface());
+  await ensureRentalActs(sequelize.getQueryInterface());
   await ensureRentalContracts(sequelize.getQueryInterface());
   await ensureRentalReturns(sequelize.getQueryInterface());
+  await ensureRentalConfiguration(sequelize.getQueryInterface());
+  await sequelize.query(
+    'UPDATE rental_configurations SET revision = 1, configuration = :configuration, updated_by = NULL, updated_at = NOW() WHERE id = 1',
+    { replacements: { configuration: JSON.stringify(createDefaultRentalConfiguration()) } },
+  );
   await ensureFleetPermissions();
   await ensurePurchasePermissions();
   await ensureImportPermissions();

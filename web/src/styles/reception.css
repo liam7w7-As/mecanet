@@ -134,7 +134,16 @@
 .reception-edit-heading svg { width: 18px; height: 18px; }
 .reception-edit-dialog form, .reception-edit-dialog fieldset { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
 .reception-edit-dialog fieldset.reception-edit-body { display: block; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 24px 26px; }
-.reception-edit-scroll { flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
+.reception-edit-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #8fa5c2 #edf2f8;
+  scrollbar-width: thin;
+}
+.reception-edit-scroll:focus-visible { outline: 2px solid #5275a9; outline-offset: -2px; }
 .reception-edit-dialog .reception-edit-scroll > fieldset.reception-edit-body { overflow: visible; }
 .reception-edit-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; padding: 16px 26px; border-top: 1px solid var(--reception-line); background: #fafbfc; }
 .reception-edit-footer > span { font-size: 11px; color: var(--reception-muted); }

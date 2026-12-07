@@ -11,6 +11,8 @@ import FormDialog from '../common/FormDialog';
 import type { RentalReservation } from '@unithor/shared';
 import type { FormEvent } from 'react';
 
+import './rental-dialog.css';
+
 export const ACTION_LABELS = {
   deposito: 'Informar depósito',
   cancelar: 'Cancelar reserva',
@@ -47,7 +49,7 @@ export default function RentalActionDialog({ booking, action, onClose }: {
   };
   return (
     <FormDialog id="rental-action" title={ACTION_LABELS[action]} code={booking.codigo} context={booking.detalle.patente}
-      headerVariant="brand" dirty={Boolean(form.monto || form.banco || form.referencia)} pending={pending}
+      headerVariant="brand" className="rental-dialog" dirty={Boolean(form.monto || form.banco || form.referencia)} pending={pending} scrollBody
       onClose={onClose} onSubmit={submit} submitLabel={action === 'deposito' ? 'Enviar a Finanzas' : 'Confirmar'}>
       <div className="grid gap-3 p-5 text-sm text-brand-primaryInk">
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">{error}</p>}

@@ -1,10 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { rentalContractFieldsSchema } from '@unithor/shared';
-import { FileText, FolderOpen, Printer } from 'lucide-react';
+import { FileText, FolderOpen, KeyRound, Printer, RotateCcw } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
+import RentalActDialog from './RentalActDialog';
 import RentalDocumentsEditor from './RentalDocumentsEditor';
+import { rentalActPdfUrl, useRentalAct } from '../../hooks/useRentalActs';
 import {
   rentalContractKey, rentalContractPdfUrl, saveRentalContract, uploadRentalDocument, useRentalContract,
 } from '../../hooks/useRentalContracts';
@@ -12,20 +14,51 @@ import { formatRentalDate } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
 import { INSPECTION_PHOTO_ACCEPT } from '../../lib/inspection-photos';
+import { hasUserPermission } from '../../lib/permissions';
+import { useAuthStore } from '../../stores/auth.store';
 import { notifySuccess } from '../../stores/toast.store';
 import CurrencyInput from '../common/CurrencyInput';
 import FormDialog from '../common/FormDialog';
 
 import type { RentalContractTab } from './RentalContractDirectory';
-import type { RentalContractDetail, RentalContractFields, RentalDocumentType } from '@unithor/shared';
+import type { RentalActStage, RentalContractDetail, RentalContractFields, RentalDocumentType, RentalReservation } from '@unithor/shared';
 import type { FormEvent } from 'react';
 
 import './rental-contract.css';
+import './rental-dialog.css';
 
 const field = 'grid min-w-0 gap-1 text-sm font-semibold text-brand-primaryInk';
 const button = 'inline-flex min-h-10 items-center gap-2 rounded-xl border border-brand-line bg-white px-3 text-xs font-semibold text-brand-primaryInk hover:bg-brand-pale disabled:opacity-50';
 const fuelLevels = ['', 'Vacío', '1/4', '1/2', '3/4', 'Lleno'];
 type Driver = RentalContractFields['conductor'];
+const titles: Record<RentalContractTab, string> = {
+  contrato: 'Contrato de arriendo', documentos: 'Documentos del arriendo',
+  entrega: 'Acta de entrega', devolucion: 'Acta de devolución',
+};
+
+function ActPdfLink({ id, stage, label }: { id: number; stage: RentalActStage; label: string }) {
+  const query = useRentalAct(id, stage);
+  if (query.isError) return <button type="button" className={button} onClick={() => { void query.refetch(); }}>
+    Reintentar {label}
+  </button>;
+  if (query.data?.estado !== 'confirmada') return null;
+  return <a className={button} href={rentalActPdfUrl(id, stage)} target="_blank" rel="noopener noreferrer">
+    <Printer className="h-4 w-4" aria-hidden="true" /> {label}
+  </a>;
+}
+
+function ActPdfLinks({ booking, canExport }: { booking: RentalReservation; canExport: boolean }) {
+  if (!canExport) return null;
+  const stages = [
+    { stage: 'entrega', label: 'Acta de entrega PDF', confirmed: booking.entregadoAt },
+    { stage: 'devolucion', label: 'Acta de devolución PDF', confirmed: booking.devueltoAt },
+  ] as const;
+  return <div className="flex flex-wrap gap-2">
+    {stages.filter(({ confirmed }) => confirmed).map(({ stage, label }) => (
+      <ActPdfLink key={stage} id={booking.id} stage={stage} label={label} />
+    ))}
+  </div>;
+}
 
 function DriverFields({ driver, onChange }: { driver: Driver; onChange: (driver: Driver) => void }) {
   const inputs = [
@@ -46,6 +79,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
   detail: RentalContractDetail; initialTab: RentalContractTab; canEdit: boolean; onClose: () => void;
 }) {
   const [tab, setTab] = useState(initialTab);
+  const [actStage, setActStage] = useState<RentalActStage | null>(null);
   const [fields, setFields] = useState(detail.campos);
   const [base, setBase] = useState({ revision: detail.revision, campos: detail.campos });
   const [files, setFiles] = useState<Partial<Record<RentalDocumentType, File>>>({});
@@ -55,7 +89,14 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
   const busy = useRef(false);
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
+  const user = useAuthStore((state) => state.user);
+  const canExport = Boolean(user && hasUserPermission(user, 'rent_a_car', 'export'));
   const { reserva } = detail;
+  const stage = tab === 'entrega' || tab === 'devolucion' ? tab : null;
+  const confirmedAt = stage === 'entrega' ? reserva.entregadoAt : reserva.devueltoAt;
+  const canPrepareAct = canEdit && reserva.estado === 'activo' && (stage === 'entrega'
+    ? !reserva.entregadoAt && Date.parse(reserva.retiroAt) <= Date.now()
+    : Boolean(reserva.entregadoAt));
   const contractDirty = fields !== base.campos;
   const inputKey = rentalContractKey(reserva.id);
   const edit = <K extends keyof RentalContractFields>(key: K, value: RentalContractFields[K]) => {
@@ -116,7 +157,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
       setError(issue?.message.startsWith('String must') ? 'Revisa los campos del contrato y sus límites.' : issue?.message ?? 'Revisa los datos del contrato.');
       return;
     }
-    const wantsPrint = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'print';
+    const wantsPrint = canExport && (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'print';
     const pdf = wantsPrint ? window.open('about:blank', '_blank') : null;
     if (pdf) pdf.opener = null;
     busy.current = true;
@@ -138,24 +179,40 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
     }
   };
 
-  return (
-    <FormDialog id="rental-contract" title={tab === 'contrato' ? 'Contrato de arriendo' : 'Documentos del arriendo'}
+  return <>
+    <FormDialog id="rental-contract" title={titles[tab]}
       code={reserva.codigo} context={reserva.detalle.patente} headerVariant="brand" headerIcon={<FileText aria-hidden="true" />}
-      className="rental-contract-dialog" dirty={canEdit && (contractDirty || Object.values(files).some(Boolean))}
-      pending={saving || uploading !== null} onClose={onClose} onSubmit={submit}
-      pendingText={uploading ? 'Subiendo documento…' : undefined} submitLabel="Guardar contrato"
-      hideSubmit={!canEdit || tab === 'documentos'} submitDisabled={!canEdit || tab === 'documentos'}>
+      className="rental-dialog rental-contract-dialog" dirty={canEdit && (contractDirty || Object.values(files).some(Boolean))}
+      pending={saving || uploading !== null || actStage !== null} onClose={onClose} onSubmit={submit} scrollBody
+      pendingText={actStage ? 'Acta abierta…' : uploading ? 'Subiendo documento…' : undefined} submitLabel="Guardar contrato"
+      hideSubmit={!canEdit || tab !== 'contrato'} submitDisabled={!canEdit || tab !== 'contrato'}>
       <div className="grid gap-4 p-4 sm:p-6">
         <div role="group" aria-label="Ficha del arriendo" className="flex flex-wrap gap-2">
-          {([{ value: 'contrato', label: 'Contrato', icon: FileText }, { value: 'documentos', label: 'Documentos', icon: FolderOpen }] as const)
+          {([{ value: 'contrato', label: 'Contrato', icon: FileText }, { value: 'documentos', label: 'Documentos', icon: FolderOpen },
+            { value: 'entrega', label: 'Entrega', icon: KeyRound }, { value: 'devolucion', label: 'Devolución', icon: RotateCcw }] as const)
             .map(({ value, label, icon: Icon }) => (
               <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}
                 className={`${button} aria-pressed:bg-brand-primary aria-pressed:text-white`}><Icon className="h-4 w-4" aria-hidden="true" /> {label}</button>
             ))}
         </div>
         {tab === 'documentos' ? (
-          <RentalDocumentsEditor detail={detail} canEdit={canEdit} files={files} pending={uploading} errors={fileErrors}
-            onPick={pick} onClear={clear} onUpload={(type) => { void upload(type); }} />
+          <>
+            <ActPdfLinks booking={reserva} canExport={canExport} />
+            <RentalDocumentsEditor detail={detail} canEdit={canEdit} canExport={canExport} files={files} pending={uploading} errors={fileErrors}
+              onPick={pick} onClear={clear} onUpload={(type) => { void upload(type); }} />
+          </>
+        ) : stage ? (
+          <section className="grid gap-3 rounded-2xl border border-brand-line p-4 text-sm text-brand-primaryInk">
+            <h3 className="font-bold">{titles[stage]}</h3>
+            <p>{confirmedAt ? `Registrada · ${formatRentalDate(confirmedAt)}` : 'Pendiente de confirmación'}</p>
+            {confirmedAt || canPrepareAct ? <button type="button" className={`${button} justify-self-start`}
+              onClick={() => setActStage(stage)}>
+              {confirmedAt ? 'Ver' : 'Preparar'} acta de {stage === 'entrega' ? 'entrega' : 'devolución'}
+            </button> : <p className="text-brand-muted">{!canEdit ? 'Sin permiso para registrar actas.'
+              : reserva.estado !== 'activo' ? 'El arriendo debe estar activo para registrar esta acta.'
+                : stage === 'entrega' ? 'La entrega estará disponible desde la fecha de retiro.' : 'Primero confirma el acta de entrega.'}</p>}
+            <ActPdfLinks booking={reserva} canExport={canExport} />
+          </section>
         ) : (
           <>
             <section aria-label="Datos de la reserva" className="grid gap-2 rounded-2xl bg-brand-pale p-4 text-brand-primaryInk">
@@ -167,7 +224,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
                 <p><span className="block font-bold">Retiro</span>{formatRentalDate(reserva.retiroAt)} · {reserva.detalle.lugarRetiro}</p>
                 <p><span className="block font-bold">Devolución</span>{formatRentalDate(reserva.devolucionAt)} · {reserva.detalle.lugarDevolucion}</p>
               </div>
-              <div className="flex flex-wrap justify-end">
+              {canExport && <div className="flex flex-wrap justify-end">
                 {canEdit && contractDirty ? (
                   <button type="submit" value="print" className={button}>
                     <Printer className="h-4 w-4" aria-hidden="true" /> Guardar e imprimir
@@ -177,7 +234,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
                     <Printer className="h-4 w-4" aria-hidden="true" /> Imprimir PDF
                   </a>
                 )}
-              </div>
+              </div>}
             </section>
             {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
             <fieldset className="grid min-w-0 gap-4" disabled={!canEdit}>
@@ -245,7 +302,12 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
         )}
       </div>
     </FormDialog>
-  );
+    {actStage && <RentalActDialog booking={reserva} stage={actStage} readonly={!canEdit} onClose={() => setActStage(null)}
+      onConfirmed={(booking) => {
+        queryClient.setQueryData<RentalContractDetail>(inputKey, (current) => current && ({ ...current, reserva: booking }));
+        void queryClient.invalidateQueries({ queryKey: inputKey });
+      }} />}
+  </>;
 }
 
 export default function RentalContractDialog({ id, tab, canEdit, onClose }: {
@@ -254,7 +316,8 @@ export default function RentalContractDialog({ id, tab, canEdit, onClose }: {
   const query = useRentalContract(id);
   if (!query.data) return (
     <FormDialog id="rental-contract-loading" title="Contrato de arriendo" code="Rent a Car" headerVariant="brand"
-      submitLabel="" hideSubmit submitDisabled dirty={false} pending={false} onSubmit={(event) => event.preventDefault()} onClose={onClose}>
+      submitLabel="" hideSubmit submitDisabled dirty={false} pending={false} scrollBody
+      onSubmit={(event) => event.preventDefault()} onClose={onClose}>
       <div className="p-5 text-sm text-brand-primaryInk">
         {query.isError ? <div role="alert" className="flex flex-wrap items-center gap-2">
           {getApiErrorMessage(query.error, 'No se pudo cargar el contrato.')}

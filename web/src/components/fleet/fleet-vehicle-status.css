@@ -1,0 +1,114 @@
+.vehicle-directory-summary .fleet-status-control {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px 6px;
+  max-width: 100%;
+}
+
+.vehicle-directory-summary .fleet-status-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border-radius: 999px;
+  background-color: #eaf1fc;
+  color: #294d7b;
+  transition: background-color 0.15s, box-shadow 0.15s;
+}
+
+.vehicle-directory-summary .fleet-status-pill:hover {
+  box-shadow: inset 0 0 0 1px rgb(41 77 123 / 0.16);
+}
+
+.vehicle-directory-summary .fleet-status-pill[data-status='disponible'] {
+  background-color: #e9f8f0;
+  color: #1f6b45;
+}
+
+.vehicle-directory-summary .fleet-status-pill[data-status='en_mantencion'] {
+  background-color: #fdf6e5;
+  color: #8a6116;
+}
+
+.vehicle-directory-summary .fleet-status-pill[data-status='fuera_de_servicio'] {
+  background-color: #fdf0ec;
+  color: #a33a2a;
+}
+
+.vehicle-directory-summary .fleet-status-pill[data-status='dado_de_baja'] {
+  background-color: #f1f4f8;
+  color: #5d6b7c;
+}
+
+.vehicle-directory-summary .fleet-status-pill[data-invalid] {
+  box-shadow: inset 0 0 0 1px #c96b5c;
+}
+
+.vehicle-directory-summary .fleet-status-select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 28px;
+  max-width: 100%;
+  padding: 3px 26px 3px 22px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.vehicle-directory-summary .fleet-status-select:focus-visible {
+  outline: 2px solid #91b2dc;
+  outline-offset: 2px;
+}
+
+.vehicle-directory-summary .fleet-status-select:disabled {
+  cursor: progress;
+}
+
+.vehicle-directory-summary .fleet-status-pill:has(.fleet-status-select:disabled) {
+  opacity: 0.7;
+}
+
+.fleet-status-dot {
+  position: absolute;
+  left: 9px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  pointer-events: none;
+}
+
+.fleet-status-chevron,
+.fleet-status-select-spinner {
+  position: absolute;
+  right: 8px;
+  width: 12px;
+  height: 12px;
+  color: inherit;
+  pointer-events: none;
+}
+
+.fleet-status-select-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  color: #a33a2a;
+  font-size: 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.fleet-status-select-error > svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}

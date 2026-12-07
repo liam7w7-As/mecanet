@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -28,6 +28,8 @@ vi.mock('./pages/purchases/PurchaseCreatePage', () => ({ default: () => <div dat
 vi.mock('./pages/purchases/PurchasesExpressPage', () => ({ default: ({ initiallyOpen }: { initiallyOpen?: boolean }) => <div data-testid="route-page">{initiallyOpen ? 'purchaseCreate' : 'purchases'}</div> }));
 vi.mock('./pages/purchases/PurchaseDetailPage', () => ({ default: () => <div data-testid="route-page">purchaseDetail</div> }));
 vi.mock('./pages/finance/FinancePage', () => ({ default: () => <div data-testid="route-page">finance</div> }));
+vi.mock('./pages/rentals/RentACarPage', () => ({ default: () => <div data-testid="route-page">rentACar</div> }));
+vi.mock('./pages/rentals/RentalQuotationsPage', () => ({ default: () => <div data-testid="route-page">rentalQuotations</div> }));
 vi.mock('./pages/reports/ReportsPage', () => ({ default: () => <div data-testid="route-page">reports</div> }));
 vi.mock('./pages/clients/ClientsPage', () => ({ default: () => <div data-testid="route-page">clients</div> }));
 vi.mock('./pages/vehicles/VehiclesPage', () => ({ default: () => <div data-testid="route-page">vehicles</div> }));
@@ -82,6 +84,11 @@ const guards: Array<{ path: string; page: string; permissions: PermissionDefinit
   { path: '/purchases/history', page: 'purchases', permissions: [{ modulo: 'compras', accion: 'read' }] },
   { path: '/purchases/42', page: 'purchaseDetail', permissions: [{ modulo: 'compras', accion: 'read' }] },
   { path: '/finance', page: 'finance', permissions: [{ modulo: 'finanzas', accion: 'read' }] },
+  { path: '/rent-a-car/quotations', page: 'rentalQuotations', permissions: [{ modulo: 'rent_a_car', accion: 'read' }] },
+  ...[
+    '/rent-a-car', '/rent-a-car/vehicles', '/rent-a-car/contracts', '/rent-a-car/tariffs',
+    '/rent-a-car/documents', '/rent-a-car/calendar', '/rent-a-car/settings',
+  ].map((path) => ({ path, page: 'rentACar', permissions: [{ modulo: 'rent_a_car', accion: 'read' }] as PermissionDefinition[] })),
   { path: '/reports', page: 'reports', permissions: [{ modulo: 'almacen', accion: 'read' }] },
   { path: '/clients', page: 'clients', permissions: [{ modulo: 'taller', accion: 'read' }] },
   { path: '/vehicles', page: 'vehicles', permissions: [{ modulo: 'flota', accion: 'read' }] },
@@ -142,6 +149,15 @@ describe('App route guards', () => {
     ['/quotations/42', 'comercial', 'create'], ['/purchases/42', 'compras', 'create'],
     ['/finance', 'finanzas', 'export'], ['/warehouses', 'almacen', 'update'],
     ['/vehicles/42', 'flota', 'read'],
+    ['/rent-a-car/settings', 'rent_a_car', 'update'],
+    ['/rent-a-car/documents', 'rent_a_car', 'export'],
+    ['/rent-a-car/vehicles', 'flota', 'read'],
+    ['/rent-a-car/contracts', 'comercial', 'read'],
+    ['/rent-a-car/quotations', 'rent_a_car', 'create'],
+    ['/rent-a-car/quotations', 'rent_a_car', 'update'],
+    ['/rent-a-car/quotations', 'rent_a_car', 'export'],
+    ['/rent-a-car/quotations', 'comercial', 'read'],
+    ['/rent-a-car/quotations', 'cotizaciones_dp', 'read'],
   ] satisfies Array<[string, Module, PermissionDefinition['accion']]>)('does not broaden %s for %s:%s', async (path, modulo, accion) => {
     signIn([{ modulo, accion }]);
     renderRoute(path);
@@ -149,7 +165,100 @@ describe('App route guards', () => {
   });
 });
 
+describe('rental quotation permissions', () => {
+  it.each(['jefe', 'vendedor', 'bodeguero', 'finanzas', 'mecanico'] satisfies Role[])(
+    'does not add a default rental quotation grant for %s', async (role) => {
+      signIn(undefined, role);
+      renderRoute('/rent-a-car/quotations');
+      expect(await screen.findByRole('heading', { name: 'Acceso restringido' })).toBeInTheDocument();
+      expect(screen.queryByTestId('route-page')).not.toBeInTheDocument();
+    },
+  );
+
+  it('closes the dedicated quotation page when rental read is revoked', async () => {
+    signIn([{ modulo: 'rent_a_car', accion: 'read' }]);
+    renderRoute('/rent-a-car/quotations');
+    expect((await screen.findByTestId('route-page')).textContent).toBe('rentalQuotations');
+    act(() => { signIn([{ modulo: 'rent_a_car', accion: 'update' }]); });
+    expect(await screen.findByRole('heading', { name: 'Acceso restringido' })).toBeInTheDocument();
+    expect(screen.getByLabelText('location').textContent).toBe('/forbidden');
+    expect(screen.queryByTestId('route-page')).not.toBeInTheDocument();
+  });
+});
+
+describe('quotation wizard permissions', () => {
+  it.each(['admin', 'vendedor'] as const)('keeps the wizard on the existing URL for standard %s', async (role) => {
+    signIn(undefined, role);
+    const path = '/quotations/new?clientId=42#draft';
+    renderRoute(path);
+    expect(await screen.findByTestId('route-page')).toHaveTextContent('quotationCreate');
+    expect(screen.getByLabelText('location').textContent).toBe(path);
+  });
+
+  it('retains the administrator permission override for the wizard', async () => {
+    signIn([], 'admin');
+    renderRoute('/quotations/new');
+    expect(await screen.findByTestId('route-page')).toHaveTextContent('quotationCreate');
+  });
+
+  it.each([
+    ['comercial', 'read'], ['comercial', 'update'], ['comercial', 'export'],
+    ['cotizaciones_dp', 'create'], ['taller', 'create'], ['mi_menu', 'update'],
+  ] satisfies Array<[Module, PermissionDefinition['accion']]>)('does not let vendedor open the wizard with only %s:%s', async (modulo, accion) => {
+    signIn([{ modulo, accion }]);
+    renderRoute('/quotations/new');
+    expect(await screen.findByRole('heading', { name: 'Acceso restringido' })).toBeInTheDocument();
+    expect(screen.getByLabelText('location').textContent).toBe('/forbidden');
+    expect(screen.queryByTestId('route-page')).not.toBeInTheDocument();
+  });
+
+  it('closes route access when vendedor loses comercial.create while keeping comercial.read', async () => {
+    signIn([{ modulo: 'comercial', accion: 'read' }, { modulo: 'comercial', accion: 'create' }]);
+    renderRoute('/quotations/new');
+    expect(await screen.findByTestId('route-page')).toHaveTextContent('quotationCreate');
+
+    act(() => { signIn([{ modulo: 'comercial', accion: 'read' }]); });
+
+    expect(await screen.findByRole('heading', { name: 'Acceso restringido' })).toBeInTheDocument();
+    expect(screen.getByLabelText('location').textContent).toBe('/forbidden');
+    expect(screen.queryByTestId('route-page')).not.toBeInTheDocument();
+  });
+
+  it.each(['admin', 'vendedor'] as const)('keeps Mi menú on its existing route for standard %s', async (role) => {
+    signIn(undefined, role);
+    renderRoute('/settings/menu');
+    expect(await screen.findByTestId('route-page')).toHaveTextContent('sidebarSettings');
+    expect(screen.getByLabelText('location').textContent).toBe('/settings/menu');
+  });
+
+  it('does not grant vendedor Mi menú access through comercial.create', async () => {
+    signIn([{ modulo: 'comercial', accion: 'create' }]);
+    renderRoute('/settings/menu');
+    expect(await screen.findByRole('heading', { name: 'Acceso restringido' })).toBeInTheDocument();
+    expect(screen.queryByTestId('route-page')).not.toBeInTheDocument();
+  });
+});
+
 describe('session redirects through App', () => {
+  it('restores the quotation deep link to its dedicated page with rental read only', async () => {
+    signIn([{ modulo: 'rent_a_car', accion: 'read' }]);
+    const from = '/rent-a-car/quotations?q=RAC-26-14#detail';
+    renderRoute('/login', from);
+    await waitFor(() => expect(screen.getByLabelText('location').textContent).toBe(from));
+    expect(screen.getByTestId('route-page').textContent).toBe('rentalQuotations');
+  });
+
+  it.each([
+    '/rent-a-car?tab=documentos#archivos',
+    '/rent-a-car/settings?section=documents#library',
+    '/rent-a-car/calendar?mes=2026-12',
+  ])('restores the read-only rental deep link %s', async (from) => {
+    signIn([{ modulo: 'rent_a_car', accion: 'read' }]);
+    renderRoute('/login', from);
+    await waitFor(() => expect(screen.getByLabelText('location').textContent).toBe(from));
+    expect(screen.getByTestId('route-page')).toHaveTextContent('rentACar');
+  });
+
   it.each([
     ['taller', '/work-orders/new', 'workOrderCreate'],
     ['comercial', '/quotations/new', 'quotationCreate'],

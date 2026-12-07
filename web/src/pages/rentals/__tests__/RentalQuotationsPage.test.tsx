@@ -1,0 +1,169 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useLocation } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { configurationRecord, conflict, mount, quotation, quoteVehicle, response, signIn } from '../../../components/rentals/__tests__/rental-quotation-fixtures';
+import { api } from '../../../lib/api';
+import RentalQuotationsPage from '../RentalQuotationsPage';
+
+vi.mock('../../../lib/api', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn() }, getCookie: vi.fn(), setSessionExpiredHandler: vi.fn() }));
+
+function Location() { const location = useLocation(); return <output aria-label="Ruta actual">{location.pathname}{location.search}</output>; }
+
+describe('página de cotizaciones Rent a Car', () => {
+  beforeEach(() => {
+    vi.resetAllMocks(); signIn();
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url.endsWith('/quotations')) return response({ items: [quotation()], total: 21, page: 1, pageSize: 20 });
+      if (url.endsWith('/vehicles')) return response([quoteVehicle]);
+      if (url.endsWith('/configuration')) return response(configurationRecord());
+      return response(quotation());
+    });
+    vi.mocked(api.post).mockResolvedValue(response({ id: 70, codigo: 'RAC-26-70', estado: 'pendiente' }));
+  });
+
+  it('permite leer detalle con importes congelados y oculta acciones de escritura/exportación a solo lectura', async () => {
+    signIn(['read']); mount(<RentalQuotationsPage />);
+    await screen.findByRole('table', { name: 'Cotizaciones Rent a Car' });
+    expect(screen.getByRole('heading', { name: 'Cotizaciones Rent a Car' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Nueva cotización' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Acciones' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'PDF' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Editar ·/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver detalle · COT-RAC-26-18' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Detalle de cotización' });
+    expect(within(dialog).getByText('$90.000')).toBeInTheDocument();
+    expect(within(dialog).getByText('Silla original')).toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalledWith('/rent-a-car/configuration', expect.anything());
+    expect(api.post).not.toHaveBeenCalled(); expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it('exporta todos los filtros sin página y pagina con rótulo de cotizaciones', async () => {
+    mount(<RentalQuotationsPage />); await screen.findByText('21 cotizaciones');
+    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/rent-a-car/quotations', expect.objectContaining({ params: expect.objectContaining({ page: 2 }) })));
+    fireEvent.change(screen.getByLabelText('Buscar cotización'), { target: { value: '  Cliente prueba  ' } });
+    fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'cotizada' } });
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-12-01' } });
+    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-12-31' } });
+    fireEvent.change(screen.getByLabelText('Tamaño'), { target: { value: 'L' } });
+    const pdf = screen.getByRole('link', { name: 'PDF' });
+    const url = new URL(pdf.getAttribute('href')!, 'http://localhost');
+    expect(url.pathname).toBe('/api/rent-a-car/quotations/pdf'); expect(pdf).toHaveAttribute('target', '_blank');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ q: 'Cliente prueba', estado: 'cotizada', fechaDesde: '2026-12-01', fechaHasta: '2026-12-31', tamano: 'L' });
+    expect(screen.getByRole('link', { name: 'Excel' }).getAttribute('href')).toContain('/quotations/excel?');
+    expect(await screen.findByRole('link', { name: 'Ver PDF · COT-RAC-26-18' })).toHaveAttribute('href', '/api/rent-a-car/quotations/18/pdf');
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/rent-a-car/quotations', expect.objectContaining({ params: expect.objectContaining({ q: 'Cliente prueba', tamano: 'L', page: 1 }) })));
+  });
+
+  it('requiere create y update para convertir y bloquea edición de cotizaciones reservadas', async () => {
+    signIn(['read', 'update']); const view = mount(<RentalQuotationsPage />);
+    await screen.findByRole('button', { name: 'Editar · COT-RAC-26-18' });
+    expect(screen.queryByRole('button', { name: 'Crear reserva · COT-RAC-26-18' })).not.toBeInTheDocument();
+    view.unmount(); signIn(['read', 'create']); mount(<RentalQuotationsPage />);
+    await screen.findByRole('table'); expect(screen.getByRole('button', { name: 'Nueva cotización' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Crear reserva · COT-RAC-26-18' })).not.toBeInTheDocument();
+  });
+
+  it('revisa vehículo, fechas, extras y total antes de convertir; usa snapshot y navega a reserva creada', async () => {
+    mount(<><RentalQuotationsPage /><Location /></>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Crear reserva · COT-RAC-26-18' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Crear reserva' });
+    expect(within(dialog).getByText('RACQ-01 · Toyota Hilux')).toBeInTheDocument();
+    expect(within(dialog).getByText('Retiro · Hora de Chile')).toBeInTheDocument();
+    expect(within(dialog).getByText('Silla original')).toBeInTheDocument(); expect(within(dialog).getByText('$90.000')).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar y crear reserva' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/quotations/18/reservation', { revision: 3 }));
+    expect(api.post).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByLabelText('Ruta actual')).toHaveTextContent('/rent-a-car?tab=reservas&q=RAC-26-70'));
+    expect(api.get).not.toHaveBeenCalledWith('/rent-a-car/configuration', expect.anything());
+  });
+
+  it('confirma cancelación con revisión y conserva diálogo tras error sin reintento automático', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(conflict('RENTAL_QUOTATION_REVISION', 'La cotización fue editada.'));
+    mount(<RentalQuotationsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar cotización · COT-RAC-26-18' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cancelar cotización' });
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar cancelación' }));
+    await screen.findByText('La cotización fue editada.');
+    expect(api.post).toHaveBeenCalledWith('/rent-a-car/quotations/18/cancel', { revision: 3 });
+    expect(within(dialog).getByRole('button', { name: 'Confirmar cancelación' })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Actualizar cotización' }));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Confirmar cancelación' })).toBeEnabled());
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('reserva convertida conserva vínculo y no ofrece editar, cancelar ni convertir', async () => {
+    const reserved = { ...quotation(), estado: 'reservada' as const, reservationCodigo: 'RAC-26-70', reservationId: 70 };
+    vi.mocked(api.get).mockResolvedValue(response({ items: [reserved], total: 1, page: 1, pageSize: 20 }));
+    mount(<RentalQuotationsPage />); await screen.findByText('1 cotización');
+    expect(screen.getByRole('link', { name: 'Ver RAC-26-70' })).toHaveAttribute('href', '/rent-a-car?tab=reservas&q=RAC-26-70');
+    expect(screen.queryByRole('button', { name: 'Editar · COT-RAC-26-18' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancelar cotización · COT-RAC-26-18' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Crear reserva · COT-RAC-26-18' })).not.toBeInTheDocument();
+  });
+
+  it('no exporta rangos de fechas inválidos y permite reintentar lista fallida', async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('offline'));
+    mount(<RentalQuotationsPage />); fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
+    await screen.findByRole('table');
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-12-31' } });
+    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-12-01' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('La fecha final debe ser igual o posterior a la inicial.');
+    expect(screen.queryByRole('link', { name: 'PDF' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Excel' })).not.toBeInTheDocument();
+  });
+
+  it('muestra error de vehículos dentro del formulario y permite recargar sin falso vacío', async () => {
+    let fail = true;
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url.endsWith('/vehicles')) { if (fail) throw new Error('offline'); return response([quoteVehicle]); }
+      if (url.endsWith('/configuration')) return response(configurationRecord());
+      return response({ items: [], total: 0, page: 1, pageSize: 20 });
+    });
+    mount(<RentalQuotationsPage />); fireEvent.click(screen.getByRole('button', { name: 'Nueva cotización' }));
+    const dialog = screen.getByRole('dialog', { name: 'Nueva cotización' });
+    fireEvent.change(within(dialog).getByLabelText('Nombre completo'), { target: { value: 'Borrador local' } });
+    const retry = await within(dialog).findByRole('button', { name: 'Reintentar vehículos' });
+    expect(within(dialog).queryByText('Sin vehículos activos con tarifa para estos filtros.')).not.toBeInTheDocument();
+    fail = false; fireEvent.click(retry);
+    await within(dialog).findByRole('button', { name: 'Seleccionar RACQ-01 · Toyota Hilux' });
+    expect(within(dialog).getByLabelText('Nombre completo')).toHaveValue('Borrador local');
+  });
+
+  it('no desmonta el editor al fallar recarga de tarifa y reintenta preservando todo el borrador', async () => {
+    let fleetReads = 0;
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url.endsWith('/vehicles')) {
+        fleetReads++;
+        if (fleetReads === 2) throw new Error('offline');
+        return response([{ ...quoteVehicle, tariffRevision: fleetReads > 2 ? 'c'.repeat(64) : quoteVehicle.tariffRevision }]);
+      }
+      if (url.endsWith('/configuration')) return response(configurationRecord());
+      if (url.endsWith('/quotations')) return response({ items: [quotation()], total: 1, page: 1, pageSize: 20 });
+      return response(quotation());
+    });
+    vi.mocked(api.put).mockRejectedValueOnce(conflict('RENTAL_TARIFF_CHANGED')).mockResolvedValue(response(quotation()));
+    mount(<RentalQuotationsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar · COT-RAC-26-18' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Editar cotización' });
+    await within(dialog).findByRole('checkbox', { name: /Silla infantil/ });
+    fireEvent.change(within(dialog).getByLabelText('Nombre completo'), { target: { value: 'Edición protegida' } });
+    fireEvent.change(within(dialog).getByLabelText('Precio por 24 horas'), { target: { value: '42000' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Actualizar tarifa y presupuesto' }));
+    await within(dialog).findByText('No se pudo actualizar la tarifa. Conservamos tus datos.');
+    expect(within(dialog).getByLabelText('Nombre completo')).toHaveValue('Edición protegida');
+    expect(within(dialog).getByLabelText('Precio por 24 horas')).toHaveValue('42.000');
+    expect(within(dialog).getByLabelText('Cantidad de Silla infantil')).toHaveValue(2);
+    expect(within(dialog).getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Actualizar tarifa y presupuesto' }));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Guardar cambios' })).toBeEnabled());
+    expect(api.put).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.put).mock.calls[1][1]).toMatchObject({ revision: 3, input: { nombre: 'Edición protegida', precioDiario: 42000, tariffRevision: 'c'.repeat(64) } });
+  });
+});

@@ -19,13 +19,16 @@ export const RENTAL_FEE_LABELS = {
     devolucion: 'Devolución fuera de central',
 };
 export const RENTAL_FEES = ['seguro', 'extra', 'entrega', 'devolucion'];
+export const RENTAL_VEHICLE_SIZES = ['S', 'M', 'L', 'XL'];
 export const rentalTariffSchema = z.object({
     tipoVehiculo: z.string().trim().min(1, 'Indica el tipo de vehículo').max(80),
+    tamano: z.enum(RENTAL_VEHICLE_SIZES).nullable().optional(),
     precioDiario: amount.min(1, 'Ingresa una tarifa diaria mayor a cero'),
     seguro: amount,
     extra: amount,
     entrega: amount,
     devolucion: amount,
+    conceptos: z.record(z.string().max(60).regex(/^[a-z0-9_-]+$/), amount).optional(),
 });
 export const createRentalReservationSchema = z.object({
     requestId: z.string().uuid(),
@@ -42,6 +45,12 @@ export const createRentalReservationSchema = z.object({
     precioDiario: amount.min(1, 'Ingresa una tarifa diaria mayor a cero'),
     cargos: z.array(z.enum(RENTAL_FEES)).max(RENTAL_FEES.length)
         .refine((cargos) => new Set(cargos).size === cargos.length, 'Revisa los cargos seleccionados'),
+    extras: z.array(z.object({ conceptoId: z.string().min(1).max(60).regex(/^[a-z0-9_-]+$/), cantidad: z.number().int().min(1).max(99) }).strict()).max(60)
+        .refine((entries) => new Set(entries.map((entry) => entry.conceptoId)).size === entries.length, 'No repitas los extras').optional(),
+    configurationRevision: z.number().int().positive().optional(),
+    tariffRevision: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    lugarRetiroId: z.string().max(60).nullable().optional(),
+    lugarDevolucionId: z.string().max(60).nullable().optional(),
     notas: z.string().trim().max(2000),
 }).refine((value) => Date.parse(value.devolucionAt) > Date.parse(value.retiroAt), {
     path: ['devolucionAt'], message: 'La devolución debe ser posterior al retiro',

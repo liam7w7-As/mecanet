@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { createRentalReservationSchema } from './rental.schema.js';
+
 import type { RentalReservation } from './rental.schema.js';
 
 const text = (max: number) => z.string().trim().max(max);
@@ -33,6 +35,11 @@ export const rentalContractWriteSchema = z.object({
   revision: z.number().int().nonnegative(),
   campos: rentalContractFieldsSchema,
 });
+
+export const createDirectRentalContractSchema = z.object({
+  arriendo: createRentalReservationSchema, campos: rentalContractFieldsSchema.optional(),
+}).strict();
+export type CreateDirectRentalContract = z.infer<typeof createDirectRentalContractSchema>;
 
 export const RENTAL_DOCUMENT_TYPES = [
   'ci_frente', 'ci_reverso', 'licencia_frente', 'licencia_reverso',

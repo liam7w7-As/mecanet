@@ -18,7 +18,11 @@ import { Quotation } from './Quotation.js';
 import { QuotationItem } from './QuotationItem.js';
 import { RefreshToken } from './RefreshToken.js';
 import { RentalBooking, RentalVehicleTariff } from './Rental.js';
+import { RentalAct, RentalActPhoto } from './RentalAct.js';
+import { RentalConfiguration } from './RentalConfiguration.js';
 import { RentalContract, RentalDocument } from './RentalContract.js';
+import { RentalQuotation } from './RentalQuotation.js';
+import { RentalResource } from './RentalResource.js';
 import { Role } from './Role.js';
 import { RolePermission } from './RolePermission.js';
 import { SalesAccessGrant } from './SalesAccessGrant.js';
@@ -80,9 +84,14 @@ export const models = [
   Vehicle,
   FleetVehicle,
   RentalBooking,
+  RentalAct,
+  RentalActPhoto,
   RentalVehicleTariff,
   RentalContract,
   RentalDocument,
+  RentalConfiguration,
+  RentalResource,
+  RentalQuotation,
   FleetDocument,
   FleetDocumentVersion,
   CatalogItem,
@@ -120,6 +129,11 @@ export function initModels(sequelize: Sequelize): void {
 }
 
 export {
+  RentalAct,
+  RentalActPhoto,
+  RentalQuotation,
+  RentalConfiguration,
+  RentalResource,
   DpConfiguration,
   DpConfigurationRevision,
   WorkshopCommercialReview,

@@ -38,6 +38,9 @@ import { up as ensureUserSidebarLayout } from './database/migrations/075-user-si
 import { ensureRentalTables } from './database/migrations/077-rental-reservations.js';
 import { up as ensureRentalContracts } from './database/migrations/078-rental-contracts.js';
 import { up as ensureRentalReturns } from './database/migrations/079-rental-return-details.js';
+import { up as ensureRentalConfiguration } from './database/migrations/080-rental-configuration.js';
+import { up as ensureRentalQuotations } from './database/migrations/081-rental-quotations.js';
+import { up as ensureRentalActs } from './database/migrations/082-rental-acts.js';
 import { csrfProtection } from './middlewares/csrf-protection.js';
 import { errorHandler } from './middlewares/error-handler.js';
 import { notFoundHandler } from './middlewares/not-found.js';
@@ -226,8 +229,11 @@ if (env.NODE_ENV !== 'test') {
       await ensureDpConfiguration(sequelize.getQueryInterface());
       await ensureDpWorkSnapshots(sequelize.getQueryInterface());
       await ensureRentalTables(sequelize.getQueryInterface());
+      await ensureRentalQuotations(sequelize.getQueryInterface());
+      await ensureRentalConfiguration(sequelize.getQueryInterface());
       await ensureRentalContracts(sequelize.getQueryInterface());
       await ensureRentalReturns(sequelize.getQueryInterface());
+      await ensureRentalActs(sequelize.getQueryInterface());
       try {
         await sequelize.sync({ alter: true });
         logger.info('Modelos sincronizados con la base de datos (alter: true).');

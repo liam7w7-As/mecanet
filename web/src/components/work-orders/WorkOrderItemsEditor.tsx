@@ -10,7 +10,6 @@ import {
   type DpWorkQuote,
 } from '@unithor/shared';
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
   LoaderCircle,
@@ -139,6 +138,8 @@ interface WorkOrderItemsEditorProps {
   /** Inline two-column builder used by step 5; other editors keep their existing layout. */
   vehicle?: { id: number; dpBodyTypeId?: string | null; dpSizeId?: string | null } | null;
   serviceWorkspace?: boolean;
+  /** Overrides tab order and the initially active division. */
+  divisionOrder?: readonly CatalogDivision[];
   onLoadFromOrder?: () => void;
   catalogFooter?: ReactNode;
   selectionFooter?: ReactNode;
@@ -178,6 +179,7 @@ export const WorkOrderItemsEditor = ({
   isPriceReadOnly,
   vehicle,
   serviceWorkspace = false,
+  divisionOrder,
   onLoadFromOrder,
   catalogFooter,
   selectionFooter,
@@ -186,8 +188,8 @@ export const WorkOrderItemsEditor = ({
   const headingId = useId();
   const catalogSearch = useRef<HTMLInputElement>(null);
 
-  // División activa para organizar el catálogo en 3 grupos: MEC, ACC, DP
-  const [activeDivision, setActiveDivision] = useState<CatalogDivision>(serviceWorkspace ? 'DP' : 'MEC');
+  const divisions = divisionOrder ?? (serviceWorkspace ? ['DP', 'ACC', 'MEC'] as const : ['MEC', 'DP', 'ACC'] as const);
+  const [activeDivision, setActiveDivision] = useState<CatalogDivision>(divisions[0] ?? (serviceWorkspace ? 'DP' : 'MEC'));
   const [mecSubtype, setMecSubtype] = useState<'estandar' | 'especifico'>('estandar');
   const [accSubtype, setAccSubtype] = useState<'all' | 'en_stock' | 'a_pedido'>('all');
   const [dpPickerOpen, setDpPickerOpen] = useState(false);
@@ -270,6 +272,13 @@ export const WorkOrderItemsEditor = ({
     activeDivision !== 'DP',
   );
   const catalogBusy = catalogQuery.isFetching || catalogQuery.isDebouncing;
+  const selectedCatalogIds = new Set(items.map((item) => item.catalogItemId));
+  const catalogItems = catalogQuery.data?.items.filter((item) => !selectedCatalogIds.has(item.id)) ?? [];
+  // Editing explicitly from the summary restores only that line's D&P choices.
+  const committedDpSelections = items.flatMap((item) => {
+    const selection = item.dpPricing ?? item.dpPricingSnapshot?.selection;
+    return item.key !== editingDpKey && selection ? [selection] : [];
+  });
 
   const updateItem = (key: string, patch: Partial<EditableWorkOrderItem>): void => {
     onChange(items.map((item) => (item.key === key ? { ...item, ...patch } : item)));
@@ -484,7 +493,7 @@ export const WorkOrderItemsEditor = ({
             role="group"
             aria-label="Tipo de catálogo"
           >
-            {(serviceWorkspace ? ['DP', 'ACC', 'MEC'] as const : ['MEC', 'DP', 'ACC'] as const).map((division) => {
+            {divisions.map((division) => {
               const Icon = division === 'DP' ? Sparkles : division === 'ACC' ? Package : Wrench;
               return <button key={division} type="button"
                 aria-label={division === 'DP' ? 'D&P' : serviceWorkspace ? division : division === 'ACC' ? 'Repuestos' : 'Estándar'}
@@ -607,7 +616,8 @@ export const WorkOrderItemsEditor = ({
               editing={mecDraft.editing} showDiscounts={false} priceReadOnly={isPriceReadOnly?.(mecDraft.item)}
               onApply={applyMecItem} onCancel={() => { setMecDraft(null); setDpFreeMode(false); }} /> : vehicle ? <Suspense fallback={<p role="status">Cargando configurador D&P…</p>}>
               <DpServiceConfigurator key={`${vehicle.id}:${vehicle.dpBodyTypeId}:${vehicle.dpSizeId}:${builderVersion}:${editingDpKey ?? 'new'}`}
-                vehicle={vehicle} scope={dpScope} initial={editingDp?.dpPricing} editing={Boolean(editingDp)}
+                vehicle={vehicle} scope={dpScope} initial={editingDp?.dpPricing ?? editingDp?.dpPricingSnapshot?.selection} editing={Boolean(editingDp)}
+                committedSelections={committedDpSelections}
                 onApply={addDpService} onCancel={editingDp ? () => { setEditingDpKey(null); setBuilderVersion((current) => current + 1); } : undefined} />
             </Suspense> : <p className="service-error" role="alert">Selecciona un vehículo antes de configurar D&P.</p>}
           </> : activeDivision === 'DP' ? (
@@ -712,11 +722,10 @@ export const WorkOrderItemsEditor = ({
                 </button>
               </div>
             )}
-            {!catalogBusy && !catalogQuery.isError && catalogQuery.data?.items.length === 0 && (
+            {!catalogBusy && !catalogQuery.isError && catalogQuery.data && catalogItems.length === 0 && (
               <p className="py-4 text-sm text-brand-muted">No se encontraron ítems.</p>
             )}
-            {catalogQuery.data?.items.map((catalogItem) => {
-              const selected = items.find((item) => item.catalogItemId === catalogItem.id);
+            {catalogItems.map((catalogItem) => {
               const isDP = catalogItem.division === 'DP';
               const isACC = catalogItem.division === 'ACC' || catalogItem.tipo === 'parte';
               const specific = catalogItem.subtipo === 'especifico' || catalogItem.tipo === 'especifico';
@@ -725,25 +734,14 @@ export const WorkOrderItemsEditor = ({
                 <button
                   key={catalogItem.id}
                   type="button"
-                  aria-pressed={Boolean(selected)}
-                  aria-label={`${preparingAcc || preparingMec ? selected ? 'Editar' : 'Configurar' : selected ? 'Quitar' : 'Agregar'} ${catalogItem.nombre}`}
-                  onClick={() => preparingAcc ? prepareAccItem(catalogItem) : preparingMec ? prepareMecItem(catalogItem) : selected ? removeItem(selected.key) : addCatalogItem(catalogItem)}
-                  className={`flex w-full items-center gap-3 px-2 py-3 text-left transition-colors focus-visible:outline-brand-primary ${
-                    selected ? 'bg-brand-mintPale hover:bg-brand-mintPale' : 'hover:bg-brand-pale'
-                  }`}
+                  aria-label={`${preparingAcc || preparingMec ? 'Configurar' : 'Agregar'} ${catalogItem.nombre}`}
+                  onClick={() => preparingAcc ? prepareAccItem(catalogItem) : preparingMec ? prepareMecItem(catalogItem) : addCatalogItem(catalogItem)}
+                  className="flex w-full items-center gap-3 px-2 py-3 text-left transition-colors focus-visible:outline-brand-primary hover:bg-brand-pale"
                 >
                   <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded border transition-colors ${
-                      selected
-                        ? 'border-brand-mintInk bg-brand-mintInk text-white'
-                        : 'border-brand-line text-brand-primaryInk'
-                    }`}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-brand-line text-brand-primaryInk transition-colors"
                   >
-                    {selected ? (
-                      <Check className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <Plus className="h-4 w-4" aria-hidden="true" />
-                    )}
+                    <Plus className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-sm font-semibold text-brand-ink">
@@ -757,10 +755,9 @@ export const WorkOrderItemsEditor = ({
                     </span>
                   </span>
                   <span className="reception-catalog-price shrink-0 text-right text-xs font-bold text-brand-primaryInk">
-                    {formatClp(preparingMec && specific ? Number(selected?.precioUnitario ?? 1) : catalogItem.precio)}
-                    {preparingMec && specific && Number(selected?.precioUnitario ?? 1) === 1 &&
+                    {formatClp(preparingMec && specific ? 1 : catalogItem.precio)}
+                    {preparingMec && specific &&
                       <small className="mec-catalog-reference">Referencial</small>}
-                    {selected && <span className="mt-1 block text-brand-mintInk">Agregado</span>}
                   </span>
                 </button>
               );

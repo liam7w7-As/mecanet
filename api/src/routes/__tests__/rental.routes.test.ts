@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { fromRentalLocalTime, getRentalDays, getRentalSurcharge, toRentalLocalTime } from '@unithor/shared';
+import { createDefaultRentalConfiguration, fromRentalLocalTime, getRentalDays, getRentalSurcharge, toRentalLocalTime } from '@unithor/shared';
 import { PDFDocument } from 'pdf-lib';
 import sharp from 'sharp';
 import request from 'supertest';
@@ -14,13 +14,16 @@ import { FleetVehicle } from '../../models/FleetVehicle.js';
 import { Permission } from '../../models/Permission.js';
 import { RefreshToken } from '../../models/RefreshToken.js';
 import { RentalBooking, RentalVehicleTariff } from '../../models/Rental.js';
+import { RentalAct, RentalActPhoto } from '../../models/RentalAct.js';
 import { RentalContract, RentalDocument } from '../../models/RentalContract.js';
+import { RentalResource } from '../../models/RentalResource.js';
 import { Role } from '../../models/Role.js';
 import { RolePermission } from '../../models/RolePermission.js';
 import { User } from '../../models/User.js';
 import { processCustomerEmailQueue } from '../../services/customer-email-worker.service.js';
 import { removeStoredFile } from '../../services/file-storage.service.js';
 import { invalidatePermissionCache } from '../../services/permission.service.js';
+import { getRentalConfiguration, updateRentalConfiguration } from '../../services/rental-configuration.service.js';
 import { hashPassword } from '../../utils/password.js';
 
 import type { CreateRentalReservation, RentalCalendar, RentalContractDetail, RentalReservation } from '@unithor/shared';
@@ -98,6 +101,8 @@ describe('Reservas de Rent a Car', () => {
     await Promise.all(documents.map(({ storageKey }) => removeStoredFile(storageKey, false)));
     await RentalDocument.destroy({ where: { reservationId: ids } });
     await RentalContract.destroy({ where: { reservationId: ids } });
+    await RentalActPhoto.destroy({ where: { reservationId: ids } });
+    await RentalAct.destroy({ where: { reservationId: ids } });
     await CustomerEmail.destroy({ where: { kind: 'rental_reservation', requestedBy: users } });
     await RentalBooking.destroy({ where: { createdBy: users } });
     await RentalVehicleTariff.destroy({ where: { fleetVehicleId: vehicles } });
@@ -117,6 +122,40 @@ describe('Reservas de Rent a Car', () => {
     expect(active.body).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: retiredId })]));
     expect(JSON.stringify(active.body)).not.toContain('Dato privado');
     expect((await as(request(app).post(rentals + '/reservations').send(payload(retiredId)))).status).toBe(409);
+  });
+
+  it('permite consultar con lectura y exige exportación para los PDF de reserva, contrato y actas', async () => {
+    const operator = await User.findByPk(users[2]);
+    const read = await Permission.findOne({ where: { modulo: 'rent_a_car', accion: 'read' } });
+    const exported = await Permission.findOne({ where: { modulo: 'rent_a_car', accion: 'export' } });
+    if (!operator || !read || !exported) throw new Error('Faltan permisos de pruebas');
+    const where = (permissionId: number) => ({ roleId: operator.roleId, permissionId });
+    const originalRead = Boolean(await RolePermission.findOne({ where: where(read.id) }));
+    const originalExport = Boolean(await RolePermission.findOne({ where: where(exported.id) }));
+    let reservationId: number | undefined;
+    try {
+      await RolePermission.findOrCreate({ where: where(read.id), defaults: where(read.id) });
+      await RolePermission.destroy({ where: where(exported.id) });
+      invalidatePermissionCache(operator.roleId);
+      const created = await as(request(app).post(`${rentals}/reservations`).send(payload()));
+      expect(created.status).toBe(201);
+      const id = (created.body as RentalReservation).id;
+      reservationId = id;
+      expect((await as(request(app).get(`${rentals}/reservations`), 'vendedor')).status).toBe(200);
+      for (const suffix of ['pdf', 'contract/pdf', 'acts/entrega/pdf', 'acts/devolucion/pdf']) {
+        expect((await as(request(app).get(`${rentals}/reservations/${id}/${suffix}`), 'vendedor')).status).toBe(403);
+      }
+      expect((await as(request(app).get(`${rentals}/reservations/${id}/pdf`))).status).toBe(200);
+    } finally {
+      if (reservationId !== undefined) {
+        await RentalContract.destroy({ where: { reservationId } });
+        await CustomerEmail.destroy({ where: { kind: 'rental_reservation', entityId: reservationId } });
+        await RentalBooking.destroy({ where: { id: reservationId } });
+      }
+      if (!originalRead) await RolePermission.destroy({ where: where(read.id) });
+      if (originalExport) await RolePermission.findOrCreate({ where: where(exported.id), defaults: where(exported.id) });
+      invalidatePermissionCache(operator.roleId);
+    }
   });
 
   it('guarda el precio editado, encola un solo PDF pendiente y confirma el depósito desde Finanzas', async () => {
@@ -193,6 +232,90 @@ describe('Reservas de Rent a Car', () => {
     expect(start?.toISOString()).toBe('2026-12-03T12:00:00.000Z');
     expect(start && end && getRentalDays(start, end)).toBe(1);
     expect(fromRentalLocalTime('2026-09-06T00:00')).toBeNull();
+  });
+
+  it('resuelve extras y lugares en el servidor y conserva la reserva cuando cambian las tarifas', async () => {
+    const original = await getRentalConfiguration();
+    const configuration = createDefaultRentalConfiguration();
+    configuration.conceptos.push({ id: 'silla_bebe', nombre: 'Silla de bebé', categoria: 'extra', cobro: 'diario', precio: 3000, activo: true });
+    configuration.lugares.push({ id: 'aeropuerto', nombre: 'Aeropuerto configurado', entrega: 12000, devolucion: 14000, activo: true });
+    try {
+      const saved = await updateRentalConfiguration({ expectedRevision: original.revision, configuration }, users[0]);
+      const input = { ...payload(), cargos: [], configurationRevision: saved.revision,
+        extras: [{ conceptoId: 'silla_bebe', cantidad: 2 }], lugarRetiroId: 'aeropuerto', lugarDevolucionId: 'central',
+        lugarRetiro: 'Texto manipulado', devolucionAt: new Date(Date.now() + 3 * 86400_000).toISOString() };
+      // Two full 24-hour blocks; exact instants prevent millisecond rounding into a third.
+      input.devolucionAt = new Date(Date.parse(input.retiroAt) + 2 * 86400_000).toISOString();
+      const created = await as(request(app).post(`${rentals}/reservations`).send(input));
+      expect(created.status).toBe(201);
+      const booking = created.body as RentalReservation;
+      expect(booking.detalle).toMatchObject({ dias: 2, precioDiario: 45000, total: 114000,
+        lugarRetiro: 'Aeropuerto configurado', cargos: { entrega: 12000 },
+        adicionales: [{ conceptoId: 'silla_bebe', cantidad: 2, precioUnitario: 3000, total: 12000, nombre: 'Silla de bebé' }],
+      });
+      const before = await RentalBooking.findByPk(booking.id);
+      const snapshot = JSON.stringify(before?.detalle);
+      configuration.conceptos.find((entry) => entry.id === 'silla_bebe')!.precio = 10000;
+      const updated = await updateRentalConfiguration({ expectedRevision: saved.revision, configuration }, users[0]);
+      expect(JSON.stringify((await RentalBooking.findByPk(booking.id))?.detalle)).toBe(snapshot);
+      const stale = await as(request(app).post(`${rentals}/reservations`).send({ ...input, requestId: randomUUID() }));
+      expect(stale.status).toBe(409);
+      expect(stale.body.error.code).toBe('RENTAL_CONFIGURATION_CHANGED');
+      const unknown = await as(request(app).post(`${rentals}/reservations`).send({ ...input, requestId: randomUUID(), configurationRevision: updated.revision,
+        extras: [{ conceptoId: 'inexistente', cantidad: 1 }] }));
+      expect(unknown.status).toBe(422);
+    } finally {
+      const current = await getRentalConfiguration();
+      await updateRentalConfiguration({ expectedRevision: current.revision, configuration: original.configuration }, users[0]);
+    }
+  });
+
+  it('encola documentos genéricos por etapa con claves inmutables, sin copiar documentos privados', async () => {
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    const bytes = Buffer.from(await pdf.save());
+    const metadata = { nombre: 'Guía de retiro QA', categoria: 'manual', envios: ['confirmacion'], activo: true };
+    const resource = await as(request(app).post(`${rentals}/resources`).field('metadata', JSON.stringify(metadata))
+      .attach('file', bytes, { filename: 'guia.pdf', contentType: 'application/pdf' }));
+    expect(resource.status).toBe(201);
+    const resourceId = Number(resource.body.id);
+    const stored = await RentalResource.findByPk(resourceId);
+    expect(stored).not.toBeNull();
+    const immutableKey = stored!.storageKey;
+    const input = payload();
+    const created = await as(request(app).post(`${rentals}/reservations`).send(input));
+    expect(created.status).toBe(201);
+    const bookingId = Number(created.body.id);
+    try {
+      await as(request(app).post(`${rentals}/reservations/${bookingId}/deposit`).send(deposit));
+      const reviewed = await as(request(app).patch(`${deposits}/${bookingId}`).send({ decision: 'confirmar' }), 'finanzas');
+      expect(reviewed.status).toBe(200);
+      const confirmation = await CustomerEmail.findOne({ where: { dedupeKey: `rental:confirmacion:${bookingId}` } });
+      expect(confirmation?.payload).toMatchObject({ rentalStage: 'confirmacion', rentalState: 'activo', rentalResources: [
+        { storageKey: immutableKey, filename: 'guia.pdf', mimeType: 'application/pdf' },
+      ] });
+      const replaced = await as(request(app).put(`${rentals}/resources/${resourceId}`).field('metadata', JSON.stringify({ ...metadata, activo: false }))
+        .field('revision', String(resource.body.revision)).attach('file', bytes, { filename: 'nueva.pdf', contentType: 'application/pdf' }));
+      expect(replaced.status).toBe(200);
+      const oldJob = await CustomerEmail.findByPk(confirmation!.id);
+      expect(oldJob?.payload.rentalResources?.[0].storageKey).toBe(immutableKey);
+      await RentalBooking.update({ retiroAt: new Date(Date.now() - 1000) }, { where: { id: bookingId } });
+      const delivered = await as(request(app).post(`${rentals}/reservations/${bookingId}/actions/entregar`));
+      expect(delivered.status).toBe(200);
+      const delivery = await CustomerEmail.findOne({ where: { dedupeKey: `rental:entrega:${bookingId}` } });
+      expect(delivery?.payload.rentalResources).toEqual([]);
+      expect(delivery?.payload.rentalState).toBe('activo');
+      expect(await CustomerEmail.count({ where: { dedupeKey: `rental:confirmacion:${bookingId}` } })).toBe(1);
+      const { loadRentalResourceAttachments } = await import('../../services/rental-resource.service.js');
+      const attachments = await loadRentalResourceAttachments(oldJob!.payload.rentalResources ?? []);
+      expect(attachments[0].content.equals(bytes)).toBe(true);
+    } finally {
+      await RentalBooking.update({ canceladoAt: new Date() }, { where: { id: bookingId } });
+      const current = await RentalResource.findByPk(resourceId);
+      if (current) await removeStoredFile(current.storageKey, false);
+      await removeStoredFile(immutableKey, false);
+      await RentalResource.destroy({ where: { id: resourceId } });
+    }
   });
 
   it.each([

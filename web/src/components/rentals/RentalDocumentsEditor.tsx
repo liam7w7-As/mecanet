@@ -50,8 +50,8 @@ function Preview({ file }: { file: File }) {
     <img src={preview} alt="Vista previa de la foto" className="max-h-36 w-full rounded-lg bg-white object-contain" /> : null;
 }
 
-export default function RentalDocumentsEditor({ detail, canEdit, pending, files, errors, onPick, onClear, onUpload }: {
-  detail: RentalContractDetail; canEdit: boolean; pending: RentalDocumentType | null;
+export default function RentalDocumentsEditor({ detail, canEdit, canExport, pending, files, errors, onPick, onClear, onUpload }: {
+  detail: RentalContractDetail; canEdit: boolean; canExport: boolean; pending: RentalDocumentType | null;
   files: Partial<Record<RentalDocumentType, File>>;
   errors: Partial<Record<RentalDocumentType, string>>;
   onPick: (type: RentalDocumentType, file: File) => void;
@@ -65,9 +65,9 @@ export default function RentalDocumentsEditor({ detail, canEdit, pending, files,
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <a className={button} href={rentalContractPdfUrl(detail.reserva.id)} target="_blank" rel="noopener noreferrer">
+        {canExport && <a className={button} href={rentalContractPdfUrl(detail.reserva.id)} target="_blank" rel="noopener noreferrer">
           <Eye className="h-4 w-4" aria-hidden="true" /> Ver contrato PDF
-        </a>
+        </a>}
         {canEdit && <span className="text-xs text-brand-muted">PDF, JPG, PNG o WebP · Hasta {detail.maxFileSizeMb} MB</span>}
       </div>
       {sections.map(({ title, types }) => (

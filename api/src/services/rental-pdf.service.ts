@@ -45,7 +45,10 @@ export const buildRentalPdf = async (booking: RentalBooking, state: RentalState 
     ['Tarifa cada 24 h', currency.format(detalle.precioDiario)],
     ['Bloques de 24 h', String(detalle.dias)],
     ...RENTAL_FEES.flatMap((fee): [string, string][] => detalle.cargos[fee]
-      ? [[RENTAL_FEE_LABELS[fee], currency.format(detalle.cargos[fee])]] : []),
+      ? [[detalle.cargoNombres?.[fee] ?? RENTAL_FEE_LABELS[fee], currency.format(detalle.cargos[fee])]] : []),
+    ...(detalle.adicionales ?? []).map((charge): [string, string] => [
+      `${charge.nombre} (${charge.cantidad}${charge.cobro === 'diario' ? ` x ${detalle.dias} días` : ''})`, currency.format(charge.total),
+    ]),
     ['Total', currency.format(detalle.total)],
   ]);
   if (pending) {

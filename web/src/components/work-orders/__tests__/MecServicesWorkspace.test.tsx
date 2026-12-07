@@ -119,7 +119,8 @@ describe('MEC in step 5', () => {
     expect(selected()[0]).toEqual(original);
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar edición' }));
     expect(selected()[0]).toEqual(original);
-    fireEvent.click(screen.getByRole('button', { name: `Editar ${standard.nombre}` }));
+    expect(screen.queryByRole('button', { name: `Configurar ${standard.nombre}` })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar servicio MEC 1' }));
     expect(screen.getByLabelText('Cantidad MEC')).toHaveValue(1);
     fireEvent.change(screen.getByLabelText('Cantidad MEC'), { target: { value: '2' } });
     expect(screen.queryByLabelText('Tipo de descuento MEC')).not.toBeInTheDocument();
@@ -170,8 +171,10 @@ describe('MEC in step 5', () => {
     expect(edited.precioUnitario).toBe('1');
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar ítem 1' }));
     expect(selected()).toEqual([]);
+    expect(screen.getByRole('button', { name: `Configurar ${specific.nombre}` })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
     expect(selected()).toEqual([edited]);
+    expect(screen.queryByRole('button', { name: `Configurar ${specific.nombre}` })).not.toBeInTheDocument();
   });
 
   it('rejects invalid standard quantities and missing prices before committing', async () => {
@@ -227,7 +230,7 @@ describe('MEC in step 5', () => {
     expect(screen.getAllByRole('article', { name: /Servicio MEC/ })).toHaveLength(2);
   });
 
-  it('keeps paginated catalogue selections and never removes them by clicking a result', async () => {
+  it('hides committed results across catalogue pages and restores them on removal', async () => {
     const second = { ...standard, id: 83, nombre: 'Alineación' };
     vi.mocked(api.get).mockImplementation(async (_url, config) => ({ data: {
       items: [(config?.params as Params)?.page === 2 ? second : standard], total: 13, totalPages: 2,
@@ -239,9 +242,14 @@ describe('MEC in step 5', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Configurar Alineación' }));
     fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
     fireEvent.click(screen.getByRole('button', { name: 'Página anterior del catálogo' }));
-    fireEvent.click(await screen.findByRole('button', { name: `Editar ${standard.nombre}` }));
+    expect(await screen.findByText('No se encontraron ítems.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: `Configurar ${standard.nombre}` })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar servicio MEC 1' }));
     await waitFor(() => expect(selected()).toHaveLength(2));
     expect(selected()[0].catalogItemId).toBe(81);
     expect(screen.getByRole('region', { name: 'Editar servicio MEC' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar ítem 1' }));
+    expect(screen.getByRole('button', { name: `Configurar ${standard.nombre}` })).toBeVisible();
+    expect(selected()).toHaveLength(1);
   });
 });

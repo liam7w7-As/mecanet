@@ -55,6 +55,7 @@ export const fleetVehicleKeys = {
 const invalidateFleetData = (queryClient: ReturnType<typeof useQueryClient>): void => {
   void queryClient.invalidateQueries({ queryKey: fleetVehicleKeys.all });
   void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+  void queryClient.invalidateQueries({ queryKey: ['rent-a-car', 'vehicles'] });
 };
 
 export const useFleetVehicles = (queryParams: FleetVehicleQueryParams) => {

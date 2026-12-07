@@ -1,4 +1,4 @@
-import { RefObject, useCallback, useEffect, useRef } from 'react';
+import { RefObject, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 
 interface ModalOverlayOptions {
   isOpen: boolean;
@@ -38,6 +38,16 @@ let overflowBeforeFirstLock = '';
 let rootOverflowBeforeFirstLock = '';
 let focusBeforeFirstLock: Element | null = null;
 const overlayStack: symbol[] = [];
+const overlayListeners = new Set<() => void>();
+const subscribeOverlays = (listener: () => void): (() => void) => {
+  overlayListeners.add(listener);
+  return () => { overlayListeners.delete(listener); };
+};
+const hasOpenModal = (): boolean => activeLocks > 0;
+const notifyOverlays = (): void => { overlayListeners.forEach((listener) => listener()); };
+
+/** Background notices resume only after the last stacked dialog closes. */
+export const useHasOpenModal = (): boolean => useSyncExternalStore(subscribeOverlays, hasOpenModal, () => false);
 
 export const useModalOverlay = ({
   isOpen,
@@ -76,6 +86,7 @@ export const useModalOverlay = ({
     document.documentElement.style.overflow = 'hidden';
     const layer = Symbol('modal');
     overlayStack.push(layer);
+    notifyOverlays();
 
     const previouslyFocused = document.activeElement;
     const panel = nodeRef.current;
@@ -133,6 +144,7 @@ export const useModalOverlay = ({
         document.body.style.overflow = overflowBeforeFirstLock;
         document.documentElement.style.overflow = rootOverflowBeforeFirstLock;
       }
+      notifyOverlays();
       const returnFocus = previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected
         ? previouslyFocused : activeLocks === 0 ? focusBeforeFirstLock : null;
       if (wasTop && returnFocus instanceof HTMLElement && returnFocus.isConnected) {

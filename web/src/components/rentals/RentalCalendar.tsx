@@ -65,7 +65,7 @@ function CalendarBookingDialog({ booking, vehicle, onClose, onContract }: {
   return (
     <FormDialog id="rental-calendar-booking" title="Detalle del arriendo" code={booking.codigo}
       context={vehicle.patente} headerVariant="brand" headerIcon={<CalendarDays aria-hidden="true" />}
-      className="rental-calendar-dialog" dirty={false} pending={false} onClose={onClose}
+      className="rental-calendar-dialog" dirty={false} pending={false} onClose={onClose} scrollBody
       onSubmit={(event) => event.preventDefault()} submitLabel="" hideSubmit submitDisabled statusText="">
       <div className="grid gap-4 p-4 text-sm text-brand-primaryInk sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl bg-brand-pale p-3">

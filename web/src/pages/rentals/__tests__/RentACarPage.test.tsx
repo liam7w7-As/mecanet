@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createDefaultRentalConfiguration } from '@unithor/shared';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -40,6 +41,7 @@ afterEach(() => {
 });
 
 it('conserva los cambios del contrato al capturar un adjunto y guarda antes de imprimir', async () => {
+  useAuthStore.setState({ user: { id: 1, nombre: 'Administración', role: 'admin', email: 'admin@example.com' } });
   const detail: RentalContractDetail = {
     reserva: reservation,
     campos: {
@@ -129,7 +131,9 @@ it('abre Reservas, completa tipo, modelo y tarifa por patente y guarda el precio
     user: { id: 1, nombre: 'Administración', role: 'admin', email: 'admin@example.com' },
   });
   vi.mocked(api.get).mockImplementation(async (path: string) => ({
-    data: path.endsWith('/vehicles') ? [vehicle] : { items: [], total: 0, page: 1, pageSize: 20 },
+    data: path === '/rent-a-car/configuration'
+      ? { revision: 1, configuration: createDefaultRentalConfiguration(), updatedAt: '2026-12-07T12:00:00.000Z', updatedBy: null }
+      : path.endsWith('/vehicles') ? [vehicle] : { items: [], total: 0, page: 1, pageSize: 20 },
   }) as AxiosResponse);
   vi.mocked(api.post).mockResolvedValue({ data: { id: 14 } });
   render(
@@ -150,11 +154,80 @@ it('abre Reservas, completa tipo, modelo y tarifa por patente y guarda el precio
   fireEvent.change(form.getByLabelText('Precio por 24 horas'), { target: { value: '47000' } });
   fireEvent.change(form.getByLabelText('Nombre completo'), { target: { value: 'Cliente de prueba' } });
   fireEvent.change(form.getByLabelText('Correo'), { target: { value: 'cliente@example.com' } });
+  await waitFor(() => expect(form.getByRole('button', { name: 'Guardar reserva' })).toBeEnabled());
   await act(async () => { fireEvent.click(form.getByRole('button', { name: 'Guardar reserva' })); });
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations',
-    expect.objectContaining({ fleetVehicleId: 8, precioDiario: 47000, email: 'cliente@example.com' }),
+    expect.objectContaining({ fleetVehicleId: 8, precioDiario: 47000, email: 'cliente@example.com', configurationRevision: 1 }),
   ));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Nueva reserva' })).not.toBeInTheDocument());
+});
+
+it('simula la tolerancia, los recargos y una reserva vencida sin modificar la reserva real', async () => {
+  useAuthStore.setState({
+    user: { id: 1, nombre: 'Administración', role: 'admin', email: 'admin@example.com' },
+  });
+  vi.mocked(api.get).mockResolvedValue({
+    data: { items: [{ ...reservation, createdAt: '2026-12-03T11:00:00.000Z' }], total: 1, page: 1, pageSize: 20 },
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/rent-a-car?simulacion=1']}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><RentACarPage /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Simular horarios · RAC-26-14' }));
+  const modal = within(screen.getByRole('dialog', { name: 'Simular horarios' }));
+  const click = (name: string) => fireEvent.click(modal.getByRole('button', { name }));
+  click('Simular confirmación de depósito');
+  expect(modal.getByRole('button', { name: 'Simular entrega' })).toBeDisabled();
+  click('Ir al retiro');
+  click('Simular entrega');
+  click('Ir a la devolución');
+  click('+1 h');
+  expect(modal.getByText('$0')).toBeInTheDocument();
+  click('+30 min');
+  expect(modal.getByText('Recargo por atraso · 12 h')).toBeInTheDocument();
+  expect(modal.getByText('$75.000')).toBeInTheDocument();
+  click('+3 h');
+  expect(modal.getByText('Recargo por atraso · 24 h')).toBeInTheDocument();
+  expect(modal.getByText('$100.000')).toBeInTheDocument();
+  click('Simular devolución');
+  expect(modal.getByText('Devuelto')).toBeInTheDocument();
+  expect(modal.getByRole('button', { name: '+1 h' })).toBeDisabled();
+
+  click('Reiniciar');
+  click('Simular confirmación de depósito');
+  click('Ir al retiro');
+  click('+1 h');
+  expect(modal.getByRole('button', { name: 'Simular entrega' })).toBeEnabled();
+  click('+1 h');
+  expect(modal.getByText('Vencido')).toBeInTheDocument();
+  expect(modal.queryByRole('button', { name: 'Simular entrega' })).not.toBeInTheDocument();
+
+  click('Cancelar');
+  expect(screen.queryByRole('dialog', { name: 'Simular horarios' })).not.toBeInTheDocument();
+  expect(within(screen.getByRole('row', { name: /RAC-26-14/ })).getByText('Activo')).toBeInTheDocument();
+  expect(api.post).not.toHaveBeenCalled();
+  expect(api.put).not.toHaveBeenCalled();
+});
+
+it.each([
+  { role: 'admin', url: '/rent-a-car' },
+  { role: 'vendedor', url: '/rent-a-car?simulacion=1' },
+] as const)('oculta la simulación para $role en $url', async ({ role, url }) => {
+  useAuthStore.setState({
+    user: { id: 1, nombre: 'Cuenta de prueba', role, email: 'prueba@example.com',
+      permissions: [{ modulo: 'rent_a_car', accion: 'read' }, { modulo: 'rent_a_car', accion: 'update' }] },
+  });
+  vi.mocked(api.get).mockResolvedValue({ data: { items: [reservation], total: 1, page: 1, pageSize: 20 } });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[url]}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><RentACarPage /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  await screen.findByRole('row', { name: /RAC-26-14/ });
+  expect(screen.queryByRole('button', { name: /Simular horarios/ })).not.toBeInTheDocument();
 });
 
 it('navega por meses y abre el detalle de una reserva desde su barra', async () => {

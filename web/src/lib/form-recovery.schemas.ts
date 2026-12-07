@@ -135,6 +135,8 @@ export const workOrderRecoverySchema = z.object({
 });
 export type WorkOrderRecovery = z.infer<typeof workOrderRecoverySchema>;
 export const quotationRecoverySchema = z.object({
+  activeStep: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
+  vehicle: workOrderRecoverySchema.shape.vehicle.optional(),
   client: z
     .object({ id: z.number().int().positive(), nombre: z.string(), rut: optionalText })
     .nullable(),

@@ -155,6 +155,20 @@ describe('Privacidad e invalidación de caché de flota', () => {
     expect(client.getQueryState(['dashboard'])?.isInvalidated).toBe(true);
   });
 
+  it('invalida los vehículos disponibles de Rent a Car al cambiar el estado de flota', async () => {
+    const rentalKey = ['rent-a-car', 'vehicles'];
+    client.setQueryData(rentalKey, [{ id: 3, patente: vehicle.patente }]);
+    vi.mocked(api.patch).mockResolvedValue({ data: { fleetVehicle: { ...vehicle, estadoOperativo: 'fuera_de_servicio' } } });
+    const { result } = renderHook(() => useUpdateFleetVehicleMutation(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ id: 3, data: { estadoOperativo: 'fuera_de_servicio' } });
+    });
+    expect(client.getQueryState(rentalKey)?.isInvalidated).toBe(true);
+    expect(api.patch).toHaveBeenCalledWith('/fleet-vehicles/3', { estadoOperativo: 'fuera_de_servicio' });
+    expect(api.post).not.toHaveBeenCalled();
+    expect(api.delete).not.toHaveBeenCalled();
+  });
+
   it.each(['upload', 'delete'] as const)('la foto %s actualiza la ficha de la identidad original e invalida listas', async (action) => {
     const otherUser: UserPublic = { ...admin, id: 9, role: 'jefe' };
     const { propietario: _owner, ...publicVehicle } = vehicle;

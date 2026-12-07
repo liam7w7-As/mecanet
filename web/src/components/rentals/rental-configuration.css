@@ -1,0 +1,49 @@
+.rental-settings-dialog.reception-edit-dialog { width: min(1120px, 96vw); max-width: 1120px; height: min(820px, calc(100dvh - 48px)); }
+.rental-settings-dialog.reception-edit-dialog .reception-edit-scroll > fieldset.reception-edit-body { padding: 0; }
+.rental-resource-dialog.reception-edit-dialog { width: min(580px, 96vw); }
+.rental-config { --rental-line: #e6ecf4; --rental-ink: #284b79; --rental-muted: #637c9b; display: flex; flex-direction: column; min-width: 0; min-height: 0; color: var(--rental-ink); font-size: .82rem; }
+.rental-settings-dialog .rental-config-scroll { overflow: visible; }
+.rental-config h3 { margin: 0; font-size: .9rem; font-weight: 700; }
+.rental-config p { margin: 0; }
+.rental-config-tabs { display: flex; flex: none; gap: 4px; padding: 12px 18px; border-bottom: 1px solid var(--rental-line); overflow-x: auto; }
+.rental-config-tabs button { flex-shrink: 0; padding: 8px 12px; border-radius: 10px; color: var(--rental-muted); font-weight: 600; }
+.rental-config-tabs button[aria-selected="true"] { background: #eef3fa; color: #1d396a; }
+.rental-config-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 18px; }
+.rental-config-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.rental-config-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.rental-config-button, .rental-config-icon { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; padding: 6px 10px; border: 1px solid #dce4ee; border-radius: 10px; background: white; color: #1d396a; font-size: .76rem; font-weight: 600; text-decoration: none; }
+.rental-config-icon { padding: 6px; }
+.rental-config button svg, .rental-config a svg { width: 15px; height: 15px; flex-shrink: 0; }
+.rental-config button:disabled, .rental-config fieldset:disabled { opacity: .6; }
+.rental-config button:disabled { cursor: not-allowed; }
+.rental-config :is(button, a, input, select):focus-visible { outline: 2px solid #9db7da; outline-offset: 2px; }
+.rental-config-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.rental-config-table-wrap { overflow-x: auto; border: 1px solid var(--rental-line); border-radius: 14px; background: white; }
+.rental-config-table { width: 100%; border-collapse: collapse; text-align: left; }
+.rental-config-table th { padding: 11px 10px; background: #f6f8fc; color: var(--rental-muted); font-size: .72rem; font-weight: 600; white-space: nowrap; }
+.rental-config-table td { padding: 10px; border-top: 1px solid var(--rental-line); vertical-align: middle; }
+.rental-config-table td:first-child { min-width: 190px; }
+.rental-config-table td small { display: block; color: var(--rental-muted); font-size: .7rem; margin-top: 3px; overflow-wrap: anywhere; }
+.rental-config-table td :is(input:not([type="checkbox"]), select), .rental-config-field :is(input, select) { min-width: 110px; width: 100%; height: 36px; padding: 6px 9px; border: 1px solid #dce4ee; border-radius: 9px; background: white; color: var(--rental-ink); font-size: .8rem; }
+.rental-config input[type="checkbox"] { accent-color: #1d396a; width: 16px; height: 16px; flex-shrink: 0; }
+.rental-config-field { display: grid; gap: 5px; font-weight: 600; }
+.rental-config-field input[type="file"] { height: auto; }
+.rental-config-check { display: inline-flex; align-items: center; gap: 7px; }
+.rental-config-alert { display: grid; gap: 8px; margin: 0 0 14px; padding: 12px; border-radius: 12px; background: #fff4e5; color: #7d4713; font-size: .8rem; }
+.rental-config-alert button { justify-self: start; }
+.rental-config-state { padding: 32px 16px; text-align: center; color: var(--rental-muted); }
+.rental-config-muted { color: var(--rental-muted); font-size: .75rem; margin-bottom: 10px !important; }
+.rental-config-badge { display: inline-block; padding: 3px 7px; border-radius: 6px; background: #eef3fa; font-size: .7rem; }
+.rental-resource-fields { display: grid; gap: 14px; padding: 18px; }
+.rental-resource-fields > fieldset { padding: 0; }
+.rental-resource-fields legend { margin-bottom: 8px; font-weight: 600; }
+.rental-resource-library { gap: 10px; }
+.rental-config-inline { border: 1px solid #e6ecf4; border-radius: 16px; background: white; overflow: hidden; }
+.rental-config-inline > form { display: flex; flex-direction: column; min-height: 0; }
+.rental-config-inline-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-top: 1px solid #e6ecf4; }
+@media (max-width: 640px) {
+  .rental-settings-dialog.reception-edit-dialog { height: calc(100dvh - 24px); width: 96vw; }
+  .rental-config-tabs { padding: 10px; }
+  .rental-config-scroll { padding: 12px; }
+  .rental-config-table td { padding: 8px; }
+}

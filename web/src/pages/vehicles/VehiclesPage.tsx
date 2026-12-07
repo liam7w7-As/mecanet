@@ -1,10 +1,13 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Car, Truck } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { AnimatedTabs } from '../../components/animate-ui/tabs';
 import FleetVehiclesTab from '../../components/fleet/FleetVehiclesTab';
 import WorkshopVehiclesTab from '../../components/fleet/WorkshopVehiclesTab';
+import { fleetVehicleKeys } from '../../hooks/useFleetVehicles';
+import { vehicleKeys } from '../../hooks/useVehicles';
 import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
 
@@ -19,6 +22,9 @@ const isVehicleTab = (value: string | null): value is VehicleTab =>
  * en la URL para que el panel pueda enlazar directo a una ficha de flota.
  */
 export const VehiclesPage = () => {
+  const queryClient = useQueryClient();
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [searchParams, setSearchParams] = useSearchParams();
   const user = useAuthStore((state) => state.user);
   const canWorkshop = Boolean(
@@ -54,10 +60,22 @@ export const VehiclesPage = () => {
   ];
 
   const handleTabChange = (value: VehicleTab): void => {
+    if (!tabs.some((tab) => tab.value === value)) return;
+    // Mark cached lists stale without refetching the filters that are being cleared.
+    void queryClient.invalidateQueries({
+      queryKey: value === 'flota' ? fleetVehicleKeys.lists() : vehicleKeys.lists(),
+      refetchType: 'none',
+    });
     setSearchParams({ tab: value });
+    setRefreshVersion((version) => version + 1);
   };
 
-  const parkTabs = tabs.length > 1 ? (
+  useEffect(() => {
+    if (refreshVersion === 0) return;
+    pageRef.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+  }, [refreshVersion]);
+
+  const parkTabs = tabs.length > 0 ? (
     <AnimatedTabs
       tabs={tabs}
       activeTab={activeTab}
@@ -70,7 +88,7 @@ export const VehiclesPage = () => {
   ) : null;
 
   return (
-    <div className="workspace-page workspace-vehicles vehicles-reference-page min-w-0 space-y-5">
+    <div ref={pageRef} className="workspace-page workspace-vehicles vehicles-reference-page min-w-0 space-y-5">
       <header className="page-banner">
         <div className="min-w-0">
           <p className="text-sm text-brand-muted">Parque vehicular</p>
@@ -79,9 +97,9 @@ export const VehiclesPage = () => {
       </header>
 
       {activeTab === 'flota' && canFleet ? (
-        <FleetVehiclesTab key="flota" navigation={parkTabs} />
+        <FleetVehiclesTab key={`flota-${refreshVersion}`} navigation={parkTabs} />
       ) : canWorkshop ? (
-        <WorkshopVehiclesTab key="taller" navigation={parkTabs} />
+        <WorkshopVehiclesTab key={`taller-${refreshVersion}`} navigation={parkTabs} />
       ) : null}
     </div>
   );

@@ -1,7 +1,7 @@
 import { LogOut, PanelLeft, UserRound, X } from 'lucide-react';
 import { Link, NavLink } from 'react-router-dom';
 
-import { getNavigationGroups } from './navigation';
+import { getSidebarGroups } from './navigation';
 import NotificationBell from './NotificationBell';
 import { useLogoutMutation } from '../../hooks/useAuth';
 import { useDashboardSummary } from '../../hooks/useDashboard';
@@ -33,7 +33,10 @@ export default function MobileMoreSheet({ onClose, onProfile, panelRef }: Props)
     vehicles: inbox?.counts.fleetDocumentAlerts ?? 0,
   };
   const primaryPaths = new Set(getMobilePrimaryItems(user).map((item) => item.path));
-  const links = getNavigationGroups(user).flatMap((group) => group.items).filter((item) => !primaryPaths.has(item.path));
+  const groups = getSidebarGroups(user).map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !primaryPaths.has(item.path)),
+  })).filter((group) => group.items.length > 0);
 
   return (
     <div className="mobile-more-overlay">
@@ -42,12 +45,19 @@ export default function MobileMoreSheet({ onClose, onProfile, panelRef }: Props)
         <div className="mobile-more-handle" aria-hidden="true" />
         <header><div><h2 id="mobile-more-title">Más opciones</h2><p>{user?.nombre}</p></div><button type="button" aria-label="Cerrar secciones" onClick={onClose}><X aria-hidden="true" /></button></header>
         <div className="mobile-more-body">
-          <nav className="mobile-more-grid" aria-label="Otras secciones">
-            {links.map(({ path, label, icon: Icon, badge }) => {
-              const count = badge ? badgeCounts[badge] : 0;
-              const badgeId = `mobile-more-badge-${badge}`;
-              return <NavLink key={path} to={path} onClick={onClose} aria-label={label} aria-describedby={count > 0 ? badgeId : undefined} className={({ isActive }) => isActive ? 'active' : undefined}><Icon aria-hidden="true" /><span className="mobile-more-label">{label}</span>{count > 0 && <span id={badgeId} className="mobile-more-badge"><span aria-hidden="true">{count > 99 ? '99+' : count}</span><span className="sr-only">{count} pendientes</span></span>}</NavLink>;
-            })}
+          <nav className="mobile-more-groups" aria-label="Otras secciones">
+            {groups.map((group) => (
+              <section key={group.id} className="mobile-more-group" aria-labelledby={`mobile-more-group-${group.id}`}>
+                <h3 id={`mobile-more-group-${group.id}`}>{group.heading}</h3>
+                <div className="mobile-more-grid">
+                  {group.items.map(({ path, label, icon: Icon, badge }) => {
+                    const count = badge ? badgeCounts[badge] : 0;
+                    const badgeId = `mobile-more-badge-${badge}`;
+                    return <NavLink key={path} to={path} end={path === APP_ROUTES.rentACar.path} onClick={onClose} aria-label={label} aria-describedby={count > 0 ? badgeId : undefined} className={({ isActive }) => isActive ? 'active' : undefined}><Icon aria-hidden="true" /><span className="mobile-more-label">{label}</span>{count > 0 && <span id={badgeId} className="mobile-more-badge"><span aria-hidden="true">{count > 99 ? '99+' : count}</span><span className="sr-only">{count} pendientes</span></span>}</NavLink>;
+                  })}
+                </div>
+              </section>
+            ))}
           </nav>
           <div className="mobile-more-account" aria-label="Cuenta y aplicación">
             <button type="button" onClick={onProfile}><UserRound aria-hidden="true" /><span>Mi perfil</span></button>

@@ -1,0 +1,257 @@
+import { z } from 'zod';
+export declare const RENTAL_ACT_STAGES: readonly ["entrega", "devolucion"];
+export type RentalActStage = typeof RENTAL_ACT_STAGES[number];
+export declare const RENTAL_ACT_EXTRA_STATES: readonly ["entregado", "devuelto", "faltante", "observado"];
+export declare const RENTAL_ACT_EXTRA_STATE_LABELS: {
+    readonly entregado: "Entregado";
+    readonly devuelto: "Devuelto";
+    readonly faltante: "Faltante";
+    readonly observado: "Con observaciones";
+};
+export declare const rentalActExtraSchema: z.ZodObject<{
+    id: z.ZodString;
+    nombre: z.ZodString;
+    cantidad: z.ZodNumber;
+    estado: z.ZodEnum<["entregado", "devuelto", "faltante", "observado"]>;
+    notas: z.ZodString;
+}, "strict", z.ZodTypeAny, {
+    cantidad: number;
+    id: string;
+    nombre: string;
+    notas: string;
+    estado: "entregado" | "devuelto" | "faltante" | "observado";
+}, {
+    cantidad: number;
+    id: string;
+    nombre: string;
+    notas: string;
+    estado: "entregado" | "devuelto" | "faltante" | "observado";
+}>;
+export declare const rentalActFieldsSchema: z.ZodObject<{
+    fecha: z.ZodNullable<z.ZodString>;
+    kilometraje: z.ZodNullable<z.ZodNumber>;
+    combustible: z.ZodString;
+    estadoGeneral: z.ZodString;
+    observaciones: z.ZodString;
+    entregadoPor: z.ZodString;
+    recibidoPor: z.ZodString;
+    extras: z.ZodEffects<z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        nombre: z.ZodString;
+        cantidad: z.ZodNumber;
+        estado: z.ZodEnum<["entregado", "devuelto", "faltante", "observado"]>;
+        notas: z.ZodString;
+    }, "strict", z.ZodTypeAny, {
+        cantidad: number;
+        id: string;
+        nombre: string;
+        notas: string;
+        estado: "entregado" | "devuelto" | "faltante" | "observado";
+    }, {
+        cantidad: number;
+        id: string;
+        nombre: string;
+        notas: string;
+        estado: "entregado" | "devuelto" | "faltante" | "observado";
+    }>, "many">, {
+        cantidad: number;
+        id: string;
+        nombre: string;
+        notas: string;
+        estado: "entregado" | "devuelto" | "faltante" | "observado";
+    }[], {
+        cantidad: number;
+        id: string;
+        nombre: string;
+        notas: string;
+        estado: "entregado" | "devuelto" | "faltante" | "observado";
+    }[]>;
+}, "strict", z.ZodTypeAny, {
+    kilometraje: number | null;
+    combustible: string;
+    observaciones: string;
+    fecha: string | null;
+    extras: {
+        cantidad: number;
+        id: string;
+        nombre: string;
+        notas: string;
+        estado: "entregado" | "devuelto" | "faltante" | "observado";
+    }[];
+    estadoGeneral: string;
+    entregadoPor: string;
+    recibidoPor: string;
+}, {
+    kilometraje: number | null;
+    combustible: string;
+    observaciones: string;
+    fecha: string | null;
+    extras: {
+        cantidad: number;
+        id: string;
+        nombre: string;
+        notas: string;
+        estado: "entregado" | "devuelto" | "faltante" | "observado";
+    }[];
+    estadoGeneral: string;
+    entregadoPor: string;
+    recibidoPor: string;
+}>;
+export declare const rentalActWriteSchema: z.ZodObject<{
+    revision: z.ZodNumber;
+    campos: z.ZodObject<{
+        fecha: z.ZodNullable<z.ZodString>;
+        kilometraje: z.ZodNullable<z.ZodNumber>;
+        combustible: z.ZodString;
+        estadoGeneral: z.ZodString;
+        observaciones: z.ZodString;
+        entregadoPor: z.ZodString;
+        recibidoPor: z.ZodString;
+        extras: z.ZodEffects<z.ZodArray<z.ZodObject<{
+            id: z.ZodString;
+            nombre: z.ZodString;
+            cantidad: z.ZodNumber;
+            estado: z.ZodEnum<["entregado", "devuelto", "faltante", "observado"]>;
+            notas: z.ZodString;
+        }, "strict", z.ZodTypeAny, {
+            cantidad: number;
+            id: string;
+            nombre: string;
+            notas: string;
+            estado: "entregado" | "devuelto" | "faltante" | "observado";
+        }, {
+            cantidad: number;
+            id: string;
+            nombre: string;
+            notas: string;
+            estado: "entregado" | "devuelto" | "faltante" | "observado";
+        }>, "many">, {
+            cantidad: number;
+            id: string;
+            nombre: string;
+            notas: string;
+            estado: "entregado" | "devuelto" | "faltante" | "observado";
+        }[], {
+            cantidad: number;
+            id: string;
+            nombre: string;
+            notas: string;
+            estado: "entregado" | "devuelto" | "faltante" | "observado";
+        }[]>;
+    }, "strict", z.ZodTypeAny, {
+        kilometraje: number | null;
+        combustible: string;
+        observaciones: string;
+        fecha: string | null;
+        extras: {
+            cantidad: number;
+            id: string;
+            nombre: string;
+            notas: string;
+            estado: "entregado" | "devuelto" | "faltante" | "observado";
+        }[];
+        estadoGeneral: string;
+        entregadoPor: string;
+        recibidoPor: string;
+    }, {
+        kilometraje: number | null;
+        combustible: string;
+        observaciones: string;
+        fecha: string | null;
+        extras: {
+            cantidad: number;
+            id: string;
+            nombre: string;
+            notas: string;
+            estado: "entregado" | "devuelto" | "faltante" | "observado";
+        }[];
+        estadoGeneral: string;
+        entregadoPor: string;
+        recibidoPor: string;
+    }>;
+    expectedPhotoSlots: z.ZodEffects<z.ZodArray<z.ZodNumber, "many">, number[], number[]>;
+}, "strict", z.ZodTypeAny, {
+    revision: number;
+    campos: {
+        kilometraje: number | null;
+        combustible: string;
+        observaciones: string;
+        fecha: string | null;
+        extras: {
+            cantidad: number;
+            id: string;
+            nombre: string;
+            notas: string;
+            estado: "entregado" | "devuelto" | "faltante" | "observado";
+        }[];
+        estadoGeneral: string;
+        entregadoPor: string;
+        recibidoPor: string;
+    };
+    expectedPhotoSlots: number[];
+}, {
+    revision: number;
+    campos: {
+        kilometraje: number | null;
+        combustible: string;
+        observaciones: string;
+        fecha: string | null;
+        extras: {
+            cantidad: number;
+            id: string;
+            nombre: string;
+            notas: string;
+            estado: "entregado" | "devuelto" | "faltante" | "observado";
+        }[];
+        estadoGeneral: string;
+        entregadoPor: string;
+        recibidoPor: string;
+    };
+    expectedPhotoSlots: number[];
+}>;
+export declare const rentalActConfirmSchema: z.ZodObject<{
+    revision: z.ZodNumber;
+}, "strict", z.ZodTypeAny, {
+    revision: number;
+}, {
+    revision: number;
+}>;
+export type RentalActExtra = z.infer<typeof rentalActExtraSchema>;
+export type RentalActFields = z.infer<typeof rentalActFieldsSchema>;
+export type RentalActWrite = z.infer<typeof rentalActWriteSchema>;
+export interface RentalActPhoto {
+    slot: number;
+    revision: number;
+    mimeType: string;
+    sizeBytes: number;
+    url: string;
+}
+export interface RentalActSnapshot {
+    codigo: string;
+    patente: string;
+    vehiculo: string;
+    cliente: string;
+    rut: string;
+    email: string;
+    telefono: string;
+    retiroAt: string;
+    devolucionAt: string;
+    precioDiario: number;
+    total: number;
+    recargo: number;
+    totalFinal: number;
+}
+export interface RentalActDetail {
+    reservationId: number;
+    stage: RentalActStage;
+    revision: number;
+    estado: 'pendiente' | 'confirmada';
+    campos: RentalActFields;
+    expectedPhotoSlots: number[];
+    fotos: RentalActPhoto[];
+    snapshot: RentalActSnapshot | null;
+    confirmedAt: string | null;
+    confirmedBy: number | null;
+    maxPhotos: number;
+    maxFileSizeMb: number;
+}

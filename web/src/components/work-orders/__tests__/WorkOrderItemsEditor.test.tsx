@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -84,6 +84,27 @@ describe('WorkOrderItemsEditor shared OT/COT catalogue', () => {
     return render(<QueryClientProvider client={client}><Harness /></QueryClientProvider>);
   };
 
+  it.each([
+    { serviceWorkspace: false, labels: ['Estándar', 'D&P', 'Repuestos'] },
+    { serviceWorkspace: true, labels: ['D&P', 'ACC', 'MEC'] },
+  ])('retains the existing division order (workspace: $serviceWorkspace)', ({ serviceWorkspace, labels }) => {
+    renderEditor([], { serviceWorkspace });
+    const tabs = within(screen.getByRole('group', { name: 'Tipo de catálogo' })).getAllByRole('button');
+    expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual(labels);
+    expect(tabs[0]).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('supports a readonly quotation division order and starts with its first division', async () => {
+    const divisionOrder = ['ACC', 'DP', 'MEC'] as const;
+    vi.mocked(api.get).mockResolvedValue(responseOf(pageOf([part])));
+    renderEditor([], { serviceWorkspace: true, divisionOrder });
+    const tabs = within(screen.getByRole('group', { name: 'Tipo de catálogo' })).getAllByRole('button');
+    expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual(['ACC', 'D&P', 'MEC']);
+    expect(tabs[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByRole('button', { name: 'Configurar Filtro de aceite' })).toBeVisible();
+    expect(api.get).toHaveBeenCalledWith('/catalog', expect.objectContaining({ params: expect.objectContaining({ tipo: 'parte' }) }));
+  });
+
   it.each(['default', 'reception'] as const)('browses all three catalogue types without searching (%s)', async (presentation) => {
     vi.mocked(api.get).mockImplementation(async (_url, config) => responseOf(pageOf([
       paramsOf(config).tipo === 'parte' ? part : paramsOf(config).tipo === 'especifico' ? specificService : service,
@@ -123,7 +144,8 @@ describe('WorkOrderItemsEditor shared OT/COT catalogue', () => {
     expect(selectedItems().map(({ catalogItemId }) => catalogItemId)).toEqual([45, 42]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Página anterior del catálogo' }));
-    expect(await screen.findByRole('button', { name: 'Quitar Cambio de aceite' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByText('No se encontraron ítems.')).toBeVisible();
+    expect(within(screen.getByLabelText('Resultados del catálogo')).queryByRole('button')).not.toBeInTheDocument();
     expect(selectedItems()).toHaveLength(2);
     expect(requests().map(({ page }) => page)).toEqual([1, 2]);
   });
@@ -262,13 +284,15 @@ describe('WorkOrderItemsEditor shared OT/COT catalogue', () => {
     const freeLine = editable({ descripcion: 'Ítem manual adicional' });
     vi.mocked(api.get).mockResolvedValue(responseOf(pageOf([service, specificService])));
     renderEditor([original, freeLine], { showDiscounts: true });
-    fireEvent.click(await screen.findByRole('button', { name: 'Quitar Cambio de aceite' }));
+    await screen.findByRole('button', { name: 'Agregar Diagnóstico eléctrico' });
+    expect(screen.queryByRole('button', { name: 'Agregar Cambio de aceite' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar ítem 1' }));
     expect(selectedItems()).toEqual([freeLine]);
     fireEvent.click(screen.getByRole('button', { name: 'Agregar Diagnóstico eléctrico' }));
     fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
     expect(selectedItems()[0]).toEqual(original);
     expect(selectedItems()[2]).toEqual(freeLine);
-    expect(screen.getByRole('button', { name: 'Quitar Cambio de aceite' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Agregar Cambio de aceite' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar ítem 1' }));
     fireEvent.click(screen.getByRole('button', { name: 'Agregar Cambio de aceite' }));

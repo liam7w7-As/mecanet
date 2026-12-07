@@ -12,6 +12,8 @@ import FormDialog from '../common/FormDialog';
 import type { RentalReservation } from '@unithor/shared';
 import type { FormEvent } from 'react';
 
+import './rental-dialog.css';
+
 const describeDelay = (milliseconds: number): string => {
   const seconds = Math.floor(milliseconds / 1000);
   return [`${Math.floor(seconds / 3600)} h`, `${Math.floor(seconds % 3600 / 60)} min`,
@@ -55,9 +57,9 @@ export default function RentalReturnDialog({ booking, onClose }: { booking: Rent
   };
   return (
     <FormDialog id="rental-return" title={closedBooking ? 'Cierre de devolución' : 'Registrar devolución'} code={booking.codigo}
-      context={booking.detalle.patente} headerVariant="brand" headerIcon={<RotateCcw aria-hidden="true" />}
+      context={booking.detalle.patente} headerVariant="brand" headerIcon={<RotateCcw aria-hidden="true" />} className="rental-dialog"
       dirty={!closedBooking && (localTime !== defaultValue || Boolean(notes))} pending={request.isPending}
-      onClose={onClose} onSubmit={submit} submitLabel="Confirmar devolución"
+      onClose={onClose} onSubmit={submit} submitLabel="Confirmar devolución" scrollBody
       hideSubmit={Boolean(closedBooking)} submitDisabled={Boolean(closedBooking || timeError)}>
       <div className="grid gap-4 p-4 text-sm text-brand-primaryInk sm:p-6">
         <div className="grid gap-2 rounded-xl bg-brand-pale p-3">

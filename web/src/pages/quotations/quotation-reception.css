@@ -1,0 +1,21 @@
+.reception-create-page.quotation-reception-page .reception-navigation ol {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.reception-create-page.quotation-reception-page .reception-navigation ol::before,
+.reception-create-page.quotation-reception-page .reception-navigation ol::after {
+  left: 16.6667%;
+}
+.reception-create-page.quotation-reception-page .reception-navigation ol::before { width: 66.6667%; }
+.reception-create-page.quotation-reception-page .reception-navigation ol::after { width: 0; }
+.reception-create-page.quotation-reception-page .reception-navigation ol[data-active-step="1"]::after { width: 33.3333%; }
+.reception-create-page.quotation-reception-page .reception-navigation ol[data-active-step="2"]::after { width: 66.6667%; }
+.quotation-reception-page .reception-workspace { grid-template-columns: minmax(0, 1fr); }
+.quotation-reception-page .quotation-commercial-grid { grid-template-columns: minmax(0, 1fr); }
+.quotation-reception-page .quotation-commercial-fields input,
+.quotation-reception-page .quotation-commercial-fields select { width: 100%; }
+.quotation-reception-page .quotation-commercial-fields svg { width: 16px; height: 16px; }
+.quotation-reception-page .service-workspace > h2 { margin-bottom: 14px; }
+@media (max-width: 767px) {
+  .quotation-reception-page .reception-footer { flex-direction: row; }
+  .quotation-reception-page .reception-footer > div { flex-direction: row; }
+}

@@ -33,6 +33,7 @@ export const buildRentalQuotationPdf = async (quote: RentalQuotation) => {
   details([
     ['Cliente', detalle.nombre], ['RUT', detalle.rut], ['Correo', detalle.email], ['Teléfono', detalle.telefono],
     ['Patente', detalle.patente], ['Vehículo', detalle.vehiculo], ['Tipo', detalle.tipoVehiculo], ['Tamaño', detalle.tamano ?? '-'],
+    ...(detalle.tarifaNombre ? [['Tarifa', detalle.tarifaNombre] as [string, string]] : []),
   ]);
   pdf.section('Retiro y devolución');
   details([

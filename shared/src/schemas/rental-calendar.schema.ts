@@ -1,11 +1,16 @@
 import { z } from 'zod';
 
-import type { RentalState } from './rental.schema.js';
+import { RENTAL_VEHICLE_SIZES } from './rental.schema.js';
+
+import type { RentalState, RentalVehicleSize } from './rental.schema.js';
 
 export const rentalCalendarMonthSchema = z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/, 'Indica un mes en formato AAAA-MM');
 export const rentalCalendarQuerySchema = z.object({
   mes: rentalCalendarMonthSchema,
   pendientes: z.enum(['0', '1']).default('0').transform((value) => value === '1'),
+  tamano: z.enum(RENTAL_VEHICLE_SIZES).optional(),
+  tipoVehiculo: z.string().trim().min(1).max(80).optional(),
+  estado: z.enum(['pendiente', 'activo', 'devuelto']).optional(),
 });
 
 export type RentalCalendarQuery = z.infer<typeof rentalCalendarQuerySchema>;
@@ -15,6 +20,8 @@ export interface RentalCalendarVehicle {
   patente: string;
   modelo: string;
   disponibleEnFlota: boolean;
+  tamano?: RentalVehicleSize | null;
+  tipoVehiculo?: string | null;
 }
 
 export interface RentalCalendarBooking {

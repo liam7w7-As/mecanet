@@ -4,9 +4,10 @@ import { RENTAL_TIMEZONE } from '@unithor/shared';
 import { useDebouncedValue } from './useDebouncedValue';
 import { api } from '../lib/api';
 
+import type { RentalListFilters } from '../components/rentals/RentalFiltersPanel';
 import type {
   CreateRentalReservation, RentalCalendar, RentalCalendarQuery, RentalDeposit, RentalDepositDecision, RentalDepositView, RentalReservation,
-  RentalReservationQuery, RentalReturnInput, RentalTariff, RentalVehicle,
+  RentalReservationQuery, RentalReturnInput, RentalTariff, RentalVehicle, RentalVehicleRateAssignment,
 } from '@unithor/shared';
 
 interface ReservationPage {
@@ -28,10 +29,10 @@ export const rentalPath = '/rent-a-car';
 const depositsPath = '/finance/rental-deposits';
 const key = ['rent-a-car'] as const;
 
-export const useRentalCalendar = ({ mes, pendientes }: RentalCalendarQuery) => useQuery({
-  queryKey: [...key, 'calendar', mes, pendientes],
+export const useRentalCalendar = ({ mes, pendientes, ...filters }: Pick<RentalCalendarQuery, 'mes' | 'pendientes'> & RentalListFilters) => useQuery({
+  queryKey: [...key, 'calendar', mes, pendientes, filters],
   queryFn: async ({ signal }) => (await api.get<RentalCalendar>(rentalPath + '/calendar', {
-    params: { mes, pendientes: pendientes ? '1' : '0' }, signal,
+    params: { ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== undefined && value !== '')), mes, pendientes: pendientes ? '1' : '0' }, signal,
   })).data,
   refetchInterval: 30_000,
 });
@@ -80,7 +81,7 @@ export const useRentalMutation = <T, R,>(mutationFn: (input: T) => Promise<R>) =
 
 export const createReservation = async (input: CreateRentalReservation) =>
   (await api.post<RentalReservation>(rentalPath + '/reservations', input)).data;
-export const saveRentalTariff = async ({ id, tarifa }: { id: number; tarifa: RentalTariff }) =>
+export const saveRentalTariff = async ({ id, tarifa }: { id: number; tarifa: RentalTariff | RentalVehicleRateAssignment }) =>
   (await api.put<RentalTariff>(rentalPath + '/tariffs/' + id, tarifa)).data;
 export const submitRentalDeposit = async ({ id, deposito }: { id: number; deposito: RentalDeposit }) =>
   (await api.post<RentalReservation>(`${rentalPath}/reservations/${id}/deposit`, deposito)).data;

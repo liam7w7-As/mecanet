@@ -73,7 +73,7 @@ describe('Contrato directo · integración de página', () => {
     expect(editor.getByRole('link', { name: 'Imprimir PDF' })).toHaveAttribute('href', '/api/rent-a-car/reservations/14/contract/pdf');
     expect(screen.getByLabelText('Rental URL')).toHaveTextContent('/rent-a-car/contracts');
     expect(screen.queryByRole('dialog', { name: 'Nuevo contrato' })).not.toBeInTheDocument();
-    expect(screen.getByText('Pendiente', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('Pendiente', { exact: true, selector: 'span' })).toBeInTheDocument();
     expect(api.post).toHaveBeenCalledTimes(1); expect(api.put).not.toHaveBeenCalled();
     expect(api.post).toHaveBeenCalledWith('/rent-a-car/contracts/direct', { arriendo: expect.objectContaining({ precioDiario: 47000 }) });
     expect(useToastStore.getState().toasts.at(-1)?.message).toBe('Contrato creado');

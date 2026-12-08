@@ -1,14 +1,23 @@
 import { z } from 'zod';
-import type { RentalState } from './rental.schema.js';
+import type { RentalState, RentalVehicleSize } from './rental.schema.js';
 export declare const rentalCalendarMonthSchema: z.ZodString;
 export declare const rentalCalendarQuerySchema: z.ZodObject<{
     mes: z.ZodString;
     pendientes: z.ZodEffects<z.ZodDefault<z.ZodEnum<["0", "1"]>>, boolean, "0" | "1" | undefined>;
+    tamano: z.ZodOptional<z.ZodEnum<["S", "M", "L", "XL"]>>;
+    tipoVehiculo: z.ZodOptional<z.ZodString>;
+    estado: z.ZodOptional<z.ZodEnum<["pendiente", "activo", "devuelto"]>>;
 }, "strip", z.ZodTypeAny, {
     mes: string;
     pendientes: boolean;
+    estado?: "pendiente" | "activo" | "devuelto" | undefined;
+    tipoVehiculo?: string | undefined;
+    tamano?: "L" | "S" | "M" | "XL" | undefined;
 }, {
     mes: string;
+    estado?: "pendiente" | "activo" | "devuelto" | undefined;
+    tipoVehiculo?: string | undefined;
+    tamano?: "L" | "S" | "M" | "XL" | undefined;
     pendientes?: "0" | "1" | undefined;
 }>;
 export type RentalCalendarQuery = z.infer<typeof rentalCalendarQuerySchema>;
@@ -17,6 +26,8 @@ export interface RentalCalendarVehicle {
     patente: string;
     modelo: string;
     disponibleEnFlota: boolean;
+    tamano?: RentalVehicleSize | null;
+    tipoVehiculo?: string | null;
 }
 export interface RentalCalendarBooking {
     id: number;

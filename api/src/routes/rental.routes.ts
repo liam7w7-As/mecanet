@@ -1,6 +1,6 @@
 import {
   createRentalReservationSchema, rentalCalendarQuerySchema, rentalDepositDecisionSchema, rentalDepositSchema,
-  rentalReservationQuerySchema, rentalReturnSchema, rentalTariffSchema,
+  rentalReservationQuerySchema, rentalReturnSchema, rentalTariffSchema, rentalVehicleRateAssignmentSchema,
 } from '@unithor/shared';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -21,12 +21,13 @@ import {
 } from '../services/rental.service.js';
 
 import type {
-  CreateRentalReservation, RentalCalendarQuery, RentalDeposit, RentalDepositDecision, RentalReservationQuery, RentalReturnInput, RentalTariff,
+  CreateRentalReservation, RentalCalendarQuery, RentalDeposit, RentalDepositDecision, RentalReservationQuery, RentalReturnInput, RentalTariff, RentalVehicleRateAssignment,
 } from '@unithor/shared';
 
 const params = z.object({ id: z.coerce.number().int().positive() });
 const transitionParams = params.extend({ action: z.enum(['cancelar', 'entregar']) });
 const lookupQuery = z.object({ q: z.string().trim().min(2).max(100) });
+const tariffBody = z.union([rentalVehicleRateAssignmentSchema, rentalTariffSchema]);
 const financeQuery = rentalReservationQuerySchema.pick({ page: true }).extend({
   view: z.enum(['pending', 'history', 'surcharges']).default('pending'),
 });
@@ -71,9 +72,9 @@ rentalRouter.get('/clients', authorize('rent_a_car', 'create'), validate({ query
   const { q } = res.locals.validatedQuery as z.infer<typeof lookupQuery>;
   res.json(await findRentalClients(q));
 });
-rentalRouter.put('/tariffs/:id', authorize('rent_a_car', 'update'), validate({ params, body: rentalTariffSchema }),
+rentalRouter.put('/tariffs/:id', authorize('rent_a_car', 'update'), validate({ params, body: tariffBody }),
   async (req, res) => {
-    res.json(await setRentalTariff(Number(req.params.id), req.body as RentalTariff));
+    res.json(await setRentalTariff(Number(req.params.id), req.body as RentalTariff | RentalVehicleRateAssignment));
   },
 );
 rentalRouter.get('/reservations/:id/pdf', authorize('rent_a_car', 'export'), validate({ params }), async (req, res) => {

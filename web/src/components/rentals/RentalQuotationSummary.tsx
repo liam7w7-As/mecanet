@@ -35,7 +35,8 @@ export function RentalQuotationSummary({ quote }: { quote: RentalQuotation }) {
   return <div className="rental-quote-summary">
     <dl className="rental-quote-facts">
       <div><dt>Vehículo</dt><dd>{detail.patente} · {detail.vehiculo}</dd>
-        <dd className="rental-quote-muted">{detail.tipoVehiculo}{detail.tamano ? ` · ${detail.tamano}` : ''}</dd></div>
+        <dd className="rental-quote-muted">{detail.tipoVehiculo}{detail.tamano ? ` · ${detail.tamano}` : ''}</dd>
+        <dd className="rental-quote-muted">{detail.tarifaNombre ? `Tarifa: ${detail.tarifaNombre}` : 'Precio propio del vehículo'}</dd></div>
       <div><dt>Cliente</dt><dd>{detail.nombre}</dd><dd>{detail.email}</dd>
         {detail.telefono && <dd>{detail.telefono}</dd>}{detail.rut && <dd>{detail.rut}</dd>}</div>
       <div><dt>Retiro · Hora de Chile</dt><dd>{formatRentalDate(quote.input.retiroAt)}</dd><dd>{detail.lugarRetiro}</dd></div>

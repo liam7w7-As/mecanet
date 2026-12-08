@@ -34,6 +34,7 @@ export const buildRentalPdf = async (booking: RentalBooking, state: RentalState 
   details([
     ['Cliente', detalle.nombre], ['RUT', detalle.rut], ['Correo', detalle.email], ['Teléfono', detalle.telefono],
     ['Patente', detalle.patente], ['Tipo y modelo', [detalle.tipoVehiculo, detalle.vehiculo].filter(Boolean).join(' / ')],
+    ...(detalle.tarifaNombre ? [['Tarifa aplicada', detalle.tarifaNombre] as [string, string]] : []),
   ]);
   pdf.section('Retiro y devolución');
   details([

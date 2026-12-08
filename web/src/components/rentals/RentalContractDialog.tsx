@@ -1,11 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { rentalContractFieldsSchema } from '@unithor/shared';
 import { FileText, FolderOpen, KeyRound, Printer, RotateCcw } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
 import RentalActDialog from './RentalActDialog';
 import RentalDocumentsEditor from './RentalDocumentsEditor';
+import RentalIdentityScanner from './RentalIdentityScanner';
 import { rentalActPdfUrl, useRentalAct } from '../../hooks/useRentalActs';
 import {
   rentalContractKey, rentalContractPdfUrl, saveRentalContract, uploadRentalDocument, useRentalContract,
@@ -86,6 +87,13 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
   const [fileErrors, setFileErrors] = useState<Partial<Record<RentalDocumentType, string>>>({});
   const [uploading, setUploading] = useState<RentalDocumentType | null>(null);
   const [saving, setSaving] = useState(false);
+  const [identityBusy, setIdentityBusy] = useState(false);
+  const [identityDirty, setIdentityDirty] = useState(false);
+  const identityPending = useRef(false);
+  const identityBusyChange = useCallback((value: boolean) => {
+    identityPending.current = value;
+    setIdentityBusy(value);
+  }, []);
   const busy = useRef(false);
   const [error, setError] = useState('');
   const queryClient = useQueryClient();
@@ -128,7 +136,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
 
   const upload = async (type: RentalDocumentType) => {
     const file = files[type];
-    if (!file || !canEdit || busy.current) return;
+    if (!file || !canEdit || busy.current || identityPending.current) return;
     busy.current = true;
     setUploading(type);
     setFileError(type, '');
@@ -150,7 +158,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!canEdit || tab !== 'contrato' || busy.current) return;
+    if (!canEdit || tab !== 'contrato' || busy.current || identityPending.current) return;
     const data = rentalContractFieldsSchema.safeParse(fields);
     if (!data.success) {
       const issue = data.error.issues[0];
@@ -182,19 +190,31 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
   return <>
     <FormDialog id="rental-contract" title={titles[tab]}
       code={reserva.codigo} context={reserva.detalle.patente} headerVariant="brand" headerIcon={<FileText aria-hidden="true" />}
-      className="rental-dialog rental-contract-dialog" dirty={canEdit && (contractDirty || Object.values(files).some(Boolean))}
-      pending={saving || uploading !== null || actStage !== null} onClose={onClose} onSubmit={submit} scrollBody
-      pendingText={actStage ? 'Acta abierta…' : uploading ? 'Subiendo documento…' : undefined} submitLabel="Guardar contrato"
+      className="rental-dialog rental-contract-dialog" dirty={canEdit && (contractDirty || identityDirty || Object.values(files).some(Boolean))}
+      pending={saving || uploading !== null || actStage !== null || identityBusy} onClose={() => { if (!identityPending.current) onClose(); }} onSubmit={submit} scrollBody
+      pendingText={identityBusy ? 'Leyendo documento…' : actStage ? 'Acta abierta…' : uploading ? 'Subiendo documento…' : undefined} submitLabel="Guardar contrato"
       hideSubmit={!canEdit || tab !== 'contrato'} submitDisabled={!canEdit || tab !== 'contrato'}>
       <div className="grid gap-4 p-4 sm:p-6">
         <div role="group" aria-label="Ficha del arriendo" className="flex flex-wrap gap-2">
           {([{ value: 'contrato', label: 'Contrato', icon: FileText }, { value: 'documentos', label: 'Documentos', icon: FolderOpen },
             { value: 'entrega', label: 'Entrega', icon: KeyRound }, { value: 'devolucion', label: 'Devolución', icon: RotateCcw }] as const)
             .map(({ value, label, icon: Icon }) => (
-              <button type="button" key={value} aria-pressed={tab === value} onClick={() => setTab(value)}
+              <button type="button" key={value} aria-pressed={tab === value} disabled={identityBusy} onClick={() => { if (!identityPending.current) setTab(value); }}
                 className={`${button} aria-pressed:bg-brand-primary aria-pressed:text-white`}><Icon className="h-4 w-4" aria-hidden="true" /> {label}</button>
             ))}
         </div>
+        {canEdit && <div hidden={tab !== 'contrato'}>
+          <RentalIdentityScanner reservationId={reserva.id} disabled={saving || uploading !== null || actStage !== null}
+            fields={fields} onBusyChange={identityBusyChange} onDirtyChange={setIdentityDirty}
+            onApply={(next, capture) => {
+              setFields(next);
+              if (capture) {
+                const type = capture.tipo === 'ci' ? 'ci_frente' : 'licencia_frente';
+                if (!files[type] && !detail.documentos.some((doc) => doc.tipo === type)) pick(type, capture.file);
+                else setError('Los datos se aplicaron. La foto no reemplazó el documento existente; puedes adjuntarla manualmente en Documentos.');
+              }
+            }} />
+        </div>}
         {tab === 'documentos' ? (
           <>
             <ActPdfLinks booking={reserva} canExport={canExport} />

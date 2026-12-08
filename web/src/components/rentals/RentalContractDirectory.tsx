@@ -7,16 +7,19 @@ import { getApiErrorMessage } from '../../lib/api-error';
 import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
 
+import type { RentalListFilters } from './RentalFiltersPanel';
+
 export type RentalContractTab = 'contrato' | 'documentos' | 'entrega' | 'devolucion';
 
-export default function RentalContractDirectory({ tab, search, page, onPage, onOpen }: {
+export default function RentalContractDirectory({ tab, search, page, onPage, onOpen, filters }: {
+  filters?: RentalListFilters;
   tab: Extract<RentalContractTab, 'contrato' | 'documentos'>; search: string; page: number;
   onPage: (page: number) => void; onOpen: (id: number, tab: RentalContractTab) => void;
 }) {
   const user = useAuthStore((state) => state.user);
   const canExport = Boolean(user && hasUserPermission(user, 'rent_a_car', 'export'));
   const documents = tab === 'documentos';
-  const query = useRentalContractDirectory(documents, search, page);
+  const query = useRentalContractDirectory(documents, search, page, filters);
   if (query.isError) return <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl bg-white p-4 text-sm">
     {getApiErrorMessage(query.error, 'No se pudo cargar la lista.')}
     <button type="button" className="insights-secondary" onClick={() => { void query.refetch(); }}>Reintentar</button>

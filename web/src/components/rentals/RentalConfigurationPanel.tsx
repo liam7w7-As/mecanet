@@ -2,6 +2,7 @@ import { RENTAL_FEES, RENTAL_FEE_LABELS, rentalConfigurationSchema } from '@unit
 import { ArrowDown, ArrowUp, Plus, RotateCcw, Settings2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import RentalRateCardsEditor from './RentalRateCardsEditor';
 import RentalResourceLibrary from './RentalResourceLibrary';
 import { useRentalConfiguration, useUpdateRentalConfiguration } from '../../hooks/useRentalConfiguration';
 import { getApiErrorMessage, isApiConflict } from '../../lib/api-error';
@@ -18,7 +19,9 @@ import './rental-configuration.css';
 import './rental-dialog.css';
 
 export interface RentalConfigurationPanelProps { onClose?: () => void }
-const tabs = [ ['conceptos', 'Conceptos y extras'], ['lugares', 'Lugares'], ['documentos', 'Documentos'] ] as const;
+const tabs = [
+  ['conceptos', 'Conceptos y extras'], ['tarifas', 'Tarifas centrales'], ['lugares', 'Lugares'], ['documentos', 'Documentos'],
+] as const;
 type Tab = typeof tabs[number][0];
 
 export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelProps = {}) {
@@ -107,11 +110,13 @@ export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelPr
               {query.isPending ? <p role="status">Cargando configuración…</p> : <div role="alert" className="rental-config-alert">
                 <p>{getApiErrorMessage(query.error, 'No se pudo cargar la configuración.')}</p>
                 <button type="button" className="rental-config-button" onClick={() => void query.refetch()}>Reintentar</button></div>}
-            </div> : <>
+            </div> : tab === 'tarifas' ? <RentalRateCardsEditor configuration={record.configuration}
+              edit={edit} disabled={!canEdit || busy} onDiscard={draft ? () => setConfirmReload(true) : undefined} /> : <>
               <div className="rental-config-toolbar"><h3>{tab === 'conceptos' ? 'Conceptos y extras' : 'Lugares'}</h3>
                 {canEdit && <div className="rental-config-actions"><button type="button" className="rental-config-button" disabled={!draft || busy}
                   onClick={() => setConfirmReload(true)}><RotateCcw aria-hidden="true" />Descartar edición</button>
-                <button type="button" className="rental-config-button" disabled={busy || record.configuration[tab].length >= (tab === 'conceptos' ? 60 : 100)}
+                <button type="button" className="rental-config-button"
+                  disabled={busy || (tab === 'conceptos' ? record.configuration.conceptos.length >= 60 : record.configuration.lugares.length >= 100)}
                   onClick={() => edit((configuration) => {
                     if (tab === 'conceptos') configuration.conceptos.push({ id: `concepto-${crypto.randomUUID()}`, nombre: '', categoria: 'extra', cobro: 'unico', precio: 0, activo: true });
                     else configuration.lugares.push({ id: `lugar-${crypto.randomUUID()}`, nombre: '', entrega: 0, devolucion: 0, activo: true });

@@ -38,6 +38,7 @@ export const buildRentalContractPdf = async ({ reserva, campos, revision }: Rent
   pdf.section('Vehículo y conductores');
   details([
     [detalle.patente, detalle.vehiculo, detalle.tipoVehiculo].filter(Boolean).join('  |  '),
+    detalle.tarifaNombre ? `Tarifa: ${detalle.tarifaNombre}` : '',
     [
       campos.kilometrajeSalida === null ? '' : `Kilometraje de salida: ${campos.kilometrajeSalida.toLocaleString('es-CL')} km`,
       line('Combustible de salida', campos.combustibleSalida),

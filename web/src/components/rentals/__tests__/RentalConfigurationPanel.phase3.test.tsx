@@ -64,6 +64,44 @@ describe('Rent a Car · configuración fase 3', () => {
     expect(api.put).toHaveBeenCalledTimes(1);
   });
 
+  it('crea tarifas centrales con grupo, precio y conceptos incluidos', async () => {
+    mount(<RentalConfigurationPanel />);
+    await screen.findByLabelText('Nombre del concepto 1');
+    fireEvent.click(screen.getByRole('tab', { name: 'Tarifas centrales' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nueva tarifa central' }));
+    fireEvent.change(screen.getByLabelText('Nombre de la tarifa 1'), { target: { value: 'SUV L' } });
+    fireEvent.change(screen.getByLabelText('Tipo de vehículo de la tarifa 1'), { target: { value: 'SUV' } });
+    fireEvent.change(screen.getByLabelText('Tamaño de la tarifa 1'), { target: { value: 'L' } });
+    fireEvent.change(screen.getByLabelText('Precio por 24 horas de la tarifa 1'), { target: { value: '70000' } });
+    fireEvent.click(screen.getByText(/Conceptos y precios/));
+    fireEvent.click(screen.getByLabelText('Incluir Silla infantil en la tarifa 1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    const input = vi.mocked(api.put).mock.calls[0][1] as UpdateRentalConfiguration;
+    expect(input.configuration.tarifas).toEqual([expect.objectContaining({
+      id: expect.stringMatching(/^tarifa-[a-f0-9-]{36}$/), nombre: 'SUV L', tipoVehiculo: 'SUV', tamano: 'L',
+      precioDiario: 70000, conceptos: {}, incluidos: ['concepto-silla'], activa: true,
+    })]);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar configuración' })).toBeDisabled());
+  });
+
+  it('rechaza tarifas centrales con nombres repetidos antes de enviar', async () => {
+    const current = record();
+    current.configuration.tarifas = [
+      { id: 'suv-l', nombre: 'SUV L', descripcion: '', activa: true, prioridad: 100, tipoVehiculo: 'SUV', tamano: 'L', precioDiario: 70000, conceptos: {}, incluidos: [] },
+    ];
+    vi.mocked(api.get).mockResolvedValue(response(current));
+    mount(<RentalConfigurationPanel />);
+    await screen.findByLabelText('Nombre del concepto 1');
+    fireEvent.click(screen.getByRole('tab', { name: 'Tarifas centrales' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nueva tarifa central' }));
+    fireEvent.change(screen.getByLabelText('Nombre de la tarifa 2'), { target: { value: ' suv l ' } });
+    fireEvent.change(screen.getByLabelText('Precio por 24 horas de la tarifa 2'), { target: { value: '70000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+    expect(await screen.findByText(/nombres de tarifa repetidos/)).toBeInTheDocument();
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
   it('conserva borrador al recibir 409 y sólo recarga después de confirmación explícita', async () => {
     vi.mocked(api.put).mockRejectedValue(conflict());
     mount(<RentalConfigurationPanel />);

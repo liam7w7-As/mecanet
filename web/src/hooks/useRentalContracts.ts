@@ -4,6 +4,7 @@ import { useDebouncedValue } from './useDebouncedValue';
 import { rentalPath } from './useRentals';
 import { api } from '../lib/api';
 
+import type { RentalListFilters } from '../components/rentals/RentalFiltersPanel';
 import type { CreateDirectRentalContract, RentalContractDetail, RentalContractWrite, RentalDocumentInfo, RentalDocumentType, RentalReservation } from '@unithor/shared';
 
 const reservationPath = (id: number) => `${rentalPath}/reservations/${id}`;
@@ -20,12 +21,12 @@ export const useRentalContract = (id: number) => useQuery({
   refetchOnWindowFocus: false,
 });
 
-export const useRentalContractDirectory = (documents: boolean, search: string, page: number) => {
+export const useRentalContractDirectory = (documents: boolean, search: string, page: number, filters: RentalListFilters = {}) => {
   const q = useDebouncedValue(search.trim(), 250);
   return useQuery({
-    queryKey: ['rent-a-car', documents ? 'active-documents' : 'contracts', q, page],
+    queryKey: ['rent-a-car', documents ? 'active-documents' : 'contracts', q, page, filters],
     queryFn: async () => (await api.get<{ items: RentalReservation[]; total: number; pageSize: number }>(
-      documents ? rentalPath + '/documents' : rentalPath + '/reservations', { params: { q, page } },
+      documents ? rentalPath + '/documents' : rentalPath + '/reservations', { params: { ...filters, q, page } },
     )).data,
     refetchInterval: 30_000,
   });

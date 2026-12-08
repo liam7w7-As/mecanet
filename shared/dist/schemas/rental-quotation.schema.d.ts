@@ -324,14 +324,17 @@ export declare const convertRentalQuotationSchema: z.ZodObject<{
 }>;
 export type UpdateRentalQuotation = z.infer<typeof updateRentalQuotationSchema>;
 export type ConvertRentalQuotation = z.infer<typeof convertRentalQuotationSchema>;
-export declare const rentalQuotationQuerySchema: z.ZodObject<Omit<{
-    q: z.ZodOptional<z.ZodString>;
-    estado: z.ZodOptional<z.ZodEnum<["pendiente", "activo", "cancelado", "vencido", "devuelto"]>>;
-    modelo: z.ZodOptional<z.ZodString>;
+export declare const rentalQuotationQuerySchema: z.ZodObject<{
+    page: z.ZodDefault<z.ZodNumber>;
     fechaDesde: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
     fechaHasta: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
-    page: z.ZodDefault<z.ZodNumber>;
-}, "estado" | "modelo"> & {
+    q: z.ZodOptional<z.ZodString>;
+    tipoVehiculo: z.ZodOptional<z.ZodString>;
+    retiroDesde: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
+    retiroHasta: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
+    devolucionDesde: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
+    devolucionHasta: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
+} & {
     estado: z.ZodOptional<z.ZodEnum<["cotizada", "reservada", "cancelada"]>>;
     tamano: z.ZodOptional<z.ZodEnum<["S", "M", "L", "XL"]>>;
 }, "strip", z.ZodTypeAny, {
@@ -340,14 +343,24 @@ export declare const rentalQuotationQuerySchema: z.ZodObject<Omit<{
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
     q?: string | undefined;
+    tipoVehiculo?: string | undefined;
     tamano?: "L" | "S" | "M" | "XL" | undefined;
+    retiroDesde?: string | undefined;
+    retiroHasta?: string | undefined;
+    devolucionDesde?: string | undefined;
+    devolucionHasta?: string | undefined;
 }, {
     page?: number | undefined;
     estado?: "cancelada" | "cotizada" | "reservada" | undefined;
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
     q?: string | undefined;
+    tipoVehiculo?: string | undefined;
     tamano?: "L" | "S" | "M" | "XL" | undefined;
+    retiroDesde?: string | undefined;
+    retiroHasta?: string | undefined;
+    devolucionDesde?: string | undefined;
+    devolucionHasta?: string | undefined;
 }>;
 export type RentalQuotationQuery = z.infer<typeof rentalQuotationQuerySchema>;
 export interface RentalQuotation {

@@ -48,6 +48,7 @@ vi.mock('../../config/database.js', async () => {
 });
 vi.mock('../../config/env.js', () => ({ env: {
   NODE_ENV: 'test', LOG_LEVEL: 'silent', JWT_ACCESS_SECRET: 'isolated-rental-quotes-test-secret-32-characters', JWT_ACCESS_EXPIRES: '15m',
+  MAX_INSPECTION_PHOTO_SIZE_MB: 8,
 } }));
 vi.mock('../../models/RentalQuotation.js', () => ({ RentalQuotation: {
   findByPk: state.quoteFind, findOne: state.quoteOne, findAndCountAll: state.quotePage, findAll: state.quoteAll, create: state.quoteCreate,
@@ -243,6 +244,23 @@ describe('Cotizaciones Rent a Car: CRUD y precios congelados', () => {
     expect(state.configFind).toHaveBeenCalledTimes(1);
     const linked = await get('/1'); expect(linked.body).toMatchObject({ revision: 2, estado: 'reservada', reservationId: reservation.body.id, reservationCodigo: reservation.body.codigo });
     expect((await edit(1, 2, body.input)).status).toBe(409); expect((await cancel(1, 2)).status).toBe(409);
+  });
+  it('resuelve una tarifa central con excepción y congela su nombre en la cotización', async () => {
+    state.config!.configuration.tarifas = [{
+      id: 'suv-l', nombre: 'SUV L', descripcion: '', activa: true, prioridad: 100,
+      tipoVehiculo: 'SUV', tamano: 'L', precioDiario: 70000, conceptos: { seguro: 12000 }, incluidos: [],
+    }];
+    state.tariffFind.mockResolvedValueOnce({ tarifa: {
+      version: 2, tipoVehiculo: 'SUV', tamano: 'L', tarifaId: 'suv-l', precioDiario: 65000,
+      conceptos: { silla: 5000 }, nota: 'Excepción comercial',
+    } });
+    const { body } = await create(input({ extras: [{ conceptoId: 'silla', cantidad: 2 }] }));
+    expect(body.detalle).toMatchObject({
+      tipoVehiculo: 'SUV', tamano: 'L', tarifaId: 'suv-l', tarifaNombre: 'SUV L', precioDiario: 45000,
+      cargos: { seguro: 12000 }, total: 45000 * 2 + 12000 + 2 * 2 * 5000,
+    });
+    expect(JSON.stringify(body.detalle)).not.toContain('Excepción comercial');
+    expect(state.configFind).toHaveBeenCalledTimes(1);
   });
   it('rechaza datos inválidos, revisiones obsoletas, flota inactiva, clientes ausentes y fechas pasadas', async () => {
     for (const patch of [{ email: '' }, { email: 'bad' }, { retiroAt: 'bad' }, { fleetVehicleId: 0 }, { cargos: ['desconocido'] }]) {

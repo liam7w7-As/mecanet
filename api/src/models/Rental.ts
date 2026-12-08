@@ -1,7 +1,9 @@
 import { AutoIncrement, Column, DataType, Model, PrimaryKey, Table } from 'sequelize-typescript';
 
-import type { RentalBookingDetails, RentalDeposit, RentalReturnDetail, RentalTariff } from '@unithor/shared';
+import type { RentalBookingDetails, RentalDeposit, RentalReturnDetail, RentalTariff, RentalVehicleRateAssignment } from '@unithor/shared';
 import type { CreationOptional, InferAttributes, InferCreationAttributes } from 'sequelize';
+
+export type StoredRentalVehicleRate = RentalTariff | RentalVehicleRateAssignment;
 
 @Table({ tableName: 'rental_tariffs', timestamps: true, underscored: true })
 export class RentalVehicleTariff extends Model<InferAttributes<RentalVehicleTariff>, InferCreationAttributes<RentalVehicleTariff>> {
@@ -14,12 +16,12 @@ export class RentalVehicleTariff extends Model<InferAttributes<RentalVehicleTari
 
   @Column({
     type: DataType.JSON, allowNull: false,
-    get(this: RentalVehicleTariff): RentalTariff {
+    get(this: RentalVehicleTariff): StoredRentalVehicleRate {
       const value = this.getDataValue('tarifa');
-      return typeof value === 'string' ? JSON.parse(value) as RentalTariff : value;
+      return typeof value === 'string' ? JSON.parse(value) as StoredRentalVehicleRate : value;
     },
   })
-  declare tarifa: RentalTariff;
+  declare tarifa: StoredRentalVehicleRate;
 }
 
 @Table({

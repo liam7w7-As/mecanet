@@ -1,5 +1,5 @@
 import {
-  getDaysInRentalMonth, RENTAL_RETURN_GRACE_MS, rentalCalendarMonthSchema, toRentalLocalTime,
+  getDaysInRentalMonth, RENTAL_RETURN_GRACE_MS, RENTAL_VEHICLE_SIZES, rentalCalendarMonthSchema, toRentalLocalTime,
 } from '@unithor/shared';
 import { CalendarDays, ChevronLeft, ChevronRight, FileCheck2, FileText } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -11,6 +11,7 @@ import { getApiErrorMessage } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
 import FormDialog from '../common/FormDialog';
 
+import type { RentalListFilters } from './RentalFiltersPanel';
 import type { RentalCalendarBooking, RentalCalendarVehicle } from '@unithor/shared';
 import type { CSSProperties } from 'react';
 
@@ -101,13 +102,16 @@ function CalendarBookingDialog({ booking, vehicle, onClose, onContract }: {
   );
 }
 
-export default function RentalCalendar({ search, onContract }: { search: string; onContract: (id: number) => void }) {
+export default function RentalCalendar({ search, onContract, filters = {} }: { filters?: RentalListFilters; search: string; onContract: (id: number) => void }) {
   const [params, setParams] = useSearchParams();
   const today = toRentalLocalTime(new Date()).slice(0, 10);
   const currentMonth = today.slice(0, 7);
   const month = rentalCalendarMonthSchema.safeParse(params.get('mes')).data ?? currentMonth;
   const pending = params.get('pendientes') === '1';
-  const calendar = useRentalCalendar({ mes: month, pendientes: pending });
+  const { estado: filterState, tamano: filterSize, ...calendarFilters } = filters;
+  const estado = (['pendiente', 'activo', 'devuelto'] as const).find((state) => state === filterState);
+  const tamano = RENTAL_VEHICLE_SIZES.find((size) => size === filterSize);
+  const calendar = useRentalCalendar({ ...calendarFilters, estado, tamano, mes: month, pendientes: pending });
   const [selected, setSelected] = useState<{ id: number; fleetId: number } | null>(null);
   const [preview, setPreview] = useState<{ booking: RentalCalendarBooking; anchor: HTMLElement } | null>(null);
   const scroll = useRef<HTMLDivElement>(null);

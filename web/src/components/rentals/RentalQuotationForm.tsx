@@ -218,7 +218,8 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
             </select></label>
           </div>
           {vehicle && <p className="rental-quote-selected">Seleccionado: <strong>{vehicle.patente} · {vehicleName(vehicle)}</strong>
-            {tariff && <> · {tariff.tipoVehiculo}{tariff.tamano ? ` · ${tariff.tamano}` : ''}</>}</p>}
+            {tariff && <> · {tariff.tipoVehiculo}{tariff.tamano ? ` · ${tariff.tamano}` : ''}
+              {tariff.tarifaNombre ? ` · Tarifa ${tariff.tarifaNombre}` : ' · Precio propio'}</>}</p>}
           {vehicleId > 0 && !tariff && <p role="alert" className="rental-quote-error">El vehículo guardado ya no está activo con tarifa. Selecciona otro para guardar.</p>}
           <div className="rental-quote-vehicles" role="group" aria-label="Vehículos con tarifa">
             {visibleVehicles.map((item) => <article key={item.id} className={`rental-quote-vehicle ${vehicleId === item.id ? 'is-selected' : ''}`}>
@@ -228,7 +229,8 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
                   if (vehicleId !== item.id) { setVehicleId(item.id); setPrice(String(item.tarifa!.precioDiario)); setDirty(true); }
                 }}>
                 <strong>{item.patente}</strong><span>{vehicleName(item)}</span>
-                <small>{item.tarifa!.tipoVehiculo}{item.tarifa!.tamano ? ` · ${item.tarifa!.tamano}` : ''}</small>
+                <small>{item.tarifa!.tipoVehiculo}{item.tarifa!.tamano ? ` · ${item.tarifa!.tamano}` : ''}
+                  {item.tarifa!.tarifaNombre ? ` · ${item.tarifa!.tarifaNombre}` : ''}</small>
                 <span className="font-semibold">{formatClp(item.tarifa!.precioDiario)} / 24 h</span>
               </button>
             </article>)}
@@ -304,7 +306,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
                   onChange={(event) => {
                     if (legacy) setFees(event.target.checked ? [...fees, legacy] : fees.filter((fee) => fee !== legacy));
                     else setExtras(event.target.checked ? [...extras, { conceptoId: concept.id, cantidad: 1 }] : extras.filter((extra) => extra.conceptoId !== concept.id));
-                  }} /><span>{concept.nombre}<small>{unit === undefined ? '—' : formatClp(unit)} · {concept.cobro === 'diario' ? 'Diario' : 'Cobro único'}{automatic ? ' · Por lugar' : ''}</small></span></label>
+                  }} /><span>{concept.nombre}<small>{unit === undefined ? '—' : formatClp(unit)} · {concept.cobro === 'diario' ? 'Diario' : 'Cobro único'}{tariff?.incluidos?.includes(concept.id) ? ' · Incluido' : ''}{automatic ? ' · Por lugar' : ''}</small></span></label>
                 {!legacy && selected && <label className="rental-quote-quantity">Cantidad de {concept.nombre}<input type="number" min={1} max={99} step={1}
                   className={rentalInput} value={quantity} onChange={(event) => setExtras(extras.map((extra) => extra.conceptoId === concept.id
                     ? { ...extra, cantidad: Number(event.target.value) } : extra))} /></label>}

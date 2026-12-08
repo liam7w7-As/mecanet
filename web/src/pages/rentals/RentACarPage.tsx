@@ -13,6 +13,7 @@ import RentalCalendar from '../../components/rentals/RentalCalendar';
 import RentalConfigurationPanel from '../../components/rentals/RentalConfigurationPanel';
 import RentalContractDialog from '../../components/rentals/RentalContractDialog';
 import RentalContractDirectory from '../../components/rentals/RentalContractDirectory';
+import RentalFiltersPanel, { filterRentalVehicles, rentalVehicleType, validRentalFilterDates } from '../../components/rentals/RentalFiltersPanel';
 import { RentalPagination, RentalStatusBadge } from '../../components/rentals/RentalListControls';
 import RentalResourceLibrary from '../../components/rentals/RentalResourceLibrary';
 import RentalSimulationDialog from '../../components/rentals/RentalSimulationDialog';
@@ -29,6 +30,7 @@ import { useAuthStore } from '../../stores/auth.store';
 
 import type { RentalAction } from '../../components/rentals/RentalActionDialog';
 import type { RentalContractTab } from '../../components/rentals/RentalContractDirectory';
+import type { RentalListFilters } from '../../components/rentals/RentalFiltersPanel';
 import type { RentalReservation, RentalState, RentalVehicle } from '@unithor/shared';
 
 const columns = ['Reserva', 'Vehículo', 'Cliente', 'Retiro y devolución', 'Total', 'Estado', 'Acciones'];
@@ -50,27 +52,41 @@ export default function RentACarPage() {
   const canUpdate = Boolean(user && hasUserPermission(user, 'rent_a_car', 'update'));
   const canExport = Boolean(user && hasUserPermission(user, 'rent_a_car', 'export'));
   const location = useLocation();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const simulationEnabled = params.get('simulacion') === '1';
   const canSimulate = simulationEnabled && (user?.role === 'admin' || user?.role === 'desarrollador');
   const pathTab = tabs.find(({ path }) => path !== APP_ROUTES.rentACar.path && matchPath(path, location.pathname));
   const tab = pathTab?.value ?? tabs.find(({ value }) => value === params.get('tab'))?.value ?? 'reservas';
   const [documentView, setDocumentView] = useState<'biblioteca' | 'arriendos'>('arriendos');
   const [q, setSearch] = useState(() => (params.get('q') ?? '').slice(0, 100));
-  const [state, setState] = useState<RentalState | ''>('');
+  const [state, setState] = useState<RentalState | ''>(() => RENTAL_STATES.find((value) => value === params.get('estado')) ?? '');
+  const calendarState = (['pendiente', 'activo', 'devuelto'] as const).find((value) => value === state) ?? '';
   const [showFilters, setShowFilters] = useState(false);
-  const [advanced, setAdvanced] = useState({ fechaDesde: '', fechaHasta: '', modelo: '' });
+  const [advanced, setAdvanced] = useState<RentalListFilters>(() => Object.fromEntries(['fechaDesde', 'fechaHasta', 'modelo', 'tamano', 'tipoVehiculo', 'retiroDesde', 'retiroHasta', 'devolucionDesde', 'devolucionHasta', 'etapa', 'tarifa'].map((key) => [key, params.get(key) ?? ''])));
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState<'reserva' | 'contrato' | null>(null);
   const [tariff, setTariff] = useState<RentalVehicle | null>(null);
   const [action, setAction] = useState<{ booking: RentalReservation; action: RentalAction } | null>(null);
   const [contract, setContract] = useState<{ id: number; tab: RentalContractTab } | null>(null);
   const [simulation, setSimulation] = useState<RentalReservation | null>(null);
-  const filters = {
-    q, estado: state || undefined, fechaDesde: advanced.fechaDesde || undefined,
-    fechaHasta: advanced.fechaHasta || undefined, modelo: advanced.modelo || undefined,
+  const syncFilters = (values: Record<string, string | undefined>) => {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      Object.entries(values).forEach(([key, value]) => { if (value) next.set(key, value); else next.delete(key); });
+      next.delete('page'); return next;
+    }, { replace: true });
   };
-  const validDates = !advanced.fechaDesde || !advanced.fechaHasta || advanced.fechaDesde <= advanced.fechaHasta;
+  const changeFilter = (key: keyof RentalListFilters, value: string) => {
+    setAdvanced((current) => ({ ...current, [key]: value })); setPage(1); syncFilters({ [key]: value });
+  };
+  const clearFilters = () => {
+    syncFilters({ ...Object.fromEntries(Object.keys(advanced).map((key) => [key, ''])), q: '', estado: '' });
+    setAdvanced({}); setState(''); setSearch(''); setPage(1);
+  };
+  const filters = {
+    q, estado: state || undefined, ...Object.fromEntries(Object.entries(advanced).filter(([key, value]) => key !== 'tarifa' && value)),
+  };
+  const validDates = validRentalFilterDates(advanced);
   const reservations = useRentalBookings({ ...filters, page }, tab === 'reservas' && validDates);
   const models = useRentalModels(tab === 'reservas' && showFilters);
   const exportParams = new URLSearchParams(Object.entries(listExportParams(filters)).map(([key, value]) => [key, String(value)]));
@@ -78,10 +94,7 @@ export default function RentACarPage() {
   const resourceLibrary = tab === 'documentos' && documentView === 'biblioteca';
   const vehicles = useRentalVehicles(Boolean(creating) || tab === 'vehiculos' || tab === 'tarifas');
   const records = tab === 'reservas' ? reservations : vehicles;
-  const visibleVehicles = vehicles.data?.filter((vehicle) =>
-    [vehicle.patente, vehicle.marca, vehicle.modelo, vehicle.tarifa?.tipoVehiculo, vehicle.sucursal]
-      .join(' ').toLocaleLowerCase().includes(q.trim().toLocaleLowerCase()),
-  );
+  const visibleVehicles = filterRentalVehicles(vehicles.data ?? [], q, advanced);
   if (tab === 'cotizaciones') {
     const nextParams = new URLSearchParams(params);
     nextParams.delete('tab');
@@ -115,12 +128,12 @@ export default function RentACarPage() {
           <input type="search" value={q} maxLength={100} className={`${rentalInput} pl-9`}
             placeholder={tab === 'reservas' || directory ? 'Reserva, patente o cliente' :
               tab === 'calendario' ? 'Patente o modelo' : 'Patente, modelo o sucursal'}
-            onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+            onChange={(event) => { setSearch(event.target.value); setPage(1); syncFilters({ q: event.target.value }); }} />
         </label>
-        {tab === 'reservas' && <select className={`${rentalInput} w-auto max-w-full`} aria-label="Estado de la reserva"
-          value={state} onChange={(event) => { setState(RENTAL_STATES.find((value) => value === event.target.value) ?? ''); setPage(1); }}>
+        {(tab === 'reservas' || directory || tab === 'calendario') && <select className={`${rentalInput} w-auto max-w-full`} aria-label="Estado de la reserva"
+          value={tab === 'calendario' ? calendarState : state} onChange={(event) => { setState(RENTAL_STATES.find((value) => value === event.target.value) ?? ''); setPage(1); syncFilters({ estado: event.target.value }); }}>
           <option value="">Todos los estados</option>
-          {RENTAL_STATES.map((value) => <option key={value} value={value}>{RENTAL_STATE_LABELS[value]}</option>)}
+          {RENTAL_STATES.filter((value) => tab !== 'calendario' || ['pendiente', 'activo', 'devuelto'].includes(value)).map((value) => <option key={value} value={value}>{RENTAL_STATE_LABELS[value]}</option>)}
         </select>}
         {tab === 'reservas' && (
           <button type="button" className="insights-secondary" aria-expanded={showFilters} aria-controls="rental-filters"
@@ -133,36 +146,25 @@ export default function RentACarPage() {
             download="reservas-rent-a-car.xlsx" aria-label="Exportar reservas a Excel"><FileSpreadsheet aria-hidden="true" /> Excel</a>
         )}
       </div>}
-      {tab === 'reservas' && showFilters && (
-        <div id="rental-filters" className="grid items-end gap-2 rounded-xl border border-brand-line bg-white p-3 sm:grid-cols-3">
-          {(['fechaDesde', 'fechaHasta'] as const).map((key) => (
-            <label key={key} className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">
-              {key === 'fechaDesde' ? 'Creada desde' : 'Creada hasta'}
-              <input type="date" className={rentalInput} value={advanced[key]}
-                onChange={(event) => { setAdvanced({ ...advanced, [key]: event.target.value }); setPage(1); }} />
-            </label>
-          ))}
-          <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Modelo
-            <select className={rentalInput} value={advanced.modelo} onChange={(event) => {
-              setAdvanced({ ...advanced, modelo: event.target.value }); setPage(1);
-            }}>
-              <option value="">Todos los modelos</option>
-              {models.data?.map((model) => <option key={model} value={model}>{model}</option>)}
-            </select>
-          </label>
-        </div>
-      )}
+      {(tab === 'reservas' ? showFilters : directory || ['calendario', 'vehiculos', 'tarifas'].includes(tab)) && <RentalFiltersPanel
+        values={advanced} onChange={changeFilter} onClear={clearFilters} dates={tab === 'reservas' || directory}
+        stage={tab === 'reservas' || directory} tariff={tab === 'vehiculos' || tab === 'tarifas'} types={(vehicles.data ?? []).map(rentalVehicleType)}>
+        {tab === 'reservas' && <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Modelo
+          <select className={rentalInput} value={advanced.modelo ?? ''} onChange={(event) => changeFilter('modelo', event.target.value)}>
+            <option value="">Todos los modelos</option>{models.data?.map((model) => <option key={model} value={model}>{model}</option>)}
+          </select></label>}
+      </RentalFiltersPanel>}
       {tab === 'configuracion' ? (
         <RentalConfigurationPanel />
       ) : resourceLibrary ? (
         <RentalResourceLibrary />
-      ) : tab === 'calendario' ? (
-        <RentalCalendar search={q} onContract={(id) => setContract({ id, tab: 'contrato' })} />
-      ) : directory ? (
-        <RentalContractDirectory tab={tab === 'contratos' ? 'contrato' : 'documentos'} search={q} page={page}
-          onPage={setPage} onOpen={(id, nextTab) => setContract({ id, tab: nextTab })} />
-      ) : tab === 'reservas' && !validDates ? (
+      ) : (tab === 'reservas' || directory) && !validDates ? (
         <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">La fecha final debe ser igual o posterior a la inicial.</p>
+      ) : tab === 'calendario' ? (
+        <RentalCalendar filters={{ tamano: advanced.tamano, tipoVehiculo: advanced.tipoVehiculo, estado: calendarState || undefined }} search={q} onContract={(id) => setContract({ id, tab: 'contrato' })} />
+      ) : directory ? (
+        <RentalContractDirectory filters={filters} tab={tab === 'contratos' ? 'contrato' : 'documentos'} search={q} page={page}
+          onPage={setPage} onOpen={(id, nextTab) => setContract({ id, tab: nextTab })} />
       ) : records.isError ? (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 text-sm text-brand-primaryInk">
           <p role="alert">{getApiErrorMessage(records.error, 'No se pudo cargar la lista.')}</p>
@@ -261,7 +263,13 @@ export default function RentACarPage() {
               <div className="flex flex-wrap items-center gap-3">
                 <div className="text-sm">
                   <p className="font-semibold">{vehicle.tarifa ? `${formatClp(vehicle.tarifa.precioDiario)} / 24 h` : 'Sin tarifa'}</p>
-                  {vehicle.tarifa && <p className="text-xs text-brand-muted">{vehicle.tarifa.tipoVehiculo}</p>}
+                  {vehicle.tarifa && <p className="text-xs text-brand-muted">
+                    {vehicle.tarifa.tarifaNombre ?? 'Precio propio'} · {vehicle.tarifa.tipoVehiculo}
+                    {vehicle.tarifa.tamano ? ` · ${vehicle.tarifa.tamano}` : ''}
+                  </p>}
+                  {vehicle.tarifa?.esExcepcion && <p className="text-xs font-semibold text-amber-900">
+                    Excepción de tarifa para este vehículo
+                  </p>}
                 </div>
                 {tab === 'tarifas' && canUpdate && <button type="button" className="insights-secondary"
                   aria-label={`Editar tarifa de ${vehicle.patente}`} onClick={() => setTariff(vehicle)}>

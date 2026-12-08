@@ -17,7 +17,7 @@ export const updateRentalQuotationSchema = z.object({
 export const convertRentalQuotationSchema = z.object({ revision: z.number().int().positive() }).strict();
 export type UpdateRentalQuotation = z.infer<typeof updateRentalQuotationSchema>;
 export type ConvertRentalQuotation = z.infer<typeof convertRentalQuotationSchema>;
-export const rentalQuotationQuerySchema = rentalReservationQuerySchema.omit({ estado: true, modelo: true }).extend({
+export const rentalQuotationQuerySchema = rentalReservationQuerySchema.omit({ estado: true, modelo: true, etapa: true }).extend({
   estado: z.enum(RENTAL_QUOTATION_STATES).optional(),
   tamano: z.enum(RENTAL_VEHICLE_SIZES).optional(),
 });

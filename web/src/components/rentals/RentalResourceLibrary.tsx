@@ -2,6 +2,7 @@ import { RENTAL_RESOURCE_CATEGORIES, rentalResourceInputSchema } from '@unithor/
 import { Eye, FilePlus2, Pencil, Sparkles } from 'lucide-react';
 import { useRef, useState } from 'react';
 
+import { rentalInput } from './rental-style';
 import {
   rentalResourceFileUrl, useCreateRentalResourceSamples, useRentalResources, useSaveRentalResource,
 } from '../../hooks/useRentalConfiguration';
@@ -32,7 +33,13 @@ export function RentalResourceLibrary({ canEdit: allowEdit = true }: RentalResou
   const query = useRentalResources(canRead);
   const samples = useCreateRentalResourceSamples();
   const [editor, setEditor] = useState<{ resource?: RentalResource } | null>(null);
-  const items = query.data?.items.filter((item) => RENTAL_RESOURCE_CATEGORIES.some((category) => category === item.categoria)) ?? [];
+  const [filters, setFilters] = useState({ q: '', categoria: '', activo: '', envio: '' });
+  const changeFilter = (key: keyof typeof filters, value: string) => setFilters((current) => ({ ...current, [key]: value }));
+  const items = query.data?.items.filter((item) => RENTAL_RESOURCE_CATEGORIES.some((category) => category === item.categoria) &&
+    (!filters.q || [item.nombre, item.filename].join(' ').toLocaleLowerCase().includes(filters.q.trim().toLocaleLowerCase())) &&
+    (!filters.categoria || item.categoria === filters.categoria) &&
+    (!filters.activo || item.activo === (filters.activo === 'activo')) &&
+    (!filters.envio || (filters.envio === 'sin_envio' ? !item.envios.length : item.envios.some((envio) => envio === filters.envio)))) ?? [];
 
   if (!canRead) return <p role="alert" className="rental-config-alert">No tienes permiso para consultar la biblioteca.</p>;
   return <section className="rental-config rental-resource-library" aria-label="Biblioteca general">
@@ -41,11 +48,28 @@ export function RentalResourceLibrary({ canEdit: allowEdit = true }: RentalResou
         <Sparkles aria-hidden="true" />{samples.isPending ? 'Agregando…' : 'Agregar ejemplos'}</button>
       <button type="button" className="rental-config-button" disabled={!query.data || samples.isPending} onClick={() => setEditor({})}><FilePlus2 aria-hidden="true" />Nuevo documento</button>
     </div>}</div>
+    <div className="grid items-end gap-2 sm:grid-cols-2 xl:grid-cols-5">
+      <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Buscar documento
+        <input type="search" className={rentalInput} value={filters.q} maxLength={100} placeholder="Nombre o archivo" onChange={(event) => changeFilter('q', event.target.value)} /></label>
+      <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Categoría
+        <select className={rentalInput} value={filters.categoria} onChange={(event) => changeFilter('categoria', event.target.value)}>
+          <option value="">Todas las categorías</option>{RENTAL_RESOURCE_CATEGORIES.map((category) => <option key={category} value={category}>{categories[category]}</option>)}
+        </select></label>
+      <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Estado del documento
+        <select className={rentalInput} value={filters.activo} onChange={(event) => changeFilter('activo', event.target.value)}>
+          <option value="">Todos los estados</option><option value="activo">Solo activos</option><option value="inactivo">Solo inactivos</option>
+        </select></label>
+      <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Etapa de envío
+        <select className={rentalInput} value={filters.envio} onChange={(event) => changeFilter('envio', event.target.value)}>
+          <option value="">Todos los envíos</option><option value="confirmacion">Confirmación</option><option value="entrega">Entrega</option><option value="sin_envio">Sin envío</option>
+        </select></label>
+      <button type="button" className="rental-config-button justify-self-start" onClick={() => setFilters({ q: '', categoria: '', activo: '', envio: '' })}>Limpiar</button>
+    </div>
     {!canEdit && <p role="status" className="rental-config-muted">Solo lectura</p>}
     {samples.isError && <p role="alert" className="rental-config-alert">{getApiErrorMessage(samples.error, 'No se pudieron agregar los ejemplos.')}</p>}
     {query.isError && <div role="alert" className="rental-config-alert"><p>{getApiErrorMessage(query.error, 'No se pudo cargar la biblioteca.')}</p>
       <button type="button" className="rental-config-button" onClick={() => void query.refetch()}>Reintentar</button></div>}
-    {query.isPending ? <p role="status" className="rental-config-state">Cargando documentos…</p> : !query.isError && !items.length ? <p className="rental-config-state">No hay documentos compartidos.</p> : null}
+    {query.isPending ? <p role="status" className="rental-config-state">Cargando documentos…</p> : !query.isError && !items.length ? <p className="rental-config-state">{Object.values(filters).some(Boolean) ? 'Sin documentos para estos filtros.' : 'No hay documentos compartidos.'}</p> : null}
     {items.length > 0 && <div className="rental-config-table-wrap"><table className="rental-config-table"><thead><tr>
       <th>Documento</th><th>Categoría</th><th>Envíos</th><th>Estado</th><th>Acciones</th>
     </tr></thead><tbody>{items.map((resource) => <tr key={resource.id}>

@@ -9,7 +9,7 @@ export const updateRentalQuotationSchema = z.object({
     revision: z.number().int().positive(), input: createRentalQuotationSchema,
 }).strict();
 export const convertRentalQuotationSchema = z.object({ revision: z.number().int().positive() }).strict();
-export const rentalQuotationQuerySchema = rentalReservationQuerySchema.omit({ estado: true, modelo: true }).extend({
+export const rentalQuotationQuerySchema = rentalReservationQuerySchema.omit({ estado: true, modelo: true, etapa: true }).extend({
     estado: z.enum(RENTAL_QUOTATION_STATES).optional(),
     tamano: z.enum(RENTAL_VEHICLE_SIZES).optional(),
 });

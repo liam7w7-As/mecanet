@@ -51,7 +51,7 @@ export const useConvertRentalQuotation = () => useRentalMutation(convertRentalQu
 /** Export the complete filtered result, independently of the visible page. */
 export function rentalQuotationExportUrl(filters: RentalQuotationQuery, format: 'pdf' | 'excel') {
   const params = new URLSearchParams();
-  for (const key of ['q', 'estado', 'fechaDesde', 'fechaHasta', 'tamano'] as const) {
+  for (const key of ['q', 'estado', 'fechaDesde', 'fechaHasta', 'tamano', 'tipoVehiculo', 'retiroDesde', 'retiroHasta', 'devolucionDesde', 'devolucionHasta'] as const) {
     const value = filters[key]?.trim();
     if (value) params.set(key, value);
   }

@@ -29,6 +29,15 @@ export const rentalTariffSchema = z.object({
     entrega: amount,
     devolucion: amount,
     conceptos: z.record(z.string().max(60).regex(/^[a-z0-9_-]+$/), amount).optional(),
+    // Datos efectivos de la tarifa central aplicada. No se guardan como tarifa histórica.
+    tarifaId: z.string().trim().max(60).regex(/^[a-z0-9_-]+$/).nullable().optional(),
+    tarifaNombre: z.string().trim().max(120).nullable().optional(),
+    tarifaNota: z.string().trim().max(300).nullable().optional(),
+    tarifaModo: z.enum(['auto', 'fija', 'propia']).optional(),
+    incluidos: z.array(z.string().max(60).regex(/^[a-z0-9_-]+$/)).max(60).optional(),
+    esExcepcion: z.boolean().optional(),
+    precioDiarioExcepcion: z.boolean().optional(),
+    conceptosExcepcion: z.array(z.string().max(60).regex(/^[a-z0-9_-]+$/)).max(60).optional(),
 });
 export const createRentalReservationSchema = z.object({
     requestId: z.string().uuid(),
@@ -72,8 +81,15 @@ export const rentalReservationQuerySchema = z.object({
     q: z.string().trim().max(100).optional(),
     estado: z.enum(RENTAL_STATES).optional(),
     modelo: z.string().trim().max(161).optional(),
+    tamano: z.enum(RENTAL_VEHICLE_SIZES).optional(),
+    tipoVehiculo: z.string().trim().min(1).max(80).optional(),
+    etapa: z.enum(['sin_entregar', 'en_arriendo', 'devuelto']).optional(),
     fechaDesde: workshopDateSchema.optional(),
     fechaHasta: workshopDateSchema.optional(),
+    retiroDesde: workshopDateSchema.optional(),
+    retiroHasta: workshopDateSchema.optional(),
+    devolucionDesde: workshopDateSchema.optional(),
+    devolucionHasta: workshopDateSchema.optional(),
     page: z.coerce.number().int().min(1).max(100000).default(1),
 });
 export const getRentalSurcharge = (planned, actual, dailyRate) => {

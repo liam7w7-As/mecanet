@@ -15,6 +15,7 @@ export declare const RENTAL_FEE_LABELS: {
 export type RentalFee = keyof typeof RENTAL_FEE_LABELS;
 export declare const RENTAL_FEES: readonly ["seguro", "extra", "entrega", "devolucion"];
 export declare const RENTAL_VEHICLE_SIZES: readonly ["S", "M", "L", "XL"];
+export type RentalVehicleSize = (typeof RENTAL_VEHICLE_SIZES)[number];
 export declare const rentalTariffSchema: z.ZodObject<{
     tipoVehiculo: z.ZodString;
     tamano: z.ZodOptional<z.ZodNullable<z.ZodEnum<["S", "M", "L", "XL"]>>>;
@@ -24,6 +25,14 @@ export declare const rentalTariffSchema: z.ZodObject<{
     entrega: z.ZodNumber;
     devolucion: z.ZodNumber;
     conceptos: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodNumber>>;
+    tarifaId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    tarifaNombre: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    tarifaNota: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    tarifaModo: z.ZodOptional<z.ZodEnum<["auto", "fija", "propia"]>>;
+    incluidos: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
+    esExcepcion: z.ZodOptional<z.ZodBoolean>;
+    precioDiarioExcepcion: z.ZodOptional<z.ZodBoolean>;
+    conceptosExcepcion: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
 }, "strip", z.ZodTypeAny, {
     entrega: number;
     devolucion: number;
@@ -31,8 +40,16 @@ export declare const rentalTariffSchema: z.ZodObject<{
     extra: number;
     tipoVehiculo: string;
     precioDiario: number;
-    conceptos?: Record<string, number> | undefined;
     tamano?: "L" | "S" | "M" | "XL" | null | undefined;
+    conceptos?: Record<string, number> | undefined;
+    incluidos?: string[] | undefined;
+    tarifaId?: string | null | undefined;
+    tarifaNombre?: string | null | undefined;
+    tarifaNota?: string | null | undefined;
+    tarifaModo?: "auto" | "fija" | "propia" | undefined;
+    esExcepcion?: boolean | undefined;
+    precioDiarioExcepcion?: boolean | undefined;
+    conceptosExcepcion?: string[] | undefined;
 }, {
     entrega: number;
     devolucion: number;
@@ -40,8 +57,16 @@ export declare const rentalTariffSchema: z.ZodObject<{
     extra: number;
     tipoVehiculo: string;
     precioDiario: number;
-    conceptos?: Record<string, number> | undefined;
     tamano?: "L" | "S" | "M" | "XL" | null | undefined;
+    conceptos?: Record<string, number> | undefined;
+    incluidos?: string[] | undefined;
+    tarifaId?: string | null | undefined;
+    tarifaNombre?: string | null | undefined;
+    tarifaNota?: string | null | undefined;
+    tarifaModo?: "auto" | "fija" | "propia" | undefined;
+    esExcepcion?: boolean | undefined;
+    precioDiarioExcepcion?: boolean | undefined;
+    conceptosExcepcion?: string[] | undefined;
 }>;
 export declare const createRentalReservationSchema: z.ZodEffects<z.ZodObject<{
     requestId: z.ZodString;
@@ -214,8 +239,15 @@ export declare const rentalReservationQuerySchema: z.ZodObject<{
     q: z.ZodOptional<z.ZodString>;
     estado: z.ZodOptional<z.ZodEnum<["pendiente", "activo", "cancelado", "vencido", "devuelto"]>>;
     modelo: z.ZodOptional<z.ZodString>;
+    tamano: z.ZodOptional<z.ZodEnum<["S", "M", "L", "XL"]>>;
+    tipoVehiculo: z.ZodOptional<z.ZodString>;
+    etapa: z.ZodOptional<z.ZodEnum<["sin_entregar", "en_arriendo", "devuelto"]>>;
     fechaDesde: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
     fechaHasta: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
+    retiroDesde: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
+    retiroHasta: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
+    devolucionDesde: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
+    devolucionHasta: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
     page: z.ZodDefault<z.ZodNumber>;
 }, "strip", z.ZodTypeAny, {
     page: number;
@@ -224,6 +256,13 @@ export declare const rentalReservationQuerySchema: z.ZodObject<{
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
     q?: string | undefined;
+    tipoVehiculo?: string | undefined;
+    tamano?: "L" | "S" | "M" | "XL" | undefined;
+    etapa?: "devuelto" | "sin_entregar" | "en_arriendo" | undefined;
+    retiroDesde?: string | undefined;
+    retiroHasta?: string | undefined;
+    devolucionDesde?: string | undefined;
+    devolucionHasta?: string | undefined;
 }, {
     page?: number | undefined;
     estado?: "pendiente" | "vencido" | "activo" | "cancelado" | "devuelto" | undefined;
@@ -231,6 +270,13 @@ export declare const rentalReservationQuerySchema: z.ZodObject<{
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
     q?: string | undefined;
+    tipoVehiculo?: string | undefined;
+    tamano?: "L" | "S" | "M" | "XL" | undefined;
+    etapa?: "devuelto" | "sin_entregar" | "en_arriendo" | undefined;
+    retiroDesde?: string | undefined;
+    retiroHasta?: string | undefined;
+    devolucionDesde?: string | undefined;
+    devolucionHasta?: string | undefined;
 }>;
 export type RentalTariff = z.infer<typeof rentalTariffSchema>;
 export type CreateRentalReservation = z.infer<typeof createRentalReservationSchema>;
@@ -270,6 +316,8 @@ export type RentalBookingDetails = Pick<CreateRentalReservation, 'nombre' | 'rut
     cargoNombres?: Partial<Record<RentalFee, string>>;
     adicionales?: import('./rental-configuration.schema.js').RentalAdditionalCharge[];
     configurationRevision?: number;
+    tarifaId?: string | null;
+    tarifaNombre?: string | null;
     total: number;
     tamano?: typeof RENTAL_VEHICLE_SIZES[number] | null;
     origen?: 'reserva' | 'contrato_directo';

@@ -1,16 +1,18 @@
 import {
-  isPrivateRentalDocument, RENTAL_DOCUMENT_TYPES, rentalContractWriteSchema, rentalReservationQuerySchema,
+  isPrivateRentalDocument, RENTAL_DOCUMENT_TYPES, rentalContractWriteSchema, rentalIdentityScanInputSchema, rentalReservationQuerySchema,
 } from '@unithor/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
+import { env } from '../config/env.js';
 import { authorize } from '../middlewares/authorize.js';
 import { fleetDocumentUpload } from '../middlewares/fleet-document-upload.js';
 import { validate } from '../middlewares/validate.js';
 import { hasPermission } from '../services/permission.service.js';
 import { buildRentalContractPdf } from '../services/rental-contract-pdf.service.js';
 import { getRentalContract, readRentalDocument, saveRentalContract, saveRentalDocument } from '../services/rental-contract.service.js';
-import { listRentalBookings } from '../services/rental.service.js';
+import { rentalIdentityScannerConfigured, scanRentalIdentity } from '../services/rental-identity-scan.service.js';
+import { getRentalBooking, listRentalBookings } from '../services/rental.service.js';
 import { ApiError } from '../utils/ApiError.js';
 
 import type { RentalContractWrite, RentalReservationQuery } from '@unithor/shared';
@@ -21,6 +23,17 @@ const uploadFields = z.object({ revision: z.coerce.number().int().nonnegative() 
 
 // Mounted under the authenticated Rent a Car router.
 export const rentalContractRouter = Router();
+rentalContractRouter.get('/reservations/:id/identity/scanner', authorize('rent_a_car', 'update'), validate({ params }), async (req, res) => {
+  await getRentalBooking(Number(req.params.id));
+  res.set('Cache-Control', 'private, no-store').json({ configured: rentalIdentityScannerConfigured(), maxFileSizeMb: env.MAX_FLEET_DOCUMENT_SIZE_MB });
+});
+rentalContractRouter.post('/reservations/:id/identity/scan', authorize('rent_a_car', 'update'), validate({ params }),
+  fleetDocumentUpload, validate({ body: rentalIdentityScanInputSchema }), async (req, res) => {
+    await getRentalBooking(Number(req.params.id));
+    const { tipo } = rentalIdentityScanInputSchema.parse(req.body);
+    res.set('Cache-Control', 'private, no-store').json(await scanRentalIdentity(req.file, tipo, req.user!.id));
+  },
+);
 rentalContractRouter.get('/documents', validate({ query: rentalReservationQuerySchema }), async (_req, res) => {
   res.json(await listRentalBookings(res.locals.validatedQuery as RentalReservationQuery, true));
 });

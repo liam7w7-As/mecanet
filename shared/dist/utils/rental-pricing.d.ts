@@ -1,0 +1,18 @@
+import type { RentalConfiguration, RentalRateCard, RentalVehicleRateAssignment } from '../schemas/rental-configuration.schema.js';
+import type { RentalTariff, RentalVehicleSize } from '../schemas/rental.schema.js';
+export interface RentalRateGroup {
+    tipoVehiculo: string;
+    tamano: RentalVehicleSize | null;
+}
+/** True when the card's type/size criteria include this vehicle group. */
+export declare function rentalRateCardApplies(card: RentalRateCard, group: RentalRateGroup): boolean;
+/** Most specific active card wins; priority and configured order break ties. */
+export declare function findRentalRateCard(cards: readonly RentalRateCard[], group: RentalRateGroup): RentalRateCard | null;
+/** Reads either a legacy single-vehicle tariff or the new assignment JSON. */
+export declare function parseRentalVehicleRate(stored: unknown): RentalTariff | RentalVehicleRateAssignment | null;
+/**
+ * Resolves the effective price of a vehicle. Historical bookings keep their own
+ * snapshot; this only answers what a new quotation should charge today.
+ */
+export declare function resolveRentalTariff(configuration: RentalConfiguration | null, stored: unknown): RentalTariff | null;
+export declare const rentalRateGroupLabel: (card: Pick<RentalRateCard, "tipoVehiculo" | "tamano">) => string;

@@ -136,7 +136,7 @@ export const convertRentalQuotation = (id: number, revision: number, actor: numb
   });
 
 // JSON paths are fixed SQL; every user value is bound by Sequelize, never interpolated.
-const detailText = (key: 'nombre' | 'rut' | 'email' | 'patente' | 'vehiculo' | 'tamano') =>
+const detailText = (key: 'nombre' | 'rut' | 'email' | 'patente' | 'vehiculo' | 'tamano' | 'tipoVehiculo') =>
   sequelize.literal(`CAST(JSON_UNQUOTE(JSON_EXTRACT(detalle, '$.${key}')) AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci`);
 
 const quotationWhere = (query: RentalQuotationQuery): WhereOptions<RentalQuotation> => {
@@ -155,6 +155,15 @@ const quotationWhere = (query: RentalQuotationQuery): WhereOptions<RentalQuotati
     state,
     ...(since || until ? [{ createdAt: { ...(since && { [Op.gte]: since }), ...(until && { [Op.lt]: until }) } }] : []),
     ...(query.tamano ? [sequelize.where(detailText('tamano'), query.tamano)] : []),
+    ...(query.tipoVehiculo ? [sequelize.where(detailText('tipoVehiculo'), query.tipoVehiculo)] : []),
+    ...(['retiro', 'devolucion'] as const).flatMap((key) => {
+      const from = query[`${key}Desde`]; const to = query[`${key}Hasta`];
+      if (from && to && from > to) throw ApiError.badRequest('La fecha final debe ser igual o posterior a la inicial');
+      return from || to ? [sequelize.where(sequelize.literal(`JSON_UNQUOTE(JSON_EXTRACT(input, '$.${key}At'))`), {
+        ...(from && { [Op.gte]: getCivilDayRange(from, RENTAL_TIMEZONE).start.toISOString() }),
+        ...(to && { [Op.lt]: getCivilDayRange(to, RENTAL_TIMEZONE).end.toISOString() }),
+      })] : [];
+    }),
     ...(search ? [{ [Op.or]: [
       ...(['nombre', 'rut', 'email', 'patente', 'vehiculo'] as const).map((key) =>
         sequelize.where(detailText(key), { [Op.like]: `%${search}%` })),
@@ -185,6 +194,9 @@ export const exportRentalQuotations = async (query: RentalQuotationQuery): Promi
       ...(query.q && { search: query.q }), ...(query.estado && { estado: RENTAL_QUOTATION_STATE_LABELS[query.estado] }),
       ...(query.fechaDesde && { fechaDesde: query.fechaDesde }), ...(query.fechaHasta && { fechaHasta: query.fechaHasta }),
       ...(query.tamano && { Tamaño: query.tamano }),
+      ...(query.tipoVehiculo && { Tipo: query.tipoVehiculo }),
+      ...(query.retiroDesde && { retiroDesde: query.retiroDesde }), ...(query.retiroHasta && { retiroHasta: query.retiroHasta }),
+      ...(query.devolucionDesde && { devolucionDesde: query.devolucionDesde }), ...(query.devolucionHasta && { devolucionHasta: query.devolucionHasta }),
     },
     tables: [{ name: 'Cotizaciones', columns: [
       { key: 'codigo', header: 'Cotización', width: 22 }, { key: 'fecha', header: 'Creación', kind: 'datetime', width: 21 },

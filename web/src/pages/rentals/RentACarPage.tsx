@@ -20,6 +20,7 @@ import RentalSimulationDialog from '../../components/rentals/RentalSimulationDia
 import RentalTariffDialog from '../../components/rentals/RentalTariffDialog';
 import ReservationForm from '../../components/rentals/ReservationForm';
 import { listExportParams } from '../../hooks/useListExport';
+import { useRentalConfiguration } from '../../hooks/useRentalConfiguration';
 import { rentalContractKey } from '../../hooks/useRentalContracts';
 import { formatRentalDate, rentalPath, useRentalBookings, useRentalModels, useRentalVehicles } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
@@ -38,10 +39,16 @@ const actionClass = 'inline-flex h-9 w-9 shrink-0 items-center justify-center ro
 const mobileLabel = 'mr-2 text-xs font-semibold text-brand-muted xl:hidden';
 const lifecycleIcons = { deposito: Banknote, cancelar: X, entregar: KeyRound, devolver: RotateCcw };
 const userActions = (booking: RentalReservation): RentalAction[] => {
-  if (booking.estado === 'pendiente') return !booking.deposito || booking.depositoRechazado ? ['deposito', 'cancelar'] : [];
+  if (booking.contratoEstado === 'finalizado' || booking.contratoEstado === 'anulado') return [];
+  if (booking.contratoEstado === 'activo' || booking.contratoEstado === 'devuelto_por_cobrar')
+    return booking.devueltoAt ? [] : booking.entregadoAt ? ['devolver'] : ['entregar', 'cancelar'];
+  if (booking.estado === 'pendiente') return [
+    ...(!booking.deposito || booking.depositoRechazado ? ['deposito'] as const : []), 'cancelar',
+    ...(booking.contratoEstado === 'borrador' ? ['entregar'] as const : []),
+  ];
   if (booking.estado !== 'activo') return [];
   if (booking.entregadoAt) return ['devolver'];
-  return Date.parse(booking.retiroAt) <= Date.now() ? ['entregar', 'cancelar'] : ['cancelar'];
+  return ['entregar', 'cancelar'];
 };
 
 export default function RentACarPage() {
@@ -63,6 +70,7 @@ export default function RentACarPage() {
   const calendarState = (['pendiente', 'activo', 'devuelto'] as const).find((value) => value === state) ?? '';
   const [showFilters, setShowFilters] = useState(false);
   const [advanced, setAdvanced] = useState<RentalListFilters>(() => Object.fromEntries(['fechaDesde', 'fechaHasta', 'modelo', 'tamano', 'tipoVehiculo', 'retiroDesde', 'retiroHasta', 'devolucionDesde', 'devolucionHasta', 'etapa', 'tarifa'].map((key) => [key, params.get(key) ?? ''])));
+  const [contractCategory, setContractCategory] = useState(() => params.get('categoriaRentacar') ?? '');
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState<'reserva' | 'contrato' | null>(null);
   const [tariff, setTariff] = useState<RentalVehicle | null>(null);
@@ -86,7 +94,9 @@ export default function RentACarPage() {
   const filters = {
     q, estado: state || undefined, ...Object.fromEntries(Object.entries(advanced).filter(([key, value]) => key !== 'tarifa' && value)),
   };
-  const validDates = validRentalFilterDates(advanced);
+  const contractFilters = { fechaDesde: advanced.fechaDesde, fechaHasta: advanced.fechaHasta, categoriaRentacar: contractCategory };
+  const validDates = validRentalFilterDates(tab === 'contratos' ? contractFilters : advanced);
+  const contractConfiguration = useRentalConfiguration(tab === 'contratos');
   const reservations = useRentalBookings({ ...filters, page }, tab === 'reservas' && validDates);
   const models = useRentalModels(tab === 'reservas' && showFilters);
   const exportParams = new URLSearchParams(Object.entries(listExportParams(filters)).map(([key, value]) => [key, String(value)]));
@@ -121,7 +131,7 @@ export default function RentACarPage() {
             onClick={() => { setDocumentView(value); setSearch(''); setPage(1); }}>{label}</button>
         ))}
       </nav>}
-      {tab !== 'configuracion' && !resourceLibrary && <div className="flex flex-wrap items-center gap-2">
+      {tab !== 'configuracion' && tab !== 'contratos' && !resourceLibrary && <div className="flex flex-wrap items-center gap-2">
         <label className="relative min-w-0 flex-1 sm:max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-brand-muted" aria-hidden="true" />
           <span className="sr-only">{tab === 'reservas' || directory ? 'Buscar reserva' : 'Buscar vehículo'}</span>
@@ -146,7 +156,32 @@ export default function RentACarPage() {
             download="reservas-rent-a-car.xlsx" aria-label="Exportar reservas a Excel"><FileSpreadsheet aria-hidden="true" /> Excel</a>
         )}
       </div>}
-      {(tab === 'reservas' ? showFilters : directory || ['calendario', 'vehiculos', 'tarifas'].includes(tab)) && <RentalFiltersPanel
+      {tab === 'contratos' && <div className="grid items-end gap-2 rounded-xl border border-brand-line bg-white p-3 sm:grid-cols-3 xl:grid-cols-4">
+        {([['fechaDesde', 'Fecha desde'], ['fechaHasta', 'Fecha hasta']] as const).map(([key, label]) => (
+          <label key={key} className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">{label}
+            <input type="date" className={rentalInput} value={advanced[key] ?? ''} onChange={(event) => changeFilter(key, event.target.value)} />
+          </label>
+        ))}
+        <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Categoría
+          <select className={rentalInput} value={contractCategory} onChange={(event) => {
+            setContractCategory(event.target.value); setPage(1); syncFilters({ categoriaRentacar: event.target.value });
+          }}>
+            <option value="">Todas las categorías</option>
+            {contractConfiguration.data?.configuration.categorias.map((category) => <option key={category.id} value={category.id}>{category.nombre}</option>)}
+            {contractCategory && contractCategory !== 'sin_categoria' && !contractConfiguration.data?.configuration.categorias.some(({ id }) => id === contractCategory) &&
+              <option value={contractCategory}>{contractCategory}</option>}
+            <option value="sin_categoria">Sin categoría</option>
+          </select>
+        </label>
+        <button type="button" className="insights-secondary justify-self-start" onClick={() => {
+          setAdvanced((current) => ({ ...current, fechaDesde: '', fechaHasta: '' })); setContractCategory(''); setPage(1);
+          syncFilters({ fechaDesde: '', fechaHasta: '', categoriaRentacar: '' });
+        }}>Limpiar</button>
+        {contractConfiguration.isError && <div role="alert" className="text-sm text-red-800 sm:col-span-3">
+          No se pudieron cargar las categorías. <button type="button" className="underline" onClick={() => void contractConfiguration.refetch()}>Reintentar categorías</button>
+        </div>}
+      </div>}
+      {tab !== 'contratos' && (tab === 'reservas' ? showFilters : directory || ['calendario', 'vehiculos', 'tarifas'].includes(tab)) && <RentalFiltersPanel
         values={advanced} onChange={changeFilter} onClear={clearFilters} dates={tab === 'reservas' || directory}
         stage={tab === 'reservas' || directory} tariff={tab === 'vehiculos' || tab === 'tarifas'} types={(vehicles.data ?? []).map(rentalVehicleType)}>
         {tab === 'reservas' && <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Modelo
@@ -163,7 +198,7 @@ export default function RentACarPage() {
       ) : tab === 'calendario' ? (
         <RentalCalendar filters={{ tamano: advanced.tamano, tipoVehiculo: advanced.tipoVehiculo, estado: calendarState || undefined }} search={q} onContract={(id) => setContract({ id, tab: 'contrato' })} />
       ) : directory ? (
-        <RentalContractDirectory filters={filters} tab={tab === 'contratos' ? 'contrato' : 'documentos'} search={q} page={page}
+        <RentalContractDirectory filters={tab === 'contratos' ? contractFilters : filters} tab={tab === 'contratos' ? 'contrato' : 'documentos'} search={tab === 'contratos' ? '' : q} page={page}
           onPage={setPage} onOpen={(id, nextTab) => setContract({ id, tab: nextTab })} />
       ) : records.isError ? (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 text-sm text-brand-primaryInk">

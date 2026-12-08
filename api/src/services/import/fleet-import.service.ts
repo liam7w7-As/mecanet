@@ -1,4 +1,8 @@
-import { createFleetVehicleSchema, normalizeChilePatente } from '@unithor/shared';
+import {
+  createFleetVehicleSchema,
+  normalizeChilePatente,
+  normalizeRentalCategoryName,
+} from '@unithor/shared';
 
 import { FLEET_IMPORT_COLUMNS, aliasesOf } from './import-columns.js';
 import {
@@ -21,6 +25,10 @@ import {
 import { FleetVehicle } from '../../models/FleetVehicle.js';
 import { Vehicle } from '../../models/Vehicle.js';
 import { ApiError } from '../../utils/ApiError.js';
+import {
+  listRentalVehicleCategories,
+  validateRentalVehicleCategory,
+} from '../rental-category.service.js';
 
 import type { ImportAccess, ImportActor, ImportPlanRow } from './import-plan.service.js';
 import type { SpreadsheetData, SpreadsheetRow } from './spreadsheet.service.js';
@@ -29,6 +37,7 @@ import type {
   FleetVehicleStatus,
   ImportPreview,
   ImportResult,
+  RentalVehicleCategory,
 } from '@unithor/shared';
 import type { Transaction } from 'sequelize';
 
@@ -96,9 +105,32 @@ const snapshotOf = (record: Vehicle | FleetVehicle): Record<string, unknown> =>
 export const canAccessFleetOwner = (actorRole: string | undefined): boolean =>
   actorRole === 'admin' || actorRole === 'desarrollador';
 
+const resolveRentalCategory = (
+  value: string | null,
+  categories: readonly RentalVehicleCategory[],
+  currentId?: string | null,
+): string | null => {
+  if (!value) return currentId ?? null;
+  const normalized = normalizeRentalCategoryName(value);
+  // A stable ID takes precedence over a category whose name happens to match it.
+  const category =
+    categories.find((entry) => normalizeRentalCategoryName(entry.id) === normalized) ??
+    categories.find((entry) => normalizeRentalCategoryName(entry.nombre) === normalized);
+  if (!category)
+    throw ApiError.conflict(
+      `La categoría Rent a Car "${value}" no existe. Usa el nombre o ID de una categoría configurada.`,
+    );
+  if (!category.activo && category.id !== currentId)
+    throw ApiError.conflict(
+      `La categoría Rent a Car "${category.nombre}" está inactiva. Selecciona una categoría activa.`,
+    );
+  return category.id;
+};
+
 const fleetPayload = (
   row: SpreadsheetRow,
   includePrivate: boolean,
+  categories: readonly RentalVehicleCategory[],
   existing?: FleetVehicle,
 ): CreateFleetVehicleInput => {
   const rawStatus = parseTextValue(row.values.estadoOperativo);
@@ -112,6 +144,11 @@ const fleetPayload = (
   const payload: Record<string, unknown> = {
     patente: parseTextValue(row.values.patente) ?? existing?.patente ?? '',
     estadoOperativo,
+    categoriaRentacar: resolveRentalCategory(
+      parseTextValue(row.values.categoriaRentacar),
+      categories,
+      existing?.categoriaRentacar,
+    ),
   };
   for (const field of TEXT_FIELDS) {
     let value = hasCell(row.values[field])
@@ -161,6 +198,8 @@ const prepareRows = async (
     ...(!includePrivate ? { attributes: { exclude: ['propietario'] } } : {}),
     order: [['id', 'ASC']],
   });
+  // Called again inside the commit transaction; never resolve IDs from preview data.
+  const categories = await listRentalVehicleCategories(transaction);
   const fileKeys = new Map<string, ImportPlanRow[]>();
   const register = (key: string, plan: ImportPlanRow) =>
     fileKeys.set(key, [...(fileKeys.get(key) ?? []), plan]);
@@ -226,7 +265,7 @@ const prepareRows = async (
       snapshot.workshop = workshopMatches.map(snapshotOf);
       if (workshopMatches.length)
         throw ApiError.conflict('La patente ya pertenece a un vehículo de taller.');
-      const data = fleetPayload(row, includePrivate, existing);
+      const data = fleetPayload(row, includePrivate, categories, existing);
       if (existing?.estadoOperativo === 'dado_de_baja' && data.estadoOperativo !== 'dado_de_baja')
         throw ApiError.conflict('La importación no puede reactivar un vehículo dado de baja.');
       const payload: Record<string, unknown> = existing
@@ -246,6 +285,12 @@ const prepareRows = async (
       plan.label = [data.patente, data.codigoInterno].filter(Boolean).join(' · ');
       plan.status = existing ? (plan.changes.length ? 'update' : 'unchanged') : 'valid';
       plan.apply = async (savepoint) => {
+        if (hasCell(row.values.categoriaRentacar))
+          await validateRentalVehicleCategory(
+            data.categoriaRentacar,
+            existing?.categoriaRentacar,
+            savepoint,
+          );
         const retirement =
           data.estadoOperativo === 'dado_de_baja' && existing?.estadoOperativo !== 'dado_de_baja';
         if (existing)

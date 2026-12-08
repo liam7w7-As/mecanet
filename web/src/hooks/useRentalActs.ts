@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { rentalPath } from './useRentals';
 import { api } from '../lib/api';
 
-import type { RentalActDetail, RentalActPhoto, RentalActStage, RentalActWrite, RentalReservation } from '@unithor/shared';
+import type { RentalActDetail, RentalActPhoto, RentalActSignatureInput, RentalActStage, RentalActWrite, RentalReservation } from '@unithor/shared';
 
 export const rentalActPath = (id: number, stage: RentalActStage) => `${rentalPath}/reservations/${id}/acts/${stage}`;
 export const rentalActKey = (id: number, stage: RentalActStage) => ['rent-a-car', 'act', id, stage] as const;
@@ -36,6 +36,12 @@ export const deleteRentalActPhoto = async (id: number, stage: RentalActStage, sl
 
 export const confirmRentalAct = async (id: number, stage: RentalActStage, revision: number) =>
   (await api.post<RentalReservation>(`${rentalActPath(id, stage)}/confirm`, { revision })).data;
+
+export const saveRentalActSignature = async (id: number, stage: RentalActStage, input: RentalActSignatureInput) =>
+  (await api.post<RentalActDetail>(`${rentalActPath(id, stage)}/signature`, input)).data;
+
+export const rentalActSignatureUrl = (id: number, stage: RentalActStage, sha256: string) =>
+  `/api${rentalActPath(id, stage)}/signature?sha256=${encodeURIComponent(sha256)}`;
 
 /** Only authenticated, same-origin API photos are eligible; never use an external fallback. */
 export const rentalActPhotoUrl = (id: number, stage: RentalActStage, photo: Pick<RentalActPhoto, 'slot' | 'revision' | 'url'>) => {

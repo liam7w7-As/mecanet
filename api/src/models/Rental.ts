@@ -116,5 +116,10 @@ export class RentalBooking extends Model<InferAttributes<RentalBooking>, InferCr
   @Column(DataType.INTEGER)
   declare depositoRevisadoPor: CreationOptional<number | null>;
 
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare noShowAt: CreationOptional<Date | null>;
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare depositoPerdidoAt: CreationOptional<Date | null>;
+
   declare createdAt: CreationOptional<Date>;
 }

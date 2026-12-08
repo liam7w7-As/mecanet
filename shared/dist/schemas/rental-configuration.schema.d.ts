@@ -1,5 +1,21 @@
 import { z } from 'zod';
 import type { RentalFee, RentalTariff } from './rental.schema.js';
+export declare const normalizeRentalCategoryName: (value: string) => string;
+export declare const rentalVehicleCategorySchema: z.ZodObject<{
+    id: z.ZodEffects<z.ZodString, string, string>;
+    nombre: z.ZodEffects<z.ZodString, string, string>;
+    activo: z.ZodBoolean;
+}, "strict", z.ZodTypeAny, {
+    id: string;
+    nombre: string;
+    activo: boolean;
+}, {
+    id: string;
+    nombre: string;
+    activo: boolean;
+}>;
+export type RentalVehicleCategory = z.infer<typeof rentalVehicleCategorySchema>;
+export declare const createDefaultRentalVehicleCategories: () => RentalVehicleCategory[];
 export declare const RENTAL_CHARGE_MODES: readonly ["unico", "diario"];
 export declare const rentalConceptSchema: z.ZodObject<{
     id: z.ZodString;
@@ -42,6 +58,52 @@ export declare const rentalLocationSchema: z.ZodObject<{
     activo: boolean;
     devolucion: number;
 }>;
+export declare const rentalInsuranceTypeSchema: z.ZodObject<{
+    id: z.ZodString;
+    nombre: z.ZodString;
+    descripcion: z.ZodString;
+    activo: z.ZodBoolean;
+    precio: z.ZodNumber;
+    cobro: z.ZodEnum<["unico", "diario"]>;
+    categorias: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
+    preciosPorCategoria: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodNumber>>;
+    deducible: z.ZodOptional<z.ZodString>;
+}, "strict", z.ZodTypeAny, {
+    id: string;
+    nombre: string;
+    activo: boolean;
+    descripcion: string;
+    precio: number;
+    cobro: "unico" | "diario";
+    categorias?: string[] | undefined;
+    preciosPorCategoria?: Record<string, number> | undefined;
+    deducible?: string | undefined;
+}, {
+    id: string;
+    nombre: string;
+    activo: boolean;
+    descripcion: string;
+    precio: number;
+    cobro: "unico" | "diario";
+    categorias?: string[] | undefined;
+    preciosPorCategoria?: Record<string, number> | undefined;
+    deducible?: string | undefined;
+}>;
+export type RentalInsuranceType = z.infer<typeof rentalInsuranceTypeSchema>;
+export declare const rentalRateTierSchema: z.ZodObject<{
+    desdeDias: z.ZodNumber;
+    hastaDias: z.ZodNullable<z.ZodNumber>;
+    precioDiario: z.ZodNumber;
+}, "strict", z.ZodTypeAny, {
+    desdeDias: number;
+    hastaDias: number | null;
+    precioDiario: number;
+}, {
+    desdeDias: number;
+    hastaDias: number | null;
+    precioDiario: number;
+}>;
+export type RentalRateTier = z.infer<typeof rentalRateTierSchema>;
 /** Named central rate card. Empty type and null size make it a fallback for any vehicle. */
 export declare const rentalRateCardSchema: z.ZodObject<{
     id: z.ZodString;
@@ -51,6 +113,25 @@ export declare const rentalRateCardSchema: z.ZodObject<{
     prioridad: z.ZodDefault<z.ZodNumber>;
     tipoVehiculo: z.ZodDefault<z.ZodString>;
     tamano: z.ZodDefault<z.ZodNullable<z.ZodEnum<["S", "M", "L", "XL"]>>>;
+    categoriaRentacar: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    modoPrecio: z.ZodOptional<z.ZodEnum<["fijo", "factor"]>>;
+    precioBase: z.ZodOptional<z.ZodNumber>;
+    factor: z.ZodOptional<z.ZodNumber>;
+    tramos: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        desdeDias: z.ZodNumber;
+        hastaDias: z.ZodNullable<z.ZodNumber>;
+        precioDiario: z.ZodNumber;
+    }, "strict", z.ZodTypeAny, {
+        desdeDias: number;
+        hastaDias: number | null;
+        precioDiario: number;
+    }, {
+        desdeDias: number;
+        hastaDias: number | null;
+        precioDiario: number;
+    }>, "many">>;
+    seguroIncluidoId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    seguroObligatorio: z.ZodOptional<z.ZodBoolean>;
     precioDiario: z.ZodNumber;
     conceptos: z.ZodDefault<z.ZodEffects<z.ZodRecord<z.ZodString, z.ZodNumber>, Record<string, number>, Record<string, number>>>;
     incluidos: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
@@ -58,22 +139,44 @@ export declare const rentalRateCardSchema: z.ZodObject<{
     id: string;
     nombre: string;
     descripcion: string;
+    precioDiario: number;
     activa: boolean;
     prioridad: number;
     tipoVehiculo: string;
     tamano: "L" | "S" | "M" | "XL" | null;
-    precioDiario: number;
     conceptos: Record<string, number>;
     incluidos: string[];
+    factor?: number | undefined;
+    categoriaRentacar?: string | null | undefined;
+    modoPrecio?: "fijo" | "factor" | undefined;
+    precioBase?: number | undefined;
+    tramos?: {
+        desdeDias: number;
+        hastaDias: number | null;
+        precioDiario: number;
+    }[] | undefined;
+    seguroIncluidoId?: string | null | undefined;
+    seguroObligatorio?: boolean | undefined;
 }, {
     id: string;
     nombre: string;
     precioDiario: number;
+    factor?: number | undefined;
+    categoriaRentacar?: string | null | undefined;
     descripcion?: string | undefined;
     activa?: boolean | undefined;
     prioridad?: number | undefined;
     tipoVehiculo?: string | undefined;
     tamano?: "L" | "S" | "M" | "XL" | null | undefined;
+    modoPrecio?: "fijo" | "factor" | undefined;
+    precioBase?: number | undefined;
+    tramos?: {
+        desdeDias: number;
+        hastaDias: number | null;
+        precioDiario: number;
+    }[] | undefined;
+    seguroIncluidoId?: string | null | undefined;
+    seguroObligatorio?: boolean | undefined;
     conceptos?: Record<string, number> | undefined;
     incluidos?: string[] | undefined;
 }>;
@@ -88,22 +191,66 @@ export declare const rentalVehicleRateAssignmentSchema: z.ZodObject<{
     nota: z.ZodDefault<z.ZodString>;
 }, "strict", z.ZodTypeAny, {
     version: 2;
+    precioDiario: number | null;
     tipoVehiculo: string;
     tamano: "L" | "S" | "M" | "XL" | null;
-    precioDiario: number | null;
     conceptos: Record<string, number>;
     tarifaId: string | null;
     nota: string;
 }, {
     version: 2;
     tipoVehiculo: string;
-    tamano?: "L" | "S" | "M" | "XL" | null | undefined;
     precioDiario?: number | null | undefined;
+    tamano?: "L" | "S" | "M" | "XL" | null | undefined;
     conceptos?: Record<string, number> | undefined;
     tarifaId?: string | null | undefined;
     nota?: string | undefined;
 }>;
 export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
+    categorias: z.ZodDefault<z.ZodArray<z.ZodObject<{
+        id: z.ZodEffects<z.ZodString, string, string>;
+        nombre: z.ZodEffects<z.ZodString, string, string>;
+        activo: z.ZodBoolean;
+    }, "strict", z.ZodTypeAny, {
+        id: string;
+        nombre: string;
+        activo: boolean;
+    }, {
+        id: string;
+        nombre: string;
+        activo: boolean;
+    }>, "many">>;
+    seguros: z.ZodDefault<z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        nombre: z.ZodString;
+        descripcion: z.ZodString;
+        activo: z.ZodBoolean;
+        precio: z.ZodNumber;
+        cobro: z.ZodEnum<["unico", "diario"]>;
+        categorias: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
+        preciosPorCategoria: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodNumber>>;
+        deducible: z.ZodOptional<z.ZodString>;
+    }, "strict", z.ZodTypeAny, {
+        id: string;
+        nombre: string;
+        activo: boolean;
+        descripcion: string;
+        precio: number;
+        cobro: "unico" | "diario";
+        categorias?: string[] | undefined;
+        preciosPorCategoria?: Record<string, number> | undefined;
+        deducible?: string | undefined;
+    }, {
+        id: string;
+        nombre: string;
+        activo: boolean;
+        descripcion: string;
+        precio: number;
+        cobro: "unico" | "diario";
+        categorias?: string[] | undefined;
+        preciosPorCategoria?: Record<string, number> | undefined;
+        deducible?: string | undefined;
+    }>, "many">>;
     conceptos: z.ZodArray<z.ZodObject<{
         id: z.ZodString;
         nombre: z.ZodString;
@@ -153,6 +300,25 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         prioridad: z.ZodDefault<z.ZodNumber>;
         tipoVehiculo: z.ZodDefault<z.ZodString>;
         tamano: z.ZodDefault<z.ZodNullable<z.ZodEnum<["S", "M", "L", "XL"]>>>;
+        categoriaRentacar: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+        modoPrecio: z.ZodOptional<z.ZodEnum<["fijo", "factor"]>>;
+        precioBase: z.ZodOptional<z.ZodNumber>;
+        factor: z.ZodOptional<z.ZodNumber>;
+        tramos: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            desdeDias: z.ZodNumber;
+            hastaDias: z.ZodNullable<z.ZodNumber>;
+            precioDiario: z.ZodNumber;
+        }, "strict", z.ZodTypeAny, {
+            desdeDias: number;
+            hastaDias: number | null;
+            precioDiario: number;
+        }, {
+            desdeDias: number;
+            hastaDias: number | null;
+            precioDiario: number;
+        }>, "many">>;
+        seguroIncluidoId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+        seguroObligatorio: z.ZodOptional<z.ZodBoolean>;
         precioDiario: z.ZodNumber;
         conceptos: z.ZodDefault<z.ZodEffects<z.ZodRecord<z.ZodString, z.ZodNumber>, Record<string, number>, Record<string, number>>>;
         incluidos: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
@@ -160,26 +326,53 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         id: string;
         nombre: string;
         descripcion: string;
+        precioDiario: number;
         activa: boolean;
         prioridad: number;
         tipoVehiculo: string;
         tamano: "L" | "S" | "M" | "XL" | null;
-        precioDiario: number;
         conceptos: Record<string, number>;
         incluidos: string[];
+        factor?: number | undefined;
+        categoriaRentacar?: string | null | undefined;
+        modoPrecio?: "fijo" | "factor" | undefined;
+        precioBase?: number | undefined;
+        tramos?: {
+            desdeDias: number;
+            hastaDias: number | null;
+            precioDiario: number;
+        }[] | undefined;
+        seguroIncluidoId?: string | null | undefined;
+        seguroObligatorio?: boolean | undefined;
     }, {
         id: string;
         nombre: string;
         precioDiario: number;
+        factor?: number | undefined;
+        categoriaRentacar?: string | null | undefined;
         descripcion?: string | undefined;
         activa?: boolean | undefined;
         prioridad?: number | undefined;
         tipoVehiculo?: string | undefined;
         tamano?: "L" | "S" | "M" | "XL" | null | undefined;
+        modoPrecio?: "fijo" | "factor" | undefined;
+        precioBase?: number | undefined;
+        tramos?: {
+            desdeDias: number;
+            hastaDias: number | null;
+            precioDiario: number;
+        }[] | undefined;
+        seguroIncluidoId?: string | null | undefined;
+        seguroObligatorio?: boolean | undefined;
         conceptos?: Record<string, number> | undefined;
         incluidos?: string[] | undefined;
     }>, "many">>;
 }, "strict", z.ZodTypeAny, {
+    categorias: {
+        id: string;
+        nombre: string;
+        activo: boolean;
+    }[];
     conceptos: {
         id: string;
         nombre: string;
@@ -187,6 +380,17 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         precio: number;
         categoria: "entrega" | "devolucion" | "seguro" | "extra";
         cobro: "unico" | "diario";
+    }[];
+    seguros: {
+        id: string;
+        nombre: string;
+        activo: boolean;
+        descripcion: string;
+        precio: number;
+        cobro: "unico" | "diario";
+        categorias?: string[] | undefined;
+        preciosPorCategoria?: Record<string, number> | undefined;
+        deducible?: string | undefined;
     }[];
     lugares: {
         entrega: number;
@@ -199,13 +403,24 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         id: string;
         nombre: string;
         descripcion: string;
+        precioDiario: number;
         activa: boolean;
         prioridad: number;
         tipoVehiculo: string;
         tamano: "L" | "S" | "M" | "XL" | null;
-        precioDiario: number;
         conceptos: Record<string, number>;
         incluidos: string[];
+        factor?: number | undefined;
+        categoriaRentacar?: string | null | undefined;
+        modoPrecio?: "fijo" | "factor" | undefined;
+        precioBase?: number | undefined;
+        tramos?: {
+            desdeDias: number;
+            hastaDias: number | null;
+            precioDiario: number;
+        }[] | undefined;
+        seguroIncluidoId?: string | null | undefined;
+        seguroObligatorio?: boolean | undefined;
     }[];
 }, {
     conceptos: {
@@ -223,19 +438,51 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         activo: boolean;
         devolucion: number;
     }[];
+    categorias?: {
+        id: string;
+        nombre: string;
+        activo: boolean;
+    }[] | undefined;
+    seguros?: {
+        id: string;
+        nombre: string;
+        activo: boolean;
+        descripcion: string;
+        precio: number;
+        cobro: "unico" | "diario";
+        categorias?: string[] | undefined;
+        preciosPorCategoria?: Record<string, number> | undefined;
+        deducible?: string | undefined;
+    }[] | undefined;
     tarifas?: {
         id: string;
         nombre: string;
         precioDiario: number;
+        factor?: number | undefined;
+        categoriaRentacar?: string | null | undefined;
         descripcion?: string | undefined;
         activa?: boolean | undefined;
         prioridad?: number | undefined;
         tipoVehiculo?: string | undefined;
         tamano?: "L" | "S" | "M" | "XL" | null | undefined;
+        modoPrecio?: "fijo" | "factor" | undefined;
+        precioBase?: number | undefined;
+        tramos?: {
+            desdeDias: number;
+            hastaDias: number | null;
+            precioDiario: number;
+        }[] | undefined;
+        seguroIncluidoId?: string | null | undefined;
+        seguroObligatorio?: boolean | undefined;
         conceptos?: Record<string, number> | undefined;
         incluidos?: string[] | undefined;
     }[] | undefined;
 }>, {
+    categorias: {
+        id: string;
+        nombre: string;
+        activo: boolean;
+    }[];
     conceptos: {
         id: string;
         nombre: string;
@@ -243,6 +490,17 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         precio: number;
         categoria: "entrega" | "devolucion" | "seguro" | "extra";
         cobro: "unico" | "diario";
+    }[];
+    seguros: {
+        id: string;
+        nombre: string;
+        activo: boolean;
+        descripcion: string;
+        precio: number;
+        cobro: "unico" | "diario";
+        categorias?: string[] | undefined;
+        preciosPorCategoria?: Record<string, number> | undefined;
+        deducible?: string | undefined;
     }[];
     lugares: {
         entrega: number;
@@ -255,13 +513,24 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         id: string;
         nombre: string;
         descripcion: string;
+        precioDiario: number;
         activa: boolean;
         prioridad: number;
         tipoVehiculo: string;
         tamano: "L" | "S" | "M" | "XL" | null;
-        precioDiario: number;
         conceptos: Record<string, number>;
         incluidos: string[];
+        factor?: number | undefined;
+        categoriaRentacar?: string | null | undefined;
+        modoPrecio?: "fijo" | "factor" | undefined;
+        precioBase?: number | undefined;
+        tramos?: {
+            desdeDias: number;
+            hastaDias: number | null;
+            precioDiario: number;
+        }[] | undefined;
+        seguroIncluidoId?: string | null | undefined;
+        seguroObligatorio?: boolean | undefined;
     }[];
 }, {
     conceptos: {
@@ -279,15 +548,42 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         activo: boolean;
         devolucion: number;
     }[];
+    categorias?: {
+        id: string;
+        nombre: string;
+        activo: boolean;
+    }[] | undefined;
+    seguros?: {
+        id: string;
+        nombre: string;
+        activo: boolean;
+        descripcion: string;
+        precio: number;
+        cobro: "unico" | "diario";
+        categorias?: string[] | undefined;
+        preciosPorCategoria?: Record<string, number> | undefined;
+        deducible?: string | undefined;
+    }[] | undefined;
     tarifas?: {
         id: string;
         nombre: string;
         precioDiario: number;
+        factor?: number | undefined;
+        categoriaRentacar?: string | null | undefined;
         descripcion?: string | undefined;
         activa?: boolean | undefined;
         prioridad?: number | undefined;
         tipoVehiculo?: string | undefined;
         tamano?: "L" | "S" | "M" | "XL" | null | undefined;
+        modoPrecio?: "fijo" | "factor" | undefined;
+        precioBase?: number | undefined;
+        tramos?: {
+            desdeDias: number;
+            hastaDias: number | null;
+            precioDiario: number;
+        }[] | undefined;
+        seguroIncluidoId?: string | null | undefined;
+        seguroObligatorio?: boolean | undefined;
         conceptos?: Record<string, number> | undefined;
         incluidos?: string[] | undefined;
     }[] | undefined;
@@ -295,6 +591,50 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
 export declare const updateRentalConfigurationSchema: z.ZodObject<{
     expectedRevision: z.ZodNumber;
     configuration: z.ZodEffects<z.ZodObject<{
+        categorias: z.ZodDefault<z.ZodArray<z.ZodObject<{
+            id: z.ZodEffects<z.ZodString, string, string>;
+            nombre: z.ZodEffects<z.ZodString, string, string>;
+            activo: z.ZodBoolean;
+        }, "strict", z.ZodTypeAny, {
+            id: string;
+            nombre: string;
+            activo: boolean;
+        }, {
+            id: string;
+            nombre: string;
+            activo: boolean;
+        }>, "many">>;
+        seguros: z.ZodDefault<z.ZodArray<z.ZodObject<{
+            id: z.ZodString;
+            nombre: z.ZodString;
+            descripcion: z.ZodString;
+            activo: z.ZodBoolean;
+            precio: z.ZodNumber;
+            cobro: z.ZodEnum<["unico", "diario"]>;
+            categorias: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
+            preciosPorCategoria: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodNumber>>;
+            deducible: z.ZodOptional<z.ZodString>;
+        }, "strict", z.ZodTypeAny, {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            descripcion: string;
+            precio: number;
+            cobro: "unico" | "diario";
+            categorias?: string[] | undefined;
+            preciosPorCategoria?: Record<string, number> | undefined;
+            deducible?: string | undefined;
+        }, {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            descripcion: string;
+            precio: number;
+            cobro: "unico" | "diario";
+            categorias?: string[] | undefined;
+            preciosPorCategoria?: Record<string, number> | undefined;
+            deducible?: string | undefined;
+        }>, "many">>;
         conceptos: z.ZodArray<z.ZodObject<{
             id: z.ZodString;
             nombre: z.ZodString;
@@ -344,6 +684,25 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             prioridad: z.ZodDefault<z.ZodNumber>;
             tipoVehiculo: z.ZodDefault<z.ZodString>;
             tamano: z.ZodDefault<z.ZodNullable<z.ZodEnum<["S", "M", "L", "XL"]>>>;
+            categoriaRentacar: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+            modoPrecio: z.ZodOptional<z.ZodEnum<["fijo", "factor"]>>;
+            precioBase: z.ZodOptional<z.ZodNumber>;
+            factor: z.ZodOptional<z.ZodNumber>;
+            tramos: z.ZodOptional<z.ZodArray<z.ZodObject<{
+                desdeDias: z.ZodNumber;
+                hastaDias: z.ZodNullable<z.ZodNumber>;
+                precioDiario: z.ZodNumber;
+            }, "strict", z.ZodTypeAny, {
+                desdeDias: number;
+                hastaDias: number | null;
+                precioDiario: number;
+            }, {
+                desdeDias: number;
+                hastaDias: number | null;
+                precioDiario: number;
+            }>, "many">>;
+            seguroIncluidoId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+            seguroObligatorio: z.ZodOptional<z.ZodBoolean>;
             precioDiario: z.ZodNumber;
             conceptos: z.ZodDefault<z.ZodEffects<z.ZodRecord<z.ZodString, z.ZodNumber>, Record<string, number>, Record<string, number>>>;
             incluidos: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
@@ -351,26 +710,53 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             id: string;
             nombre: string;
             descripcion: string;
+            precioDiario: number;
             activa: boolean;
             prioridad: number;
             tipoVehiculo: string;
             tamano: "L" | "S" | "M" | "XL" | null;
-            precioDiario: number;
             conceptos: Record<string, number>;
             incluidos: string[];
+            factor?: number | undefined;
+            categoriaRentacar?: string | null | undefined;
+            modoPrecio?: "fijo" | "factor" | undefined;
+            precioBase?: number | undefined;
+            tramos?: {
+                desdeDias: number;
+                hastaDias: number | null;
+                precioDiario: number;
+            }[] | undefined;
+            seguroIncluidoId?: string | null | undefined;
+            seguroObligatorio?: boolean | undefined;
         }, {
             id: string;
             nombre: string;
             precioDiario: number;
+            factor?: number | undefined;
+            categoriaRentacar?: string | null | undefined;
             descripcion?: string | undefined;
             activa?: boolean | undefined;
             prioridad?: number | undefined;
             tipoVehiculo?: string | undefined;
             tamano?: "L" | "S" | "M" | "XL" | null | undefined;
+            modoPrecio?: "fijo" | "factor" | undefined;
+            precioBase?: number | undefined;
+            tramos?: {
+                desdeDias: number;
+                hastaDias: number | null;
+                precioDiario: number;
+            }[] | undefined;
+            seguroIncluidoId?: string | null | undefined;
+            seguroObligatorio?: boolean | undefined;
             conceptos?: Record<string, number> | undefined;
             incluidos?: string[] | undefined;
         }>, "many">>;
     }, "strict", z.ZodTypeAny, {
+        categorias: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+        }[];
         conceptos: {
             id: string;
             nombre: string;
@@ -378,6 +764,17 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             precio: number;
             categoria: "entrega" | "devolucion" | "seguro" | "extra";
             cobro: "unico" | "diario";
+        }[];
+        seguros: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            descripcion: string;
+            precio: number;
+            cobro: "unico" | "diario";
+            categorias?: string[] | undefined;
+            preciosPorCategoria?: Record<string, number> | undefined;
+            deducible?: string | undefined;
         }[];
         lugares: {
             entrega: number;
@@ -390,13 +787,24 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             id: string;
             nombre: string;
             descripcion: string;
+            precioDiario: number;
             activa: boolean;
             prioridad: number;
             tipoVehiculo: string;
             tamano: "L" | "S" | "M" | "XL" | null;
-            precioDiario: number;
             conceptos: Record<string, number>;
             incluidos: string[];
+            factor?: number | undefined;
+            categoriaRentacar?: string | null | undefined;
+            modoPrecio?: "fijo" | "factor" | undefined;
+            precioBase?: number | undefined;
+            tramos?: {
+                desdeDias: number;
+                hastaDias: number | null;
+                precioDiario: number;
+            }[] | undefined;
+            seguroIncluidoId?: string | null | undefined;
+            seguroObligatorio?: boolean | undefined;
         }[];
     }, {
         conceptos: {
@@ -414,19 +822,51 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             activo: boolean;
             devolucion: number;
         }[];
+        categorias?: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+        }[] | undefined;
+        seguros?: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            descripcion: string;
+            precio: number;
+            cobro: "unico" | "diario";
+            categorias?: string[] | undefined;
+            preciosPorCategoria?: Record<string, number> | undefined;
+            deducible?: string | undefined;
+        }[] | undefined;
         tarifas?: {
             id: string;
             nombre: string;
             precioDiario: number;
+            factor?: number | undefined;
+            categoriaRentacar?: string | null | undefined;
             descripcion?: string | undefined;
             activa?: boolean | undefined;
             prioridad?: number | undefined;
             tipoVehiculo?: string | undefined;
             tamano?: "L" | "S" | "M" | "XL" | null | undefined;
+            modoPrecio?: "fijo" | "factor" | undefined;
+            precioBase?: number | undefined;
+            tramos?: {
+                desdeDias: number;
+                hastaDias: number | null;
+                precioDiario: number;
+            }[] | undefined;
+            seguroIncluidoId?: string | null | undefined;
+            seguroObligatorio?: boolean | undefined;
             conceptos?: Record<string, number> | undefined;
             incluidos?: string[] | undefined;
         }[] | undefined;
     }>, {
+        categorias: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+        }[];
         conceptos: {
             id: string;
             nombre: string;
@@ -434,6 +874,17 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             precio: number;
             categoria: "entrega" | "devolucion" | "seguro" | "extra";
             cobro: "unico" | "diario";
+        }[];
+        seguros: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            descripcion: string;
+            precio: number;
+            cobro: "unico" | "diario";
+            categorias?: string[] | undefined;
+            preciosPorCategoria?: Record<string, number> | undefined;
+            deducible?: string | undefined;
         }[];
         lugares: {
             entrega: number;
@@ -446,13 +897,24 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             id: string;
             nombre: string;
             descripcion: string;
+            precioDiario: number;
             activa: boolean;
             prioridad: number;
             tipoVehiculo: string;
             tamano: "L" | "S" | "M" | "XL" | null;
-            precioDiario: number;
             conceptos: Record<string, number>;
             incluidos: string[];
+            factor?: number | undefined;
+            categoriaRentacar?: string | null | undefined;
+            modoPrecio?: "fijo" | "factor" | undefined;
+            precioBase?: number | undefined;
+            tramos?: {
+                desdeDias: number;
+                hastaDias: number | null;
+                precioDiario: number;
+            }[] | undefined;
+            seguroIncluidoId?: string | null | undefined;
+            seguroObligatorio?: boolean | undefined;
         }[];
     }, {
         conceptos: {
@@ -470,15 +932,42 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             activo: boolean;
             devolucion: number;
         }[];
+        categorias?: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+        }[] | undefined;
+        seguros?: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            descripcion: string;
+            precio: number;
+            cobro: "unico" | "diario";
+            categorias?: string[] | undefined;
+            preciosPorCategoria?: Record<string, number> | undefined;
+            deducible?: string | undefined;
+        }[] | undefined;
         tarifas?: {
             id: string;
             nombre: string;
             precioDiario: number;
+            factor?: number | undefined;
+            categoriaRentacar?: string | null | undefined;
             descripcion?: string | undefined;
             activa?: boolean | undefined;
             prioridad?: number | undefined;
             tipoVehiculo?: string | undefined;
             tamano?: "L" | "S" | "M" | "XL" | null | undefined;
+            modoPrecio?: "fijo" | "factor" | undefined;
+            precioBase?: number | undefined;
+            tramos?: {
+                desdeDias: number;
+                hastaDias: number | null;
+                precioDiario: number;
+            }[] | undefined;
+            seguroIncluidoId?: string | null | undefined;
+            seguroObligatorio?: boolean | undefined;
             conceptos?: Record<string, number> | undefined;
             incluidos?: string[] | undefined;
         }[] | undefined;
@@ -486,6 +975,11 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
 }, "strict", z.ZodTypeAny, {
     expectedRevision: number;
     configuration: {
+        categorias: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+        }[];
         conceptos: {
             id: string;
             nombre: string;
@@ -493,6 +987,17 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             precio: number;
             categoria: "entrega" | "devolucion" | "seguro" | "extra";
             cobro: "unico" | "diario";
+        }[];
+        seguros: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            descripcion: string;
+            precio: number;
+            cobro: "unico" | "diario";
+            categorias?: string[] | undefined;
+            preciosPorCategoria?: Record<string, number> | undefined;
+            deducible?: string | undefined;
         }[];
         lugares: {
             entrega: number;
@@ -505,13 +1010,24 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             id: string;
             nombre: string;
             descripcion: string;
+            precioDiario: number;
             activa: boolean;
             prioridad: number;
             tipoVehiculo: string;
             tamano: "L" | "S" | "M" | "XL" | null;
-            precioDiario: number;
             conceptos: Record<string, number>;
             incluidos: string[];
+            factor?: number | undefined;
+            categoriaRentacar?: string | null | undefined;
+            modoPrecio?: "fijo" | "factor" | undefined;
+            precioBase?: number | undefined;
+            tramos?: {
+                desdeDias: number;
+                hastaDias: number | null;
+                precioDiario: number;
+            }[] | undefined;
+            seguroIncluidoId?: string | null | undefined;
+            seguroObligatorio?: boolean | undefined;
         }[];
     };
 }, {
@@ -532,15 +1048,42 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             activo: boolean;
             devolucion: number;
         }[];
+        categorias?: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+        }[] | undefined;
+        seguros?: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            descripcion: string;
+            precio: number;
+            cobro: "unico" | "diario";
+            categorias?: string[] | undefined;
+            preciosPorCategoria?: Record<string, number> | undefined;
+            deducible?: string | undefined;
+        }[] | undefined;
         tarifas?: {
             id: string;
             nombre: string;
             precioDiario: number;
+            factor?: number | undefined;
+            categoriaRentacar?: string | null | undefined;
             descripcion?: string | undefined;
             activa?: boolean | undefined;
             prioridad?: number | undefined;
             tipoVehiculo?: string | undefined;
             tamano?: "L" | "S" | "M" | "XL" | null | undefined;
+            modoPrecio?: "fijo" | "factor" | undefined;
+            precioBase?: number | undefined;
+            tramos?: {
+                desdeDias: number;
+                hastaDias: number | null;
+                precioDiario: number;
+            }[] | undefined;
+            seguroIncluidoId?: string | null | undefined;
+            seguroObligatorio?: boolean | undefined;
             conceptos?: Record<string, number> | undefined;
             incluidos?: string[] | undefined;
         }[] | undefined;
@@ -614,16 +1157,32 @@ export interface RentalAdditionalCharge {
     cantidad: number;
     precioUnitario: number;
     total: number;
+    incluido?: boolean;
+    precioReferencia?: number;
 }
+export interface RentalInsuranceSnapshot {
+    id: string;
+    nombre: string;
+    descripcion: string;
+    cobro: 'unico' | 'diario';
+    precioUnitario: number;
+    total: number;
+    incluido: boolean;
+    deducible?: string;
+}
+export declare function rentalInsuranceApplies(insurance: RentalInsuranceType, categoriaRentacar?: string | null): boolean;
 /** Resolves current charges; saved reservations retain the resulting amounts and labels. */
 export declare function calculateRentalCharges(configuration: RentalConfiguration, tariff: RentalTariff, days: number, selection: {
     cargos: readonly RentalFee[];
     extras?: readonly RentalExtraSelection[];
     lugarRetiroId?: string | null;
     lugarDevolucionId?: string | null;
+    seguroId?: string | null;
 }): {
     cargos: Partial<Record<RentalFee, number>>;
     cargoNombres: Partial<Record<RentalFee, string>>;
+    cargosDetalle: RentalAdditionalCharge[];
     adicionales: RentalAdditionalCharge[];
     total: number;
+    seguro?: RentalInsuranceSnapshot;
 };

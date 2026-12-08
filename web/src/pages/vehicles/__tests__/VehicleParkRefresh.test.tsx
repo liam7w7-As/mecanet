@@ -48,6 +48,7 @@ describe('Vehicle park refresh without losing permissions', () => {
     useAuthStore.setState({ user: { id: 1, role: 'admin', nombre: 'Administrador', email: 'admin@example.com' } });
     vi.mocked(api.get).mockImplementation(async (url, options) => {
       if (disconnected) throw new Error('Sin conexión');
+      if (url === '/fleet-vehicles/rentacar-categories') return { data: { items: [] } };
       if (url === '/search/quick') return { data: { clients: [], vehicles: [] } };
       const params = options?.params as { page?: number } | undefined;
       if (url === '/vehicles' || url === '/fleet-vehicles') return { data: {

@@ -1,29 +1,23 @@
-import { RENTAL_ACT_EXTRA_STATE_LABELS, RENTAL_TIMEZONE } from '@unithor/shared';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { RENTAL_ACT_EXTRA_STATE_LABELS } from '@unithor/shared';
 import sharp from 'sharp';
 
 import { getRentalAct, getRentalActSnapshot, readRentalActPhoto } from './rental-act.service.js';
+import {
+  RentalPdfDocument, rentalPdfClean as clean, rentalPdfContentWidth as contentWidth,
+  rentalPdfDateTime, rentalPdfFileName, rentalPdfLine as line, rentalPdfMargin as margin,
+  rentalPdfMuted as muted,
+} from './rental-pdf-document.js';
+import { getRentalActPdfSignature } from './rental-pdf-signature.js';
+import { rentalActPdfCoverage, rentalCategoryPdfLabel, rentalInsurancePdfDetails } from './rental-pdf-snapshot.js';
 import { getReportBranding } from './reports/report-branding.js';
-import { RentalBooking } from '../models/Rental.js';
 import { ApiError } from '../utils/ApiError.js';
 
-import type { RentalActDetail, RentalActSnapshot, RentalActStage } from '@unithor/shared';
-import type { PDFFont, PDFImage, PDFPage } from 'pdf-lib';
+import type { RentalActPdfDetail, RentalActPdfSnapshot } from './rental-pdf-snapshot.js';
+import type { RentalActDetail, RentalActStage } from '@unithor/shared';
 
 export const MAX_RENTAL_ACT_PDF_BYTES = 2 * 1024 * 1024;
 const MAX_THUMBNAIL_BYTES = 90 * 1024;
-const clean = (text: string): string => text.normalize('NFC').replace(/[^\x20-\x7e\xa0-\xff\n]/g, ' ').trim();
-const dateTime = new Intl.DateTimeFormat('es-CL', { timeZone: RENTAL_TIMEZONE, dateStyle: 'short', timeStyle: 'short' });
-const time = (instant: string | null): string => instant ? dateTime.format(new Date(instant)) : '-';
 const money = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' });
-const ink = rgb(0.165, 0.208, 0.278);
-const accent = rgb(0.365, 0.529, 1);
-const muted = rgb(0.353, 0.416, 0.522);
-const line = rgb(0.839, 0.886, 0.937);
-const width = 595.28;
-const height = 841.89;
-const margin = 40;
-const contentWidth = width - margin * 2;
 
 /** Full-resolution stored originals are only read; PDF copies have their own strict budget. */
 const thumbnail = async (bytes: Buffer): Promise<Buffer> => {
@@ -38,85 +32,7 @@ const thumbnail = async (bytes: Buffer): Promise<Buffer> => {
   throw ApiError.unprocessable('No se pudo comprimir una foto para el PDF del acta.');
 };
 
-const wrap = (value: string, font: PDFFont, size: number, maxWidth: number): string[] => {
-  const result: string[] = [];
-  for (const paragraph of clean(value).split('\n')) {
-    let current = '';
-    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
-      const candidate = current ? `${current} ${word}` : word;
-      if (font.widthOfTextAtSize(candidate, size) <= maxWidth) { current = candidate; continue; }
-      if (current) { result.push(current); current = ''; }
-      // Split long unbroken notes/IDs as well as normal words.
-      for (const character of word) {
-        if (current && font.widthOfTextAtSize(current + character, size) > maxWidth) {
-          result.push(current); current = '';
-        }
-        current += character;
-      }
-    }
-    result.push(current);
-  }
-  return result;
-};
-
-/** Local layout: leaves the shared ReportDocument and every other report unchanged. */
-class ActDocument {
-  private page!: PDFPage;
-  private y = 0;
-  constructor(
-    private readonly pdf: PDFDocument, private readonly regular: PDFFont, private readonly bold: PDFFont,
-    private readonly company: string, private readonly contacts: string, private readonly title: string,
-    private readonly subtitle: string, private readonly logo: PDFImage | null,
-  ) {}
-
-  newPage(): void {
-    this.page = this.pdf.addPage([width, height]);
-    let x = margin;
-    if (this.logo) {
-      const scale = Math.min(90 / this.logo.width, 38 / this.logo.height);
-      this.page.drawImage(this.logo, { x, y: height - 77, width: this.logo.width * scale, height: this.logo.height * scale });
-      x += 104;
-    }
-    const available = width - margin - x;
-    let headerY = height - 40;
-    for (const [text, font, size, gap] of [
-      [this.company, this.bold, 9, 22], [this.title, this.bold, 16, 20], [this.subtitle, this.regular, 9, 14],
-      [this.contacts, this.regular, 7, 10],
-    ] as const) {
-      if (!text) continue;
-      for (const row of wrap(text, font, size, available)) {
-        this.page.drawText(row, { x, y: headerY, font, size, color: ink });
-        headerY -= gap;
-      }
-    }
-    this.y = Math.min(headerY - 10, height - 116);
-    this.page.drawLine({ start: { x: margin, y: this.y }, end: { x: width - margin, y: this.y }, color: accent, thickness: 1.4 });
-    this.y -= 22;
-  }
-
-  private ensure(space: number): void { if (this.y - space < 60) this.newPage(); }
-
-  section(title: string): void {
-    this.ensure(48);
-    this.y -= 5;
-    this.page.drawText(clean(title), { x: margin, y: this.y, font: this.bold, size: 11, color: ink });
-    this.y -= 18;
-  }
-
-  paragraph(value: string, bold = false, size = 9): void {
-    const font = bold ? this.bold : this.regular;
-    for (const row of wrap(value || '-', font, size, contentWidth)) {
-      this.ensure(14);
-      this.page.drawText(row, { x: margin, y: this.y, font, size, color: ink });
-      this.y -= 13;
-    }
-    this.y -= 4;
-  }
-
-  pairs(pairs: Array<[string, string]>): void {
-    for (const [label, value] of pairs) this.paragraph(`${label}: ${value || '-'}`);
-  }
-
+class ActDocument extends RentalPdfDocument {
   async photos(act: RentalActDetail): Promise<void> {
     if (!act.fotos.length) return;
     this.newPage();
@@ -147,77 +63,123 @@ class ActDocument {
       this.y = rowTop - cellHeight - 10;
     }
   }
-
-  footers(): void {
-    const pages = this.pdf.getPages();
-    for (const [index, page] of pages.entries()) {
-      page.drawLine({ start: { x: margin, y: 43 }, end: { x: width - margin, y: 43 }, color: line, thickness: 0.5 });
-      const footer = wrap(`${this.company} | Rent a Car`, this.regular, 7, contentWidth - 85)[0];
-      page.drawText(footer, { x: margin, y: 29, font: this.regular, size: 7, color: muted });
-      const counter = `Página ${index + 1} de ${pages.length}`;
-      page.drawText(counter, { x: width - margin - this.regular.widthOfTextAtSize(counter, 7), y: 29, font: this.regular, size: 7, color: muted });
-    }
-  }
 }
 
-const details = (pdf: ActDocument, act: RentalActDetail, snapshot: RentalActSnapshot): void => {
-  pdf.section('Cliente y vehículo');
-  pdf.pairs([
-    ['Cliente', snapshot.cliente], ['RUT', snapshot.rut], ['Correo', snapshot.email], ['Teléfono', snapshot.telefono],
-    ['Patente', snapshot.patente], ['Vehículo', snapshot.vehiculo],
-  ]);
-  pdf.section('Fechas y precios del arriendo');
-  pdf.pairs([
-    ['Retiro programado', time(snapshot.retiroAt)], ['Devolución programada', time(snapshot.devolucionAt)],
-    ['Fecha de esta operación', time(act.campos.fecha)], ['Tarifa diaria', money.format(snapshot.precioDiario)],
-    ['Total del arriendo', money.format(snapshot.total)], ['Recargo', money.format(snapshot.recargo)], ['Total final', money.format(snapshot.totalFinal)],
+const details = (pdf: ActDocument, act: RentalActPdfDetail, snapshot: RentalActPdfSnapshot, detail: ReturnType<typeof rentalActPdfCoverage>): void => {
+  pdf.dataBlocks([
+    {
+      title: 'Cliente',
+      lines: [
+        { text: snapshot.cliente, bold: true },
+        { text: `RUT: ${snapshot.rut}` },
+        { text: `Correo: ${snapshot.email}` },
+        { text: `Teléfono: ${snapshot.telefono}` },
+      ],
+    },
+    {
+      title: 'Vehículo',
+      lines: [
+        { text: snapshot.patente, bold: true },
+        { text: snapshot.vehiculo },
+        { text: `Categoría Rent a Car: ${rentalCategoryPdfLabel(detail)}` },
+      ],
+    },
+    {
+      title: 'Fechas y precios',
+      lines: [
+        { text: `Retiro: ${rentalPdfDateTime(snapshot.retiroAt)}`, bold: true },
+        { text: `Devolución: ${rentalPdfDateTime(snapshot.devolucionAt)}`, bold: true },
+        { text: `Tarifa diaria: ${money.format(snapshot.precioDiario)}` },
+        { text: `Total del arriendo: ${money.format(snapshot.total)}` },
+      ],
+    },
   ]);
   pdf.section('Inspección y responsables');
   pdf.pairs([
     ['Kilometraje', act.campos.kilometraje === null ? 'Sin registrar' : String(act.campos.kilometraje)],
-    ['Combustible', act.campos.combustible], ['Estado general', act.campos.estadoGeneral],
-    ['Entregado por', act.campos.entregadoPor], ['Recibido por', act.campos.recibidoPor],
+    ['Combustible', act.campos.combustible],
+    ['Estado general', act.campos.estadoGeneral],
+    ['Entregado por', act.campos.entregadoPor],
+    ['Recibido por', act.campos.recibidoPor],
   ]);
+  pdf.totals([
+    ['Recargo', money.format(snapshot.recargo)],
+    ['Total del arriendo', money.format(snapshot.total)],
+  ], ['Total final', money.format(snapshot.totalFinal)]);
+  if (detail.seguro) {
+    pdf.section('Seguro contratado');
+    for (const [label, value] of rentalInsurancePdfDetails(detail.seguro)) {
+      pdf.paragraph(clean(`${label}: ${value}`));
+    }
+  }
   if (act.campos.extras.length) {
     pdf.section('Extras');
-    for (const extra of act.campos.extras) {
-      pdf.paragraph(`${extra.nombre} | Cantidad: ${extra.cantidad} | ${RENTAL_ACT_EXTRA_STATE_LABELS[extra.estado]}`, true);
-      if (extra.notas) pdf.paragraph(extra.notas);
-    }
+    pdf.table([
+      { header: 'Accesorio', width: 250 }, { header: 'Cantidad', width: 70, align: 'center' },
+      { header: 'Estado', width: 110 }, { header: 'Observación', width: 85 },
+    ], act.campos.extras.map((extra) => ({
+      Accesorio: extra.nombre,
+      Cantidad: String(extra.cantidad),
+      Estado: RENTAL_ACT_EXTRA_STATE_LABELS[extra.estado],
+      Observación: extra.notas ?? '-',
+    })));
   }
   if (act.campos.observaciones) { pdf.section('Observaciones'); pdf.paragraph(act.campos.observaciones); }
   pdf.section('Estado del acta');
   pdf.paragraph(act.estado === 'confirmada'
-    ? `Confirmada el ${time(act.confirmedAt)} | Revisión ${act.revision}`
+    ? `Confirmada el ${rentalPdfDateTime(act.confirmedAt ?? act.campos.fecha)} | Revisión ${act.revision}`
     : 'Pendiente - Vista previa del borrador. Los datos y las fotografías pueden cambiar.', true);
   const missing = act.expectedPhotoSlots.filter((slot) => !act.fotos.some((photo) => photo.slot === slot));
   if (missing.length) pdf.paragraph(`Fotografías pendientes de carga: ${missing.join(', ')}`);
 };
 
 export const buildRentalActPdf = async (id: number, stage: RentalActStage) => {
-  const act = await getRentalAct(id, stage);
+  const act: RentalActPdfDetail = await getRentalAct(id, stage);
   let snapshot = act.snapshot;
-  if (!snapshot) {
-    const booking = await RentalBooking.findByPk(id);
+  let coverage: ReturnType<typeof rentalActPdfCoverage>;
+  if (act.estado === 'confirmada') {
+    if (!snapshot) throw ApiError.conflict('Falta la copia guardada del acta confirmada.', 'RENTAL_ACT_PDF_SNAPSHOT');
+    coverage = rentalActPdfCoverage(snapshot);
+  } else {
+    const { RentalBooking } = await import('../models/Rental.js');
+    const booking = await RentalBooking.findByPk(id, {
+      attributes: ['id', 'createdAt', 'patente', 'detalle', 'retiroAt', 'devolucionAt', 'cierreDevolucion'],
+    });
     if (!booking) throw ApiError.notFound('No se encontró la reserva.');
-    snapshot = await getRentalActSnapshot(booking);
+    snapshot ??= await getRentalActSnapshot(booking);
+    coverage = booking.detalle;
   }
+  const signature = await getRentalActPdfSignature(act);
+  const signatureState = act.estado !== 'confirmada' ? 'Borrador' : signature ? 'Firmada' : 'Sin firma registrada';
   const branding = await getReportBranding();
-  const pdf = await PDFDocument.create();
-  const regular = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const logo = branding.logoPng ? await pdf.embedJpg(await thumbnail(branding.logoPng)) : null;
-  const title = `Acta de ${stage === 'entrega' ? 'entrega' : 'devolución'}`;
-  pdf.setTitle(`${title} | ${snapshot.codigo}`);
-  pdf.setAuthor(clean(branding.companyName));
-  const layout = new ActDocument(pdf, regular, bold, clean(branding.companyName),
-    clean([branding.rut, branding.address, branding.contact].filter(Boolean).join(' | ')), title,
-    `${snapshot.codigo} | ${act.estado === 'confirmada' ? 'Confirmada' : 'Pendiente'} | Revisión ${act.revision}`, logo);
-  layout.newPage();
-  details(layout, act, snapshot);
+  const title = stage === 'entrega' ? 'Acta de entrega de vehículo' : 'Acta de devolución de vehículo';
+  const emittedAt = signature?.signedAt ?? act.confirmedAt ?? act.campos.fecha ?? new Date();
+  const layout = await ActDocument.create({
+    title,
+    documentCode: snapshot.codigo ?? '',
+    rentalCode: snapshot.codigo ?? '',
+    clientName: snapshot.cliente,
+    emittedAt,
+    state: `${act.estado === 'confirmada' ? 'Confirmada' : 'Pendiente'} | ${signatureState} | Revisión ${act.revision}`,
+    company: clean(branding.companyName),
+    legalName: clean(branding.legalName || branding.companyName),
+    rut: branding.rut,
+    address: clean(branding.address),
+    contact: clean(branding.contact),
+    logo: branding.logoPng,
+    footerNote: title,
+  });
+  details(layout, act, snapshot, coverage);
+  layout.paragraph(`Estado de firma: ${signatureState}`, true);
+  await layout.signature(signature, signature ? rentalPdfDateTime(signature.signedAt) : '', 'Firmante del acta');
   await layout.photos(act);
-  layout.footers();
-  const content = Buffer.from(await pdf.save());
+  const content = Buffer.from(await layout.finalize());
   if (content.length > MAX_RENTAL_ACT_PDF_BYTES) throw ApiError.unprocessable('El acta PDF supera el límite de 2 MiB.');
-  return { filename: `${snapshot.codigo}-acta-${stage}.pdf`, contentType: 'application/pdf', content };
+  return {
+    filename: rentalPdfFileName({
+      code: snapshot.codigo, client: snapshot.cliente, at: emittedAt, suffix: `acta-${stage}`,
+    }),
+    contentType: 'application/pdf',
+    content,
+  };
 };

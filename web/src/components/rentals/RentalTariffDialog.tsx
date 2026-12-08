@@ -1,5 +1,5 @@
 import {
-  findRentalRateCard, RENTAL_FEES, RENTAL_FEE_LABELS, RENTAL_VEHICLE_SIZES, rentalTariffSchema,
+  findRentalRateCard, RENTAL_FEES, RENTAL_FEE_LABELS, RENTAL_VEHICLE_SIZES, rentalRateGroupLabel, rentalTariffSchema,
   rentalVehicleRateAssignmentSchema, resolveRentalTariff,
 } from '@unithor/shared';
 import { useState } from 'react';
@@ -26,7 +26,7 @@ type RateMode = 'propia' | 'auto' | 'fija';
 
 export default function RentalTariffDialog({ vehicle, onClose }: { vehicle: RentalVehicle; onClose: () => void }) {
   const initialMode: RateMode = vehicle.tarifa?.tarifaModo === 'auto' || vehicle.tarifa?.tarifaModo === 'fija'
-    ? vehicle.tarifa.tarifaModo : 'propia';
+    ? vehicle.tarifa.tarifaModo : !vehicle.tarifa && vehicle.categoriaRentacar ? 'auto' : 'propia';
   const [tipoVehiculo, setTipoVehiculo] = useState(vehicle.tarifa?.tipoVehiculo ?? '');
   const [tamano, setTamano] = useState<RentalVehicleSize | ''>(vehicle.tarifa?.tamano ?? '');
   const [mode, setMode] = useState<RateMode>(initialMode);
@@ -48,24 +48,30 @@ export default function RentalTariffDialog({ vehicle, onClose }: { vehicle: Rent
   const configurationQuery = useRentalConfiguration();
   const configuration = configurationQuery.data?.configuration;
   const cards = configuration?.tarifas ?? [];
-  const dynamicConcepts = configuration?.conceptos.filter((concept) => concept.activo && !RENTAL_FEES.some((fee) => fee === concept.id)) ?? [];
-  const matchedCard = findRentalRateCard(cards, { tipoVehiculo: tipoVehiculo.trim(), tamano: tamano || null });
+  const hasInsurances = Boolean(configuration?.seguros.length);
+  const visibleConcepts = configuration?.conceptos.filter((concept) => !hasInsurances || concept.categoria !== 'seguro' && concept.id !== 'seguro') ?? [];
+  const visibleMonetaryFields = monetaryFields.filter(([key]) => !hasInsurances || key !== 'seguro');
+  const dynamicConcepts = visibleConcepts.filter((concept) => concept.activo && !RENTAL_FEES.some((fee) => fee === concept.id));
+  const fleetCategoryName = vehicle.categoriaRentacarNombre ?? configuration?.categorias.find((category) => category.id === vehicle.categoriaRentacar)?.nombre;
+  const effectiveType = tipoVehiculo.trim() || (fleetCategoryName ?? vehicle.categoriaRentacar ?? '').slice(0, 80);
+  const group = { tipoVehiculo: effectiveType, tamano: tamano || null, categoriaRentacar: vehicle.categoriaRentacar };
+  const matchedCard = findRentalRateCard(cards, group);
   const selectedCard = cards.find((card) => card.id === selectedCardId);
   const previewCard = mode === 'fija' ? selectedCard : matchedCard;
   const centralAssignment = (): RentalVehicleRateAssignment => ({
     version: 2,
-    tipoVehiculo: tipoVehiculo.trim(),
+    tipoVehiculo: effectiveType,
     tamano: tamano || null,
     tarifaId: mode === 'fija' ? selectedCardId || null : null,
     precioDiario: precioExcepcion.trim() === '' ? null : Number(precioExcepcion),
     conceptos: Object.fromEntries(Object.entries(conceptExceptions).filter(([, value]) => value !== '').map(([id, value]) => [id, Number(value)])),
     nota: nota.trim(),
   });
-  const previewTariff = configuration && mode !== 'propia' && tipoVehiculo.trim()
+  const previewTariff = configuration && mode !== 'propia' && effectiveType
     && !(mode === 'fija' && !selectedCardId)
-    ? resolveRentalTariff(configuration, centralAssignment())
+    ? resolveRentalTariff(configuration, centralAssignment(), vehicle.categoriaRentacar)
     : null;
-  const showModes = mode !== 'propia' || cards.length > 0;
+  const showModes = mode !== 'propia' || cards.length > 0 || Boolean(vehicle.categoriaRentacar);
   const [error, setError] = useState('');
   const mutation = useRentalMutation(saveRentalTariff);
 
@@ -76,16 +82,21 @@ export default function RentalTariffDialog({ vehicle, onClose }: { vehicle: Rent
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
-    if (!tipoVehiculo.trim()) { setError('Indica el tipo de vehículo.'); return; }
+    if (!effectiveType) { setError('Indica el tipo de vehículo.'); return; }
     if (mode !== 'propia') {
-      if (mode === 'fija' && !selectedCardId) { setError('Selecciona una tarifa central.'); return; }
-      if (selectedCard && !selectedCard.activa) {
+      if (!configuration || configurationQuery.isError || configurationQuery.isFetching) return;
+      if (mode === 'fija' && !selectedCard) { setError('Selecciona una tarifa central.'); return; }
+      if (mode === 'fija' && selectedCard && !selectedCard.activa) {
         setError('La tarifa central seleccionada está inactiva. Actívala o elige otra.');
         return;
       }
+      if (mode === 'fija' && selectedCard?.categoriaRentacar && selectedCard.categoriaRentacar !== vehicle.categoriaRentacar) {
+        setError('La tarifa central no corresponde a la categoría de Flota. Elige otra tarifa.'); return;
+      }
       const parsed = rentalVehicleRateAssignmentSchema.safeParse(centralAssignment());
       if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Revisa la tarifa.'); return; }
-      const card = parsed.data.tarifaId ? cards.find((entry) => entry.id === parsed.data.tarifaId) : findRentalRateCard(cards, parsed.data);
+      const card = parsed.data.tarifaId ? cards.find((entry) => entry.id === parsed.data.tarifaId)
+        : findRentalRateCard(cards, { ...parsed.data, categoriaRentacar: vehicle.categoriaRentacar });
       if (!card && parsed.data.precioDiario === null) {
         setError('No hay una tarifa central para este grupo. Indica una excepción de precio o crea una tarifa.');
         return;
@@ -100,9 +111,13 @@ export default function RentalTariffDialog({ vehicle, onClose }: { vehicle: Rent
       return;
     }
     const data = rentalTariffSchema.safeParse({
-      tipoVehiculo, ...(tamano ? { tamano } : {}), ...Object.fromEntries(monetaryFields.map(([key]) => [key,
+      tipoVehiculo: effectiveType, ...(tamano ? { tamano } : {}), ...Object.fromEntries(monetaryFields.map(([key]) => [key,
         key !== 'precioDiario' && vehicle.tarifa?.conceptos?.[key] !== undefined ? vehicle.tarifa[key] : Number(amounts[key]),
       ])),
+      categoriaRentacar: vehicle.categoriaRentacar, categoriaRentacarNombre: fleetCategoryName,
+      ...(vehicle.tarifa ? { seguroIncluidoId: vehicle.tarifa.seguroIncluidoId, seguroObligatorio: vehicle.tarifa.seguroObligatorio,
+        ...(initialMode === 'propia' ? { tramos: vehicle.tarifa.tramos } : {}),
+      } : {}),
       conceptos: Object.fromEntries(Object.entries(overrides).filter(([, value]) => value !== '').map(([key, value]) => [key, Number(value)])),
     });
     if (!data.success) { setError(data.error.issues[0]?.message ?? 'Revisa la tarifa.'); return; }
@@ -118,7 +133,8 @@ export default function RentalTariffDialog({ vehicle, onClose }: { vehicle: Rent
   return (
     <FormDialog id="rental-tariff" title="Tarifa del vehículo" code={vehicle.patente}
       context={[vehicle.marca, vehicle.modelo].filter(Boolean).join(' ')} headerVariant="brand" className="rental-dialog"
-      submitLabel="Guardar tarifa" dirty={dirty} pending={mutation.isPending} onClose={onClose} onSubmit={submit} scrollBody>
+      submitLabel="Guardar tarifa" dirty={dirty} pending={mutation.isPending} onClose={onClose} onSubmit={submit} scrollBody
+      submitDisabled={mode !== 'propia' && (!configuration || configurationQuery.isError || configurationQuery.isFetching)}>
       <div className="grid gap-3 p-5 text-sm font-semibold text-brand-primaryInk sm:grid-cols-2" onChange={() => setDirty(true)}>
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800 sm:col-span-2">{error}</p>}
         {configurationQuery.isError && <div role="alert" className="rounded-xl bg-red-50 p-3 text-red-800 sm:col-span-2">
@@ -128,12 +144,15 @@ export default function RentalTariffDialog({ vehicle, onClose }: { vehicle: Rent
         {configurationQuery.isPending && <p role="status" className="text-xs font-normal text-brand-muted sm:col-span-2">
           Cargando tarifas centrales…
         </p>}
+        {vehicle.categoriaRentacar && <label className="grid gap-1 sm:col-span-2">Categoría de Flota
+          <input className={`${rentalInput} bg-slate-50`} readOnly value={fleetCategoryName ?? vehicle.categoriaRentacar} />
+        </label>}
         {showModes && <section className="grid gap-2 rounded-xl border border-brand-line bg-brand-pale/40 p-3 sm:col-span-2">
           <label className="grid gap-1">Modo de tarifa
             <select className={rentalInput} aria-label="Modo de tarifa" value={mode}
               onChange={(event) => changeMode(event.target.value as RateMode)}>
               <option value="propia">Precio propio del vehículo</option>
-              <option value="auto">Automática por tipo y tamaño</option>
+              <option value="auto">{vehicle.categoriaRentacar ? 'Heredar tarifa de categoría' : 'Automática por tipo y tamaño'}</option>
               <option value="fija">Tarifa central específica</option>
             </select>
           </label>
@@ -141,18 +160,18 @@ export default function RentalTariffDialog({ vehicle, onClose }: { vehicle: Rent
             <select className={rentalInput} aria-label="Tarifa central" value={selectedCardId}
               onChange={(event) => setSelectedCardId(event.target.value)}>
               <option value="">Selecciona una tarifa</option>
-              {cards.filter((card) => card.activa || card.id === selectedCardId).map((card) => <option key={card.id} value={card.id}>
+              {cards.filter((card) => card.id === selectedCardId || card.activa && (!card.categoriaRentacar || card.categoriaRentacar === vehicle.categoriaRentacar)).map((card) => <option key={card.id} value={card.id}>
                 {card.nombre} · {formatClp(card.precioDiario)} / 24 h{card.activa ? '' : ' · Inactiva'}
               </option>)}
             </select>
           </label>}
           {mode !== 'propia' && previewCard && <p className="text-xs font-normal text-brand-muted">
-            Tarifa aplicada: <strong>{previewCard.nombre}</strong> · {previewCard.tipoVehiculo || 'Cualquier tipo'} · {previewCard.tamano ?? 'Cualquier tamaño'}
+            Tarifa aplicada: <strong>{previewCard.nombre}</strong> · {rentalRateGroupLabel(previewCard, configuration?.categorias)}
             {!previewCard.activa && ' · Inactiva'}
             {previewTariff && <> · {formatClp(previewTariff.precioDiario)} / 24 h</>}
           </p>}
           {mode === 'auto' && !configurationQuery.isPending && !configurationQuery.isError && !matchedCard && <p role="status" className="text-xs font-normal text-amber-900">
-            No hay una tarifa central activa para este tipo y tamaño. Puedes indicar una excepción de precio.
+            No hay una tarifa central activa para {vehicle.categoriaRentacar ? 'esta categoría' : 'este tipo y tamaño'}. Puedes indicar una excepción de precio.
           </p>}
           {mode === 'fija' && !selectedCardId && <p role="status" className="text-xs font-normal text-brand-muted">
             Selecciona la tarifa central que usará este vehículo o vuelve a la asignación automática.
@@ -163,15 +182,15 @@ export default function RentalTariffDialog({ vehicle, onClose }: { vehicle: Rent
               onChange={(event) => setNota(event.target.value)} />
           </label>}
         </section>}
-        <label className="grid gap-1">Tipo de vehículo<input required maxLength={80} className={rentalInput}
+        {!vehicle.categoriaRentacar && <><label className="grid gap-1">Tipo de vehículo<input required maxLength={80} className={rentalInput}
           value={tipoVehiculo} onChange={(event) => setTipoVehiculo(event.target.value)} /></label>
         <label className="grid gap-1">Tamaño<select className={rentalInput} value={tamano}
           onChange={(event) => setTamano(RENTAL_VEHICLE_SIZES.find((size) => size === event.target.value) ?? '')}>
           <option value="">Sin definir</option>
           {RENTAL_VEHICLE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
-        </select></label>
+        </select></label></>}
         {mode === 'propia' ? <>
-          {monetaryFields.map(([name, label]) => (
+          {visibleMonetaryFields.map(([name, label]) => (
             <label key={name} htmlFor={`rental-tariff-${name}`} className="grid gap-1">
               {configuration?.conceptos.find((concept) => concept.id === name)?.nombre ?? label}
               <CurrencyInput id={`rental-tariff-${name}`} className={rentalInput} value={amounts[name] ?? ''}
@@ -214,7 +233,7 @@ export default function RentalTariffDialog({ vehicle, onClose }: { vehicle: Rent
               onChange={(value) => setPrecioExcepcion(value.slice(0, 9))} />
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
-            {configuration?.conceptos.filter((concept) => concept.activo).map((concept) => {
+            {visibleConcepts.filter((concept) => concept.activo).map((concept) => {
               const included = previewTariff?.incluidos?.includes(concept.id) ?? false;
               const inherited = previewTariff?.conceptos?.[concept.id] ?? concept.precio;
               return <label key={concept.id} className="grid gap-1">

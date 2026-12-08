@@ -1,0 +1,101 @@
+/* Píldora de categoría Rent a Car: replica el control de estado operativo. */
+.vehicle-directory-summary .fleet-category-control {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  max-width: 100%;
+}
+
+.vehicle-directory-summary .fleet-category-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border-radius: 999px;
+  background-color: #f1ecfb;
+  color: #533a8c;
+  transition: background-color 0.15s, box-shadow 0.15s;
+}
+
+.vehicle-directory-summary .fleet-category-pill:hover {
+  box-shadow: inset 0 0 0 1px rgb(83 58 140 / 0.18);
+}
+
+.vehicle-directory-summary .fleet-category-pill[data-empty] {
+  background-color: #f4f6f9;
+  color: #6b7a8d;
+}
+
+.vehicle-directory-summary .fleet-category-pill[data-invalid] {
+  box-shadow: inset 0 0 0 1px #c96b5c;
+}
+
+.vehicle-directory-summary .fleet-category-select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 26px;
+  /* `field-sizing: content` ajusta el ancho a la opción elegida; donde no
+     exista, manda el máximo para que la píldora no se estire. */
+  field-sizing: content;
+  max-width: min(13rem, 100%);
+  padding: 3px 24px 3px 24px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.vehicle-directory-summary .fleet-category-select:focus-visible {
+  outline: 2px solid #b0a0dd;
+  outline-offset: 2px;
+}
+
+.vehicle-directory-summary .fleet-category-select:disabled {
+  cursor: not-allowed;
+}
+
+.vehicle-directory-summary .fleet-category-pill:has(.fleet-category-select:disabled) {
+  opacity: 0.7;
+}
+
+.fleet-category-icon {
+  position: absolute;
+  left: 8px;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+
+.fleet-category-chevron,
+.fleet-category-spinner {
+  position: absolute;
+  right: 8px;
+  width: 12px;
+  height: 12px;
+  color: inherit;
+  pointer-events: none;
+}
+
+.fleet-category-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  color: #a33a2a;
+  font-size: 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.fleet-category-error > svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}

@@ -22,6 +22,7 @@ import {
   VEHICLE_IMPORT_COLUMNS,
 } from '../import/import-columns.js';
 import { getRolePermissions, listAllPermissions, listAllRoles } from '../permission.service.js';
+import { listRentalVehicleCategories } from '../rental-category.service.js';
 import { listUsers } from '../user.service.js';
 import { listVehicles } from '../vehicle.service.js';
 import {
@@ -177,6 +178,12 @@ export const buildDirectoryExport: ExportBuilder = async (target, query, actor) 
 
     case 'fleet-vehicles': {
       const parsed = fleetVehicleQuerySchema.parse(exportQuery(query));
+      const categoryFilter = parsed.categoriaRentacar;
+      const categoryFilterName =
+        categoryFilter && categoryFilter !== 'sin_categoria'
+          ? (await listRentalVehicleCategories()).find((category) => category.id === categoryFilter)
+              ?.nombre ?? 'Categoría no disponible'
+          : categoryFilter;
       const includeOwner =
         ['admin', 'desarrollador'].includes(actor.role) &&
         (query.includeOwner === 'true' || query.includeOwner === true);
@@ -191,6 +198,7 @@ export const buildDirectoryExport: ExportBuilder = async (target, query, actor) 
           'codigoInterno',
           'marca',
           'modelo',
+          'categoriaRentacar',
           'estadoOperativo',
           'responsable',
           'propietario',
@@ -221,6 +229,7 @@ export const buildDirectoryExport: ExportBuilder = async (target, query, actor) 
           kilometraje: item.kilometraje,
           combustible: item.combustible,
           transmision: item.transmision,
+          categoriaRentacar: item.categoriaRentacarNombre,
           estadoOperativo: item.estadoOperativo,
           sucursal: item.sucursal,
           responsable: item.responsable,
@@ -232,7 +241,7 @@ export const buildDirectoryExport: ExportBuilder = async (target, query, actor) 
           documentosPorVencer: item.documentSummary.expiringSoon,
           proximoVencimiento: item.documentSummary.nextExpiry?.fechaVencimiento ?? null,
         })),
-        parsed,
+        { ...parsed, categoriaRentacar: categoryFilterName },
       );
     }
 

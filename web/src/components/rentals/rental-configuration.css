@@ -8,7 +8,11 @@
 .rental-config-tabs { display: flex; flex: none; gap: 4px; padding: 12px 18px; border-bottom: 1px solid var(--rental-line); overflow-x: auto; }
 .rental-config-tabs button { flex-shrink: 0; padding: 8px 12px; border-radius: 10px; color: var(--rental-muted); font-weight: 600; }
 .rental-config-tabs button[aria-selected="true"] { background: #eef3fa; color: #1d396a; }
-.rental-config-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 18px; }
+.rental-config-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 18px; }
+/* El panel embebido no crea su propio scroll: scrollea la página. Con
+   `overscroll-behavior: contain` la rueda quedaba atrapada aquí y la página
+   no se desplazaba al pasar el cursor sobre el contenido de la pestaña. */
+.rental-config-inline .rental-config-scroll { overflow: visible; overscroll-behavior: auto; }
 .rental-config-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .rental-config-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .rental-config-button, .rental-config-icon { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; padding: 6px 10px; border: 1px solid #dce4ee; border-radius: 10px; background: white; color: #1d396a; font-size: .76rem; font-weight: 600; text-decoration: none; }
@@ -16,7 +20,7 @@
 .rental-config button svg, .rental-config a svg { width: 15px; height: 15px; flex-shrink: 0; }
 .rental-config button:disabled, .rental-config fieldset:disabled { opacity: .6; }
 .rental-config button:disabled { cursor: not-allowed; }
-.rental-config :is(button, a, input, select):focus-visible { outline: 2px solid #9db7da; outline-offset: 2px; }
+.rental-config :is(button, a, input, select, summary):focus-visible { outline: 2px solid #9db7da; outline-offset: 2px; }
 .rental-config-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
 .rental-config-table-wrap { overflow-x: auto; border: 1px solid var(--rental-line); border-radius: 14px; background: white; }
 .rental-config-table { width: 100%; border-collapse: collapse; text-align: left; }
@@ -41,7 +45,15 @@
 .rental-config-inline { border: 1px solid #e6ecf4; border-radius: 16px; background: white; overflow: hidden; }
 .rental-config-inline > form { display: flex; flex-direction: column; min-height: 0; }
 .rental-config-inline-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-top: 1px solid #e6ecf4; }
+.rental-categories .rental-config-toolbar { margin-bottom: 10px; }
+.rental-categories-table :is(th, td):not(:first-child) { width: 1%; white-space: nowrap; }
+.rental-categories-table td { padding: 7px 10px; }
+.rental-categories-table td .rental-config-actions { flex-wrap: nowrap; }
+.rental-categories-table tr[data-active="false"] { background: #f8fafc; }
 .rental-rate-cards { display: grid; gap: 12px; }
+.rental-rate-cards > .rental-config-toolbar, .rental-insurances > .rental-config-toolbar { margin-bottom: 0; }
+.rental-rate-cards > .rental-config-fields, .rental-insurance-list { display: grid; gap: 12px; }
+.rental-insurances { display: grid; gap: 12px; }
 .rental-rate-card { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--rental-line); border-radius: 14px; background: white; }
 .rental-rate-card[data-active="false"] { background: #f8fafc; }
 .rental-rate-card-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -50,6 +62,15 @@
 .rental-rate-card-title p { margin: 0; color: var(--rental-muted); font-size: .72rem; }
 .rental-rate-card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
 .rental-rate-card-active { align-self: center; height: 36px; }
+.rental-config-price { display: flex; align-items: center; min-height: 36px; padding: 6px 9px; border-radius: 9px; background: #eef3fa; font-variant-numeric: tabular-nums; }
+.rental-rate-tiers > .rental-config-table-wrap, .rental-insurance-categories > .rental-config-table-wrap { margin: 10px 0; }
+.rental-rate-tiers-table td:first-child { min-width: 80px; }
+.rental-rate-tiers-table td :is(input:not([type="checkbox"]), select) { min-width: 80px; }
+.rental-rate-tiers-table :is(th, td):last-child { width: 1%; white-space: nowrap; }
+.rental-insurance-description { grid-column: span 2; }
+.rental-insurance-applicability { max-width: 280px; margin-top: 10px; }
+.rental-insurance-categories-table :is(th, td):nth-child(2) { width: 1%; }
+.rental-insurance-categories-table :is(th, td):last-child { width: 35%; }
 .rental-rate-card-concepts { border-top: 1px solid var(--rental-line); padding-top: 10px; }
 .rental-rate-card-concepts summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; color: #1d396a; font-weight: 600; }
 .rental-rate-card-concepts summary span { color: var(--rental-muted); font-size: .72rem; font-weight: 500; text-align: right; }
@@ -63,6 +84,7 @@
 }
 @media (max-width: 520px) {
   .rental-rate-card-grid, .rental-rate-card-concept { grid-template-columns: minmax(0, 1fr); }
+  .rental-insurance-description { grid-column: auto; }
   .rental-rate-card-concepts summary { align-items: flex-start; flex-direction: column; }
 }
 @media (max-width: 640px) {

@@ -30,7 +30,10 @@ export function useUpdateRentalConfiguration() {
   return useMutation({
     mutationFn: async (input: UpdateRentalConfiguration) =>
       (await api.put<RentalConfigurationRecord>(`${path}/configuration`, updateRentalConfigurationSchema.parse(input))).data,
-    onSuccess: (record) => { client.setQueryData(rentalConfigurationKeys.configuration, record); },
+    onSuccess: (record) => {
+      client.setQueryData(rentalConfigurationKeys.configuration, record);
+      void client.invalidateQueries({ queryKey: ['fleet-vehicles'] });
+    },
   });
 }
 

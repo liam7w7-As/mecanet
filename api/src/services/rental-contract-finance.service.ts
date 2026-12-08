@@ -1,0 +1,207 @@
+import { getRentalDays, RENTAL_NO_SHOW_MS, RENTAL_TIMEZONE } from '@unithor/shared';
+import { Op, Transaction } from 'sequelize';
+
+import { getRentalContractState } from './rental-contract-lifecycle.service.js';
+import { assertAvailability, serializeRentalBooking } from './rental.service.js';
+import { getCivilDayRange } from './workshop-personnel.service.js';
+import { sequelize } from '../config/database.js';
+import { FleetVehicle } from '../models/FleetVehicle.js';
+import { RentalBooking } from '../models/Rental.js';
+import { RentalContract } from '../models/RentalContract.js';
+import { RentalContractChargeEntry, RentalContractEvent, RentalContractPaymentEntry } from '../models/RentalContractFinance.js';
+import { ApiError } from '../utils/ApiError.js';
+
+import type {
+  RentalContractBalance, RentalContractChargeInput, RentalContractDirectoryQuery,
+  RentalContractExtensionInput, RentalContractPaymentInput,
+} from '@unithor/shared';
+import type { WhereOptions } from 'sequelize';
+
+const MAX_TOTAL = 999_999_999;
+const assertAmount = (amount: number): number => {
+  if (!Number.isSafeInteger(amount) || amount < 0 || amount > MAX_TOTAL)
+    throw ApiError.unprocessable('El importe del contrato supera el máximo permitido.');
+  return amount;
+};
+const assertBalance = (amount: number): number => {
+  if (!Number.isSafeInteger(amount) || amount < 0) throw ApiError.unprocessable('Revisa los importes del contrato.');
+  return amount;
+};
+
+/** Retained card guarantees never pay the rental and never become rental revenue. */
+export async function getRentalContractBalance(
+  booking: RentalBooking, _contract: RentalContract | null, transaction?: Transaction,
+): Promise<RentalContractBalance> {
+  const payments = await RentalContractPaymentEntry.findAll({ where: { reservationId: booking.id }, order: [['id', 'ASC']], transaction });
+  const charges = await RentalContractChargeEntry.findAll({ where: { reservationId: booking.id }, order: [['id', 'ASC']], transaction });
+  const depositoAplicado = booking.depositoConfirmadoAt ? booking.deposito?.monto ?? 0 : 0;
+  const noShow = Boolean(booking.noShowAt || booking.depositoPerdidoAt || (!booking.canceladoAt && !booking.entregadoAt
+    && booking.depositoConfirmadoAt && Date.now() >= booking.retiroAt.getTime() + RENTAL_NO_SHOW_MS));
+  const cancelledBeforeDelivery = Boolean(booking.canceladoAt && !booking.entregadoAt);
+  const recargo = booking.cierreDevolucion?.recargo ?? 0;
+  const exonerado = booking.cierreDevolucion?.exoneracion?.monto ?? 0;
+  const total = assertBalance(noShow ? depositoAplicado : cancelledBeforeDelivery ? 0 : booking.detalle.total + recargo - exonerado + charges.reduce((sum, entry) => sum + entry.monto, 0));
+  const pagado = depositoAplicado + payments.reduce((sum, entry) => sum + entry.monto, 0);
+  return {
+    total, pagado, saldo: Math.max(0, total - pagado), depositoAplicado, aFavor: Math.max(0, pagado - total),
+    pagos: payments.map((entry) => ({ id: entry.id, monto: entry.monto, metodo: entry.metodo, referencia: entry.referencia, createdAt: entry.createdAt.toISOString() })),
+    cargos: charges.map((entry) => ({ id: entry.id, nombre: entry.nombre, monto: entry.monto, createdAt: entry.createdAt.toISOString() })),
+  };
+}
+
+async function mutateContract<T>(id: number, action: (booking: RentalBooking, contract: RentalContract, transaction: Transaction) => Promise<T>): Promise<T> {
+  const initial = await RentalBooking.findByPk(id, { attributes: ['id', 'fleetVehicleId'] });
+  if (!initial) throw ApiError.notFound('No se encontró el contrato.');
+  return sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED }, async (transaction) => {
+    await FleetVehicle.findByPk(initial.fleetVehicleId, { transaction, lock: transaction.LOCK.UPDATE });
+    const booking = await RentalBooking.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+    const contract = await RentalContract.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!booking || !contract) throw ApiError.notFound('Guarda primero el contrato.');
+    return action(booking, contract, transaction);
+  });
+}
+
+function assertOperational(booking: RentalBooking, contract: RentalContract): void {
+  if (!contract.signedAt || !['activo', 'devuelto_por_cobrar'].includes(getRentalContractState(booking, contract)))
+    throw ApiError.conflict('Esta acción requiere un contrato firmado y abierto.');
+}
+
+const result = async (id: number) => (await import('./rental-contract.service.js')).getRentalContract(id, true);
+
+export async function recordRentalContractPayment(id: number, input: RentalContractPaymentInput, actor: number) {
+  await mutateContract(id, async (booking, contract, transaction) => {
+    const old = await RentalContractPaymentEntry.findOne({ where: { requestId: input.requestId }, transaction });
+    if (old) {
+      if (old.reservationId !== id || old.actorId !== actor || old.monto !== input.monto || old.metodo !== input.metodo || old.referencia !== input.referencia)
+        throw ApiError.conflict('La solicitud de pago ya se utilizó.');
+      return;
+    }
+    assertOperational(booking, contract);
+    if (!booking.devueltoAt) throw ApiError.conflict('Registra primero la devolución firmada para cobrar el saldo.');
+    const balance = await getRentalContractBalance(booking, contract, transaction);
+    if (input.monto > balance.saldo) throw ApiError.unprocessable('El pago supera el saldo pendiente del contrato.');
+    await RentalContractPaymentEntry.create({ ...input, reservationId: id, actorId: actor }, { transaction });
+    await contract.update({ revision: contract.revision + 1, updatedBy: actor }, { transaction });
+    await RentalContractEvent.create({ reservationId: id, actorId: actor, kind: 'pago_registrado', detail: { monto: input.monto, metodo: input.metodo, referencia: input.referencia } }, { transaction });
+  });
+  return result(id);
+}
+
+export async function recordRentalContractCharge(id: number, input: RentalContractChargeInput, actor: number) {
+  await mutateContract(id, async (booking, contract, transaction) => {
+    const old = await RentalContractChargeEntry.findOne({ where: { requestId: input.requestId }, transaction });
+    if (old) {
+      if (old.reservationId !== id || old.actorId !== actor || old.monto !== input.monto || old.nombre !== input.nombre)
+        throw ApiError.conflict('La solicitud de cargo ya se utilizó.');
+      return;
+    }
+    assertOperational(booking, contract);
+    const balance = await getRentalContractBalance(booking, contract, transaction);
+    assertAmount(balance.total + input.monto);
+    await RentalContractChargeEntry.create({ ...input, reservationId: id, actorId: actor }, { transaction });
+    await contract.update({ revision: contract.revision + 1, updatedBy: actor }, { transaction });
+    await RentalContractEvent.create({ reservationId: id, actorId: actor, kind: 'cargo_registrado', detail: { nombre: input.nombre, monto: input.monto } }, { transaction });
+  });
+  return result(id);
+}
+
+export async function extendRentalContract(id: number, input: RentalContractExtensionInput, actor: number) {
+  await mutateContract(id, async (booking, contract, transaction) => {
+    const old = await RentalContractEvent.findOne({ where: { requestId: input.requestId }, transaction });
+    if (old) {
+      if (old.reservationId !== id || old.kind !== 'extension' || old.actorId !== actor || old.detail.devolucionAt !== input.devolucionAt)
+        throw ApiError.conflict('La solicitud de extensión ya se utilizó.');
+      return;
+    }
+    assertOperational(booking, contract);
+    const until = new Date(input.devolucionAt);
+    if (booking.devueltoAt || until <= booking.devolucionAt || until <= new Date())
+      throw ApiError.conflict('Selecciona una devolución posterior para extender un arriendo abierto.');
+    await assertAvailability(booking.fleetVehicleId, booking.retiroAt, until, new Date(), transaction, id);
+    // Extensions retain the signed unit prices. Later configuration changes cannot rewrite this contract.
+    const detail = structuredClone(booking.detalle);
+    const previousUntil = booking.devolucionAt.toISOString();
+    detail.dias = getRentalDays(booking.retiroAt, until);
+    let feeDelta = 0;
+    for (const line of detail.cargosDetalle ?? []) {
+      const oldTotal = line.total;
+      line.total = line.incluido ? 0 : line.precioUnitario * (line.cobro === 'diario' ? detail.dias : 1) * line.cantidad;
+      detail.cargos[line.conceptoId as keyof typeof detail.cargos] = line.total;
+      feeDelta += line.total - oldTotal;
+    }
+    if (detail.seguro?.cobro === 'diario') {
+      const insuranceTotal = detail.seguro.incluido ? 0 : detail.seguro.precioUnitario * detail.dias;
+      if (!detail.cargosDetalle?.some((line) => line.conceptoId === 'seguro')) feeDelta += insuranceTotal - detail.seguro.total;
+      detail.seguro.total = insuranceTotal;
+      detail.cargos.seguro = insuranceTotal;
+    }
+    for (const line of detail.adicionales ?? []) {
+      const oldTotal = line.total;
+      line.total = line.incluido ? 0 : line.precioUnitario * line.cantidad * (line.cobro === 'diario' ? detail.dias : 1);
+      feeDelta += line.total - oldTotal;
+    }
+    detail.total = assertAmount(booking.detalle.total + (detail.dias - booking.detalle.dias) * detail.precioDiario + feeDelta);
+    const balance = await getRentalContractBalance(booking, contract, transaction);
+    assertBalance(balance.total - booking.detalle.total + detail.total);
+    await booking.update({ devolucionAt: until, detalle: detail }, { transaction });
+    await contract.update({ revision: contract.revision + 1, updatedBy: actor }, { transaction });
+    await RentalContractEvent.create({ reservationId: id, requestId: input.requestId, actorId: actor, kind: 'extension', detail: { devolucionAnterior: previousUntil, devolucionAt: input.devolucionAt, motivo: input.motivo, total: detail.total } }, { transaction });
+  });
+  return result(id);
+}
+
+export async function waiveRentalCompanyDelay(id: number, motivo: string, actor: number) {
+  await mutateContract(id, async (booking, contract, transaction) => {
+    assertOperational(booking, contract);
+    const closure = booking.cierreDevolucion;
+    if (!booking.devueltoAt || !closure || closure.recargo <= 0)
+      throw ApiError.conflict('El contrato no tiene un recargo por atraso para exonerar.');
+    if (closure.exoneracion) throw ApiError.conflict('El recargo ya tiene una exoneración registrada.');
+    const balance = await getRentalContractBalance(booking, contract, transaction);
+    if (balance.pagado > balance.total - closure.recargo)
+      throw ApiError.conflict('El recargo ya se cobró. Revisa el pago antes de exonerarlo.');
+    const exoneracion = { monto: closure.recargo, motivo, autorizadoPor: actor, autorizadoAt: new Date().toISOString() };
+    await booking.update({ cierreDevolucion: { ...closure, exoneracion } }, { transaction });
+    await contract.update({ revision: contract.revision + 1, updatedBy: actor }, { transaction });
+    await RentalContractEvent.create({ reservationId: id, actorId: actor, kind: 'exoneracion_atraso_empresa', detail: exoneracion }, { transaction });
+  });
+  return result(id);
+}
+
+export async function finalizeRentalContract(id: number, revision: number, actor: number) {
+  await mutateContract(id, async (booking, contract, transaction) => {
+    if (getRentalContractState(booking, contract) === 'finalizado') return;
+    if (contract.revision !== revision) throw ApiError.conflict('El contrato cambió. Actualízalo antes de finalizar.');
+    assertOperational(booking, contract);
+    if (!booking.devueltoAt) throw ApiError.conflict('Registra primero la devolución firmada.');
+    const { assertRentalActSigned } = await import('./rental-act.service.js');
+    await assertRentalActSigned(id, 'devolucion', transaction);
+    if ((await getRentalContractBalance(booking, contract, transaction)).saldo > 0)
+      throw ApiError.conflict('Cobra todo el saldo antes de finalizar el contrato.');
+    if (contract.garantiaEstado !== 'liberada') throw ApiError.conflict('Devuelve la garantía antes de finalizar el contrato.');
+    await contract.update({ estado: 'finalizado', revision: contract.revision + 1, updatedBy: actor }, { transaction });
+    await RentalContractEvent.create({ reservationId: id, actorId: actor, kind: 'contrato_finalizado', detail: { revision: contract.revision } }, { transaction });
+  });
+  return result(id);
+}
+
+export async function listRentalContracts(query: RentalContractDirectoryQuery) {
+  if (query.fechaDesde && query.fechaHasta && query.fechaDesde > query.fechaHasta)
+    throw ApiError.badRequest('La fecha final debe ser igual o posterior a la inicial.');
+  const where: WhereOptions<RentalBooking> = { [Op.and]: [
+    { id: { [Op.in]: sequelize.literal('(SELECT reservation_id FROM rental_contracts)') } },
+    ...(query.fechaDesde || query.fechaHasta ? [{ createdAt: {
+      ...(query.fechaDesde && { [Op.gte]: getCivilDayRange(query.fechaDesde, RENTAL_TIMEZONE).start }),
+      ...(query.fechaHasta && { [Op.lt]: getCivilDayRange(query.fechaHasta, RENTAL_TIMEZONE).end }),
+    } }] : []),
+    ...(query.categoriaRentacar === 'sin_categoria'
+      ? [sequelize.literal("COALESCE(JSON_UNQUOTE(JSON_EXTRACT(detalle, '$.categoriaRentacar')), '') IN ('', 'null')")]
+      : query.categoriaRentacar ? [sequelize.where(sequelize.literal("JSON_UNQUOTE(JSON_EXTRACT(detalle, '$.categoriaRentacar'))"), query.categoriaRentacar)] : []),
+  ] };
+  const { count, rows } = await RentalBooking.findAndCountAll({ where, limit: 20, offset: (query.page - 1) * 20, order: [['id', 'DESC']] });
+  const contracts = rows.length ? await RentalContract.findAll({ where: { reservationId: { [Op.in]: rows.map((row) => row.id) } } }) : [];
+  return { items: rows.map((row) => {
+    const contract = contracts.find((entry) => entry.reservationId === row.id) ?? null;
+    return { ...serializeRentalBooking(row), contratoEstado: getRentalContractState(row, contract), contratoRevision: contract?.revision ?? 0 };
+  }), total: count, page: query.page, pageSize: 20 };
+}

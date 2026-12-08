@@ -33,6 +33,7 @@ const FILTER_LABELS: Record<string, string> = {
   assignedMechanicId: 'Mecánico ID',
   asesorId: 'Asesor ID',
   vencimiento: 'Vencimiento',
+  categoriaRentacar: 'Categoría Rent a Car',
   metodo: 'Método',
   quotationId: 'Cotización ID',
   archiveStatus: 'Archivo', workOrderLinked: 'Vinculada a OT', proveedorId: 'Proveedor ID', soloIncompletos: 'Solo incompletos',
@@ -79,6 +80,7 @@ const cellText = (value: ExportValue, column?: ExportColumn): string => {
 
 const filterValue = (key: string, value: ExportValue): string => {
   if (typeof value !== 'string') return cellText(value);
+  if (key === 'categoriaRentacar' && value === 'sin_categoria') return 'Sin categoría';
   if (key === 'origen' && (value === 'dp' || value === 'general')) return value === 'dp' ? 'D&P' : 'General';
   if (['fecha', 'fechaDesde', 'fechaHasta'].includes(key)) return dateText(value);
   if (!['archiveStatus', 'estado', 'estadoPago', 'tipo', 'vencimiento', 'metodo', 'formaPago', 'tipoDocumento'].includes(key)) return value;

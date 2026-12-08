@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { rentalSignatureInputSchema } from './rental-contract.schema.js';
+
 const text = (max: number) => z.string().trim().max(max);
 export const RENTAL_ACT_STAGES = ['entrega', 'devolucion'] as const;
 export type RentalActStage = typeof RENTAL_ACT_STAGES[number];
@@ -25,6 +27,8 @@ export const rentalActWriteSchema = z.object({
     .refine((slots) => new Set(slots).size === slots.length, 'No repitas las fotografías'),
 }).strict();
 export const rentalActConfirmSchema = z.object({ revision: z.number().int().nonnegative() }).strict();
+export const rentalActSignatureSchema = rentalSignatureInputSchema;
+export type RentalActSignatureInput = z.infer<typeof rentalActSignatureSchema>;
 export type RentalActExtra = z.infer<typeof rentalActExtraSchema>;
 export type RentalActFields = z.infer<typeof rentalActFieldsSchema>;
 export type RentalActWrite = z.infer<typeof rentalActWriteSchema>;
@@ -39,5 +43,6 @@ export interface RentalActDetail {
   reservationId: number; stage: RentalActStage; revision: number; estado: 'pendiente' | 'confirmada';
   campos: RentalActFields; expectedPhotoSlots: number[]; fotos: RentalActPhoto[];
   snapshot: RentalActSnapshot | null; confirmedAt: string | null; confirmedBy: number | null;
+  firma?: { signedAt: string; nombre: string; sha256: string; url?: string };
   maxPhotos: number; maxFileSizeMb: number;
 }

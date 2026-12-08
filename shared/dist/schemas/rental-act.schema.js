@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { rentalSignatureInputSchema } from './rental-contract.schema.js';
 const text = (max) => z.string().trim().max(max);
 export const RENTAL_ACT_STAGES = ['entrega', 'devolucion'];
 export const RENTAL_ACT_EXTRA_STATES = ['entregado', 'devuelto', 'faltante', 'observado'];
@@ -23,3 +24,4 @@ export const rentalActWriteSchema = z.object({
         .refine((slots) => new Set(slots).size === slots.length, 'No repitas las fotografías'),
 }).strict();
 export const rentalActConfirmSchema = z.object({ revision: z.number().int().nonnegative() }).strict();
+export const rentalActSignatureSchema = rentalSignatureInputSchema;

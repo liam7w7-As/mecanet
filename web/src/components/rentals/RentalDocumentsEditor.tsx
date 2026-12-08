@@ -1,7 +1,8 @@
-import { isPrivateRentalDocument, RENTAL_DOCUMENT_LABELS, RENTAL_DOCUMENT_TYPES } from '@unithor/shared';
+import { isPrivateRentalDocument, RENTAL_DOCUMENT_LABELS } from '@unithor/shared';
 import { Camera, Eye, FilePlus2, LoaderCircle, Paperclip, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import RentalCardCapture from './RentalCardCapture';
 import { rentalContractPdfUrl, rentalDocumentUrl } from '../../hooks/useRentalContracts';
 import { formatBytes, INSPECTION_PHOTO_ACCEPT } from '../../lib/inspection-photos';
 
@@ -9,8 +10,11 @@ import type { RentalContractDetail, RentalDocumentType } from '@unithor/shared';
 import type { ChangeEvent } from 'react';
 
 const button = 'inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-brand-line px-3 py-1.5 text-xs font-semibold text-brand-primaryInk hover:bg-brand-pale disabled:opacity-50';
-const sharedTypes = RENTAL_DOCUMENT_TYPES.slice(4);
-const identityTypes = RENTAL_DOCUMENT_TYPES.slice(0, 4);
+const publicTypes = ['manual', 'siniestro', 'advertencias'] as const satisfies readonly RentalDocumentType[];
+const privateTypes = [
+  'contrato_firmado', 'ci_frente', 'ci_reverso', 'licencia_frente', 'licencia_reverso',
+  'tarjeta_credito', 'garantia_voucher',
+] as const satisfies readonly RentalDocumentType[];
 
 function FilePicker({ type, existing, file, disabled, onPick }: {
   type: RentalDocumentType; existing: boolean; file?: File; disabled: boolean; onPick: (file: File) => void;
@@ -20,13 +24,13 @@ function FilePicker({ type, existing, file, disabled, onPick }: {
   const onChange = (event: ChangeEvent<HTMLInputElement>) => {
     const selected = event.target.files?.[0];
     event.target.value = '';
-    if (selected) onPick(selected);
+    if (selected && !disabled) onPick(selected);
   };
   return (
     <>
-      <input ref={camera} type="file" hidden accept={INSPECTION_PHOTO_ACCEPT} capture="environment"
+      <input ref={camera} type="file" hidden disabled={disabled} accept={INSPECTION_PHOTO_ACCEPT} capture="environment"
         aria-label={`Cámara · ${RENTAL_DOCUMENT_LABELS[type]}`} onChange={onChange} />
-      <input ref={gallery} type="file" hidden accept={`application/pdf,${INSPECTION_PHOTO_ACCEPT}`}
+      <input ref={gallery} type="file" hidden disabled={disabled} accept={`application/pdf,${INSPECTION_PHOTO_ACCEPT}`}
         aria-label={`Archivo · ${RENTAL_DOCUMENT_LABELS[type]}`} onChange={onChange} />
       <button type="button" className={button} disabled={disabled} onClick={() => camera.current?.click()}>
         <Camera className="h-4 w-4" aria-hidden="true" /> Tomar foto
@@ -59,8 +63,8 @@ export default function RentalDocumentsEditor({ detail, canEdit, canExport, pend
   onUpload: (type: RentalDocumentType) => void;
 }) {
   const sections = [
-    { title: 'Documentos del arriendo', types: sharedTypes },
-    ...(canEdit ? [{ title: 'Identificación del arrendatario', types: identityTypes }] : []),
+    { title: 'Documentos del arriendo', types: publicTypes },
+    ...(canEdit ? [{ title: 'Documentos privados del arrendatario', types: privateTypes }] : []),
   ];
   return (
     <div className="grid gap-4">
@@ -84,18 +88,22 @@ export default function RentalDocumentsEditor({ detail, canEdit, canExport, pend
                       <p className="text-sm font-semibold text-brand-primaryInk">{RENTAL_DOCUMENT_LABELS[type]}</p>
                       <p className="text-xs text-brand-muted">{saved ? formatBytes(saved.sizeBytes) : 'Sin adjunto'}</p>
                     </div>
-                    {saved && <a className={button} href={rentalDocumentUrl(detail.reserva.id, type)}
+                    {saved && (canEdit || !isPrivateRentalDocument(type)) && <a className={button} href={rentalDocumentUrl(detail.reserva.id, type)}
                       target="_blank" rel="noopener noreferrer" aria-label={`Ver ${RENTAL_DOCUMENT_LABELS[type]}`}>
                       <Eye className="h-4 w-4" aria-hidden="true" /> Ver
                     </a>}
                   </div>
-                  {canEdit && (
+                  {canEdit && (type === 'tarjeta_credito' ? (
+                    <RentalCardCapture key={detail.reserva.id} maxFileSizeMb={detail.maxFileSizeMb} disabled={pending !== null}
+                      onStart={() => onClear('tarjeta_credito')}
+                      onPick={(next) => onPick('tarjeta_credito', next)} />
+                  ) : (
                     <div className="flex flex-wrap gap-1.5">
                       <FilePicker type={type} existing={Boolean(saved)} file={file} disabled={pending !== null}
                         onPick={(next) => onPick(type, next)} />
                     </div>
-                  )}
-                  {file && <div className="grid gap-2 rounded-lg bg-brand-pale p-2">
+                  ))}
+                  {canEdit && file && <div className="grid gap-2 rounded-lg bg-brand-pale p-2">
                     <Preview key={file.name + file.lastModified} file={file} />
                     <span className="truncate text-xs text-brand-primaryInk">{file.name}</span>
                     <div className="flex flex-wrap gap-2">

@@ -51,6 +51,9 @@ import { up as ensureRentalReturns } from '../database/migrations/079-rental-ret
 import { up as ensureRentalConfiguration } from '../database/migrations/080-rental-configuration.js';
 import { up as ensureRentalQuotations } from '../database/migrations/081-rental-quotations.js';
 import { up as ensureRentalActs } from '../database/migrations/082-rental-acts.js';
+import { up as ensureRentalCategories } from '../database/migrations/083-fleet-rental-categories.js';
+import { up as ensureRentalCategoryPricing } from '../database/migrations/084-rental-category-pricing.js';
+import { up as ensureRentalContractLifecycle } from '../database/migrations/085-rental-contract-lifecycle.js';
 
 /**
  * Vacia las tablas transaccionales antes de cada archivo de test.
@@ -91,6 +94,9 @@ const TRANSIENT = [
   'fleet_document_versions',
   'fleet_documents',
   'rental_documents',
+  'rental_contract_events',
+  'rental_contract_payments',
+  'rental_contract_charges',
   'rental_act_photos',
   'rental_acts',
   'rental_resources',
@@ -164,6 +170,9 @@ beforeAll(async () => {
   await ensureRentalContracts(sequelize.getQueryInterface());
   await ensureRentalReturns(sequelize.getQueryInterface());
   await ensureRentalConfiguration(sequelize.getQueryInterface());
+  await ensureRentalCategories(sequelize.getQueryInterface());
+  await ensureRentalCategoryPricing(sequelize.getQueryInterface());
+  await ensureRentalContractLifecycle(sequelize.getQueryInterface());
   await sequelize.query(
     'UPDATE rental_configurations SET revision = 1, configuration = :configuration, updated_by = NULL, updated_at = NOW() WHERE id = 1',
     { replacements: { configuration: JSON.stringify(createDefaultRentalConfiguration()) } },

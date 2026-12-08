@@ -28,6 +28,9 @@ import { up as ensureRentalReservations } from './migrations/077-rental-reservat
 import { up as ensureRentalConfiguration } from './migrations/080-rental-configuration.js';
 import { up as ensureRentalQuotations } from './migrations/081-rental-quotations.js';
 import { up as ensureRentalActs } from './migrations/082-rental-acts.js';
+import { up as ensureRentalCategories } from './migrations/083-fleet-rental-categories.js';
+import { up as ensureRentalCategoryPricing } from './migrations/084-rental-category-pricing.js';
+import { up as ensureRentalContractLifecycle } from './migrations/085-rental-contract-lifecycle.js';
 import { sequelize } from '../config/database.js';
 import { env } from '../config/env.js';
 import { CatalogItem } from '../models/CatalogItem.js';
@@ -203,6 +206,8 @@ async function ensureSchemaUpToDate(): Promise<void> {
   await ensureQuotationPhotos(qi);
   await ensureQuotationOrigin(qi);
   await ensureRentalConfiguration(qi);
+  await ensureRentalCategories(qi);
+  await ensureRentalCategoryPricing(qi);
   try {
     const woCols = await qi.describeTable('work_orders');
     if (!woCols.vehicle_owner_client_id) {
@@ -338,6 +343,7 @@ export async function ensureDatabaseBootstrapped(): Promise<void> {
     await ensureRentalReservations(sequelize.getQueryInterface());
     await ensureRentalQuotations(sequelize.getQueryInterface());
     await ensureRentalActs(sequelize.getQueryInterface());
+    await ensureRentalContractLifecycle(sequelize.getQueryInterface());
 
     // 4. Usuario Administrador Inicial
     const userCount = await User.count();

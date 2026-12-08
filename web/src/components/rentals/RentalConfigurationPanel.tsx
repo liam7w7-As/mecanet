@@ -2,6 +2,8 @@ import { RENTAL_FEES, RENTAL_FEE_LABELS, rentalConfigurationSchema } from '@unit
 import { ArrowDown, ArrowUp, Plus, RotateCcw, Settings2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import RentalCategoriesEditor from './RentalCategoriesEditor';
+import RentalInsuranceEditor from './RentalInsuranceEditor';
 import RentalRateCardsEditor from './RentalRateCardsEditor';
 import RentalResourceLibrary from './RentalResourceLibrary';
 import { useRentalConfiguration, useUpdateRentalConfiguration } from '../../hooks/useRentalConfiguration';
@@ -20,7 +22,8 @@ import './rental-dialog.css';
 
 export interface RentalConfigurationPanelProps { onClose?: () => void }
 const tabs = [
-  ['conceptos', 'Conceptos y extras'], ['tarifas', 'Tarifas centrales'], ['lugares', 'Lugares'], ['documentos', 'Documentos'],
+  ['categorias', 'Categorías'],
+  ['conceptos', 'Conceptos y extras'], ['tarifas', 'Tarifas'], ['seguros', 'Seguros'], ['lugares', 'Lugares'], ['documentos', 'Documentos'],
 ] as const;
 type Tab = typeof tabs[number][0];
 
@@ -30,7 +33,7 @@ export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelPr
   const canEdit = Boolean(canRead && actor && hasUserPermission(actor, 'rent_a_car', 'update'));
   const query = useRentalConfiguration(canRead);
   const save = useUpdateRentalConfiguration();
-  const [tab, setTab] = useState<Tab>('conceptos');
+  const [tab, setTab] = useState<Tab>('categorias');
   const [draft, setDraft] = useState<RentalConfigurationRecord | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [confirmReload, setConfirmReload] = useState(false);
@@ -38,6 +41,7 @@ export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelPr
   const [message, setMessage] = useState('');
   const submitting = useRef(false);
   const record = draft ?? query.data;
+  const hasInsuranceCatalog = Boolean(record?.configuration.seguros?.length);
   const conflict = isApiConflict(save.error);
   const busy = save.isPending || reloading;
   useEffect(() => {
@@ -110,7 +114,11 @@ export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelPr
               {query.isPending ? <p role="status">Cargando configuración…</p> : <div role="alert" className="rental-config-alert">
                 <p>{getApiErrorMessage(query.error, 'No se pudo cargar la configuración.')}</p>
                 <button type="button" className="rental-config-button" onClick={() => void query.refetch()}>Reintentar</button></div>}
-            </div> : tab === 'tarifas' ? <RentalRateCardsEditor configuration={record.configuration}
+            </div> : tab === 'categorias' ? <RentalCategoriesEditor configuration={record.configuration}
+              edit={edit} disabled={!canEdit || busy} onDiscard={draft ? () => setConfirmReload(true) : undefined} />
+              : tab === 'tarifas' ? <RentalRateCardsEditor configuration={record.configuration}
+              edit={edit} disabled={!canEdit || busy} onDiscard={draft ? () => setConfirmReload(true) : undefined} />
+              : tab === 'seguros' ? <RentalInsuranceEditor configuration={record.configuration}
               edit={edit} disabled={!canEdit || busy} onDiscard={draft ? () => setConfirmReload(true) : undefined} /> : <>
               <div className="rental-config-toolbar"><h3>{tab === 'conceptos' ? 'Conceptos y extras' : 'Lugares'}</h3>
                 {canEdit && <div className="rental-config-actions"><button type="button" className="rental-config-button" disabled={!draft || busy}
@@ -127,13 +135,13 @@ export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelPr
                   <th>Nombre</th>{tab === 'conceptos' ? <><th>Categoría</th><th>Cobro</th><th>Precio</th></> : <><th>Entrega</th><th>Devolución</th></>}
                   <th>Activo</th><th>Orden</th>
                 </tr></thead><tbody>
-                  {tab === 'conceptos' ? record.configuration.conceptos.map((concept, index) => <tr key={concept.id}>
+                  {tab === 'conceptos' ? record.configuration.conceptos.map((concept, index) => hasInsuranceCatalog && concept.categoria === 'seguro' ? null : <tr key={concept.id}>
                     <td><input aria-label={`Nombre del concepto ${index + 1}`} maxLength={100} value={concept.nombre}
                       onChange={(event) => edit((configuration) => { configuration.conceptos[index].nombre = event.target.value; })} /></td>
                     <td><select aria-label={`Categoría de ${concept.nombre || 'nuevo concepto'}`} value={concept.categoria}
                       disabled={RENTAL_FEES.some((id) => id === concept.id)}
                       onChange={(event) => edit((configuration) => { configuration.conceptos[index].categoria = event.target.value as typeof concept.categoria; })}>
-                      {RENTAL_FEES.map((fee) => <option key={fee} value={fee}>{RENTAL_FEE_LABELS[fee]}</option>)}
+                      {RENTAL_FEES.filter((fee) => !hasInsuranceCatalog || fee !== 'seguro').map((fee) => <option key={fee} value={fee}>{RENTAL_FEE_LABELS[fee]}</option>)}
                     </select></td>
                     <td><select aria-label={`Cobro de ${concept.nombre || 'nuevo concepto'}`} value={concept.cobro}
                       onChange={(event) => edit((configuration) => { configuration.conceptos[index].cobro = event.target.value as typeof concept.cobro; })}>

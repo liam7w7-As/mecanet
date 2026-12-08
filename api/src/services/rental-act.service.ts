@@ -1,9 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
-import { rentalActWriteSchema, toRentalLocalTime } from '@unithor/shared';
+import { RENTAL_NO_SHOW_MS, rentalActSignatureSchema, rentalActWriteSchema, toRentalLocalTime } from '@unithor/shared';
 import sharp from 'sharp';
 
 import { readStoredFile, removeStoredFile, storeFile } from './file-storage.service.js';
+import { hashRentalSignedSnapshot, prepareRentalSignature } from './rental-signature.service.js';
 import { sequelize } from '../config/database.js';
 import { env } from '../config/env.js';
 import { RentalBooking } from '../models/Rental.js';
@@ -11,7 +12,7 @@ import { RentalAct, RentalActPhoto } from '../models/RentalAct.js';
 import { RentalContract } from '../models/RentalContract.js';
 import { ApiError } from '../utils/ApiError.js';
 
-import type { RentalActDetail, RentalActExtra, RentalActFields, RentalActSnapshot, RentalActStage, RentalActWrite } from '@unithor/shared';
+import type { RentalActDetail, RentalActExtra, RentalActFields, RentalActSignatureInput, RentalActSnapshot, RentalActStage, RentalActWrite } from '@unithor/shared';
 import type { Transaction } from 'sequelize';
 
 const actWhere = (reservationId: number, stage: RentalActStage) => ({ reservationId, stage });
@@ -76,19 +77,44 @@ export const getRentalActSnapshot = async (booking: RentalBooking, transaction?:
   };
 };
 
+const signatureBinding = async (booking: RentalBooking, act: RentalAct, transaction: Transaction, photos?: RentalActPhoto[]): Promise<string> => {
+  const snapshot = act.estado === 'confirmada' ? act.snapshot : await getRentalActSnapshot(booking, transaction);
+  if (!snapshot) throw ApiError.conflict('Falta el snapshot del acta firmada.', 'RENTAL_ACT_SIGNATURE_INVALID');
+  const { recargo: _recargo, totalFinal: _totalFinal, ...header } = snapshot;
+  return hashRentalSignedSnapshot({
+    reservationId: booking.id, stage: act.stage, header, campos: act.campos,
+    expectedPhotoSlots: [...act.expectedPhotoSlots].sort((a, b) => a - b),
+    fotos: (photos ?? await photosFor(booking.id, act.stage, transaction)).map(({ slot, revision, storageKey, mimeType, sizeBytes }) =>
+      ({ slot, revision, storageKey, mimeType, sizeBytes })),
+  });
+};
+const signaturePrefix = (act: RentalAct, binding: string) =>
+  `rental-acts/${act.reservationId}/${act.stage}/signatures/${act.revision}/${binding}/`;
+const matchesSignatureBinding = async (booking: RentalBooking, act: RentalAct, transaction: Transaction, photos?: RentalActPhoto[]): Promise<boolean> =>
+  Boolean(act.signatureStorageKey?.startsWith(signaturePrefix(act, await signatureBinding(booking, act, transaction, photos))));
+
 const detailFor = async (
   booking: RentalBooking, stage: RentalActStage, act: RentalAct | null, transaction: Transaction,
-): Promise<RentalActDetail> => ({
-  reservationId: booking.id, stage, revision: act?.revision ?? 0, estado: act?.estado ?? 'pendiente',
-  campos: act?.campos ?? await initialFields(booking, stage, transaction),
-  expectedPhotoSlots: act?.expectedPhotoSlots ?? [],
-  fotos: (await photosFor(booking.id, stage, transaction)).map((photo) => ({
-    slot: photo.slot, revision: photo.revision, mimeType: photo.mimeType, sizeBytes: photo.sizeBytes,
-    url: `/api/rent-a-car/reservations/${booking.id}/acts/${stage}/photos/${photo.slot}?revision=${photo.revision}`,
-  })),
-  snapshot: act?.snapshot ?? null, confirmedAt: act?.confirmedAt?.toISOString() ?? null,
-  confirmedBy: act?.confirmedBy ?? null, maxPhotos: 9, maxFileSizeMb: env.MAX_INSPECTION_PHOTO_SIZE_MB,
-});
+): Promise<RentalActDetail> => {
+  const photos = await photosFor(booking.id, stage, transaction);
+  const signed = act?.signedAt && act.signerName && act.signatureStorageKey && act.signatureSha256
+    && (act.estado === 'confirmada' || await matchesSignatureBinding(booking, act, transaction, photos));
+  return {
+    reservationId: booking.id, stage, revision: act?.revision ?? 0, estado: act?.estado ?? 'pendiente',
+    campos: act?.campos ?? await initialFields(booking, stage, transaction),
+    expectedPhotoSlots: act?.expectedPhotoSlots ?? [],
+    fotos: photos.map((photo) => ({
+      slot: photo.slot, revision: photo.revision, mimeType: photo.mimeType, sizeBytes: photo.sizeBytes,
+      url: `/api/rent-a-car/reservations/${booking.id}/acts/${stage}/photos/${photo.slot}?revision=${photo.revision}`,
+    })),
+    snapshot: act?.snapshot ?? null, confirmedAt: act?.confirmedAt?.toISOString() ?? null,
+    confirmedBy: act?.confirmedBy ?? null, maxPhotos: 9, maxFileSizeMb: env.MAX_INSPECTION_PHOTO_SIZE_MB,
+    ...(signed && act ? {
+      firma: { signedAt: act.signedAt!.toISOString(), nombre: act.signerName!, sha256: act.signatureSha256!,
+        url: `/api/rent-a-car/reservations/${booking.id}/acts/${stage}/signature?sha256=${act.signatureSha256}` },
+    } : {}),
+  };
+};
 
 export const getRentalAct = async (id: number, stage: RentalActStage, transaction?: Transaction): Promise<RentalActDetail> => {
   const read = async (tx: Transaction) => detailFor(await lockBooking(id, tx), stage, await findAct(id, stage, tx), tx);
@@ -102,7 +128,8 @@ const assertDraft = (act: RentalAct | null): void => {
 };
 const assertEditable = (booking: RentalBooking, stage: RentalActStage, act: RentalAct | null): void => {
   assertDraft(act);
-  if (booking.canceladoAt || booking.devueltoAt || (stage === 'entrega' ? Boolean(booking.entregadoAt) : !booking.entregadoAt)) {
+  const expired = !booking.entregadoAt && booking.depositoConfirmadoAt && booking.retiroAt.getTime() + RENTAL_NO_SHOW_MS <= Date.now();
+  if (booking.canceladoAt || booking.devueltoAt || booking.noShowAt || expired || (stage === 'devolucion' && !booking.entregadoAt)) {
     throw ApiError.conflict('El estado de la reserva no permite modificar esta acta.', 'RENTAL_ACT_LIFECYCLE');
   }
 };
@@ -112,9 +139,11 @@ export const assertRentalActRevision = async (id: number, stage: RentalActStage,
   const booking = await lockBooking(id, transaction);
   const act = await findAct(id, stage, transaction);
   if ((act?.revision ?? 0) !== revision) throw revisionError();
-  // Historical events without an act remain a read-only pending view. In particular,
-  // the caller must not silently early-return from its legacy lifecycle transition.
+  // Preparing a pending delivery act must not register a historical delivery twice.
   assertEditable(booking, stage, act);
+  if (stage === 'entrega' && booking.entregadoAt) {
+    throw ApiError.conflict('La entrega ya fue registrada.', 'RENTAL_ACT_LIFECYCLE');
+  }
 };
 
 const validateFields = async (booking: RentalBooking, stage: RentalActStage, fields: RentalActFields, transaction: Transaction): Promise<void> => {
@@ -141,7 +170,82 @@ const validateFields = async (booking: RentalBooking, stage: RentalActStage, fie
 const createDraft = async (booking: RentalBooking, stage: RentalActStage, actor: number | null, transaction: Transaction) => RentalAct.create({
   reservationId: booking.id, stage, revision: 0, estado: 'pendiente', campos: await initialFields(booking, stage, transaction),
   expectedPhotoSlots: [], snapshot: null, confirmedAt: null, confirmedBy: null, updatedBy: actor,
+  signedAt: null, signerName: null, signatureStorageKey: null, signatureSha256: null,
 }, { transaction });
+
+const unsigned = { signedAt: null, signerName: null, signatureStorageKey: null, signatureSha256: null };
+const assertPhotosComplete = async (act: RentalAct, transaction: Transaction): Promise<void> => {
+  const photos = await photosFor(act.reservationId, act.stage, transaction);
+  const missing = act.expectedPhotoSlots.filter((slot) => !photos.some((photo) => photo.slot === slot));
+  if (missing.length || photos.some(({ slot }) => !act.expectedPhotoSlots.includes(slot))) {
+    throw ApiError.unprocessable('Completa las fotos seleccionadas antes de firmar o confirmar el acta.', { missingSlots: missing }, 'RENTAL_ACT_PHOTOS_PENDING');
+  }
+};
+const assertSignedContent = async (booking: RentalBooking, act: RentalAct | null, transaction: Transaction): Promise<void> => {
+  if (act) await assertPhotosComplete(act, transaction);
+  if (!act?.signedAt || !act.signerName?.trim() || !act.signatureStorageKey || !/^[a-f0-9]{64}$/.test(act.signatureSha256 ?? '')) {
+    throw ApiError.unprocessable('El cliente debe firmar la versión guardada del acta.', undefined, 'RENTAL_ACT_SIGNATURE_REQUIRED');
+  }
+  if (!await matchesSignatureBinding(booking, act, transaction)) {
+    throw ApiError.conflict('La reserva o el acta cambió desde la firma. Revisa los datos y vuelve a firmar.', 'RENTAL_ACT_SIGNATURE_STALE');
+  }
+  const bytes = await readStoredFile(act.signatureStorageKey, 'No se encontró la firma del acta.');
+  if (createHash('sha256').update(bytes).digest('hex') !== act.signatureSha256) {
+    throw ApiError.conflict('La firma del acta no es válida. Vuelve a firmar.', 'RENTAL_ACT_SIGNATURE_INVALID');
+  }
+};
+
+/** Read guard for actual operations and financial closure; confirmed acts use their frozen snapshot. */
+export const assertRentalActSigned = async (id: number, stage: RentalActStage, transaction: Transaction): Promise<void> => {
+  const booking = await lockBooking(id, transaction);
+  const act = await findAct(id, stage, transaction);
+  await assertSignedContent(booking, act, transaction);
+};
+
+/** Signing changes the revision; any later fields/photo mutation clears this signature. */
+export const saveRentalActSignature = async (
+  id: number, stage: RentalActStage, input: RentalActSignatureInput, actor: number,
+): Promise<RentalActDetail> => {
+  const parsed = rentalActSignatureSchema.safeParse(input);
+  if (!parsed.success) throw ApiError.unprocessable('Revisa la firma y el nombre del cliente.', parsed.error.flatten());
+  const { revision, firma, nombre } = parsed.data;
+  const { bytes, sha256 } = await prepareRentalSignature(firma);
+  let storageKey = '';
+  let result: { detail: RentalActDetail; oldKey: string | null };
+  try {
+    result = await sequelize.transaction(async (transaction) => {
+      const booking = await lockBooking(id, transaction);
+      const act = await findAct(id, stage, transaction);
+      assertEditable(booking, stage, act);
+      if ((act?.revision ?? 0) !== revision) throw revisionError();
+      if (!act) throw ApiError.unprocessable('Guarda los campos y fotos antes de firmar el acta.', undefined, 'RENTAL_ACT_SAVE_REQUIRED');
+      await validateFields(booking, stage, act.campos, transaction);
+      await assertPhotosComplete(act, transaction);
+      const binding = await signatureBinding(booking, act, transaction);
+      storageKey = `rental-acts/${id}/${stage}/signatures/${revision + 1}/${binding}/${randomUUID()}.png`;
+      await storeFile(storageKey, bytes, 'image/png');
+      const oldKey = act.signatureStorageKey;
+      await act.update({ signedAt: new Date(Math.floor(Date.now() / 1000) * 1000), signerName: nombre,
+        signatureStorageKey: storageKey, signatureSha256: sha256, revision: revision + 1, updatedBy: actor }, { transaction });
+      return { detail: await detailFor(booking, stage, act, transaction), oldKey };
+    });
+  } catch (error) {
+    if (storageKey) await removeStoredFile(storageKey, false);
+    throw error;
+  }
+  if (result.oldKey) await removeStoredFile(result.oldKey, false);
+  return result.detail;
+};
+
+export const readRentalActSignature = async (id: number, stage: RentalActStage) => {
+  const act = await RentalAct.findOne({ where: actWhere(id, stage) });
+  if (!act?.signedAt || !act.signatureStorageKey || !act.signatureSha256) throw ApiError.notFound('No se encontró la firma del acta.');
+  const bytes = await readStoredFile(act.signatureStorageKey, 'No se encontró la firma del acta.');
+  if (createHash('sha256').update(bytes).digest('hex') !== act.signatureSha256) {
+    throw ApiError.conflict('La firma del acta no es válida.', 'RENTAL_ACT_SIGNATURE_INVALID');
+  }
+  return { bytes, mimeType: 'image/png' };
+};
 
 export const saveRentalAct = async (id: number, stage: RentalActStage, input: RentalActWrite, actor: number): Promise<RentalActDetail> => {
   const parsed = rentalActWriteSchema.safeParse(input);
@@ -157,8 +261,9 @@ export const saveRentalAct = async (id: number, stage: RentalActStage, input: Re
     const removed = photos.filter(({ slot }) => !data.expectedPhotoSlots.includes(slot));
     for (const photo of removed) await photo.destroy({ transaction });
     const act = current ?? await createDraft(booking, stage, actor, transaction);
-    await act.update({ campos: data.campos, expectedPhotoSlots: data.expectedPhotoSlots, revision: data.revision + 1, updatedBy: actor }, { transaction });
-    return { detail: await detailFor(booking, stage, act, transaction), removedKeys: removed.map(({ storageKey }) => storageKey) };
+    const signatureKey = act.signatureStorageKey;
+    await act.update({ ...unsigned, campos: data.campos, expectedPhotoSlots: data.expectedPhotoSlots, revision: data.revision + 1, updatedBy: actor }, { transaction });
+    return { detail: await detailFor(booking, stage, act, transaction), removedKeys: [...removed.map(({ storageKey }) => storageKey), ...(signatureKey ? [signatureKey] : [])] };
   });
   for (const key of result.removedKeys) await removeStoredFile(key, false);
   return result.detail;
@@ -173,19 +278,14 @@ export const finalizeRentalActForBooking = async (
   if (current?.estado === 'confirmada') return detailFor(booking, stage, current, transaction);
   const actual = stage === 'entrega' ? booking.entregadoAt : booking.devueltoAt;
   if (!actual || !Number.isFinite(actual.getTime())) throw ApiError.unprocessable('Falta la fecha real de la operación.');
-  const act = current ?? await createDraft(booking, stage, actor, transaction);
-  // Booking DATE columns persist whole seconds on MySQL/MariaDB. Freeze that
-  // canonical precision rather than the transient milliseconds of Model.update.
-  const fields = { ...act.campos, fecha: new Date(Math.floor(actual.getTime() / 1000) * 1000).toISOString() };
-  await validateFields(booking, stage, fields, transaction);
-  const photos = await photosFor(booking.id, stage, transaction);
-  const missing = act.expectedPhotoSlots.filter((slot) => !photos.some((photo) => photo.slot === slot));
-  if (missing.length || photos.some(({ slot }) => !act.expectedPhotoSlots.includes(slot))) {
-    throw ApiError.unprocessable('Completa las fotos seleccionadas antes de confirmar el acta.', { missingSlots: missing }, 'RENTAL_ACT_PHOTOS_PENDING');
-  }
+  await assertSignedContent(booking, current, transaction);
+  const act = current!;
+  await validateFields(booking, stage, act.campos, transaction);
+  // Preserve the exact fields, photos and revision the client signed. The actual
+  // operation time belongs to the booking; finalization only freezes its snapshot.
   await act.update({
-    campos: fields, snapshot: await getRentalActSnapshot(booking, transaction), estado: 'confirmada',
-    revision: act.revision + 1, confirmedAt: new Date(Math.floor(Date.now() / 1000) * 1000), confirmedBy: actor, updatedBy: actor,
+    snapshot: await getRentalActSnapshot(booking, transaction), estado: 'confirmada',
+    confirmedAt: new Date(Math.floor(Date.now() / 1000) * 1000), confirmedBy: actor, updatedBy: actor,
   }, { transaction });
   return detailFor(booking, stage, act, transaction);
 };
@@ -218,7 +318,7 @@ export const saveRentalActPhoto = async (
   assertSlot(slot);
   const bytes = await preparePhoto(file);
   const storageKey = `rental-acts/${id}/${stage}/${randomUUID()}.webp`;
-  let result: { detail: RentalActDetail; oldKey?: string };
+  let result: { detail: RentalActDetail; oldKey?: string; signatureKey: string | null };
   try {
     await storeFile(storageKey, bytes, 'image/webp');
     result = await sequelize.transaction(async (transaction) => {
@@ -234,14 +334,16 @@ export const saveRentalActPhoto = async (
       const data = { storageKey, mimeType: 'image/webp', sizeBytes: bytes.length, uploadedBy: actor, revision: revision + 1 };
       if (existing) await existing.update(data, { transaction });
       else await RentalActPhoto.create({ ...data, reservationId: id, stage, slot }, { transaction });
-      await current.update({ revision: revision + 1, updatedBy: actor }, { transaction });
-      return { detail: await detailFor(booking, stage, current, transaction), oldKey };
+      const signatureKey = current.signatureStorageKey;
+      await current.update({ ...unsigned, revision: revision + 1, updatedBy: actor }, { transaction });
+      return { detail: await detailFor(booking, stage, current, transaction), oldKey, signatureKey };
     });
   } catch (error: unknown) {
     await removeStoredFile(storageKey, false);
     throw error;
   }
   if (result.oldKey) await removeStoredFile(result.oldKey, false);
+  if (result.signatureKey) await removeStoredFile(result.signatureKey, false);
   return result.detail;
 };
 
@@ -258,10 +360,12 @@ export const deleteRentalActPhoto = async (
     const photo = await RentalActPhoto.findOne({ where: { ...actWhere(id, stage), slot }, transaction });
     const oldKey = photo?.storageKey;
     if (photo) await photo.destroy({ transaction });
-    await current.update({ revision: revision + 1, expectedPhotoSlots: current.expectedPhotoSlots.filter((entry) => entry !== slot), updatedBy: actor }, { transaction });
-    return { detail: await detailFor(booking, stage, current, transaction), oldKey };
+    const signatureKey = current.signatureStorageKey;
+    await current.update({ ...unsigned, revision: revision + 1, expectedPhotoSlots: current.expectedPhotoSlots.filter((entry) => entry !== slot), updatedBy: actor }, { transaction });
+    return { detail: await detailFor(booking, stage, current, transaction), oldKey, signatureKey };
   });
   if (result.oldKey) await removeStoredFile(result.oldKey, false);
+  if (result.signatureKey) await removeStoredFile(result.signatureKey, false);
   return result.detail;
 };
 

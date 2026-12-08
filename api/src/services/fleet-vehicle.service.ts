@@ -15,6 +15,8 @@ import sharp from 'sharp';
 
 import { readStoredFile, removeStoredFile, storeFile } from './file-storage.service.js';
 import { toFleetDocumentPublic } from './fleet-document.service.js';
+import { listRentalVehicleCategories, validateRentalVehicleCategory } from './rental-category.service.js';
+import { sequelize } from '../config/database.js';
 import { FleetDocument } from '../models/FleetDocument.js';
 import { FleetVehicle } from '../models/FleetVehicle.js';
 import { Vehicle } from '../models/Vehicle.js';
@@ -72,6 +74,8 @@ export interface FleetVehiclePublic {
   estadoOperativo: FleetVehicleStatus;
   sucursal: string | null;
   responsable: string | null;
+  categoriaRentacar: string | null;
+  categoriaRentacarNombre: string | null;
   propietario?: string | null;
   fechaBaja: Date | null;
   motivoBaja: string | null;
@@ -144,6 +148,7 @@ const toPublic = (
   vehicle: FleetVehicle,
   documentSummary: FleetVehicleDocumentSummaryPublic,
   actorRole?: string,
+  categories: ReadonlyMap<string, string> = new Map(),
 ): FleetVehiclePublic => ({
   id: vehicle.id,
   patente: vehicle.patente,
@@ -161,6 +166,8 @@ const toPublic = (
   estadoOperativo: vehicle.estadoOperativo,
   sucursal: vehicle.sucursal,
   responsable: vehicle.responsable,
+  categoriaRentacar: vehicle.categoriaRentacar ?? null,
+  categoriaRentacarNombre: categories.get(vehicle.categoriaRentacar ?? '') ?? null,
   ...(canAccessOwner(actorRole) ? { propietario: vehicle.propietario ?? null } : {}),
   fechaBaja: vehicle.fechaBaja ?? null,
   motivoBaja: vehicle.motivoBaja ?? null,
@@ -265,6 +272,9 @@ export const listFleetVehicles = async (
 ): Promise<ListFleetVehiclesResult> => {
   const pagination = getPagination(query);
   const where: FleetVehicleWhere = {};
+  if (query.categoriaRentacar) {
+    where.categoriaRentacar = query.categoriaRentacar === 'sin_categoria' ? null : query.categoriaRentacar;
+  }
 
   if (query.search) {
     const trimmedSearch = query.search.trim();
@@ -345,9 +355,10 @@ export const listFleetVehicles = async (
     documentsByVehicle.set(document.fleetVehicleId, current);
   }
 
+  const categories = new Map((await listRentalVehicleCategories()).map((entry) => [entry.id, entry.nombre]));
   return {
     items: rows.map((vehicle) =>
-      toPublic(vehicle, buildDocumentSummary(documentsByVehicle.get(vehicle.id) ?? []), actorRole),
+      toPublic(vehicle, buildDocumentSummary(documentsByVehicle.get(vehicle.id) ?? []), actorRole, categories),
     ),
     total: count,
     page: pagination.page,
@@ -364,9 +375,10 @@ export const getFleetVehicleById = async (id: number, actorRole?: string): Promi
 
   const documents = await FleetDocument.findAll({ where: { fleetVehicleId: id } });
   const publicDocuments = documents.map(toFleetDocumentPublic);
+  const categories = new Map((await listRentalVehicleCategories()).map((entry) => [entry.id, entry.nombre]));
 
   return {
-    ...toPublic(vehicle, buildDocumentSummary(publicDocuments), actorRole),
+    ...toPublic(vehicle, buildDocumentSummary(publicDocuments), actorRole, categories),
     documents: orderDocuments(publicDocuments),
   };
 };
@@ -383,7 +395,9 @@ export const createFleetVehicle = async (
   await assertCodigoAvailable(codigoInterno);
 
   try {
-    const vehicle = await FleetVehicle.create({
+    const vehicle = await sequelize.transaction(async (transaction) => {
+      await validateRentalVehicleCategory(data.categoriaRentacar, null, transaction);
+      return FleetVehicle.create({
       patente,
       codigoInterno,
       marca: data.marca ?? null,
@@ -398,9 +412,11 @@ export const createFleetVehicle = async (
       estadoOperativo: data.estadoOperativo ?? 'disponible',
       sucursal: data.sucursal ?? null,
       responsable: data.responsable ?? null,
+      categoriaRentacar: data.categoriaRentacar ?? null,
       propietario: data.propietario ?? null,
       fechaBaja: data.estadoOperativo === 'dado_de_baja' ? new Date() : null,
       motivoBaja: data.estadoOperativo === 'dado_de_baja' ? data.motivoBaja ?? null : null,
+      }, { transaction });
     });
 
     return getFleetVehicleById(vehicle.id, actorRole);
@@ -440,6 +456,7 @@ export const updateFleetVehicle = async (
       | 'estadoOperativo'
       | 'sucursal'
       | 'responsable'
+      | 'categoriaRentacar'
       | 'propietario'
       | 'fechaBaja'
       | 'motivoBaja'
@@ -474,6 +491,7 @@ export const updateFleetVehicle = async (
   if (data.estadoOperativo !== undefined) updatePayload.estadoOperativo = data.estadoOperativo;
   if (data.sucursal !== undefined) updatePayload.sucursal = data.sucursal;
   if (data.responsable !== undefined) updatePayload.responsable = data.responsable;
+  if (data.categoriaRentacar !== undefined) updatePayload.categoriaRentacar = data.categoriaRentacar;
   if (data.propietario !== undefined) updatePayload.propietario = data.propietario;
   if (data.estadoOperativo === 'dado_de_baja' && vehicle.estadoOperativo !== 'dado_de_baja') {
     updatePayload.fechaBaja = new Date();
@@ -483,7 +501,14 @@ export const updateFleetVehicle = async (
   }
 
   try {
-    await vehicle.update(updatePayload);
+    await sequelize.transaction(async (transaction) => {
+      const current = data.categoriaRentacar === undefined ? vehicle : await FleetVehicle.findByPk(id, {
+        transaction, lock: transaction.LOCK.UPDATE,
+      });
+      if (!current) throw ApiError.notFound('Vehículo de flota no encontrado');
+      await validateRentalVehicleCategory(data.categoriaRentacar, current.categoriaRentacar, transaction);
+      await current.update(updatePayload, { transaction });
+    });
   } catch (error) {
     if (error instanceof UniqueConstraintError) {
       throw ApiError.conflict('Ya existe un vehículo de flota con esa patente o código interno');

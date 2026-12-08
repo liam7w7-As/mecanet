@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import {
   useCreateFleetVehicleMutation,
   useDeleteFleetVehiclePhotoMutation,
+  useFleetRentacarCategories,
   useUpdateFleetVehicleMutation,
   useUploadFleetVehiclePhotoMutation,
 } from '../../hooks/useFleetVehicles';
@@ -41,6 +42,7 @@ interface FleetVehicleFormState {
   estadoOperativo: FleetVehicle['estadoOperativo'];
   sucursal: string;
   responsable: string;
+  categoriaRentacar: string;
   propietario: string;
   motivoBaja: string;
 }
@@ -73,6 +75,7 @@ const getInitialState = (vehicle?: FleetVehicle | null): FleetVehicleFormState =
     estadoOperativo: vehicle?.estadoOperativo ?? 'disponible',
     sucursal: vehicle?.sucursal ?? '',
     responsable: vehicle?.responsable ?? '',
+    categoriaRentacar: vehicle?.categoriaRentacar ?? '',
     propietario: vehicle?.propietario ?? '',
     motivoBaja: vehicle?.motivoBaja ?? '',
   };
@@ -102,6 +105,11 @@ export const FleetVehicleFormModal = ({
   const canEditOwner = user?.role === 'admin' || user?.role === 'desarrollador';
   const canUpdate = Boolean(user && hasUserPermission(user, 'flota', 'update'));
   const canSave = isEditing ? canUpdate : Boolean(user && hasUserPermission(user, 'flota', 'create'));
+  const categoriesQuery = useFleetRentacarCategories(canSave);
+  const activeCategories = categoriesQuery.data?.items.filter((category) => category.activo) ?? [];
+  const selectedCategory = categoriesQuery.data?.items.find(
+    (category) => category.id === form.categoriaRentacar,
+  );
   const [savedVehicle, setSavedVehicle] = useState<FleetVehicle | null>(null);
   const savedPayload = useRef<string | null>(null);
   const savingRef = useRef(false);
@@ -175,6 +183,7 @@ export const FleetVehicleFormModal = ({
       esExtranjera: form.esExtranjera,
       ano: form.ano === '' ? null : Number(form.ano),
       kilometraje: form.kilometraje === '' ? null : Number(form.kilometraje),
+      categoriaRentacar: form.categoriaRentacar.trim() || null,
       ...(canEditOwner ? { propietario: propietario.trim() || null } : {}),
       ...(form.estadoOperativo === 'dado_de_baja' ? { motivoBaja } : {}),
     };
@@ -188,13 +197,14 @@ export const FleetVehicleFormModal = ({
     setIsSaving(true);
     let current = savedVehicle;
     try {
-      const payload = JSON.stringify(result.data);
+      const data = result.data;
+      const payload = JSON.stringify(data);
       if (!current || savedPayload.current !== payload) {
         const target = current ?? vehicle;
         if (target && !canUpdate) return;
         current = target
-          ? await updateMutation.mutateAsync({ id: target.id, data: result.data })
-          : await createMutation.mutateAsync(result.data);
+          ? await updateMutation.mutateAsync({ id: target.id, data })
+          : await createMutation.mutateAsync(data);
         savedPayload.current = payload;
         setSavedVehicle(current);
       }
@@ -331,6 +341,60 @@ export const FleetVehicleFormModal = ({
                 <option value="dado_de_baja">Dado de baja</option>
               </select>
             </label>
+            <div>
+              <label className="text-sm font-medium text-brand-ink" htmlFor="fleet-vehicle-rentacar-category">
+                Categoría Rent a Car
+              </label>
+              <select
+                id="fleet-vehicle-rentacar-category"
+                className={inputClassName}
+                value={form.categoriaRentacar}
+                disabled={!categoriesQuery.data || categoriesQuery.isError}
+                aria-invalid={Boolean(fieldErrors.categoriaRentacar)}
+                aria-describedby={categoriesQuery.isFetching && !categoriesQuery.data ? 'fleet-vehicle-rentacar-category-help' : undefined}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (canSave && !isSaving && !categoriesQuery.isError &&
+                    (value === '' || activeCategories.some((category) => category.id === value))) {
+                    setValue('categoriaRentacar', value);
+                  }
+                }}
+              >
+                <option value="">Sin categoría</option>
+                {form.categoriaRentacar && !selectedCategory?.activo && (
+                  <option value={form.categoriaRentacar} disabled>
+                    {selectedCategory?.nombre ?? (vehicle?.categoriaRentacar === form.categoriaRentacar
+                      ? vehicle.categoriaRentacarNombre ?? 'Categoría actual'
+                      : 'Categoría seleccionada')}
+                    {selectedCategory ? ' (inactiva)' : ' (actual)'}
+                  </option>
+                )}
+                {activeCategories.map((category) => (
+                  <option key={category.id} value={category.id}>{category.nombre}</option>
+                ))}
+              </select>
+              {categoriesQuery.isFetching && !categoriesQuery.data && (
+                <p id="fleet-vehicle-rentacar-category-help" className="mt-1 text-xs text-brand-muted">
+                  Cargando categorías…
+                </p>
+              )}
+              {fieldErrors.categoriaRentacar && (
+                <p className="mt-1 text-xs text-brand-coralInk">{fieldErrors.categoriaRentacar}</p>
+              )}
+              {categoriesQuery.isError && (
+                <div className="mt-2 text-xs text-brand-coralInk" role="status">
+                  <p>No se pudieron cargar las categorías. Se conserva la selección y puede guardar los demás campos.</p>
+                  <button
+                    type="button"
+                    className="mt-1 underline"
+                    disabled={categoriesQuery.isFetching}
+                    onClick={() => void categoriesQuery.refetch()}
+                  >
+                    Reintentar categorías
+                  </button>
+                </div>
+              )}
+            </div>
             {form.estadoOperativo === 'dado_de_baja' && (
               <div className="vehicle-fleet-baja vehicle-form-field-wide space-y-3 rounded-lg border border-brand-line bg-brand-pale/40 p-4 sm:col-span-2 lg:col-span-3">
                 <p id="fleet-vehicle-baja-help" className="text-sm leading-6 text-brand-muted">

@@ -15,11 +15,20 @@ export function RentalQuotationBudget({ detail, title = 'Presupuesto', modes }: 
     <dl>
       <div><dt>Arriendo · {formatClp(detail.precioDiario)} × {detail.dias} {detail.dias === 1 ? 'día' : 'días'}</dt>
         <dd>{formatClp(detail.precioDiario * detail.dias)}</dd></div>
-      {RENTAL_FEES.filter((fee) => detail.cargos[fee] !== undefined).map((fee) => <div key={fee}>
+      {RENTAL_FEES.filter((fee) => detail.cargos[fee] !== undefined && !(fee === 'seguro' && detail.seguro)).map((fee) => <div key={fee}>
         <dt>{detail.cargoNombres?.[fee] ?? RENTAL_FEE_LABELS[fee]}
           {modes?.[fee] && <small>{modes[fee] === 'diario' ? `Diario · ${detail.dias} días` : 'Cobro único'}</small>}</dt>
         <dd>{formatClp(detail.cargos[fee] ?? 0)}</dd>
       </div>)}
+      {detail.seguro && <div>
+        <dt>{detail.seguro.nombre}
+          <small>{detail.seguro.incluido ? 'Incluido en la tarifa' : `${formatClp(detail.seguro.precioUnitario)}${detail.seguro.cobro === 'diario'
+            ? ` × ${detail.dias} días · Diario` : ' · Cobro único'}`}</small>
+          {detail.seguro.descripcion && <small className="whitespace-pre-line break-words">{detail.seguro.descripcion}</small>}
+          {detail.seguro.deducible && <small className="break-words">Deducible: {detail.seguro.deducible}</small>}
+        </dt>
+        <dd>{formatClp(detail.seguro.total)}</dd>
+      </div>}
       {detail.adicionales?.map((extra) => <div key={extra.conceptoId}>
         <dt>{extra.nombre}<small>{formatClp(extra.precioUnitario)} × {extra.cantidad}
           {extra.cobro === 'diario' ? ` × ${detail.dias} días · Diario` : ' · Cobro único'}</small></dt>
@@ -36,6 +45,7 @@ export function RentalQuotationSummary({ quote }: { quote: RentalQuotation }) {
     <dl className="rental-quote-facts">
       <div><dt>Vehículo</dt><dd>{detail.patente} · {detail.vehiculo}</dd>
         <dd className="rental-quote-muted">{detail.tipoVehiculo}{detail.tamano ? ` · ${detail.tamano}` : ''}</dd>
+        {detail.categoriaRentacarNombre && <dd className="rental-quote-muted">Categoría: {detail.categoriaRentacarNombre}</dd>}
         <dd className="rental-quote-muted">{detail.tarifaNombre ? `Tarifa: ${detail.tarifaNombre}` : 'Precio propio del vehículo'}</dd></div>
       <div><dt>Cliente</dt><dd>{detail.nombre}</dd><dd>{detail.email}</dd>
         {detail.telefono && <dd>{detail.telefono}</dd>}{detail.rut && <dd>{detail.rut}</dd>}</div>

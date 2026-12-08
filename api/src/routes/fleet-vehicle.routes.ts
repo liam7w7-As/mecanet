@@ -40,6 +40,7 @@ import { fleetDocumentUpload } from '../middlewares/fleet-document-upload.js';
 import { spreadsheetUpload } from '../middlewares/spreadsheet-upload.js';
 import { validate } from '../middlewares/validate.js';
 import { vehiclePhotoUpload } from '../middlewares/vehicle-photo-upload.js';
+import { listRentalVehicleCategories } from '../services/rental-category.service.js';
 
 export const fleetVehicleRouter = Router();
 
@@ -52,6 +53,10 @@ const documentParamsSchema = vehicleParamsSchema.extend({
 });
 
 fleetVehicleRouter.use(authenticate);
+
+fleetVehicleRouter.get('/rentacar-categories', authorize('flota', 'read'), async (_req, res) => {
+  res.set('Cache-Control', 'private, no-store').json({ items: await listRentalVehicleCategories() });
+});
 
 fleetVehicleRouter.get(
   '/import/template',

@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { rentalActRouter } from './rental-act.routes.js';
 import { rentalConfigurationRouter } from './rental-configuration.routes.js';
 import { rentalContractRouter } from './rental-contract.routes.js';
+import { rentalContractFinanceRouter } from './rental-contract-finance.routes.js';
 import { rentalDirectContractRouter } from './rental-direct-contract.routes.js';
 import { rentalQuotationRouter } from './rental-quotation.routes.js';
 import { authenticate } from '../middlewares/authenticate.js';
@@ -36,6 +37,7 @@ rentalRouter.use(authenticate, authorize('rent_a_car', 'read'));
 rentalRouter.use(rentalConfigurationRouter);
 rentalRouter.use(rentalActRouter);
 rentalRouter.use(rentalContractRouter);
+rentalRouter.use(rentalContractFinanceRouter);
 rentalRouter.use(rentalDirectContractRouter);
 rentalRouter.use(rentalQuotationRouter);
 

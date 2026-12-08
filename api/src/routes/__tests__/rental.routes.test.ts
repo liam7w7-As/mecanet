@@ -16,6 +16,7 @@ import { RefreshToken } from '../../models/RefreshToken.js';
 import { RentalBooking, RentalVehicleTariff } from '../../models/Rental.js';
 import { RentalAct, RentalActPhoto } from '../../models/RentalAct.js';
 import { RentalContract, RentalDocument } from '../../models/RentalContract.js';
+import { RentalContractEvent } from '../../models/RentalContractFinance.js';
 import { RentalResource } from '../../models/RentalResource.js';
 import { Role } from '../../models/Role.js';
 import { RolePermission } from '../../models/RolePermission.js';
@@ -26,7 +27,7 @@ import { invalidatePermissionCache } from '../../services/permission.service.js'
 import { getRentalConfiguration, updateRentalConfiguration } from '../../services/rental-configuration.service.js';
 import { hashPassword } from '../../utils/password.js';
 
-import type { CreateRentalReservation, RentalCalendar, RentalContractDetail, RentalReservation } from '@unithor/shared';
+import type { CreateRentalReservation, RentalActDetail, RentalActStage, RentalCalendar, RentalContractDetail, RentalReservation, RentalVehicle } from '@unithor/shared';
 
 const smtp = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('nodemailer', () => ({
@@ -59,6 +60,26 @@ describe('Reservas de Rent a Car', () => {
       retiroAt: new Date(start).toISOString(), devolucionAt: new Date(start + 86_400_000).toISOString(),
       lugarRetiro: 'Aeropuerto', lugarDevolucion: 'Central', precioDiario: 45000, cargos: ['entrega'], notas: 'Reserva de prueba',
     };
+  };
+
+  const signature = async () => `data:image/png;base64,${(await sharp(Buffer.from('<svg width="320" height="100"><rect width="320" height="100" fill="white"/><path d="M20 80 Q60 5 100 60 T170 35 T290 55" fill="none" stroke="#18335c" stroke-width="4"/></svg>')).png().toBuffer()).toString('base64')}`;
+  const signContract = async (id: number) => {
+    const url = `${rentals}/reservations/${id}/contract`;
+    let current = (await as(request(app).get(url))).body as RentalContractDetail;
+    expect((await as(request(app).put(url)).send({ revision: current.revision, campos: { ...current.campos,
+      montoGarantia: 200000, titularTarjeta: 'Cliente QA', marcaTarjeta: 'Visa', ultimosCuatro: '4242', autorizacion: 'TEST-ONLY' } })).status).toBe(200);
+    current = (await as(request(app).get(url))).body as RentalContractDetail;
+    expect((await as(request(app).post(`${url}/guarantee/retain`)).send({ revision: current.revision })).status).toBe(200);
+    current = (await as(request(app).get(url))).body as RentalContractDetail;
+    expect((await as(request(app).post(`${url}/sign`)).send({ revision: current.revision, nombre: 'Cliente QA', firma: await signature() })).status).toBe(200);
+  };
+  const signAct = async (id: number, stage: RentalActStage, fecha?: string, notas = '') => {
+    const url = `${rentals}/reservations/${id}/acts/${stage}`;
+    let current = (await as(request(app).get(url))).body as RentalActDetail;
+    const saved = await as(request(app).put(url)).send({ revision: current.revision,
+      campos: { ...current.campos, fecha: fecha ?? new Date().toISOString(), observaciones: notas }, expectedPhotoSlots: current.expectedPhotoSlots });
+    expect(saved.status).toBe(200); current = saved.body as RentalActDetail;
+    expect((await as(request(app).post(`${url}/signature`)).send({ revision: current.revision, nombre: 'Cliente QA', firma: await signature() })).status).toBe(200);
   };
 
   beforeAll(async () => {
@@ -99,10 +120,13 @@ describe('Reservas de Rent a Car', () => {
     const ids = rentalsCreated.map(({ id }) => id);
     const documents = await RentalDocument.findAll({ where: { reservationId: ids }, attributes: ['storageKey'] });
     await Promise.all(documents.map(({ storageKey }) => removeStoredFile(storageKey, false)));
+    for (const row of await RentalContract.findAll({ where: { reservationId: ids } })) if (row.signatureStorageKey) await removeStoredFile(row.signatureStorageKey, false);
+    for (const row of await RentalAct.findAll({ where: { reservationId: ids } })) if (row.signatureStorageKey) await removeStoredFile(row.signatureStorageKey, false);
     await RentalDocument.destroy({ where: { reservationId: ids } });
     await RentalContract.destroy({ where: { reservationId: ids } });
     await RentalActPhoto.destroy({ where: { reservationId: ids } });
     await RentalAct.destroy({ where: { reservationId: ids } });
+    await RentalContractEvent.destroy({ where: { reservationId: ids } });
     await CustomerEmail.destroy({ where: { kind: 'rental_reservation', requestedBy: users } });
     await RentalBooking.destroy({ where: { createdBy: users } });
     await RentalVehicleTariff.destroy({ where: { fleetVehicleId: vehicles } });
@@ -122,6 +146,48 @@ describe('Reservas de Rent a Car', () => {
     expect(active.body).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: retiredId })]));
     expect(JSON.stringify(active.body)).not.toContain('Dato privado');
     expect((await as(request(app).post(rentals + '/reservations').send(payload(retiredId)))).status).toBe(409);
+  });
+
+  it('guarda una asignación v2, resuelve su tarifa central y la expone en el listado', async () => {
+    const vehicle = await FleetVehicle.create({
+      patente: 'RACQ-03', marca: 'Jeep', modelo: 'Compass', estadoOperativo: 'disponible',
+    });
+    vehicles.push(vehicle.id);
+    const original = await getRentalConfiguration();
+    let changed = false;
+    try {
+      const configuration = structuredClone(original.configuration);
+      configuration.tarifas = [{
+        id: 'suv-l', nombre: 'SUV L', descripcion: '', activa: true, prioridad: 100,
+        tipoVehiculo: 'SUV', tamano: 'L', precioDiario: 70000, conceptos: { seguro: 12000 }, incluidos: [],
+      }];
+      await updateRentalConfiguration({ expectedRevision: original.revision, configuration }, users[0]!);
+      changed = true;
+      const saved = await as(request(app).put(`${rentals}/tariffs/${vehicle.id}`).send({
+        version: 2, tipoVehiculo: 'SUV', tamano: 'L', tarifaId: 'suv-l', precioDiario: 65000,
+        conceptos: { extra: 5000 }, nota: 'Excepción comercial',
+      }));
+      expect(saved.status).toBe(200);
+      expect(saved.body).toMatchObject({
+        tipoVehiculo: 'SUV', tamano: 'L', tarifaId: 'suv-l', tarifaNombre: 'SUV L', tarifaModo: 'fija',
+        precioDiario: 65000, seguro: 12000, conceptos: { seguro: 12000, extra: 5000 },
+        tarifaNota: 'Excepción comercial', esExcepcion: true,
+      });
+      const stored = await RentalVehicleTariff.findByPk(vehicle.id);
+      expect(stored?.tarifa).toMatchObject({ version: 2, tarifaId: 'suv-l', nota: 'Excepción comercial' });
+      const listed = await as(request(app).get(rentals + '/vehicles'));
+      expect(listed.status).toBe(200);
+      expect((listed.body as RentalVehicle[]).find((entry) => entry.id === vehicle.id)?.tarifa).toMatchObject({
+        tarifaId: 'suv-l', tarifaNombre: 'SUV L', tarifaModo: 'fija', precioDiario: 65000,
+      });
+    } finally {
+      await RentalVehicleTariff.destroy({ where: { fleetVehicleId: vehicle.id } });
+      await FleetVehicle.destroy({ where: { id: vehicle.id }, force: true });
+      if (changed) {
+        const latest = await getRentalConfiguration();
+        await updateRentalConfiguration({ expectedRevision: latest.revision, configuration: original.configuration }, users[0]!);
+      }
+    }
   });
 
   it('permite consultar con lectura y exige exportación para los PDF de reserva, contrato y actas', async () => {
@@ -218,6 +284,7 @@ describe('Reservas de Rent a Car', () => {
     await RentalBooking.update({ entregadoAt: new Date() }, { where: { id: approved.id } });
     const active = await as(request(app).get(rentals + '/reservations?estado=activo'));
     expect(active.body.items).toEqual([expect.objectContaining({ id: approved.id, estado: 'activo' })]);
+    await signAct(approved.id, 'devolucion');
     const returned = await as(request(app).post(`${rentals}/reservations/${approved.id}/actions/devolver`));
     expect(returned.body.estado).toBe('devuelto');
     const other = approved.id === reservation.id ? alternate.id : reservation.id;
@@ -300,6 +367,8 @@ describe('Reservas de Rent a Car', () => {
       const oldJob = await CustomerEmail.findByPk(confirmation!.id);
       expect(oldJob?.payload.rentalResources?.[0].storageKey).toBe(immutableKey);
       await RentalBooking.update({ retiroAt: new Date(Date.now() - 1000) }, { where: { id: bookingId } });
+      await signContract(bookingId);
+      await signAct(bookingId, 'entrega');
       const delivered = await as(request(app).post(`${rentals}/reservations/${bookingId}/actions/entregar`));
       expect(delivered.status).toBe(200);
       const delivery = await CustomerEmail.findOne({ where: { dedupeKey: `rental:entrega:${bookingId}` } });
@@ -426,6 +495,7 @@ describe('Reservas de Rent a Car', () => {
     expect((await as(request(app).post(returnUrl).send({ devueltoAt: future }))).status).toBe(422);
 
     const data = { devueltoAt: actual.toISOString(), notas: 'Recibido en la sucursal' };
+    await signAct(booking.id, 'devolucion', data.devueltoAt, data.notas);
     const [closed, retry] = await Promise.all([
       as(request(app).post(returnUrl).send(data)),
       as(request(app).post(returnUrl).send(data)),

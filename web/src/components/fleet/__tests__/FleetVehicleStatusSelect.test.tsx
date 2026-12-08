@@ -83,6 +83,7 @@ describe('Flota inline status select (real fleet hooks, mocked HTTP API)', () =>
     serverVehicles = [{ ...vehicle }];
     useAuthStore.setState({ user: editor, isAuthenticated: true, isLoading: false });
     vi.mocked(api.get).mockImplementation((url, config) => {
+      if (url === '/fleet-vehicles/rentacar-categories') return Promise.resolve({ data: { items: [] } } as AxiosResponse);
       if (url !== '/fleet-vehicles') return Promise.reject(new Error(`Unexpected GET: ${url}`));
       const { estado } = (config?.params ?? {}) as { estado?: FleetVehicle['estadoOperativo'] };
       return Promise.resolve({
@@ -141,7 +142,7 @@ describe('Flota inline status select (real fleet hooks, mocked HTTP API)', () =>
       await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/fleet-vehicles/3', {
         estadoOperativo: status,
       }));
-      await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(vi.mocked(api.get).mock.calls.filter(([url]) => url === '/fleet-vehicles')).toHaveLength(2));
       expect(api.delete).not.toHaveBeenCalled();
       expect(screen.getByText('FLAB-12').closest('article')!.querySelector('details')).not.toHaveAttribute('open');
     },

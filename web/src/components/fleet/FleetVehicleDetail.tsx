@@ -508,6 +508,7 @@ export const FleetVehicleDetail = ({ vehicleId, showOwner = false, onClose }: Fl
             <dl className="mt-2 grid grid-cols-1 gap-x-6 sm:grid-cols-2">
               <Fact icon={Hash} label="Código interno" value={vehicle.codigoInterno ?? 'Sin código'} />
               <Fact icon={MapPin} label="Sucursal" value={vehicle.sucursal ?? 'Sin sucursal'} />
+              <Fact icon={Car} label="Categoría Rent a Car" value={vehicle.categoriaRentacarNombre ?? (vehicle.categoriaRentacar ? 'Categoría asignada' : 'Sin categoría')} />
               <Fact icon={UserRound} label="Responsable / encargado del vehículo" value={vehicle.responsable ?? 'Sin responsable'} />
               <Fact icon={Car} label="Marca y modelo" value={[vehicle.marca, vehicle.modelo].filter(Boolean).join(' ') || 'Sin registrar'} />
               <Fact icon={CalendarDays} label="Año" value={vehicle.ano ? String(vehicle.ano) : 'Sin registrar'} />

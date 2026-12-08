@@ -1,5 +1,5 @@
 import {
-  isPrivateRentalDocument, RENTAL_DOCUMENT_TYPES, rentalContractWriteSchema, rentalIdentityScanInputSchema, rentalReservationQuerySchema,
+  isPrivateRentalDocument, RENTAL_DOCUMENT_TYPES, rentalContractWriteSchema, rentalIdentityScanInputSchema, rentalReservationQuerySchema, rentalSignatureInputSchema,
 } from '@unithor/shared';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -10,16 +10,21 @@ import { fleetDocumentUpload } from '../middlewares/fleet-document-upload.js';
 import { validate } from '../middlewares/validate.js';
 import { hasPermission } from '../services/permission.service.js';
 import { buildRentalContractPdf } from '../services/rental-contract-pdf.service.js';
-import { getRentalContract, readRentalDocument, saveRentalContract, saveRentalDocument } from '../services/rental-contract.service.js';
+import {
+  getRentalContract, readRentalContractSignature, readRentalDocument, releaseRentalContractGuarantee,
+  retainRentalContractGuarantee, saveRentalContract, saveRentalDocument, signRentalContract,
+} from '../services/rental-contract.service.js';
 import { rentalIdentityScannerConfigured, scanRentalIdentity } from '../services/rental-identity-scan.service.js';
 import { getRentalBooking, listRentalBookings } from '../services/rental.service.js';
 import { ApiError } from '../utils/ApiError.js';
 
-import type { RentalContractWrite, RentalReservationQuery } from '@unithor/shared';
+import type { RentalContractWrite, RentalReservationQuery, RentalSignatureInput } from '@unithor/shared';
 
 const params = z.object({ id: z.coerce.number().int().positive() });
 const fileParams = params.extend({ tipo: z.enum(RENTAL_DOCUMENT_TYPES) });
-const uploadFields = z.object({ revision: z.coerce.number().int().nonnegative() });
+const uploadFields = z.object({ revision: z.coerce.number().int().nonnegative(), masked: z.literal('1').optional() });
+const contractRevision = z.object({ revision: z.number().int().nonnegative() }).strict();
+const guaranteeRelease = contractRevision.extend({ referencia: z.string().trim().min(1).max(100) }).strict();
 
 // Mounted under the authenticated Rent a Car router.
 export const rentalContractRouter = Router();
@@ -43,9 +48,30 @@ rentalContractRouter.get('/reservations/:id/contract', validate({ params }), asy
 });
 rentalContractRouter.put('/reservations/:id/contract', authorize('rent_a_car', 'update'),
   validate({ params, body: rentalContractWriteSchema }), async (req, res) => {
-    res.json(await saveRentalContract(Number(req.params.id), req.body as RentalContractWrite, req.user!.id));
+    res.set('Cache-Control', 'private, no-store').json(await saveRentalContract(Number(req.params.id), req.body as RentalContractWrite, req.user!.id));
   },
 );
+rentalContractRouter.post('/reservations/:id/contract/guarantee/retain', authorize('rent_a_car', 'update'),
+  validate({ params, body: contractRevision }), async (req, res) => {
+    res.set('Cache-Control', 'private, no-store').json(await retainRentalContractGuarantee(Number(req.params.id), req.body.revision as number, req.user!.id));
+  },
+);
+rentalContractRouter.post('/reservations/:id/contract/guarantee/release', authorize('rent_a_car', 'update'),
+  validate({ params, body: guaranteeRelease }), async (req, res) => {
+    const { revision, referencia } = req.body as z.infer<typeof guaranteeRelease>;
+    res.set('Cache-Control', 'private, no-store').json(await releaseRentalContractGuarantee(Number(req.params.id), revision, referencia, req.user!.id));
+  },
+);
+rentalContractRouter.post('/reservations/:id/contract/sign', authorize('rent_a_car', 'update'),
+  validate({ params, body: rentalSignatureInputSchema }), async (req, res) => {
+    res.set('Cache-Control', 'private, no-store').json(await signRentalContract(Number(req.params.id), req.body as RentalSignatureInput, req.user!.id));
+  },
+);
+rentalContractRouter.get('/reservations/:id/contract/signature', authorize('rent_a_car', 'update'), validate({ params }), async (req, res) => {
+  const { bytes, mimeType } = await readRentalContractSignature(Number(req.params.id));
+  res.set({ 'Content-Type': mimeType, 'Content-Disposition': 'inline; filename="firma.png"',
+    'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(bytes);
+});
 rentalContractRouter.get('/reservations/:id/contract/pdf', authorize('rent_a_car', 'export'), validate({ params }), async (req, res) => {
   const file = await buildRentalContractPdf(await getRentalContract(Number(req.params.id), false));
   res.set({
@@ -69,7 +95,7 @@ rentalContractRouter.put('/reservations/:id/documents/:tipo', authorize('rent_a_
   async (req, res) => {
     if (!req.file) throw ApiError.badRequest('Selecciona una foto o un archivo PDF');
     const { id, tipo } = fileParams.parse(req.params);
-    const { revision } = req.body as z.infer<typeof uploadFields>;
-    res.json(await saveRentalDocument(id, tipo, revision, req.file, req.user!.id));
+    const { revision, masked } = req.body as z.infer<typeof uploadFields>;
+    res.set('Cache-Control', 'private, no-store').json(await saveRentalDocument(id, tipo, revision, req.file, req.user!.id, masked));
   },
 );

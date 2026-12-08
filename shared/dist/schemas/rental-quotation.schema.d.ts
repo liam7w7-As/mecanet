@@ -17,6 +17,7 @@ export declare const createRentalQuotationSchema: z.ZodEffects<z.ZodObject<{
     lugarDevolucion: z.ZodString;
     precioDiario: z.ZodNumber;
     cargos: z.ZodEffects<z.ZodArray<z.ZodEnum<["seguro", "extra", "entrega", "devolucion"]>, "many">, ("entrega" | "devolucion" | "seguro" | "extra")[], ("entrega" | "devolucion" | "seguro" | "extra")[]>;
+    seguroId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     extras: z.ZodOptional<z.ZodEffects<z.ZodArray<z.ZodObject<{
         conceptoId: z.ZodString;
         cantidad: z.ZodNumber;
@@ -54,6 +55,7 @@ export declare const createRentalQuotationSchema: z.ZodEffects<z.ZodObject<{
     lugarDevolucion: string;
     cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
     configurationRevision?: number | undefined;
+    seguroId?: string | null | undefined;
     extras?: {
         cantidad: number;
         conceptoId: string;
@@ -77,6 +79,7 @@ export declare const createRentalQuotationSchema: z.ZodEffects<z.ZodObject<{
     lugarDevolucion: string;
     cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
     configurationRevision?: number | undefined;
+    seguroId?: string | null | undefined;
     extras?: {
         cantidad: number;
         conceptoId: string;
@@ -100,6 +103,7 @@ export declare const createRentalQuotationSchema: z.ZodEffects<z.ZodObject<{
     lugarDevolucion: string;
     cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
     configurationRevision?: number | undefined;
+    seguroId?: string | null | undefined;
     extras?: {
         cantidad: number;
         conceptoId: string;
@@ -123,6 +127,7 @@ export declare const createRentalQuotationSchema: z.ZodEffects<z.ZodObject<{
     lugarDevolucion: string;
     cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
     configurationRevision?: number | undefined;
+    seguroId?: string | null | undefined;
     extras?: {
         cantidad: number;
         conceptoId: string;
@@ -148,6 +153,7 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         lugarDevolucion: z.ZodString;
         precioDiario: z.ZodNumber;
         cargos: z.ZodEffects<z.ZodArray<z.ZodEnum<["seguro", "extra", "entrega", "devolucion"]>, "many">, ("entrega" | "devolucion" | "seguro" | "extra")[], ("entrega" | "devolucion" | "seguro" | "extra")[]>;
+        seguroId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
         extras: z.ZodOptional<z.ZodEffects<z.ZodArray<z.ZodObject<{
             conceptoId: z.ZodString;
             cantidad: z.ZodNumber;
@@ -185,6 +191,7 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         lugarDevolucion: string;
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
+        seguroId?: string | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -208,6 +215,7 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         lugarDevolucion: string;
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
+        seguroId?: string | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -231,6 +239,7 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         lugarDevolucion: string;
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
+        seguroId?: string | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -254,6 +263,7 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         lugarDevolucion: string;
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
+        seguroId?: string | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -280,6 +290,7 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         lugarDevolucion: string;
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
+        seguroId?: string | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -306,6 +317,7 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         lugarDevolucion: string;
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
+        seguroId?: string | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;

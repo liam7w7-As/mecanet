@@ -73,9 +73,10 @@ describe('Contrato directo · integración de página', () => {
     expect(editor.getByRole('link', { name: 'Imprimir PDF' })).toHaveAttribute('href', '/api/rent-a-car/reservations/14/contract/pdf');
     expect(screen.getByLabelText('Rental URL')).toHaveTextContent('/rent-a-car/contracts');
     expect(screen.queryByRole('dialog', { name: 'Nuevo contrato' })).not.toBeInTheDocument();
-    expect(screen.getByText('Pendiente', { exact: true, selector: 'span' })).toBeInTheDocument();
+    const directoryRow = screen.getByRole('button', { name: 'Abrir contrato' }).closest('li')!;
+    expect(within(directoryRow).getByText('Borrador', { exact: true, selector: 'span' })).toBeInTheDocument();
     expect(api.post).toHaveBeenCalledTimes(1); expect(api.put).not.toHaveBeenCalled();
-    expect(api.post).toHaveBeenCalledWith('/rent-a-car/contracts/direct', { arriendo: expect.objectContaining({ precioDiario: 47000 }) });
+    expect(api.post).toHaveBeenCalledWith('/rent-a-car/contracts/direct', { tipo: 'normal', arriendo: expect.objectContaining({ precioDiario: 47000 }) });
     expect(useToastStore.getState().toasts.at(-1)?.message).toBe('Contrato creado');
   });
 
@@ -110,9 +111,11 @@ describe('Contrato directo · integración de página', () => {
     await screen.findByText('Cambió la tarifa');
     expect(screen.getByLabelText('Precio por 24 horas')).toHaveValue('47.000');
     expect(screen.getByLabelText('Nombre completo')).toHaveValue('Cliente directo');
+    fireEvent.click(screen.getByRole('button', { name: 'Actualizar tarifa y presupuesto' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Crear contrato' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Crear contrato' }));
     await screen.findByRole('dialog', { name: 'Contrato de arriendo' });
-    expect(api.post).toHaveBeenLastCalledWith('/rent-a-car/contracts/direct', { arriendo: expect.objectContaining({ tariffRevision, precioDiario: 47000 }) });
+    expect(api.post).toHaveBeenLastCalledWith('/rent-a-car/contracts/direct', { tipo: 'normal', arriendo: expect.objectContaining({ tariffRevision, precioDiario: 47000 }) });
     expect(api.post).toHaveBeenCalledTimes(2);
   });
 
@@ -217,11 +220,11 @@ describe('Contrato · pestañas y actas hijas', () => {
     else expect(screen.queryByRole('link', { name: 'Imprimir PDF' })).not.toBeInTheDocument();
   });
 
-  it('no ofrece PDFs de actas pendientes ni confirmación antes de activar el arriendo', async () => {
+  it('permite preparar la entrega desde borrador sin ofrecer PDF de un acta pendiente', async () => {
     mountContract(detail, 'entrega');
     expect(await screen.findByText('Pendiente de confirmación')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Acta de.*PDF/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Preparar acta de entrega' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Preparar acta de entrega' })).toBeEnabled();
     expect(api.post).not.toHaveBeenCalled(); expect(api.put).not.toHaveBeenCalled();
   });
 

@@ -12,12 +12,14 @@ import { useSearchParams } from 'react-router-dom';
 
 import FleetVehicleDetail from './FleetVehicleDetail';
 import FleetVehicleFormModal from './FleetVehicleFormModal';
+import FleetVehicleRentacarCategorySelect from './FleetVehicleRentacarCategorySelect';
 import FleetVehicleStatusBadge from './FleetVehicleStatusBadge';
 import FleetVehicleStatusSelect from './FleetVehicleStatusSelect';
 import VehicleDirectoryRow from './VehicleDirectoryRow';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import {
   useDeleteFleetVehicleMutation,
+  useFleetRentacarCategories,
   useFleetVehicles,
 } from '../../hooks/useFleetVehicles';
 import { useModalOverlay } from '../../hooks/useModalOverlay';
@@ -64,6 +66,7 @@ export const FleetVehiclesTab = ({ navigation }: { navigation?: ReactNode }) => 
   const [search, setSearch] = useState(searchParams.get('search') ?? '');
   const [estado, setEstado] = useState('');
   const [vencimiento, setVencimiento] = useState('');
+  const [categoriaRentacar, setCategoriaRentacar] = useState('');
   const [page, setPage] = useState(1);
   const [formVehicle, setFormVehicle] = useState<FleetVehicle | null | undefined>(undefined);
   const [deleteVehicle, setDeleteVehicle] = useState<FleetVehicle | null>(null);
@@ -91,8 +94,10 @@ export const FleetVehiclesTab = ({ navigation }: { navigation?: ReactNode }) => 
     search: debouncedSearch || undefined,
     estado: estado ? (estado as FleetVehicleStatus) : undefined,
     vencimiento: vencimiento ? (vencimiento as 'proximo' | 'vencido') : undefined,
+    categoriaRentacar: categoriaRentacar || undefined,
   } satisfies Parameters<typeof useFleetVehicles>[0];
   const fleetQuery = useFleetVehicles(filters);
+  const categoriesQuery = useFleetRentacarCategories(true);
   const deleteMutation = useDeleteFleetVehicleMutation();
 
   const openVehicle = (vehicleId: number): void => {
@@ -132,7 +137,7 @@ export const FleetVehiclesTab = ({ navigation }: { navigation?: ReactNode }) => 
   useEffect(() => {
     setPage(1);
     setExpandedVehicleId(null);
-  }, [estado, vencimiento]);
+  }, [estado, vencimiento, categoriaRentacar]);
 
   useEffect(() => {
     setOwnerVisibility(null);
@@ -230,6 +235,48 @@ export const FleetVehiclesTab = ({ navigation }: { navigation?: ReactNode }) => 
       {canCreate && <button type="button" className="primary-button vehicle-toolbar-create" onClick={() => setFormVehicle(null)}><Plus className="h-4 w-4" aria-hidden="true" />Nuevo vehículo de flota</button>}
       </div>
 
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="block w-full sm:w-64">
+          <span className="mb-2 block text-xs font-semibold uppercase text-brand-muted">
+            Categoría Rent a Car
+          </span>
+          <select
+            className={selectClassName}
+            value={categoriaRentacar}
+            onChange={(event) => setCategoriaRentacar(event.target.value)}
+          >
+            <option value="">Todas las categorías</option>
+            <option value="sin_categoria">Sin categoría</option>
+            {categoriesQuery.data?.items.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.nombre}{category.activo ? '' : ' (inactiva)'}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="secondary-button"
+          disabled={!search && !estado && !vencimiento && !categoriaRentacar}
+          onClick={() => {
+            setSearch('');
+            setEstado('');
+            setVencimiento('');
+            setCategoriaRentacar('');
+            setPage(1);
+            setExpandedVehicleId(null);
+          }}
+        >
+          Limpiar
+        </button>
+        {categoriesQuery.isError && (
+          <p role="status" className="w-full text-xs text-brand-coralInk">
+            No se pudieron cargar las categorías. Puede seguir consultando la flota.
+            {' '}<button type="button" className="underline" disabled={categoriesQuery.isFetching} onClick={() => void categoriesQuery.refetch()}>Reintentar categorías</button>
+          </p>
+        )}
+      </div>
+
       {canViewOwner && (
         <label className="vehicle-owner-visibility inline-flex cursor-pointer items-center gap-2 text-sm text-brand-muted">
           <input
@@ -269,6 +316,8 @@ export const FleetVehiclesTab = ({ navigation }: { navigation?: ReactNode }) => 
                   key={vehicle.id} number={number} plate={vehicle.patente} fotoUrl={vehicle.fotoUrl}
                   privateSubline={showOwner && canViewOwner ? `Propietario: ${vehicle.propietario ?? 'Sin registrar'}` : undefined}
                   name={[vehicle.marca, vehicle.modelo, vehicle.ano].filter(Boolean).join(' ') || 'Vehículo de flota'}
+                  categoryLabel={vehicle.categoriaRentacarNombre ?? (vehicle.categoriaRentacar ? 'Categoría asignada' : 'Sin categoría')}
+                  category={canEdit ? <FleetVehicleRentacarCategorySelect vehicle={vehicle} /> : undefined}
                   reference={[vehicle.codigoInterno ? `Código ${vehicle.codigoInterno}` : null, vehicle.sucursal].filter(Boolean).join(' · ') || undefined}
                   owner={vehicle.responsable ?? 'Sin responsable'} ownerLabel="Responsable"
                   facts={<>{formatKilometres(vehicle.kilometraje)} · {summary.total} documento{summary.total === 1 ? '' : 's'}</>}

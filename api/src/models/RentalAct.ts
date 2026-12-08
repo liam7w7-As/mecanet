@@ -57,6 +57,18 @@ export class RentalAct extends Model<InferAttributes<RentalAct>, InferCreationAt
   @Column({ type: DataType.INTEGER, allowNull: true, references: { model: 'users', key: 'id' }, onDelete: 'RESTRICT' })
   declare confirmedBy: number | null;
 
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare signedAt: Date | null;
+
+  @Column({ type: DataType.STRING(180), allowNull: true })
+  declare signerName: string | null;
+
+  @Column({ type: DataType.STRING(255), allowNull: true })
+  declare signatureStorageKey: string | null;
+
+  @Column({ type: DataType.STRING(64), allowNull: true })
+  declare signatureSha256: string | null;
+
   @Column({ type: DataType.INTEGER, allowNull: true, references: { model: 'users', key: 'id' }, onDelete: 'SET NULL' })
   declare updatedBy: number | null;
 

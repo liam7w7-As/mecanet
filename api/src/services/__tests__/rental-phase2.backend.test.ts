@@ -1,0 +1,239 @@
+import { rentalVehicleRateAssignmentSchema, resolveRentalTariff } from '@unithor/shared';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { phase2Configuration, phase2ContractFields, phase2Input, phase2LegacyTariff } from './rental-phase2.fixtures.js';
+import { createDirectRentalContract } from '../rental-direct-contract.service.js';
+import { convertRentalQuotation, createRentalQuotation, exportRentalQuotations, updateRentalQuotation } from '../rental-quotation.service.js';
+import { createRentalBooking, exportRentalBookings, listRentalVehicles, rentalTariffRevision, resolveRentalBookingDetails, serializeRentalBooking, setRentalTariff } from '../rental.service.js';
+
+import type { RentalBooking } from '../../models/Rental.js';
+import type { CreateRentalReservation, RentalBookingDetails, RentalConfigurationRecord, RentalTariff } from '@unithor/shared';
+import type { Transaction } from 'sequelize';
+
+const db = vi.hoisted(() => ({
+  transaction: vi.fn(), vehicleFind: vi.fn(), vehicleAll: vi.fn(), tariffFind: vi.fn(), tariffAll: vi.fn(), tariffUpsert: vi.fn(),
+  bookingOne: vi.fn(), bookingCreate: vi.fn(), bookingFind: vi.fn(), bookingAll: vi.fn(),
+  quoteOne: vi.fn(), quoteCreate: vi.fn(), quoteFind: vi.fn(), quoteAll: vi.fn(),
+  clientFind: vi.fn(), configuration: vi.fn(), enqueue: vi.fn(), excel: vi.fn(), contractCreate: vi.fn(), contractFind: vi.fn(),
+  getContract: vi.fn(), initialContract: vi.fn(), contractEventCreate: vi.fn(),
+}));
+vi.mock('../../config/database.js', () => ({ sequelize: { transaction: db.transaction, literal: (value: string) => value } }));
+vi.mock('../../models/FleetVehicle.js', () => ({ FleetVehicle: { findByPk: db.vehicleFind, findAll: db.vehicleAll } }));
+vi.mock('../../models/Rental.js', () => ({
+  RentalVehicleTariff: { findByPk: db.tariffFind, findAll: db.tariffAll, upsert: db.tariffUpsert },
+  RentalBooking: { findByPk: db.bookingFind, findOne: db.bookingOne, findAll: db.bookingAll, create: db.bookingCreate },
+}));
+vi.mock('../../models/RentalQuotation.js', () => ({ RentalQuotation: { findByPk: db.quoteFind, findOne: db.quoteOne, findAll: db.quoteAll, create: db.quoteCreate } }));
+vi.mock('../../models/RentalContract.js', () => ({ RentalContract: { findByPk: db.contractFind, create: db.contractCreate } }));
+vi.mock('../../models/RentalContractFinance.js', () => ({ RentalContractEvent: { create: db.contractEventCreate } }));
+vi.mock('../../models/Client.js', () => ({ Client: { findByPk: db.clientFind } }));
+vi.mock('../rental-configuration.service.js', () => ({ getRentalConfiguration: db.configuration }));
+vi.mock('../rental-contract.service.js', () => ({ getRentalContract: db.getContract, initialRentalContractFields: db.initialContract }));
+vi.mock('../customer-email-queue.service.js', () => ({ enqueueCustomerEmail: db.enqueue }));
+vi.mock('../exports/export-renderer.service.js', () => ({ generateListExportExcel: db.excel }));
+vi.mock('../file-storage.service.js', () => ({ readStoredFile: vi.fn() }));
+vi.mock('../rental-resource.service.js', () => ({ snapshotRentalResources: vi.fn() }));
+vi.mock('../workshop-personnel.service.js', () => ({ getCivilDayRange: vi.fn() }));
+
+const tx = { LOCK: { UPDATE: 'UPDATE', SHARE: 'SHARE' } } as Transaction;
+const vehicle = () => ({
+  id: 7, patente: 'ABCD12', marca: 'Toyota', modelo: 'Corolla', sucursal: 'Central', estadoOperativo: 'disponible',
+  fotoStorageKey: 'private/photo.webp', categoriaRentacar: 'sedan', propietario: 'PRIVATE OWNER',
+});
+const assignment = (patch = {}) => rentalVehicleRateAssignmentSchema.parse({ version: 2, tipoVehiculo: 'SUV', ...patch });
+const quoteStub = (input: CreateRentalReservation, detalle: RentalBookingDetails) => {
+  const row = {
+    id: 31, requestId: input.requestId, revision: 1, input, detalle, fleetVehicleId: input.fleetVehicleId,
+    clientId: null, createdBy: 5, reservationId: null as number | null, cancelledAt: null,
+    createdAt: new Date(), updatedAt: new Date(), update: vi.fn(),
+  };
+  row.update.mockImplementation(async (patch) => Object.assign(row, patch));
+  return row;
+};
+let configuration: RentalConfigurationRecord;
+let savedBooking: RentalBooking | null;
+let savedQuote: ReturnType<typeof quoteStub> | null;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  savedBooking = null; savedQuote = null;
+  configuration = { revision: 1, configuration: phase2Configuration(), updatedAt: new Date().toISOString(), updatedBy: null };
+  db.transaction.mockImplementation(async (options, callback) => (typeof options === 'function' ? options : callback)(tx));
+  db.configuration.mockImplementation(async () => configuration);
+  db.vehicleFind.mockResolvedValue(vehicle()); db.vehicleAll.mockResolvedValue([vehicle()]);
+  db.tariffFind.mockResolvedValue(null); db.tariffAll.mockResolvedValue([]); db.bookingOne.mockResolvedValue(null);
+  db.clientFind.mockResolvedValue({ id: 1 }); db.quoteOne.mockResolvedValue(null);
+  db.bookingCreate.mockImplementation(async (data) => {
+    savedBooking = { ...data, id: 73, createdAt: new Date(), entregadoAt: null, devueltoAt: null, canceladoAt: null } as RentalBooking;
+    return savedBooking;
+  });
+  db.bookingFind.mockImplementation(async () => savedBooking);
+  db.quoteCreate.mockImplementation(async ({ input, detalle }) => { savedQuote = quoteStub(input, detalle); return savedQuote; });
+  db.quoteFind.mockImplementation(async () => savedQuote);
+  db.initialContract.mockResolvedValue(phase2ContractFields());
+  db.getContract.mockImplementation(async () => ({ reserva: serializeRentalBooking(savedBooking!) }));
+  db.excel.mockResolvedValue(Buffer.from('xlsx'));
+});
+
+describe('Category pricing in Rental API services', () => {
+  it('lists a category plan without a per-vehicle row, exposes its tiers and projects public fleet fields', async () => {
+    const [result] = await listRentalVehicles();
+    expect(result).toMatchObject({ categoriaRentacar: 'sedan', categoriaRentacarNombre: 'SEDAN', tarifa: { precioDiario: 45000, precioBase: 10000, factor: 4.5, tramos: configuration.configuration.tarifas[0].tramos } });
+    expect(result!.tariffRevision).toBe(rentalTariffRevision(result!.tarifa!));
+    expect(JSON.stringify(result)).not.toMatch(/PRIVATE OWNER|private\/photo|propietario/);
+    expect(db.vehicleAll.mock.calls[0][0].attributes).toContain('categoriaRentacar');
+    expect(db.vehicleAll.mock.calls[0][0].attributes).not.toContain('propietario');
+  });
+
+  it('keeps unassigned and unknown categories unpriced without inventing an individual assignment', async () => {
+    db.vehicleAll.mockResolvedValue([{ ...vehicle(), categoriaRentacar: null }, { ...vehicle(), id: 8, categoriaRentacar: 'unknown' }]);
+    const results = await listRentalVehicles();
+    expect(results.map(({ tarifa }) => tarifa)).toEqual([null, null]);
+    expect(db.tariffUpsert).not.toHaveBeenCalled();
+  });
+
+  it('uses Fleet category even when the assignment has a different legacy vehicle type', async () => {
+    const result = await setRentalTariff(7, assignment());
+    expect(result).toMatchObject({ tarifaId: 'sedan-plan', categoriaRentacar: 'sedan', precioDiario: 45000 });
+    expect(db.tariffUpsert).toHaveBeenCalledOnce();
+  });
+
+  it.each(['missing', 'inactive', 'other-category'] as const)('rejects an explicit %s card before persisting', async (scenario) => {
+    const card = configuration.configuration.tarifas[0];
+    if (scenario === 'inactive') card.activa = false;
+    if (scenario === 'other-category') card.categoriaRentacar = 'suv-m';
+    await expect(setRentalTariff(7, assignment({ tarifaId: scenario === 'missing' ? 'missing' : card.id, precioDiario: 123 }))).rejects.toMatchObject({ statusCode: 422 });
+    expect(db.tariffUpsert).not.toHaveBeenCalled();
+  });
+
+  it('preserves explicit per-vehicle and legacy prices despite a new category plan', async () => {
+    const overridden = await setRentalTariff(7, assignment({ precioDiario: 33000, conceptos: { extra: 999 } }));
+    expect(overridden).toMatchObject({ precioDiario: 33000, extra: 999, precioDiarioExcepcion: true });
+    expect(overridden.tramos).toBeUndefined();
+    const legacy = await setRentalTariff(7, phase2LegacyTariff());
+    expect(legacy).toMatchObject({ precioDiario: 36000, tarifaModo: 'propia', categoriaRentacar: 'sedan' });
+    expect(legacy.seguroIncluidoId).toBeUndefined();
+  });
+
+  it('keeps the daily input editable and snapshots category-specific coverage prices', async () => {
+    const detail = await resolveRentalBookingDetails(phase2Input(), tx);
+    expect(detail).toMatchObject({
+      precioDiario: 12345, dias: 3, categoriaRentacar: 'sedan', categoriaRentacarNombre: 'SEDAN', total: 46035,
+      cargos: { seguro: 9000 }, seguro: { id: 'full', nombre: 'Cobertura completa guardada', precioUnitario: 3000, total: 9000, incluido: false, cobro: 'diario', deducible: '10 UF' },
+    });
+    expect(db.configuration).toHaveBeenCalledOnce();
+    expect(JSON.stringify(detail)).not.toContain('PRIVATE OWNER');
+  });
+
+  it('does not read configuration for an already stale legacy tariff', async () => {
+    db.tariffFind.mockResolvedValue({ tarifa: phase2LegacyTariff() });
+    await expect(resolveRentalBookingDetails(phase2Input({ tariffRevision: '0'.repeat(64) }), tx)).rejects.toMatchObject({ code: 'RENTAL_TARIFF_CHANGED' });
+    expect(db.configuration).not.toHaveBeenCalled();
+  });
+});
+
+describe('Insurance validation through the API pricing boundary', () => {
+  it.each(['missing', 'inactive', 'wrong-category'] as const)('rejects %s insurance', async (scenario) => {
+    if (scenario === 'inactive') configuration.configuration.seguros[1].activo = false;
+    const id = scenario === 'missing' ? 'unknown' : scenario === 'wrong-category' ? 'suv-cover' : 'full';
+    await expect(resolveRentalBookingDetails(phase2Input({ seguroId: id }), tx)).rejects.toMatchObject({ statusCode: 422 });
+    expect(db.bookingCreate).not.toHaveBeenCalled();
+  });
+
+  it.each([null, undefined])('requires a selected insurance when mandatory without an included plan (%s)', async (seguroId) => {
+    configuration.configuration.tarifas[0].seguroIncluidoId = null;
+    await expect(resolveRentalBookingDetails(phase2Input({ seguroId }), tx)).rejects.toMatchObject({ statusCode: 422 });
+  });
+
+  it('stores free included coverage without requiring the optional configuration revision', async () => {
+    const detail = await resolveRentalBookingDetails(phase2Input({ seguroId: undefined, configurationRevision: undefined }), tx);
+    expect(detail).toMatchObject({ cargos: { seguro: 0 }, total: 37035, seguro: { id: 'basic', incluido: true, precioUnitario: 2000, total: 0 } });
+  });
+
+  it('stores a zero-priced optional policy without confusing it with a changed legacy fee', async () => {
+    configuration.configuration.seguros[1].preciosPorCategoria = { sedan: 0 };
+    const detail = await resolveRentalBookingDetails(phase2Input({ configurationRevision: undefined }), tx);
+    expect(detail.seguro).toMatchObject({ id: 'full', incluido: false, total: 0, precioUnitario: 0 });
+    expect(detail.total).toBe(37035);
+  });
+
+  it('rejects double insurance through either a legacy checkbox or an insurance-category extra', async () => {
+    await expect(resolveRentalBookingDetails(phase2Input({ cargos: ['seguro'] }), tx)).rejects.toMatchObject({ statusCode: 422 });
+    configuration.configuration.conceptos.push({ id: 'other_cover', nombre: 'Otro seguro', categoria: 'seguro', precio: 1000, cobro: 'unico', activo: true });
+    await expect(resolveRentalBookingDetails(phase2Input({ extras: [{ conceptoId: 'other_cover', cantidad: 1 }] }), tx)).rejects.toMatchObject({ statusCode: 422 });
+  });
+
+  it('retains the legacy insurance fee for catalogs without insurance types', async () => {
+    configuration.configuration.seguros = [];
+    db.tariffFind.mockResolvedValue({ tarifa: phase2LegacyTariff() });
+    const detail = await resolveRentalBookingDetails(phase2Input({ seguroId: undefined, cargos: ['seguro'] }), tx);
+    expect(detail.cargos).toEqual({ seguro: 1500 });
+    expect(detail.seguro).toBeUndefined();
+  });
+});
+
+describe('Rental tariff revision tokens', () => {
+  it.each([
+    { tipoVehiculo: 'Nuevo tipo' }, { categoriaRentacar: 'suv-m' }, { tamano: 'XL' },
+    { tramos: [{ desdeDias: 1, hastaDias: null, precioDiario: 1 }] }, { seguroIncluidoId: 'full' },
+    { seguroObligatorio: false }, { precioBase: 20000, factor: 2.25 },
+  ] as Partial<RentalTariff>[])('changes for operational fields: %j', (patch) => {
+    const tariff = resolveRentalTariff(configuration.configuration, undefined, 'sedan')!;
+    expect(rentalTariffRevision({ ...tariff, ...patch })).not.toBe(rentalTariffRevision(tariff));
+  });
+
+  it('is stable across JSON object key order and unordered included concepts', () => {
+    const first = { ...phase2LegacyTariff(), conceptos: { extra: 1, seguro: 2 }, incluidos: ['extra', 'seguro'], tramos: [{ desdeDias: 1, hastaDias: null, precioDiario: 2 }] };
+    const second = { ...first, conceptos: { seguro: 2, extra: 1 }, incluidos: ['seguro', 'extra'], tramos: [{ precioDiario: 2, hastaDias: null, desdeDias: 1 }] };
+    expect(rentalTariffRevision(first)).toBe(rentalTariffRevision(second));
+  });
+});
+
+describe('Frozen quotations, direct contracts and saved exports', () => {
+  it('converts and retries a quote with exactly its saved coverage and prices after config changes', async () => {
+    const quote = await createRentalQuotation(phase2Input(), 5);
+    expect(quote.input.seguroId).toBe('full');
+    configuration.revision = 2;
+    configuration.configuration.tarifas = [];
+    configuration.configuration.categorias[0].nombre = 'NEW CATEGORY';
+    configuration.configuration.seguros[1].activo = false;
+    db.configuration.mockRejectedValue(new Error('Conversion must not load configuration'));
+    const result = await convertRentalQuotation(quote.id, 1, 5);
+    expect(result.detalle).toEqual(quote.detalle);
+    expect(db.configuration).toHaveBeenCalledOnce();
+    expect(await convertRentalQuotation(quote.id, 1, 5)).toEqual(result);
+    expect(db.bookingCreate).toHaveBeenCalledOnce(); expect(db.enqueue).toHaveBeenCalledOnce();
+  });
+
+  it('recalculates current insurance and daily prices only when explicitly editing a quote', async () => {
+    const quote = await createRentalQuotation(phase2Input(), 5);
+    configuration.revision = 2;
+    configuration.configuration.seguros[1].nombre = 'Updated coverage';
+    configuration.configuration.seguros[1].preciosPorCategoria = { sedan: 6000 };
+    const result = await updateRentalQuotation(quote.id, { revision: 1, input: { ...quote.input, configurationRevision: 2, precioDiario: 22222 } });
+    expect(result.detalle).toMatchObject({ precioDiario: 22222, total: 84666, seguro: { nombre: 'Updated coverage', total: 18000 } });
+    expect(quote.detalle.seguro!.nombre).toBe('Cobertura completa guardada');
+  });
+
+  it('forwards seguroId through direct contracts and retains the frozen detail without a second price lookup', async () => {
+    await createDirectRentalContract({ arriendo: phase2Input() }, 5);
+    expect(savedBooking!.detalle).toMatchObject({ origen: 'contrato_directo', seguro: { id: 'full', total: 9000 }, categoriaRentacar: 'sedan', total: 46035 });
+    expect(db.configuration).toHaveBeenCalledOnce(); expect(db.contractCreate).toHaveBeenCalledOnce();
+  });
+
+  it('exports booking and quotation category/insurance labels, zero amounts and coverage from saved details', async () => {
+    const reservation = await createRentalBooking(phase2Input({ seguroId: 'basic' }), 5);
+    await createRentalQuotation(phase2Input({ seguroId: 'basic' }), 5);
+    configuration.configuration.categorias[0].nombre = 'CURRENT CATEGORY';
+    configuration.configuration.seguros[0].nombre = 'CURRENT INSURANCE';
+    db.bookingAll.mockResolvedValue([savedBooking]); db.quoteAll.mockResolvedValue([savedQuote]);
+    await exportRentalBookings({ page: 1 }); await exportRentalQuotations({ page: 1 });
+    for (const [dataset] of db.excel.mock.calls) {
+      expect(dataset.tables[0].rows[0]).toMatchObject({
+        categoriaRentacar: reservation.detalle.categoriaRentacarNombre, seguro: reservation.detalle.seguro!.nombre,
+        seguroTotal: 0, seguroCobro: 'Único por arriendo', seguroIncluido: 'Sí', seguroCobertura: reservation.detalle.seguro!.descripcion,
+      });
+      expect(JSON.stringify(dataset)).not.toMatch(/CURRENT CATEGORY|CURRENT INSURANCE|PRIVATE OWNER/);
+    }
+  });
+});

@@ -5,6 +5,8 @@ import { formatChilePatente, isValidChilePatente } from './vehicle.schema.js';
 import { FLEET_DOCUMENT_EXPIRY_FILTERS, FLEET_VEHICLE_STATUSES } from '../constants/fleet.js';
 
 const currentYear = new Date().getFullYear();
+const rentalCategoryId = z.string().trim().max(60).regex(/^[a-z0-9_-]*$/, 'Categoría Rent a Car inválida')
+  .transform((value) => value || null).nullable().optional();
 
 const optionalString = (maxLength: number) =>
   z
@@ -60,6 +62,7 @@ const baseFleetVehicleSchema = z.object({
   estadoOperativo: z.enum(FLEET_VEHICLE_STATUSES).optional(),
   sucursal: optionalString(120),
   responsable: optionalString(120),
+  categoriaRentacar: rentalCategoryId,
   propietario: optionalString(180),
   motivoBaja: optionalString(500),
 });
@@ -137,6 +140,7 @@ export const fleetVehicleQuerySchema = paginationSchema.extend({
   search: z.string().trim().optional(),
   estado: z.enum(FLEET_VEHICLE_STATUSES).optional(),
   vencimiento: z.enum(FLEET_DOCUMENT_EXPIRY_FILTERS).optional(),
+  categoriaRentacar: z.string().trim().min(1).max(60).regex(/^[a-z0-9_-]+$/).optional(),
 });
 
 export type CreateFleetVehicleInput = z.infer<typeof createFleetVehicleSchema>;

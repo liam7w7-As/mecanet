@@ -1,5 +1,5 @@
 import {
-  calculateRentalCharges, createRentalQuotationSchema, fromRentalLocalTime, getRentalDays, RENTAL_FEES, RENTAL_VEHICLE_SIZES,
+  calculateRentalCharges, createRentalQuotationSchema, fromRentalLocalTime, getRentalDailyPrice, getRentalDays, RENTAL_FEES, RENTAL_VEHICLE_SIZES,
   toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
@@ -7,6 +7,7 @@ import { CarFront, FileText, Search } from 'lucide-react';
 import { useState } from 'react';
 
 import { rentalInput } from './rental-style';
+import RentalInsuranceSelect from './RentalInsuranceSelect';
 import { RentalQuotationBudget } from './RentalQuotationSummary';
 import { useRentalConfiguration } from '../../hooks/useRentalConfiguration';
 import { useCreateRentalQuotation, useUpdateRentalQuotation } from '../../hooks/useRentalQuotations';
@@ -60,7 +61,8 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
   const [requestId] = useState(() => input?.requestId ?? crypto.randomUUID());
   const [initialRevision] = useState(quote?.revision);
   const [vehicleId, setVehicleId] = useState(input?.fleetVehicleId ?? 0);
-  const [price, setPrice] = useState(input ? String(input.precioDiario) : '');
+  const [priceOverride, setPriceOverride] = useState<string | null>(input ? String(input.precioDiario) : null);
+  const [seguroId, setSeguroId] = useState<string | null>(input?.seguroId ?? null);
   const [fees, setFees] = useState<RentalFee[]>(() => [...(input?.cargos ?? [])]);
   const [extras, setExtras] = useState<RentalExtraSelection[]>(() => (input?.extras ?? []).map((extra) => ({ ...extra })));
   const [places, setPlaces] = useState({ lugarRetiroId: input?.lugarRetiroId ?? '', lugarDevolucionId: input?.lugarDevolucionId ?? '' });
@@ -87,21 +89,31 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
   const vehiclesQuery = useRentalVehicles(false);
   const currentVehicles = vehiclesQuery.data ?? vehicles;
   const configuration = configurationQuery.data?.configuration;
+  const insurances = configuration?.seguros ?? [];
+  const hasInsurances = insurances.length > 0;
   const clients = useRentalClientSearch(search);
   const user = useAuthStore((state) => state.user);
   const allowed = Boolean(user && hasUserPermission(user, 'rent_a_car', 'read') && hasUserPermission(user, 'rent_a_car', quote ? 'update' : 'create'))
     && (!quote || quote.estado === 'cotizada');
   const pending = create.isPending || update.isPending;
   const vehicle = currentVehicles.find(({ id }) => id === vehicleId);
-  const tariff = vehicle?.tarifa;
+  const tariff = vehicle?.tarifa ? { ...vehicle.tarifa,
+    categoriaRentacar: vehicle.categoriaRentacar === undefined ? vehicle.tarifa.categoriaRentacar : vehicle.categoriaRentacar,
+    categoriaRentacarNombre: vehicle.categoriaRentacar === null ? null : vehicle.categoriaRentacarNombre ?? vehicle.tarifa.categoriaRentacarNombre,
+  } : undefined;
   const start = fromRentalLocalTime(trip.retiro);
   const end = fromRentalLocalTime(trip.devolucion);
   const days = start && end ? getRentalDays(start, end) : 0;
+  const price = priceOverride ?? (tariff ? String(getRentalDailyPrice(tariff, days || 1)) : '');
+  const effectiveSeguroId = seguroId ?? tariff?.seguroIncluidoId ?? null;
+  const visibleConcepts = configuration?.conceptos.filter((concept) => !hasInsurances || concept.categoria !== 'seguro' && concept.id !== 'seguro') ?? [];
+  const selectedExtras = extras.filter((extra) => !hasInsurances || !configuration?.conceptos.some((concept) => concept.id === extra.conceptoId && concept.categoria === 'seguro'));
   const autoFees: RentalFee[] = [];
   if (configuration?.lugares.some((place) => place.id === places.lugarRetiroId && place.activo && place.entrega > 0)) autoFees.push('entrega');
   if (configuration?.lugares.some((place) => place.id === places.lugarDevolucionId && place.activo && place.devolucion > 0)) autoFees.push('devolucion');
   const selection = {
-    cargos: [...new Set([...fees, ...autoFees])], extras,
+    cargos: [...new Set([...fees, ...autoFees])].filter((fee) => !hasInsurances || fee !== 'seguro'), extras: selectedExtras,
+    ...(hasInsurances || effectiveSeguroId ? { seguroId } : {}),
     ...(places.lugarRetiroId ? { lugarRetiroId: places.lugarRetiroId } : {}),
     ...(places.lugarDevolucionId ? { lugarDevolucionId: places.lugarDevolucionId } : {}),
   };
@@ -117,7 +129,9 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
         const total = days * Number(price) + charges.total;
         if (!Number.isSafeInteger(total) || total > 999_999_999) throw new Error('El total supera el máximo permitido.');
         budget = { ...contact, ...trip, precioDiario: Number(price), patente: vehicle!.patente, vehiculo: vehicleName(vehicle!),
-          tipoVehiculo: tariff.tipoVehiculo, tamano: tariff.tamano, dias: days, ...charges, total };
+          tipoVehiculo: tariff.tipoVehiculo, tamano: tariff.tamano, dias: days,
+          categoriaRentacar: tariff.categoriaRentacar, categoriaRentacarNombre: tariff.categoriaRentacarNombre,
+          tarifaId: tariff.tarifaId, tarifaNombre: tariff.tarifaNombre, ...charges, total };
       }
     }
   } catch (cause) { chargeError = cause instanceof Error ? cause.message : 'Revisa los cargos seleccionados.'; }
@@ -220,26 +234,31 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
           {vehicle && <p className="rental-quote-selected">Seleccionado: <strong>{vehicle.patente} · {vehicleName(vehicle)}</strong>
             {tariff && <> · {tariff.tipoVehiculo}{tariff.tamano ? ` · ${tariff.tamano}` : ''}
               {tariff.tarifaNombre ? ` · Tarifa ${tariff.tarifaNombre}` : ' · Precio propio'}</>}</p>}
+          {vehicle?.categoriaRentacarNombre && <p className="rental-quote-muted">Categoría de Flota: {vehicle.categoriaRentacarNombre}</p>}
           {vehicleId > 0 && !tariff && <p role="alert" className="rental-quote-error">El vehículo guardado ya no está activo con tarifa. Selecciona otro para guardar.</p>}
           <div className="rental-quote-vehicles" role="group" aria-label="Vehículos con tarifa">
             {visibleVehicles.map((item) => <article key={item.id} className={`rental-quote-vehicle ${vehicleId === item.id ? 'is-selected' : ''}`}>
               <VehiclePhoto vehicle={item} onExpand={setExpanded} />
               <button type="button" className="rental-quote-vehicle-select" aria-pressed={vehicleId === item.id}
                 aria-label={`Seleccionar ${item.patente} · ${vehicleName(item)}`} onClick={() => {
-                  if (vehicleId !== item.id) { setVehicleId(item.id); setPrice(String(item.tarifa!.precioDiario)); setDirty(true); }
+                  if (vehicleId !== item.id) { setVehicleId(item.id); setDirty(true); }
                 }}>
                 <strong>{item.patente}</strong><span>{vehicleName(item)}</span>
                 <small>{item.tarifa!.tipoVehiculo}{item.tarifa!.tamano ? ` · ${item.tarifa!.tamano}` : ''}
                   {item.tarifa!.tarifaNombre ? ` · ${item.tarifa!.tarifaNombre}` : ''}</small>
-                <span className="font-semibold">{formatClp(item.tarifa!.precioDiario)} / 24 h</span>
+                <span className="font-semibold">{formatClp(getRentalDailyPrice(item.tarifa!, days || 1))} / 24 h</span>
               </button>
             </article>)}
           </div>
           {!visibleVehicles.length && !vehiclesQuery.isFetching && !vehiclesQuery.isError && <p role="status" className="rental-quote-muted">Sin vehículos activos con tarifa para estos filtros.</p>}
           <label className={field} htmlFor="rental-quote-price">Precio por 24 horas
             <CurrencyInput id="rental-quote-price" className={rentalInput} value={price} disabled={!tariff}
-              onChange={(value) => { setPrice(value.slice(0, 9)); setDirty(true); }} />
+              onChange={(value) => { setPriceOverride(value.slice(0, 9)); setDirty(true); }} />
           </label>
+          {tariff && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-primaryInk">
+            <span>{priceOverride === null ? 'Precio de tarifa según duración' : 'Precio editado'}</span>
+            <button type="button" className="font-semibold underline" onClick={() => { setPriceOverride(null); setDirty(true); }}>Usar precio de tarifa</button>
+          </div>}
         </section>
         <section className="rental-quote-section">
           <h3>Cliente</h3>
@@ -287,18 +306,21 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
         </section>
         <section className="rental-quote-section">
           <h3>Servicios y extras</h3>
+          <RentalInsuranceSelect id="rental-quote-insurance" insurances={insurances} tariff={tariff}
+            categoriaRentacar={tariff?.categoriaRentacar} value={seguroId} days={days}
+            onChange={(value) => { setSeguroId(value); setDirty(true); }} />
           <div className="rental-quote-grid">
-            {configuration?.conceptos.filter((concept) => concept.activo).map((concept) => {
+            {visibleConcepts.filter((concept) => concept.activo).map((concept) => {
               const legacy = RENTAL_FEES.find((fee) => fee === concept.id);
               const selected = legacy ? selection.cargos.includes(legacy) : extras.some((extra) => extra.conceptoId === concept.id);
               const automatic = Boolean(legacy && autoFees.includes(legacy));
               const quantity = extras.find((extra) => extra.conceptoId === concept.id)?.cantidad ?? 1;
               let unit: number | undefined;
-              if (tariff) {
+              if (tariff && configuration) {
                 try {
                   const result = calculateRentalCharges(configuration, tariff, 1, { ...selection,
                     cargos: legacy ? [legacy] : [], extras: legacy ? [] : [{ conceptoId: concept.id, cantidad: 1 }] });
-                  unit = result.total;
+                  unit = legacy ? result.cargos[legacy] ?? 0 : result.adicionales[0]?.total;
                 } catch { /* The invalid selection is shown above and blocks saving. */ }
               }
               return <div key={concept.id} className="rental-quote-extra">
@@ -312,9 +334,9 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
                     ? { ...extra, cantidad: Number(event.target.value) } : extra))} /></label>}
               </div>;
             })}
-            {fees.filter((fee) => configuration && !configuration.conceptos.some((concept) => concept.id === fee && concept.activo)).map((fee) =>
+            {selection.cargos.filter((fee) => configuration && !configuration.conceptos.some((concept) => concept.id === fee && concept.activo)).map((fee) =>
               <button type="button" key={fee} className="text-left text-sm underline" onClick={() => { setFees(fees.filter((item) => item !== fee)); setDirty(true); }}>Quitar cargo no disponible: {fee}</button>)}
-            {extras.filter((extra) => configuration && !configuration.conceptos.some((concept) => concept.id === extra.conceptoId && concept.activo)).map((extra) =>
+            {selectedExtras.filter((extra) => configuration && !configuration.conceptos.some((concept) => concept.id === extra.conceptoId && concept.activo)).map((extra) =>
               <button type="button" key={extra.conceptoId} className="text-left text-sm underline" onClick={() => { setExtras(extras.filter((item) => item.conceptoId !== extra.conceptoId)); setDirty(true); }}>Quitar extra no disponible: {extra.conceptoId}</button>)}
           </div>
           <label className={field}>Observaciones<textarea rows={2} maxLength={2000} className={`${rentalInput} h-auto py-2`}

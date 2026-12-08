@@ -34,6 +34,15 @@ export async function updateRentalConfiguration(input: UpdateRentalConfiguration
     if (row.revision !== parsed.expectedRevision) {
       throw ApiError.conflict('La configuración cambió en otra sesión. Recarga antes de guardar.', 'RENTAL_CONFIGURATION_CHANGED');
     }
+    const current = rentalConfigurationSchema.parse(row.configuration);
+    const incomingIds = new Set(parsed.configuration.categorias.map((category) => category.id));
+    if (current.categorias.some((category) => !incomingIds.has(category.id))) {
+      throw ApiError.badRequest('Conserva las categorías existentes; puedes renombrarlas o desactivarlas.');
+    }
+    const incomingInsurances = new Set(parsed.configuration.seguros.map((insurance) => insurance.id));
+    if (current.seguros.some((insurance) => !incomingInsurances.has(insurance.id))) {
+      throw ApiError.badRequest('Conserva los tipos de seguro existentes; puedes editarlos o desactivarlos.');
+    }
     await row.update({ configuration: parsed.configuration, revision: row.revision + 1, updatedBy: userId }, { transaction });
     return toRecord(row);
   });

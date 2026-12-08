@@ -2,6 +2,17 @@ import { z } from 'zod';
 import { RENTAL_FEES, RENTAL_FEE_LABELS, RENTAL_VEHICLE_SIZES } from './rental.schema.js';
 const key = z.string().trim().min(1).max(60).regex(/^[a-z0-9_-]+$/, 'Usa letras minúsculas, números o guiones');
 const money = z.number().int().min(0).max(999_999_999);
+export const normalizeRentalCategoryName = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
+export const rentalVehicleCategorySchema = z.object({
+    id: key.refine((value) => value !== 'sin_categoria', 'Este identificador está reservado'),
+    nombre: z.string().trim().min(1, 'Indica el nombre de la categoría').max(100)
+        .transform((value) => value.replace(/\s+/g, ' ')),
+    activo: z.boolean(),
+}).strict();
+export const createDefaultRentalVehicleCategories = () => [
+    ['sedan', 'SEDAN'], ['hatchback', 'HATCHBACK'], ['pickup-24', 'PICKUP 2.4'], ['pickup-28', 'PICKUP 2.8'],
+    ['suv-m', 'SUV M'], ['suv-l', 'SUV L'], ['van', 'VAN'], ['pickup-maxus', 'PICK UP MAXUS'],
+].map(([id, nombre]) => ({ id, nombre, activo: true }));
 const conceptPrices = z.record(key, money)
     .refine((prices) => Object.keys(prices).length <= 60, 'Una tarifa admite hasta 60 conceptos');
 export const RENTAL_CHARGE_MODES = ['unico', 'diario'];
@@ -12,6 +23,16 @@ export const rentalConceptSchema = z.object({
 export const rentalLocationSchema = z.object({
     id: key, nombre: z.string().trim().min(1).max(180), entrega: money, devolucion: money, activo: z.boolean(),
 }).strict();
+export const rentalInsuranceTypeSchema = z.object({
+    id: key, nombre: z.string().trim().min(1, 'Indica el nombre del seguro').max(100),
+    descripcion: z.string().trim().max(500), activo: z.boolean(), precio: money,
+    cobro: z.enum(RENTAL_CHARGE_MODES), categorias: z.array(key).max(200).optional(),
+    preciosPorCategoria: z.record(key, money).optional(), deducible: z.string().trim().max(200).optional(),
+}).strict();
+export const rentalRateTierSchema = z.object({
+    desdeDias: z.number().int().min(1).max(3650), hastaDias: z.number().int().min(1).max(3650).nullable(),
+    precioDiario: money.min(1),
+}).strict();
 /** Named central rate card. Empty type and null size make it a fallback for any vehicle. */
 export const rentalRateCardSchema = z.object({
     id: key,
@@ -21,6 +42,11 @@ export const rentalRateCardSchema = z.object({
     prioridad: z.number().int().min(0).max(999).default(100),
     tipoVehiculo: z.string().trim().max(80).default(''),
     tamano: z.enum(RENTAL_VEHICLE_SIZES).nullable().default(null),
+    categoriaRentacar: key.nullable().optional(),
+    modoPrecio: z.enum(['fijo', 'factor']).optional(),
+    precioBase: money.min(1).optional(), factor: z.number().positive().max(100).optional(),
+    tramos: z.array(rentalRateTierSchema).max(30).optional(),
+    seguroIncluidoId: key.nullable().optional(), seguroObligatorio: z.boolean().optional(),
     precioDiario: money.min(1, 'Ingresa una tarifa diaria mayor a cero'),
     conceptos: conceptPrices.default({}),
     incluidos: z.array(key).max(60).default([]),
@@ -36,14 +62,18 @@ export const rentalVehicleRateAssignmentSchema = z.object({
     nota: z.string().trim().max(300).default(''),
 }).strict();
 export const rentalConfigurationSchema = z.object({
+    categorias: z.array(rentalVehicleCategorySchema).max(200).default(createDefaultRentalVehicleCategories),
+    seguros: z.array(rentalInsuranceTypeSchema).max(100).default([]),
     conceptos: z.array(rentalConceptSchema).min(4).max(60),
     lugares: z.array(rentalLocationSchema).min(1).max(100),
     tarifas: z.array(rentalRateCardSchema).max(60).default([]),
 }).strict().superRefine((value, ctx) => {
-    for (const field of ['conceptos', 'lugares', 'tarifas']) {
+    for (const field of ['conceptos', 'lugares', 'tarifas', 'categorias', 'seguros']) {
         if (new Set(value[field].map((entry) => entry.id)).size !== value[field].length)
             ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: 'Hay identificadores repetidos' });
     }
+    if (new Set(value.categorias.map((category) => normalizeRentalCategoryName(category.nombre))).size !== value.categorias.length)
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['categorias'], message: 'Hay nombres de categoría repetidos' });
     for (const id of RENTAL_FEES) {
         if (!value.conceptos.some((entry) => entry.id === id && entry.categoria === id))
             ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['conceptos'], message: `Conserva el concepto ${RENTAL_FEE_LABELS[id]}; puedes desactivarlo` });
@@ -54,7 +84,36 @@ export const rentalConfigurationSchema = z.object({
     if (new Set(names).size !== names.length)
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tarifas'], message: 'Hay nombres de tarifa repetidos' });
     const conceptIds = new Set(value.conceptos.map((entry) => entry.id));
+    const categoryIds = new Set(value.categorias.map((entry) => entry.id));
+    const insuranceIds = new Set(value.seguros.map((entry) => entry.id));
+    if (new Set(value.seguros.map((entry) => normalizeRentalCategoryName(entry.nombre))).size !== value.seguros.length)
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['seguros'], message: 'Hay nombres de seguro repetidos' });
+    value.seguros.forEach((insurance, index) => {
+        const groups = insurance.categorias ?? [];
+        if (new Set(groups).size !== groups.length || [...groups, ...Object.keys(insurance.preciosPorCategoria ?? {})].some((id) => !categoryIds.has(id)))
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['seguros', index, 'categorias'], message: 'Revisa las categorías del seguro' });
+        if (groups.length && Object.keys(insurance.preciosPorCategoria ?? {}).some((id) => !groups.includes(id)))
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['seguros', index, 'preciosPorCategoria'], message: 'El precio corresponde a una categoría no habilitada para este seguro' });
+    });
     value.tarifas.forEach((card, index) => {
+        const issue = (field, message) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tarifas', index, field], message });
+        if (card.categoriaRentacar && !categoryIds.has(card.categoriaRentacar))
+            issue('categoriaRentacar', 'La categoría ya no existe');
+        if (card.modoPrecio === 'factor' && (!card.precioBase || !card.factor || Math.round(card.precioBase * card.factor) < 1 || Math.round(card.precioBase * card.factor) > 999_999_999))
+            issue('precioBase', 'Revisa el precio base y el factor de la tarifa');
+        if (card.seguroIncluidoId && !insuranceIds.has(card.seguroIncluidoId))
+            issue('seguroIncluidoId', 'El tipo de seguro ya no existe');
+        const included = value.seguros.find((entry) => entry.id === card.seguroIncluidoId);
+        if (included && card.categoriaRentacar && (included.categorias?.length ?? 0) > 0 && !included.categorias.includes(card.categoriaRentacar))
+            issue('seguroIncluidoId', 'El seguro incluido no aplica a esta categoría');
+        const tiers = [...(card.tramos ?? [])].sort((a, b) => a.desdeDias - b.desdeDias);
+        for (let i = 0; i < tiers.length; i++) {
+            if ((tiers[i].hastaDias !== null && tiers[i].hastaDias < tiers[i].desdeDias) ||
+                (i > 0 && (tiers[i - 1].hastaDias === null || tiers[i].desdeDias <= tiers[i - 1].hastaDias))) {
+                issue('tramos', 'Los tramos de días deben ser válidos y no superponerse');
+                break;
+            }
+        }
         for (const id of [...Object.keys(card.conceptos), ...card.incluidos]) {
             if (!conceptIds.has(id))
                 ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tarifas', index, 'conceptos'], message: `El concepto ${id} ya no existe en el catálogo` });
@@ -67,6 +126,8 @@ export const updateRentalConfigurationSchema = z.object({
     expectedRevision: z.number().int().positive(), configuration: rentalConfigurationSchema,
 }).strict();
 export const createDefaultRentalConfiguration = () => ({
+    categorias: createDefaultRentalVehicleCategories(),
+    seguros: [],
     conceptos: RENTAL_FEES.map((id) => ({ id, nombre: RENTAL_FEE_LABELS[id], categoria: id, cobro: 'unico', precio: 0, activo: true })),
     lugares: [{ id: 'central', nombre: 'Central', entrega: 0, devolucion: 0, activo: true }],
     tarifas: [],
@@ -79,6 +140,9 @@ export const rentalResourceInputSchema = z.object({
     activo: z.boolean(),
 }).strict();
 export const rentalExtraSelectionSchema = z.object({ conceptoId: key, cantidad: z.number().int().min(1).max(99) }).strict();
+export function rentalInsuranceApplies(insurance, categoriaRentacar) {
+    return !insurance.categorias?.length || Boolean(categoriaRentacar && insurance.categorias.includes(categoriaRentacar));
+}
 /** Resolves current charges; saved reservations retain the resulting amounts and labels. */
 export function calculateRentalCharges(configuration, tariff, days, selection) {
     if (!Number.isInteger(days) || days < 1)
@@ -90,7 +154,8 @@ export function calculateRentalCharges(configuration, tariff, days, selection) {
             throw new Error('Cambió un cargo seleccionado. Revisa los servicios de la reserva');
         const included = tariff.incluidos?.includes(id) ?? false;
         const legacy = RENTAL_FEES.find((fee) => fee === id);
-        let price = included ? 0 : tariff.conceptos?.[id] ?? (legacy ? tariff[legacy] : concept.precio);
+        const reference = tariff.conceptos?.[id] ?? (legacy ? tariff[legacy] : concept.precio);
+        let price = included ? 0 : reference;
         const locationId = id === 'entrega' ? selection.lugarRetiroId : id === 'devolucion' ? selection.lugarDevolucionId : null;
         if (!included && locationId) {
             const place = configuration.lugares.find((entry) => entry.id === locationId && entry.activo);
@@ -101,17 +166,55 @@ export function calculateRentalCharges(configuration, tariff, days, selection) {
         const total = price * cantidad * (concept.cobro === 'diario' ? days : 1);
         if (!Number.isSafeInteger(total) || total > 999_999_999)
             throw new Error('El importe de los cargos supera el máximo permitido');
-        return { conceptoId: id, nombre: concept.nombre, categoria: concept.categoria, cobro: concept.cobro, cantidad, precioUnitario: price, total };
+        return { conceptoId: id, nombre: concept.nombre, categoria: concept.categoria, cobro: concept.cobro, cantidad, precioUnitario: price, total,
+            ...(included ? { incluido: true, precioReferencia: reference } : {}) };
     };
     const cargos = {};
     const cargoNombres = {};
-    for (const fee of selection.cargos) {
+    const cargosDetalle = [];
+    const insuranceId = selection.seguroId ?? tariff.seguroIncluidoId ?? null;
+    let seguro;
+    if (insuranceId) {
+        const insurance = configuration.seguros.find((entry) => entry.id === insuranceId && entry.activo);
+        if (!insurance || !rentalInsuranceApplies(insurance, tariff.categoriaRentacar))
+            throw new Error('El seguro seleccionado ya no está disponible para esta categoría');
+        if (selection.cargos.includes('seguro'))
+            throw new Error('Selecciona un solo tipo de seguro');
+        const included = insurance.id === tariff.seguroIncluidoId;
+        const price = tariff.categoriaRentacar ? insurance.preciosPorCategoria?.[tariff.categoriaRentacar] ?? insurance.precio : insurance.precio;
+        const total = included ? 0 : price * (insurance.cobro === 'diario' ? days : 1);
+        if (!Number.isSafeInteger(total) || total > 999_999_999)
+            throw new Error('El importe del seguro supera el máximo permitido');
+        seguro = { id: insurance.id, nombre: insurance.nombre, descripcion: insurance.descripcion, cobro: insurance.cobro,
+            precioUnitario: price, total, incluido: included, ...(insurance.deducible ? { deducible: insurance.deducible } : {}) };
+        cargos.seguro = total;
+        cargoNombres.seguro = insurance.nombre;
+    }
+    else if (tariff.seguroObligatorio)
+        throw new Error('Selecciona el tipo de seguro obligatorio');
+    const selectedFees = new Set(selection.cargos);
+    const selectedExtras = [...(selection.extras ?? [])];
+    for (const id of tariff.incluidos ?? []) {
+        if (id === 'seguro' && configuration.seguros.length)
+            continue;
+        const fee = RENTAL_FEES.find((entry) => entry === id);
+        if (fee)
+            selectedFees.add(fee);
+        else if (!selectedExtras.some((entry) => entry.conceptoId === id))
+            selectedExtras.push({ conceptoId: id, cantidad: 1 });
+    }
+    for (const fee of selectedFees) {
+        if (fee === 'seguro' && configuration.seguros.length)
+            throw new Error('Selecciona el tipo de seguro');
         const resolved = resolve(fee, 1);
+        cargosDetalle.push(resolved);
         cargos[fee] = resolved.total;
         cargoNombres[fee] = resolved.nombre;
     }
-    const seen = new Set(selection.cargos);
-    const adicionales = (selection.extras ?? []).map((entry) => {
+    const seen = new Set(selectedFees);
+    const adicionales = selectedExtras.map((entry) => {
+        if (configuration.seguros.length && concepts.get(entry.conceptoId)?.categoria === 'seguro')
+            throw new Error('Selecciona un solo tipo de seguro desde el desplegable');
         if (seen.has(entry.conceptoId) || RENTAL_FEES.some((fee) => fee === entry.conceptoId))
             throw new Error('No repitas cargos de la reserva');
         seen.add(entry.conceptoId);
@@ -120,5 +223,5 @@ export function calculateRentalCharges(configuration, tariff, days, selection) {
     const total = Object.values(cargos).reduce((sum, value) => sum + (value ?? 0), 0) + adicionales.reduce((sum, entry) => sum + entry.total, 0);
     if (!Number.isSafeInteger(total) || total > 999_999_999)
         throw new Error('El importe de los cargos supera el máximo permitido');
-    return { cargos, cargoNombres, adicionales, total };
+    return { cargos, cargoNombres, cargosDetalle, adicionales, total, ...(seguro ? { seguro } : {}) };
 }

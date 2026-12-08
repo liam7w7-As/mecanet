@@ -23,6 +23,7 @@ describe('Rent a Car · configuración fase 3', () => {
 
   it('guarda nombres, extras nuevos, desactivación y orden conservando ids heredados y revisión', async () => {
     const { client } = mount(<RentalConfigurationPanel />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Conceptos y extras' }));
     fireEvent.change(await screen.findByLabelText('Nombre del concepto 1'), { target: { value: 'Cobertura' } });
     expect(screen.getByLabelText('Categoría de Cobertura')).toBeDisabled();
     expect(screen.queryByLabelText('Precio de Cobertura')).not.toBeInTheDocument();
@@ -47,6 +48,7 @@ describe('Rent a Car · configuración fase 3', () => {
 
   it('guarda lugares y sus tarifas, pero exige conservar al menos uno activo', async () => {
     mount(<RentalConfigurationPanel />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Conceptos y extras' }));
     await screen.findByLabelText('Nombre del concepto 1');
     fireEvent.click(screen.getByRole('tab', { name: 'Lugares' }));
     fireEvent.click(screen.getByRole('button', { name: 'Nuevo lugar' }));
@@ -64,14 +66,14 @@ describe('Rent a Car · configuración fase 3', () => {
     expect(api.put).toHaveBeenCalledTimes(1);
   });
 
-  it('crea tarifas centrales con grupo, precio y conceptos incluidos', async () => {
+  it('crea tarifas centrales por categoría con precio y conceptos incluidos', async () => {
     mount(<RentalConfigurationPanel />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Conceptos y extras' }));
     await screen.findByLabelText('Nombre del concepto 1');
-    fireEvent.click(screen.getByRole('tab', { name: 'Tarifas centrales' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Nueva tarifa central' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Tarifas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nueva tarifa' }));
     fireEvent.change(screen.getByLabelText('Nombre de la tarifa 1'), { target: { value: 'SUV L' } });
-    fireEvent.change(screen.getByLabelText('Tipo de vehículo de la tarifa 1'), { target: { value: 'SUV' } });
-    fireEvent.change(screen.getByLabelText('Tamaño de la tarifa 1'), { target: { value: 'L' } });
+    fireEvent.change(screen.getByLabelText('Categoría de la tarifa 1'), { target: { value: 'suv-l' } });
     fireEvent.change(screen.getByLabelText('Precio por 24 horas de la tarifa 1'), { target: { value: '70000' } });
     fireEvent.click(screen.getByText(/Conceptos y precios/));
     fireEvent.click(screen.getByLabelText('Incluir Silla infantil en la tarifa 1'));
@@ -79,7 +81,7 @@ describe('Rent a Car · configuración fase 3', () => {
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
     const input = vi.mocked(api.put).mock.calls[0][1] as UpdateRentalConfiguration;
     expect(input.configuration.tarifas).toEqual([expect.objectContaining({
-      id: expect.stringMatching(/^tarifa-[a-f0-9-]{36}$/), nombre: 'SUV L', tipoVehiculo: 'SUV', tamano: 'L',
+      id: expect.stringMatching(/^tarifa-[a-f0-9-]{36}$/), nombre: 'SUV L', categoriaRentacar: 'suv-l', tipoVehiculo: '', tamano: null,
       precioDiario: 70000, conceptos: {}, incluidos: ['concepto-silla'], activa: true,
     })]);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar configuración' })).toBeDisabled());
@@ -92,9 +94,10 @@ describe('Rent a Car · configuración fase 3', () => {
     ];
     vi.mocked(api.get).mockResolvedValue(response(current));
     mount(<RentalConfigurationPanel />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Conceptos y extras' }));
     await screen.findByLabelText('Nombre del concepto 1');
-    fireEvent.click(screen.getByRole('tab', { name: 'Tarifas centrales' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Nueva tarifa central' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Tarifas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nueva tarifa' }));
     fireEvent.change(screen.getByLabelText('Nombre de la tarifa 2'), { target: { value: ' suv l ' } });
     fireEvent.change(screen.getByLabelText('Precio por 24 horas de la tarifa 2'), { target: { value: '70000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
@@ -105,6 +108,7 @@ describe('Rent a Car · configuración fase 3', () => {
   it('conserva borrador al recibir 409 y sólo recarga después de confirmación explícita', async () => {
     vi.mocked(api.put).mockRejectedValue(conflict());
     mount(<RentalConfigurationPanel />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Conceptos y extras' }));
     fireEvent.change(await screen.findByLabelText('Nombre del concepto 1'), { target: { value: 'Mi borrador' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
     expect(await screen.findByText('Otra persona actualizó la configuración.')).toBeInTheDocument();
@@ -124,6 +128,7 @@ describe('Rent a Car · configuración fase 3', () => {
   it('mantiene el borrador si falla la recarga y protege el cierre dirty/pending del modal', async () => {
     const onClose = vi.fn();
     mount(<RentalConfigurationPanel onClose={onClose} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Conceptos y extras' }));
     fireEvent.change(await screen.findByLabelText('Nombre del concepto 1'), { target: { value: 'Conservar' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(screen.getByRole('alertdialog', { name: 'Descartar edición' })).toBeInTheDocument();
@@ -145,6 +150,7 @@ describe('Rent a Car · configuración fase 3', () => {
   it('permite consultar y abrir la biblioteca con read, sin escrituras con create solamente', async () => {
     signIn(true);
     mount(<RentalConfigurationPanel />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Conceptos y extras' }));
     expect(await screen.findByLabelText('Nombre del concepto 1')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Guardar configuración' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Documentos' }));
@@ -160,6 +166,7 @@ describe('Rent a Car · configuración fase 3', () => {
     expect(api.get).not.toHaveBeenCalled(); view.unmount();
     signIn(); vi.mocked(api.get).mockRejectedValueOnce(new Error('offline'));
     mount(<RentalConfigurationPanel />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Conceptos y extras' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByLabelText('Nombre del concepto 1')).toHaveValue('Protección');
   });

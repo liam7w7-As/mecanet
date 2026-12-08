@@ -97,6 +97,8 @@ export interface FleetVehicle {
   estadoOperativo: FleetVehicleStatus;
   sucursal: string | null;
   responsable: string | null;
+  categoriaRentacar?: string | null;
+  categoriaRentacarNombre?: string | null;
   /** Solo se incluye para administradores y desarrolladores. */
   propietario?: string | null;
   fechaBaja?: string | null;
@@ -108,6 +110,12 @@ export interface FleetVehicle {
 
 export interface FleetVehicleDetail extends FleetVehicle {
   documents: FleetDocument[];
+}
+
+export interface FleetRentacarCategory {
+  id: string;
+  nombre: string;
+  activo: boolean;
 }
 
 export interface ClientVehicleSummary {

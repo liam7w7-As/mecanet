@@ -12,6 +12,10 @@ import type { RentalActDetail, RentalActWrite } from '@unithor/shared';
 import type { AxiosResponse } from 'axios';
 
 vi.mock('../../../lib/api', () => ({ api: { get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() }, getCookie: vi.fn(), setSessionExpiredHandler: vi.fn() }));
+vi.mock('../RentalSignaturePad', () => ({ default: ({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled?: boolean }) =>
+  <button type="button" disabled={disabled} aria-label="Dibujar firma de prueba" data-ink={Boolean(value)}
+    onClick={() => onChange(`data:image/png;base64,${'A'.repeat(120)}`)}>Firmar</button>,
+}));
 
 const response = <T,>(data: T) => ({ data }) as AxiosResponse<T>;
 const photoFile = (name: string) => new File(['foto'], name, { type: 'image/jpeg' });
@@ -20,6 +24,8 @@ const conflictError = () => new AxiosError('Conflicto', '409', undefined, undefi
 } as AxiosResponse);
 const primary = (stage = 'entrega') => screen.getByRole('button', { name: stage === 'entrega' ? 'Confirmar entrega' : 'Confirmar devolución' });
 const choose = (files: File[]) => fireEvent.change(screen.getByLabelText('Añadir fotos de galería'), { target: { files } });
+const drawSignature = () => fireEvent.click(screen.getByRole('button', { name: 'Dibujar firma de prueba' }));
+const submitSigned = (stage = 'entrega') => { drawSignature(); fireEvent.click(primary(stage)); };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -44,19 +50,25 @@ function backend(initial = actDetail(), failureSlot?: number) {
       expect(body.get('revision')).toBe(String(server.revision));
       uploaded.push({ slot, file: body.get('file'), revision: String(body.get('revision')) });
       if (fail === slot) { fail = undefined; throw new Error('offline'); }
-      server = { ...server, revision: server.revision + 1, fotos: [...server.fotos.filter((photo) => photo.slot !== slot), {
+      server = { ...server, firma: undefined, revision: server.revision + 1, fotos: [...server.fotos.filter((photo) => photo.slot !== slot), {
         slot, revision: (server.fotos.find((photo) => photo.slot === slot)?.revision ?? 0) + 1,
         mimeType: 'image/jpeg', sizeBytes: 4, url: '',
       }] };
     } else {
       const input = body as RentalActWrite;
       expect(input.revision).toBe(server.revision);
-      server = { ...server, revision: server.revision + 1, campos: input.campos, expectedPhotoSlots: input.expectedPhotoSlots };
+      server = { ...server, firma: undefined, revision: server.revision + 1, campos: input.campos, expectedPhotoSlots: input.expectedPhotoSlots };
     }
     return response(server);
   });
-  vi.mocked(api.post).mockImplementation(async (_url, body: unknown) => {
+  vi.mocked(api.post).mockImplementation(async (url, body: unknown) => {
+    if (String(url).endsWith('/signature')) {
+      expect(body).toMatchObject({ revision: server.revision, nombre: expect.any(String), firma: expect.stringMatching(/^data:image\/png;base64,/) });
+      server = { ...server, revision: server.revision + 1, firma: { signedAt: actNow, nombre: (body as { nombre: string }).nombre, sha256: 'a'.repeat(64) } };
+      return response(server);
+    }
     expect(body).toEqual({ revision: server.revision });
+    expect(server.firma).toBeDefined();
     server = { ...server, estado: 'confirmada', confirmedAt: actNow, snapshot: confirmedAct(initial.stage).snapshot };
     return response({ ...actBooking(), entregadoAt: actNow });
   });
@@ -74,22 +86,22 @@ describe('Actas · guardado y archivos', () => {
     fireEvent.change(screen.getByLabelText('Kilometraje'), { target: { value: '12345' } });
     const files = [photoFile('uno.jpg'), photoFile('dos.jpg'), photoFile('tres.jpg')]; choose(files);
     expect(await screen.findByRole('link', { name: 'Ver foto 2 completa' })).toHaveAttribute('href', 'blob:acta-dos.jpg');
-    fireEvent.click(primary());
+    submitSigned();
     await screen.findByRole('button', { name: 'Reintentar foto 2' });
     expect(api.post).not.toHaveBeenCalled();
     expect(notes).toHaveValue(longNotes);
     expect(screen.getByLabelText('Kilometraje')).toHaveValue(12345);
     expect(screen.getByText('tres.jpg')).toBeInTheDocument();
     const saved = vi.mocked(api.put).mock.calls[0][1] as RentalActWrite;
-    expect(saved).toMatchObject({ revision: 3, expectedPhotoSlots: [1, 2, 3], campos: { observaciones: longNotes, kilometraje: 12345, fecha: actNow } });
+    expect(saved).toMatchObject({ revision: 3, expectedPhotoSlots: [1, 2, 3], campos: { observaciones: longNotes, kilometraje: 12345, fecha: null } });
     expect(service.latest().revision).toBe(5);
-    fireEvent.click(primary());
+    submitSigned();
     await waitFor(() => expect(onConfirmed).toHaveBeenCalledTimes(1));
     expect(service.uploaded.map((item) => item.slot)).toEqual([1, 2, 2, 3]);
     expect(service.uploaded.map((item) => item.revision)).toEqual(['4', '5', '5', '6']);
     expect(service.uploaded[1].file).toBe(files[1]); expect(service.uploaded[2].file).toBe(files[1]);
     expect(vi.mocked(api.put).mock.calls.filter(([, data]) => !(data instanceof FormData))).toHaveLength(1);
-    expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations/14/acts/entrega/confirm', { revision: 7 });
+    expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations/14/acts/entrega/confirm', { revision: 8 });
     expect(screen.queryByRole('button', { name: 'Confirmar entrega' })).not.toBeInTheDocument();
     expect(onConfirmed).toHaveBeenCalledWith(expect.objectContaining({ id: 14, entregadoAt: actNow }));
   });
@@ -98,7 +110,7 @@ describe('Actas · guardado y archivos', () => {
     const service = backend(actDetail(), 1);
     mountAct(<RentalActDialog booking={actBooking()} stage="entrega" onClose={vi.fn()} />);
     await screen.findByLabelText('Observaciones'); choose([photoFile('uno.jpg'), photoFile('dos.jpg')]);
-    fireEvent.click(primary());
+    submitSigned();
     const retry = await screen.findByRole('button', { name: 'Reintentar foto 1' });
     fireEvent.change(screen.getByLabelText('Recibido por'), { target: { value: 'Otra persona' } });
     fireEvent.click(retry);
@@ -107,8 +119,8 @@ describe('Actas · guardado y archivos', () => {
     expect(service.latest().campos.recibidoPor).toBe('Otra persona');
     expect(service.uploaded.map((item) => item.slot)).toEqual([1, 1]);
     expect(screen.getByText('dos.jpg')).toBeInTheDocument();
-    fireEvent.click(primary());
-    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    submitSigned();
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     expect(service.uploaded.map((item) => item.slot)).toEqual([1, 1, 2]);
   });
 
@@ -126,8 +138,8 @@ describe('Actas · guardado y archivos', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Quitar foto 4' })).toBeEnabled());
     expect(screen.getByText('reemplazo.jpg')).toBeInTheDocument();
     expect(screen.getByLabelText('Observaciones')).toHaveValue('Se conserva');
-    fireEvent.click(primary());
-    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    submitSigned();
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     expect(service.uploaded).toHaveLength(1); expect(service.uploaded[0]).toMatchObject({ slot: 4, revision: '4' });
     expect(service.latest().fotos).toHaveLength(1); expect(service.latest().fotos[0].revision).toBe(21);
     expect(api.delete).toHaveBeenCalledWith('/rent-a-car/reservations/14/acts/entrega/photos/4', { data: { revision: 3 } });
@@ -168,11 +180,11 @@ describe('Actas · guardado y archivos', () => {
   it('exige completar o quitar una posición planificada sin inventar fotos obligatorias', async () => {
     const detail = actDetail(); detail.expectedPhotoSlots = [3]; backend(detail);
     mountAct(<RentalActDialog booking={actBooking()} stage="entrega" onClose={vi.fn()} />);
-    await screen.findByLabelText('Observaciones'); fireEvent.click(primary());
+    await screen.findByLabelText('Observaciones'); submitSigned();
     await screen.findByText('Adjunta las fotos pendientes o quítalas antes de confirmar.');
     expect(api.post).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Quitar foto 3' })); fireEvent.click(primary());
-    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar foto 3' })); submitSigned();
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     expect(vi.mocked(api.put).mock.calls.at(-1)?.[1]).toMatchObject({ expectedPhotoSlots: [] });
   });
 });
@@ -185,7 +197,7 @@ describe('Actas · conflictos y protección de borradores', () => {
     const { client } = mountAct(<RentalActDialog booking={actBooking()} stage="entrega" onClose={vi.fn()} />);
     const notes = await screen.findByLabelText('Observaciones');
     fireEvent.change(notes, { target: { value: 'Mi inspección' } }); choose([photoFile('pendiente.jpg')]);
-    fireEvent.click(primary()); await screen.findByRole('button', { name: 'Actualizar versión' });
+    submitSigned(); await screen.findByRole('button', { name: 'Actualizar versión' });
     expect(primary()).toBeDisabled(); expect(api.get).toHaveBeenCalledTimes(1);
     vi.mocked(api.get).mockResolvedValue(response(remote));
     await act(async () => { await client.invalidateQueries({ queryKey: rentalActKey(14, 'entrega') }); });
@@ -200,8 +212,8 @@ describe('Actas · conflictos y protección de borradores', () => {
     expect(screen.getByLabelText('Combustible')).toHaveValue('1/2'); expect(screen.getByLabelText('Recibido por')).toHaveValue('Cliente');
     expect(notes).toHaveValue('Mi inspección'); expect(screen.getByText('pendiente.jpg')).toBeInTheDocument();
     const service = backend(remote);
-    fireEvent.click(primary());
-    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    submitSigned();
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     expect(service.latest().campos).toMatchObject({ combustible: '1/2', recibidoPor: 'Cliente', observaciones: 'Mi inspección' });
     expect(vi.mocked(api.put).mock.calls[1][1]).toMatchObject({ revision: 8, expectedPhotoSlots: [1] });
   });
@@ -218,7 +230,7 @@ describe('Actas · conflictos y protección de borradores', () => {
     let finish!: (value: AxiosResponse<RentalActDetail>) => void;
     vi.mocked(api.put).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     vi.mocked(api.post).mockRejectedValueOnce(new Error('offline'));
-    fireEvent.click(primary());
+    submitSigned();
     expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
     fireEvent.keyDown(document, { key: 'Escape' }); expect(onClose).not.toHaveBeenCalled();
     await act(async () => { finish(response({ ...actDetail(), revision: 4 })); });
@@ -238,9 +250,107 @@ describe('Actas · conflictos y protección de borradores', () => {
     fireEvent.change(await screen.findByLabelText('Resolver combustible'), { target: { value: 'draft' } });
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar revisión' }));
     const service = backend(remote);
-    fireEvent.click(primary()); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    submitSigned(); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     expect(vi.mocked(api.put).mock.calls[0][1]).toMatchObject({ revision: 8, campos: { combustible: 'Lleno' } });
     expect(service.latest().campos.combustible).toBe('Lleno');
+  });
+});
+
+describe('Actas · preparación y firma obligatoria', () => {
+  it('permite guardar campos y fotos antes del horario, sin depósito ni firma, y no confirma', async () => {
+    const booking = { ...actBooking(), estado: 'pendiente' as const, depositoConfirmadoAt: null, retiroAt: '2026-12-09T15:00:00.000Z' };
+    const initial = actDetail(); initial.revision = 0;
+    const service = backend(initial);
+    mountAct(<RentalActDialog booking={booking} stage="entrega" onClose={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText('Observaciones'), { target: { value: 'Preparación sin depósito' } });
+    choose([photoFile('preparada.jpg')]);
+    expect(primary()).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar preparación' }));
+    await waitFor(() => expect(service.uploaded).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar preparación' })).toBeEnabled());
+    expect(service.latest().campos.observaciones).toBe('Preparación sin depósito');
+    expect(service.latest().fotos).toHaveLength(1); expect(api.post).not.toHaveBeenCalled();
+    drawSignature(); fireEvent.click(screen.getByRole('button', { name: 'Guardar firma' }));
+    await screen.findByRole('img', { name: 'Firma guardada del cliente' });
+    expect(api.post).toHaveBeenCalledTimes(1); expect(vi.mocked(api.post).mock.calls[0][0]).toMatch(/\/signature$/);
+    expect(service.latest().estado).toBe('pendiente'); expect(primary()).toBeDisabled();
+  });
+
+  it('guarda el borrador pero exige firma explícita y usa la nueva revisión al confirmar', async () => {
+    const service = backend();
+    mountAct(<RentalActDialog booking={actBooking()} stage="entrega" onClose={vi.fn()} />);
+    await screen.findByLabelText('Observaciones');
+    fireEvent.click(primary());
+    await screen.findByText('El cliente debe dibujar su firma antes de confirmar el acta.');
+    expect(api.post).not.toHaveBeenCalled();
+    submitSigned();
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.post).mock.calls.map(([url, body]) => [url, (body as { revision: number }).revision])).toEqual([
+      ['/rent-a-car/reservations/14/acts/entrega/signature', 3], ['/rent-a-car/reservations/14/acts/entrega/confirm', 4],
+    ]);
+    expect(service.latest().estado).toBe('confirmada');
+  });
+
+  it('admite confirmar una entrega sin depósito cuando llega la hora, dejando contrato y garantía al servidor', async () => {
+    const booking = { ...actBooking(), estado: 'pendiente' as const, depositoConfirmadoAt: null };
+    backend();
+    mountAct(<RentalActDialog booking={booking} stage="entrega" onClose={vi.fn()} />);
+    await screen.findByLabelText('Observaciones');
+    expect(primary()).toBeEnabled();
+    submitSigned();
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.post).mock.calls[1][0]).toMatch(/\/confirm$/);
+  });
+
+  it('reutiliza una firma guardada al confirmar y exige volver a firmar cuando se edita el acta', async () => {
+    const initial = actDetail(); initial.firma = { signedAt: actNow, nombre: actBooking().detalle.nombre, sha256: 'a'.repeat(64) };
+    const service = backend(initial);
+    mountAct(<RentalActDialog booking={actBooking()} stage="entrega" onClose={vi.fn()} />);
+    await screen.findByRole('img', { name: 'Firma guardada del cliente' });
+    fireEvent.change(screen.getByLabelText('Observaciones'), { target: { value: 'Revisión nueva' } });
+    expect(screen.queryByRole('img', { name: 'Firma guardada del cliente' })).not.toBeInTheDocument();
+    fireEvent.click(primary());
+    await screen.findByText('El cliente debe dibujar su firma antes de confirmar el acta.');
+    expect(service.latest().firma).toBeUndefined(); expect(api.post).not.toHaveBeenCalled();
+    submitSigned();
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect(service.latest().campos.observaciones).toBe('Revisión nueva');
+  });
+
+  it('confirma directamente con firma ya guardada sin sustituirla por una imagen nueva', async () => {
+    const initial = actDetail(); initial.firma = { signedAt: actNow, nombre: actBooking().detalle.nombre, sha256: 'a'.repeat(64) };
+    backend(initial);
+    mountAct(<RentalActDialog booking={actBooking()} stage="entrega" onClose={vi.fn()} />);
+    await screen.findByRole('img', { name: 'Firma guardada del cliente' });
+    fireEvent.click(primary());
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations/14/acts/entrega/confirm', { revision: 3 });
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it('prepara devolución solo tras entregar; guarda fecha futura y firma sin confirmar hasta la llegada', async () => {
+    const initial = actDetail('devolucion'); initial.campos.fecha = '2026-12-09T14:00:00.000Z';
+    const service = backend(initial);
+    const booking = { ...actBooking(), entregadoAt: '2026-12-06T12:00:00.000Z' };
+    mountAct(<RentalActDialog booking={booking} stage="devolucion" onClose={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText('Observaciones'), { target: { value: 'Lista para recibir' } });
+    expect(primary('devolucion')).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar preparación' }));
+    await waitFor(() => expect(service.latest().revision).toBe(4));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar preparación' })).toBeEnabled());
+    drawSignature(); fireEvent.click(screen.getByRole('button', { name: 'Guardar firma' }));
+    await screen.findByRole('img', { name: 'Firma guardada del cliente' });
+    expect(api.post).toHaveBeenCalledTimes(1); expect(service.latest().estado).toBe('pendiente');
+    expect(primary('devolucion')).toBeDisabled();
+  });
+
+  it('no ofrece preparación de devolución antes de entregar', async () => {
+    backend(actDetail('devolucion'));
+    mountAct(<RentalActDialog booking={actBooking()} stage="devolucion" onClose={vi.fn()} />);
+    await screen.findByLabelText('Firma del acta');
+    expect(screen.queryByRole('button', { name: 'Guardar preparación' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Dibujar firma de prueba' })).not.toBeInTheDocument();
+    expect(api.put).not.toHaveBeenCalled(); expect(api.post).not.toHaveBeenCalled();
   });
 });
 
@@ -312,8 +422,8 @@ describe('Actas · devolución y extras', () => {
       const chargeRow = within(calculation).getByText(hours ? `Recargo por atraso · ${hours}` : 'Recargo por atraso').parentElement;
       expect(chargeRow).toHaveTextContent(price);
       backend(actDetail('devolucion'));
-      fireEvent.click(primary('devolucion'));
-      await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+      submitSigned('devolucion');
+      await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
       expect(vi.mocked(api.put).mock.calls[0][1]).toMatchObject({ campos: { fecha: actNow } });
     },
   );
@@ -325,7 +435,7 @@ describe('Actas · devolución y extras', () => {
     mountAct(<RentalActDialog booking={booking} stage="devolucion" onClose={vi.fn()} />);
     expect(await screen.findByLabelText('Fecha y hora real de devolución')).toHaveValue(toRentalLocalTime(new Date(actNow)));
     expect(primary('devolucion')).toBeEnabled(); expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    fireEvent.click(primary('devolucion')); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    submitSigned('devolucion'); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     expect(vi.mocked(api.put).mock.calls[0][1]).toMatchObject({ revision: 0, campos: { fecha: actNow } });
   });
 
@@ -340,7 +450,7 @@ describe('Actas · devolución y extras', () => {
     fireEvent.change(date, { target: { value: toRentalLocalTime(new Date('2026-12-07T12:00:00.000Z')) } });
     expect(screen.getByRole('alert')).toHaveTextContent('posterior a la entrega');
     fireEvent.change(date, { target: { value: toRentalLocalTime(new Date('2026-12-07T14:00:00.000Z')) } });
-    fireEvent.click(primary('devolucion')); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    submitSigned('devolucion'); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     expect(vi.mocked(api.put).mock.calls[0][1]).toMatchObject({ campos: { fecha: '2026-12-07T14:00:00.000Z' } });
   });
 
@@ -351,7 +461,7 @@ describe('Actas · devolución y extras', () => {
     mountAct(<RentalActDialog booking={booking} stage="devolucion" onClose={vi.fn()} />);
     await screen.findByLabelText('Fecha y hora real de devolución');
     fireEvent.change(screen.getByLabelText('Observaciones'), { target: { value: 'Fecha intacta' } });
-    fireEvent.click(primary('devolucion')); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    submitSigned('devolucion'); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     expect(service.latest().campos.fecha).toBe('2026-12-07T14:00:37.000Z');
   });
 
@@ -367,10 +477,13 @@ describe('Actas · devolución y extras', () => {
     fireEvent.change(screen.getByLabelText('Notas de extra 1'), { target: { value: 'Falta una silla' } });
     const notes = 'n'.repeat(3500); expect(screen.getByLabelText('Observaciones')).toHaveAttribute('maxlength', '4000');
     fireEvent.change(screen.getByLabelText('Observaciones'), { target: { value: notes } });
-    fireEvent.click(primary('devolucion')); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    submitSigned('devolucion'); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     expect(service.latest().campos.observaciones).toBe(notes);
     expect(service.latest().campos.extras).toEqual([{ id: 'silla', nombre: 'Silla original', cantidad: 2, estado: 'faltante', notas: 'Falta una silla' }]);
-    expect(vi.mocked(api.post).mock.calls).toEqual([['/rent-a-car/reservations/14/acts/devolucion/confirm', expect.objectContaining({ revision: expect.any(Number) })]]);
+    expect(vi.mocked(api.post).mock.calls).toEqual([
+      ['/rent-a-car/reservations/14/acts/devolucion/signature', expect.objectContaining({ revision: expect.any(Number), firma: expect.any(String) })],
+      ['/rent-a-car/reservations/14/acts/devolucion/confirm', expect.objectContaining({ revision: expect.any(Number) })],
+    ]);
   });
 
   it('entrega permite extras manuales con UUID seguro y quitarlos antes de guardar', async () => {
@@ -383,16 +496,16 @@ describe('Actas · devolución y extras', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Quitar extra 1' }));
     expect(screen.getByLabelText('Extra 1')).toHaveValue('Cable USB');
     expect(screen.queryByLabelText('Fecha y hora real de devolución')).not.toBeInTheDocument();
-    fireEvent.click(primary()); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    submitSigned(); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     const input = vi.mocked(api.put).mock.calls[0][1] as RentalActWrite;
     expect(input.campos.extras).toEqual([{ id: expect.stringMatching(/^[a-f0-9-]{36}$/), nombre: 'Cable USB', cantidad: 3, estado: 'entregado', notas: '' }]);
   });
 
-  it('entrega nueva fecha automáticamente ahora aunque el DTO traiga retiro pactado futuro', async () => {
+  it('conserva la fecha de preparación al guardar y firmar la entrega, aunque sea futura', async () => {
     const initial = actDetail(); initial.revision = 0; initial.campos.fecha = '2026-12-08T15:00:00.000Z'; backend(initial);
     mountAct(<RentalActDialog booking={actBooking()} stage="entrega" onClose={vi.fn()} />);
-    await screen.findByLabelText('Observaciones'); fireEvent.click(primary());
-    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(api.put).mock.calls[0][1]).toMatchObject({ revision: 0, campos: { fecha: actNow } });
+    await screen.findByLabelText('Observaciones'); submitSigned();
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.put).mock.calls[0][1]).toMatchObject({ revision: 0, campos: { fecha: initial.campos.fecha } });
   });
 });

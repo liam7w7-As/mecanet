@@ -83,6 +83,9 @@ export class FleetVehicle extends Model<
   @Column({ type: DataType.STRING(120), allowNull: true })
   declare responsable: string | null;
 
+  @Column({ type: DataType.STRING(60), allowNull: true, field: 'categoria_rentacar' })
+  declare categoriaRentacar: CreationOptional<string | null>;
+
   @Column({ type: DataType.STRING(180), allowNull: true })
   declare propietario: CreationOptional<string | null>;
 

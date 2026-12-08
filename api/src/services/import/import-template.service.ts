@@ -6,9 +6,10 @@ import {
   FLEET_IMPORT_COLUMNS,
   VEHICLE_IMPORT_COLUMNS,
 } from './import-columns.js';
+import { listRentalVehicleCategories } from '../rental-category.service.js';
 
 import type { ImportColumnDefinition } from './import-columns.js';
-import type { ImportModule } from '@unithor/shared';
+import type { ImportModule, RentalVehicleCategory } from '@unithor/shared';
 
 const BRAND = 'FF1D396A';
 const BRAND_SOFT = 'FFEFF3F9';
@@ -41,7 +42,7 @@ const MODULE_COPY: Record<
   'fleet-vehicles': {
     title: 'Importar vehículos de flota',
     intro:
-      'Crea o actualiza vehículos internos por ID, patente o código interno. Las celdas vacías conservan los datos existentes. No se restauran eliminados ni se reactivan vehículos dados de baja. Revisa los cambios antes de confirmar.',
+      'Crea o actualiza vehículos internos por ID, patente o código interno. Las celdas vacías conservan los datos existentes. Categoría Rent a Car acepta un nombre o ID configurado. No se restauran eliminados ni se reactivan vehículos dados de baja. Revisa los cambios antes de confirmar.',
     columns: FLEET_IMPORT_COLUMNS,
     fileName: 'plantilla-vehiculos-flota.xlsx',
   },
@@ -177,6 +178,40 @@ const addDataSheet = (
   };
 };
 
+const addFleetCategorySuggestions = (
+  workbook: ExcelJS.Workbook,
+  columns: readonly ImportColumnDefinition[],
+  categories: readonly RentalVehicleCategory[],
+): void => {
+  const active = categories.filter((category) => category.activo);
+  if (!active.length) return;
+  const lookup = workbook.addWorksheet('Categorías Rent a Car', { state: 'hidden' });
+  lookup.columns = [
+    { header: 'ID', key: 'id', width: 24, style: { numFmt: '@' } },
+    { header: 'Categoría Rent a Car', key: 'nombre', width: 32, style: { numFmt: '@' } },
+  ];
+  active.forEach(({ id, nombre }) => lookup.addRow({ id, nombre }));
+  // A named range supports commas and lists beyond Excel's 255-character inline limit.
+  workbook.definedNames.add(
+    `'Categorías Rent a Car'!$B$2:$B$${active.length + 1}`,
+    'RentalVehicleCategories',
+  );
+  const sheet = workbook.getWorksheet('Datos')!;
+  const column = columns.findIndex((entry) => entry.key === 'categoriaRentacar') + 1;
+  for (let row = 2; row <= 301; row += 1) {
+    sheet.getCell(row, column).dataValidation = {
+      type: 'list',
+      allowBlank: true,
+      formulae: ['RentalVehicleCategories'],
+      // Names are suggestions: typed IDs and an already assigned inactive name are valid too.
+      showErrorMessage: false,
+      showInputMessage: true,
+      promptTitle: 'Categoría Rent a Car',
+      prompt: 'Selecciona un nombre o escribe su ID. Vacío conserva la categoría existente.',
+    };
+  }
+};
+
 export const buildImportTemplate = async (
   module: ImportModule,
   includePrivateFields = false,
@@ -197,6 +232,8 @@ export const buildImportTemplate = async (
 
   addInstructionsSheet(workbook, copy);
   addDataSheet(workbook, copy.columns);
+  if (module === 'fleet-vehicles')
+    addFleetCategorySuggestions(workbook, copy.columns, await listRentalVehicleCategories());
 
   const buffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(buffer);

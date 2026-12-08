@@ -5,3 +5,16 @@
 .rental-contract-dialog fieldset.reception-edit-body {
   padding: 0;
 }
+
+.contract-commercial-line {
+  display: grid;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .contract-commercial-line {
+    grid-template-columns: minmax(0, 1fr) minmax(9rem, 1fr);
+  }
+}

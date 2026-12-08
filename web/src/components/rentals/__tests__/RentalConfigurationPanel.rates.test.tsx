@@ -1,0 +1,207 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { configUIRecord, configUIResponse, mountConfigUI, signInConfigUI } from './configUI-fixtures';
+import { api } from '../../../lib/api';
+import RentalConfigurationPanel from '../RentalConfigurationPanel';
+
+import type { RentalConfigurationRecord, UpdateRentalConfiguration } from '@unithor/shared';
+
+vi.mock('../../../lib/api', () => ({
+  api: { get: vi.fn(), put: vi.fn(), post: vi.fn() }, getCookie: vi.fn(), setSessionExpiredHandler: vi.fn(),
+}));
+
+const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+async function saved() {
+  await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+  return (vi.mocked(api.put).mock.calls[0][1] as UpdateRentalConfiguration).configuration;
+}
+async function openRates(current: RentalConfigurationRecord = configUIRecord()) {
+  vi.mocked(api.get).mockResolvedValue(configUIResponse(current));
+  mountConfigUI(<RentalConfigurationPanel />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Tarifas' }));
+  await screen.findByLabelText('Nombre de la tarifa 1');
+}
+function addRate() {
+  fireEvent.click(screen.getByRole('button', { name: 'Nueva tarifa' }));
+  change('Nombre de la tarifa 2', 'Tarifa nueva');
+  change('Precio por 24 horas de la tarifa 2', '50000');
+}
+
+describe('Rent a Car · configuración de tarifas por categoría', () => {
+  beforeEach(() => {
+    vi.resetAllMocks(); signInConfigUI();
+    vi.mocked(api.put).mockImplementation(async (_url, body) => {
+      const input = body as UpdateRentalConfiguration;
+      return configUIResponse({ ...configUIRecord(), revision: input.expectedRevision + 1, configuration: input.configuration });
+    });
+  });
+
+  it('edita una tarifa antigua sin añadir campos opcionales ni perder tipo, tamaño o conceptos', async () => {
+    const current = configUIRecord();
+    current.configuration.tarifas[0].tamano = 'M';
+    await openRates(current);
+    expect(screen.getByLabelText('Tipo de vehículo de la tarifa 1')).toHaveValue('SEDAN');
+    expect(screen.getByLabelText('Tamaño de la tarifa 1')).toHaveValue('M');
+    expect(screen.getByLabelText('Modo de precio de la tarifa 1')).toHaveValue('fijo');
+    change('Nombre de la tarifa 1', 'Tarifa conservada');
+    save();
+    const configuration = await saved();
+    expect(configuration.tarifas[0]).toEqual({ ...current.configuration.tarifas[0], nombre: 'Tarifa conservada' });
+    expect(configuration.seguros).toEqual([]);
+  });
+
+  it('crea por ID de categoría y muestra su nombre actualizado sin controles de tipo o tamaño', async () => {
+    await openRates(); addRate();
+    change('Categoría de la tarifa 2', 'suv-l');
+    expect(screen.queryByLabelText('Tipo de vehículo de la tarifa 2')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Tamaño de la tarifa 2')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Categorías' }));
+    change('Nombre de la categoría 6', 'SUV familiar');
+    fireEvent.click(screen.getByRole('tab', { name: 'Tarifas' }));
+    expect(screen.getByText('SUV familiar · Activa')).toBeInTheDocument();
+    save();
+    const configuration = await saved();
+    expect(configuration.tarifas[1]).toMatchObject({
+      id: expect.stringMatching(/^tarifa-[a-f0-9-]{36}$/), categoriaRentacar: 'suv-l', tipoVehiculo: '', tamano: null,
+      modoPrecio: 'fijo', precioDiario: 50000,
+    });
+    expect(configuration.tarifas[0]).toEqual(configUIRecord().configuration.tarifas[0]);
+  });
+
+  it('permite una tarifa de respaldo para todas las categorías', async () => {
+    await openRates(); addRate();
+    expect(screen.getByLabelText('Categoría de la tarifa 2')).toHaveValue('');
+    expect(screen.queryByLabelText('Tipo de vehículo de la tarifa 2')).not.toBeInTheDocument();
+    save();
+    expect((await saved()).tarifas[1]).toMatchObject({ categoriaRentacar: null, tipoVehiculo: '', tamano: null, precioDiario: 50000 });
+  });
+
+  it.each(['suv-m', '*'])('convierte un grupo antiguo al seleccionar %s y deja de aplicar tipo y tamaño', async (category) => {
+    await openRates();
+    change('Categoría de la tarifa 1', category);
+    expect(screen.queryByLabelText('Tipo de vehículo de la tarifa 1')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Tamaño de la tarifa 1')).not.toBeInTheDocument();
+    save();
+    expect((await saved()).tarifas[0]).toMatchObject({ categoriaRentacar: category === '*' ? null : category, tipoVehiculo: '', tamano: null });
+  });
+
+  it('conserva la categoría inactiva seleccionada y bloquea nuevas selecciones de ella', async () => {
+    const current = configUIRecord();
+    current.configuration.categorias[0].activo = false;
+    current.configuration.tarifas[0].categoriaRentacar = 'sedan';
+    await openRates(current); addRate();
+    const selected = screen.getByLabelText('Categoría de la tarifa 1');
+    expect(selected).toHaveValue('sedan');
+    expect(within(screen.getByLabelText('Categoría de la tarifa 2')).getByRole('option', { name: 'SEDAN (inactiva)' })).toBeDisabled();
+    save();
+    expect((await saved()).tarifas[0].categoriaRentacar).toBe('sedan');
+  });
+
+  it('calcula y envía el precio diario redondeado al editar base y factor', async () => {
+    await openRates();
+    change('Modo de precio de la tarifa 1', 'factor');
+    change('Precio base de la tarifa 1', '10001');
+    change('Factor de la tarifa 1', '1.25');
+    expect(screen.getByLabelText('Precio por 24 horas de la tarifa 1')).toHaveTextContent('12.501');
+    change('Factor de la tarifa 1', '1.5');
+    expect(screen.getByLabelText('Precio por 24 horas de la tarifa 1')).toHaveTextContent('15.002');
+    save();
+    expect((await saved()).tarifas[0]).toMatchObject({ modoPrecio: 'factor', precioBase: 10001, factor: 1.5, precioDiario: 15002 });
+  });
+
+  it('permite volver a fijo desde una base incompleta y guardar un precio editable', async () => {
+    await openRates();
+    change('Modo de precio de la tarifa 1', 'factor');
+    change('Precio base de la tarifa 1', '');
+    change('Factor de la tarifa 1', '0');
+    change('Modo de precio de la tarifa 1', 'fijo');
+    change('Precio por 24 horas de la tarifa 1', '48000');
+    expect(screen.queryByLabelText('Precio base de la tarifa 1')).not.toBeInTheDocument();
+    save();
+    const card = (await saved()).tarifas[0];
+    expect(card).toMatchObject({ modoPrecio: 'fijo', precioDiario: 48000 });
+    expect(card).not.toHaveProperty('precioBase');
+    expect(card).not.toHaveProperty('factor');
+  });
+
+  it('guarda tramos contiguos y un último tramo sin límite', async () => {
+    await openRates();
+    fireEvent.click(screen.getByText('Tramos por duración'));
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir tramo a la tarifa 1' }));
+    change('Hasta día del tramo 1 de la tarifa 1', '6');
+    change('Precio diario del tramo 1 de la tarifa 1', '40000');
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir tramo a la tarifa 1' }));
+    expect(screen.getByLabelText('Desde día del tramo 2 de la tarifa 1')).toHaveValue(7);
+    expect(screen.getByLabelText('Hasta día del tramo 2 de la tarifa 1')).toHaveValue(null);
+    change('Precio diario del tramo 2 de la tarifa 1', '35000');
+    save();
+    expect((await saved()).tarifas[0].tramos).toEqual([
+      { desdeDias: 1, hastaDias: 6, precioDiario: 40000 }, { desdeDias: 7, hastaDias: null, precioDiario: 35000 },
+    ]);
+  });
+
+  it('rechaza solapamientos antes de enviar y permite corregir eliminando el tramo', async () => {
+    await openRates();
+    fireEvent.click(screen.getByText('Tramos por duración'));
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir tramo a la tarifa 1' }));
+    change('Precio diario del tramo 1 de la tarifa 1', '40000');
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir tramo a la tarifa 1' }));
+    change('Precio diario del tramo 2 de la tarifa 1', '35000');
+    save();
+    expect(await screen.findByText(/no superponerse/)).toBeInTheDocument();
+    expect(api.put).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar tramo 2 de la tarifa 1' }));
+    save();
+    expect((await saved()).tarifas[0].tramos).toEqual([{ desdeDias: 1, hastaDias: null, precioDiario: 40000 }]);
+  });
+
+  it('selecciona un seguro aplicable y obligatorio y bloquea opciones inactivas o de otra categoría', async () => {
+    const current = configUIRecord();
+    current.configuration.tarifas[0].categoriaRentacar = 'sedan';
+    current.configuration.seguros = [
+      { id: 'seguro-sedan', nombre: 'Seguro sedán', descripcion: '', activo: true, precio: 1500, cobro: 'diario', categorias: ['sedan'] },
+      { id: 'seguro-suv', nombre: 'Seguro SUV', descripcion: '', activo: true, precio: 2000, cobro: 'unico', categorias: ['suv-m'] },
+      { id: 'seguro-inactivo', nombre: 'Seguro inactivo', descripcion: '', activo: false, precio: 1000, cobro: 'unico' },
+    ];
+    await openRates(current);
+    const select = screen.getByLabelText('Seguro incluido de la tarifa 1');
+    expect(within(select).getByRole('option', { name: 'Seguro sedán' })).toBeEnabled();
+    expect(within(select).getByRole('option', { name: 'Seguro SUV (otra categoría)' })).toBeDisabled();
+    expect(within(select).getByRole('option', { name: 'Seguro inactivo (inactivo)' })).toBeDisabled();
+    change('Seguro incluido de la tarifa 1', 'seguro-sedan');
+    fireEvent.click(screen.getByLabelText('Seguro obligatorio de la tarifa 1'));
+    save();
+    expect((await saved()).tarifas[0]).toMatchObject({ seguroIncluidoId: 'seguro-sedan', seguroObligatorio: true });
+  });
+
+  it('valida el seguro incluido al cambiar la categoría sin borrar silenciosamente la selección', async () => {
+    const current = configUIRecord();
+    Object.assign(current.configuration.tarifas[0], { categoriaRentacar: 'sedan', seguroIncluidoId: 'seguro-sedan' });
+    current.configuration.seguros = [{ id: 'seguro-sedan', nombre: 'Seguro sedán', descripcion: '', activo: true, precio: 1500, cobro: 'diario', categorias: ['sedan'] }];
+    await openRates(current);
+    change('Categoría de la tarifa 1', 'suv-m'); save();
+    expect(await screen.findByText(/El seguro incluido no aplica/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Seguro incluido de la tarifa 1')).toHaveValue('seguro-sedan');
+    expect(api.put).not.toHaveBeenCalled();
+    change('Seguro incluido de la tarifa 1', ''); save();
+    expect((await saved()).tarifas[0].seguroIncluidoId).toBeNull();
+  });
+
+  it('duplica y ordena conservando la configuración y separando los tramos de la original', async () => {
+    const current = configUIRecord();
+    Object.assign(current.configuration.tarifas[0], { categoriaRentacar: 'sedan', modoPrecio: 'factor', precioBase: 40000, factor: 1.05,
+      tramos: [{ desdeDias: 3, hastaDias: null, precioDiario: 39000 }], seguroObligatorio: true });
+    await openRates(current);
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicar Tarifa urbana' }));
+    fireEvent.click(screen.getAllByText('Tramos por duración')[1]);
+    change('Precio diario del tramo 1 de la tarifa 2', '38000');
+    fireEvent.click(screen.getByRole('button', { name: 'Subir Tarifa urbana (copia)' }));
+    save();
+    const [copy, original] = (await saved()).tarifas;
+    expect(original).toEqual(current.configuration.tarifas[0]);
+    expect(copy.id).not.toBe(original.id);
+    expect(copy).toEqual({ ...original, id: copy.id, nombre: 'Tarifa urbana (copia)', tramos: [{ desdeDias: 3, hastaDias: null, precioDiario: 38000 }] });
+  });
+});

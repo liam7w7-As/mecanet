@@ -8,6 +8,7 @@ import {
   fleetVehicleKeys,
   useCreateFleetVehicleMutation,
   useFleetVehicle,
+  useFleetRentacarCategories,
   useFleetVehicles,
   useUpdateFleetVehicleMutation,
   useUploadFleetVehiclePhotoMutation,
@@ -167,6 +168,69 @@ describe('Privacidad e invalidación de caché de flota', () => {
     expect(api.patch).toHaveBeenCalledWith('/fleet-vehicles/3', { estadoOperativo: 'fuera_de_servicio' });
     expect(api.post).not.toHaveBeenCalled();
     expect(api.delete).not.toHaveBeenCalled();
+  });
+
+  it.each(['create', 'update'] as const)('el hook %s envía IDs de categoría, normaliza vacío y conserva updates parciales', async (action) => {
+    vi.mocked(api.post).mockResolvedValue({ data: { fleetVehicle: vehicle } });
+    vi.mocked(api.patch).mockResolvedValue({ data: { fleetVehicle: vehicle } });
+    const { result } = renderHook(() => ({ create: useCreateFleetVehicleMutation(), update: useUpdateFleetVehicleMutation() }), { wrapper });
+    const request = action === 'create' ? vi.mocked(api.post) : vi.mocked(api.patch);
+    for (const [category, expected] of [['suv-full', 'suv-full'], ['', null], ['   ', null], [null, null], [undefined, undefined]] as const) {
+      await act(async () => {
+        if (action === 'create') await result.current.create.mutateAsync({ patente: 'FLAB12', categoriaRentacar: category });
+        else await result.current.update.mutateAsync({ id: 3, data: { responsable: 'Encargado', categoriaRentacar: category } });
+      });
+      if (expected === undefined) expect(request.mock.lastCall?.[1]).not.toHaveProperty('categoriaRentacar');
+      else expect(request.mock.lastCall?.[1]).toHaveProperty('categoriaRentacar', expected);
+    }
+  });
+
+  it.each(['suv-full', 'sin_categoria'])('envía el filtro de categoría %s a la API y lo incluye en la clave de lista', async (categoriaRentacar) => {
+    const params = { page: 1, categoriaRentacar };
+    const { result } = renderHook(() => useFleetVehicles(params), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(api.get).toHaveBeenCalledWith('/fleet-vehicles', { params });
+    expect(client.getQueryData(fleetVehicleKeys.list(params, admin))).toEqual(list(vehicle));
+  });
+
+  it.each([
+    { label: 'sin sesión', user: null, enabled: true, allowed: false },
+    { label: 'deshabilitado por defecto', user: admin, enabled: undefined, allowed: false },
+    { label: 'deshabilitado por el consumidor', user: admin, enabled: false, allowed: false },
+    { label: 'solo permiso rent_a_car', user: { ...admin, role: 'jefe' as const, permissions: [{ modulo: 'rent_a_car' as const, accion: 'read' as const }] }, enabled: true, allowed: false },
+    { label: 'solo flota.update', user: { ...admin, role: 'jefe' as const, permissions: [{ modulo: 'flota' as const, accion: 'update' as const }] }, enabled: true, allowed: false },
+    { label: 'solo flota.read', user: { ...admin, role: 'jefe' as const, permissions: [{ modulo: 'flota' as const, accion: 'read' as const }] }, enabled: true, allowed: true },
+    { label: 'admin', user: admin, enabled: true, allowed: true },
+    { label: 'desarrollador', user: { ...admin, role: 'desarrollador' as const }, enabled: true, allowed: true },
+  ])('el catálogo respeta enabled y flota.read: $label', async ({ user, enabled, allowed }) => {
+    useAuthStore.setState({ user });
+    const items = [{ id: 'legacy-pickup', nombre: 'Camioneta', activo: false }];
+    vi.mocked(api.get).mockResolvedValue({ data: { items } });
+    const { result } = renderHook(() => useFleetRentacarCategories(enabled), { wrapper });
+    if (allowed) {
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(api.get).toHaveBeenCalledWith('/fleet-vehicles/rentacar-categories');
+      expect(result.current.data?.items).toEqual(items);
+    } else {
+      expect(result.current.fetchStatus).toBe('idle');
+      expect(api.get).not.toHaveBeenCalled();
+    }
+  });
+
+  it('el catálogo comparte invalidación de fleet-vehicles y aísla datos al cambiar de usuario', async () => {
+    const items = [{ id: 'suv-full', nombre: 'SUV', activo: true }];
+    vi.mocked(api.get).mockResolvedValue({ data: { items } });
+    const { result } = renderHook(() => useFleetRentacarCategories(true), { wrapper });
+    await waitFor(() => expect(result.current.data?.items).toEqual(items));
+    expect(fleetVehicleKeys.rentacarCategories()).toEqual(['fleet-vehicles', 'rentacar-categories']);
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { items: [{ ...items[0], nombre: 'SUV actualizada' }] } });
+    await act(async () => { await client.invalidateQueries({ queryKey: fleetVehicleKeys.all }); });
+    await waitFor(() => expect(result.current.data?.items[0].nombre).toBe('SUV actualizada'));
+    expect(api.get).toHaveBeenCalledTimes(2);
+    vi.mocked(api.get).mockReturnValue(new Promise(() => {}));
+    act(() => useAuthStore.setState({ user: { ...admin, id: 2 } }));
+    expect(result.current.data).toBeUndefined();
+    expect(result.current.isPlaceholderData).toBe(false);
   });
 
   it.each(['upload', 'delete'] as const)('la foto %s actualiza la ficha de la identidad original e invalida listas', async (action) => {

@@ -1,0 +1,384 @@
+import { createHash } from 'node:crypto';
+
+import sharp from 'sharp';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getRentalContractState } from '../rental-contract-lifecycle.service.js';
+import {
+  applyRentalContractPrices, getRentalContract, readRentalContractSignature, releaseRentalContractGuarantee,
+  retainRentalContractGuarantee, saveRentalContract, saveRentalDocument, signRentalContract,
+} from '../rental-contract.service.js';
+import { createDirectRentalContract } from '../rental-direct-contract.service.js';
+import { hashRentalSignedSnapshot } from '../rental-signature.service.js';
+
+import type { RentalBooking } from '../../models/Rental.js';
+import type { RentalContract, RentalDocument } from '../../models/RentalContract.js';
+import type { CreateRentalReservation, RentalBookingDetails, RentalContractFields, RentalDocumentType } from '@unithor/shared';
+import type { Transaction } from 'sequelize';
+
+const db = vi.hoisted(() => ({
+  transaction: vi.fn(), bookingFind: vi.fn(), bookingOne: vi.fn(), getBooking: vi.fn(), serialize: vi.fn(),
+  contractFind: vi.fn(), contractCreate: vi.fn(), clientFind: vi.fn(), vehicleFind: vi.fn(), resolve: vi.fn(), availability: vi.fn(),
+  documentFind: vi.fn(), documentAll: vi.fn(), documentCreate: vi.fn(), eventCreate: vi.fn(), eventFind: vi.fn(),
+  store: vi.fn(), remove: vi.fn(), read: vi.fn(), balance: vi.fn(), createBooking: vi.fn(),
+}));
+vi.mock('../../config/database.js', () => ({ sequelize: { transaction: db.transaction } }));
+vi.mock('../../models/Rental.js', () => ({ RentalBooking: { findByPk: db.bookingFind, findOne: db.bookingOne } }));
+vi.mock('../../models/RentalContract.js', () => ({
+  RentalContract: { findByPk: db.contractFind, create: db.contractCreate },
+  RentalDocument: { findOne: db.documentFind, findAll: db.documentAll, create: db.documentCreate },
+}));
+vi.mock('../../models/RentalContractFinance.js', () => ({ RentalContractEvent: { create: db.eventCreate, findOne: db.eventFind } }));
+vi.mock('../../models/Client.js', () => ({ Client: { findByPk: db.clientFind } }));
+vi.mock('../../models/FleetVehicle.js', () => ({ FleetVehicle: { findByPk: db.vehicleFind } }));
+vi.mock('../rental.service.js', () => ({ getRentalBooking: db.getBooking, serializeRentalBooking: db.serialize,
+  resolveRentalBookingDetails: db.resolve, assertAvailability: db.availability, createRentalBookingInTransaction: db.createBooking }));
+vi.mock('../file-storage.service.js', () => ({ storeFile: db.store, removeStoredFile: db.remove, readStoredFile: db.read }));
+vi.mock('../rental-contract-finance.service.js', () => ({ getRentalContractBalance: db.balance }));
+// File sniffing is tested by the document service; image decoding below still uses real Sharp.
+vi.mock('../fleet-document.service.js', () => ({ detectDocumentFile: (bytes: Buffer) => bytes.subarray(0, 4).toString() === '%PDF'
+  ? { mimeType: 'application/pdf', extension: 'pdf' } : { mimeType: 'image/png', extension: 'png' } }));
+
+const tx = { LOCK: { UPDATE: 'UPDATE', SHARE: 'SHARE' } } as Transaction;
+const fields = (): RentalContractFields => ({ nombre: 'Cliente', rut: '12345', email: 'cliente@example.com', telefono: '', domicilio: '',
+  conductor: { nombre: 'Conductor', licencia: '123', clase: 'B', vencimiento: '' }, conductoresAdicionales: [], kilometrajeSalida: 100,
+  combustibleSalida: 'Lleno', montoGarantia: 300000, ultimosCuatro: '1234', autorizacion: 'AUTH-123', titularTarjeta: 'Titular', marcaTarjeta: 'Visa',
+  notas: '', condiciones: '' });
+const detail = (): RentalBookingDetails => ({ nombre: 'Cliente', rut: '12345', email: 'cliente@example.com', telefono: '',
+  lugarRetiro: 'Central', lugarDevolucion: 'Central', precioDiario: 40000, notas: '', patente: 'ABCD12', vehiculo: 'Toyota Corolla',
+  tipoVehiculo: 'Sedan', dias: 3, cargos: { seguro: 9000 }, adicionales: [],
+  seguro: { id: 'full', nombre: 'Seguro guardado', descripcion: 'Condiciones guardadas', cobro: 'diario', precioUnitario: 3000, total: 9000, incluido: false }, total: 129000 });
+const row = <T extends object>(value: T) => {
+  const result = { ...value, update: vi.fn() };
+  result.update.mockImplementation(async (patch: Partial<T>) => Object.assign(result, patch));
+  return result;
+};
+let booking: RentalBooking;
+let contract: RentalContract | null;
+let documents: RentalDocument[];
+let events: { kind: string; detail: Record<string, unknown> }[];
+let signature: string;
+let image: Buffer;
+const files = new Map<string, Buffer>();
+const savedContract = (patch: Partial<RentalContract> = {}) => row({ reservationId: 7, campos: fields(), revision: 1, tipo: 'normal',
+  estado: 'borrador', garantiaEstado: 'pendiente', signedAt: null, signedBy: null, signatureStorageKey: null, signatureSha256: null,
+  signedSnapshot: null, updatedAt: new Date(), ...patch }) as unknown as RentalContract;
+const signedContract = () => savedContract({ estado: 'activo', garantiaEstado: 'retenida', signedAt: new Date(), signedBy: 9,
+  signatureStorageKey: 'private/signature.png', signatureSha256: 'a'.repeat(64), signedSnapshot: { reserva: db.serialize(booking), campos: fields() } });
+const input = (): CreateRentalReservation => ({ requestId: booking.requestId, fleetVehicleId: booking.fleetVehicleId, clientId: null,
+  nombre: 'Cliente', rut: '12345', email: 'cliente@example.com', telefono: '', retiroAt: booking.retiroAt.toISOString(),
+  devolucionAt: booking.devolucionAt.toISOString(), lugarRetiro: 'Central', lugarDevolucion: 'Central', precioDiario: 40000, cargos: [], notas: '' });
+const upload = (buffer = image, mimetype = 'image/png') => ({ buffer, mimetype, size: buffer.length }) as Express.Multer.File;
+const fileRow = (tipo: RentalDocumentType) => row({ reservationId: 7, tipo, revision: 1, storageKey: `old/${tipo}.jpg`,
+  mimeType: 'image/jpeg', sizeBytes: 100, updatedAt: new Date() }) as unknown as RentalDocument;
+
+beforeAll(async () => {
+  image = await sharp(Buffer.from('<svg width="240" height="100"><path d="M20 72 Q55 10 72 65 T130 35 Q120 85 215 48" fill="none" stroke="black" stroke-width="3"/></svg>')).png().toBuffer();
+  signature = `data:image/png;base64,${image.toString('base64')}`;
+});
+beforeEach(() => {
+  vi.resetAllMocks(); files.clear(); documents = []; events = [];
+  booking = row({ id: 7, requestId: 'f8cc00a5-559a-41d3-990d-47f5f08abca8', fleetVehicleId: 12, clientId: null, createdBy: 9,
+    detalle: detail(), patente: 'ABCD12', nombre: 'Cliente', retiroAt: new Date(Date.now() + 3600000), devolucionAt: new Date(Date.now() + 3 * 86400000 + 3600000),
+    entregadoAt: null, devueltoAt: null, canceladoAt: null, noShowAt: null, depositoConfirmadoAt: null, createdAt: new Date() }) as unknown as RentalBooking;
+  contract = savedContract();
+  db.transaction.mockImplementation(async (...args: unknown[]) => (args.at(-1) as (transaction: Transaction) => Promise<unknown>)(tx));
+  db.bookingFind.mockImplementation(async () => booking); db.getBooking.mockImplementation(async () => booking);
+  db.contractFind.mockImplementation(async () => contract); db.bookingOne.mockResolvedValue(null);
+  db.serialize.mockImplementation((value: RentalBooking) => ({ id: value.id, codigo: 'RAC-26-7', fleetVehicleId: value.fleetVehicleId, detalle: value.detalle,
+    estado: 'pendiente', retiroAt: value.retiroAt.toISOString(), devolucionAt: value.devolucionAt.toISOString(), entregadoAt: value.entregadoAt?.toISOString() ?? null,
+    devueltoAt: value.devueltoAt?.toISOString() ?? null, cierreDevolucion: null, deposito: null, depositoConfirmadoAt: null, depositoRechazado: null, createdAt: value.createdAt.toISOString() }));
+  db.contractCreate.mockImplementation(async (data) => { contract = savedContract(data); return contract; });
+  db.vehicleFind.mockResolvedValue({ id: 12, patente: 'ABCD12', estadoOperativo: 'disponible' });
+  db.resolve.mockImplementation(async () => detail()); db.availability.mockResolvedValue(undefined);
+  db.createBooking.mockImplementation(async (_input, _actor, _tx, frozen) => { booking.detalle = frozen; return db.serialize(booking); });
+  db.eventCreate.mockImplementation(async (event) => { events.push(event); return event; });
+  db.eventFind.mockImplementation(async () => events.find((event) => event.kind === 'contract_signed') ?? null);
+  db.documentFind.mockImplementation(async ({ where }: { where: { tipo: string } }) => documents.find((entry) => entry.tipo === where.tipo) ?? null);
+  db.documentAll.mockImplementation(async () => documents);
+  db.documentCreate.mockImplementation(async (data) => { const saved = row({ ...data, updatedAt: new Date() }) as unknown as RentalDocument; documents.push(saved); return saved; });
+  db.store.mockImplementation(async (key, bytes) => { files.set(key, bytes); });
+  db.read.mockImplementation(async (key) => files.get(key)); db.remove.mockImplementation(async (key) => { files.delete(key); });
+  db.balance.mockResolvedValue({ total: 129000, pagado: 0, saldo: 129000, depositoAplicado: 0, pagos: [], cargos: [] });
+});
+
+describe('Draft contract writes and frozen pricing', () => {
+  it('creates the first draft with its type, revision and audit in the same transaction', async () => {
+    contract = null;
+    const result = await saveRentalContract(7, { revision: 0, campos: fields(), tipo: 'convenio' }, 9);
+    expect(result).toMatchObject({ revision: 1, estado: 'borrador', tipo: 'convenio' });
+    expect(db.contractCreate).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'convenio', estado: 'borrador', updatedBy: 9 }), { transaction: tx });
+    expect(db.eventCreate).toHaveBeenCalledWith(expect.objectContaining({ kind: 'contract_saved', actorId: 9 }), { transaction: tx });
+  });
+
+  it('rejects a stale revision before touching a saved contract', async () => {
+    await expect(saveRentalContract(7, { revision: 0, campos: fields() }, 9)).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_REVISION' });
+    expect(contract!.update).not.toHaveBeenCalled();
+  });
+
+  it.each(['activo', 'devuelto_por_cobrar', 'finalizado', 'anulado'] as const)('rejects all edits in state %s', async (estado) => {
+    contract!.estado = estado;
+    await expect(saveRentalContract(7, { revision: 1, campos: fields(), precios: { precioDiario: 1, lineas: [] } }, 9))
+      .rejects.toMatchObject({ code: 'RENTAL_CONTRACT_IMMUTABLE' });
+    expect(booking.update).not.toHaveBeenCalled(); expect(contract!.update).not.toHaveBeenCalled();
+  });
+
+  it('reprices using saved insurance mode and extra quantities without loading current pricing', async () => {
+    booking.detalle.adicionales = [{ conceptoId: 'silla', categoria: 'extra', nombre: 'Silla guardada', cantidad: 2, cobro: 'diario', precioUnitario: 1000, total: 6000 }];
+    const result = await saveRentalContract(7, { revision: 1, campos: fields(), precios: { precioDiario: 30000,
+      lineas: [{ id: 'seguro', precioUnitario: 2000 }, { id: 'silla', precioUnitario: 500 }] } }, 9);
+    expect(result.reserva.detalle).toMatchObject({ precioDiario: 30000, total: 99000, cargos: { seguro: 6000 },
+      adicionales: [{ cantidad: 2, cobro: 'diario', nombre: 'Silla guardada', total: 3000 }] });
+    expect(db.resolve).not.toHaveBeenCalled();
+  });
+
+  it('preserves saved fixed-fee quantity/mode and legacy one-time fees and supports inclusion', () => {
+    const saved = detail(); saved.cargos = { entrega: 6000, extra: 1200 };
+    saved.cargosDetalle = [{ conceptoId: 'entrega', nombre: 'Entrega guardada', categoria: 'entrega', cantidad: 2, cobro: 'diario', precioUnitario: 1000, total: 6000 }];
+    delete saved.seguro;
+    const repriced = applyRentalContractPrices(saved, { lineas: [{ id: 'entrega', precioUnitario: 2000 }, { id: 'extra', precioUnitario: 500, incluido: true }] });
+    expect(repriced.cargos).toEqual({ entrega: 12000, extra: 0 });
+    expect(repriced.cargosDetalle).toContainEqual(expect.objectContaining({ conceptoId: 'extra', cobro: 'unico', cantidad: 1, incluido: true, precioReferencia: 500 }));
+    expect(saved.cargos.entrega).toBe(6000);
+  });
+
+  it('rejects unknown concepts, duplicated lines, invalid prices and overflowing totals', () => {
+    expect(() => applyRentalContractPrices(detail(), { lineas: [{ id: 'new-extra', precioUnitario: 1 }] })).toThrow(/no pertenece/);
+    expect(() => applyRentalContractPrices(detail(), { lineas: [{ id: 'seguro', precioUnitario: 1 }, { id: 'seguro', precioUnitario: 2 }] })).toThrow(/No repitas/);
+    expect(() => applyRentalContractPrices(detail(), { precioDiario: 999999999, lineas: [] })).toThrow(/máximo/);
+    expect(() => applyRentalContractPrices(detail(), { lineas: [{ id: 'seguro', precioUnitario: -1, incluido: true }] })).toThrow(/máximo/);
+  });
+
+  it('edits the reservation with vehicle locks, existing availability checks and one price resolution', async () => {
+    booking.detalle.origen = 'contrato_directo';
+    await saveRentalContract(7, { revision: 1, campos: fields(), arriendo: input() }, 9);
+    expect(db.vehicleFind.mock.invocationCallOrder[0]).toBeLessThan(db.bookingFind.mock.invocationCallOrder[0]);
+    expect(db.availability).toHaveBeenCalledWith(12, expect.any(Date), expect.any(Date), expect.any(Date), tx, 7);
+    expect(db.resolve).toHaveBeenCalledOnce(); expect(booking.detalle.origen).toBe('contrato_directo');
+  });
+
+  it('edits the locked booking without replacing its creation identity or existing client link', async () => {
+    const originalRequestId = booking.requestId; booking.clientId = 81;
+    await saveRentalContract(7, { revision: 1, campos: fields(), arriendo: { ...input(), requestId: '00000000-0000-4000-8000-000000000000' } }, 9);
+    expect(booking.requestId).toBe(originalRequestId); expect(booking.clientId).toBe(81);
+    expect(db.resolve).toHaveBeenCalledWith(expect.objectContaining({ requestId: originalRequestId, clientId: 81 }), tx, expect.any(Object));
+  });
+
+  it('preserves retained guarantee data when saving the draft', async () => {
+    contract!.garantiaEstado = 'retenida';
+    await expect(saveRentalContract(7, { revision: 1, campos: { ...fields(), montoGarantia: 1 } }, 9)).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_GUARANTEE_RETAINED' });
+    await expect(saveRentalContract(7, { revision: 1, campos: { ...fields(), notas: 'Editable antes de firmar' } }, 9)).resolves.toMatchObject({ revision: 2 });
+  });
+});
+
+describe('Office guarantee retention and release', () => {
+  it('retains a saved positive guarantee with card data without deposit approval or revenue writes', async () => {
+    const result = await retainRentalContractGuarantee(7, 1, 9);
+    expect(result).toMatchObject({ revision: 2, estado: 'borrador', garantia: { estado: 'retenida', monto: 300000 } });
+    expect(contract).toMatchObject({ garantiaRetenidaPor: 9, garantiaRetenidaAt: expect.any(Date) });
+    expect(db.balance).not.toHaveBeenCalled(); expect(booking.update).not.toHaveBeenCalled();
+    expect(db.eventCreate).toHaveBeenCalledWith(expect.objectContaining({ kind: 'guarantee_retained' }), { transaction: tx });
+  });
+
+  it.each([
+    { montoGarantia: 0 }, { montoGarantia: null }, { titularTarjeta: '' }, { marcaTarjeta: '' }, { ultimosCuatro: '' },
+    { autorizacion: '' }, { autorizacion: '4111-1111-1111-1111' },
+  ])('requires persisted complete retention data: %j', async (patch) => {
+    contract!.campos = { ...fields(), ...patch };
+    await expect(retainRentalContractGuarantee(7, 1, 9)).rejects.toMatchObject({ statusCode: 422 });
+    expect(contract!.update).not.toHaveBeenCalled();
+  });
+
+  it('requires a saved normal draft and refuses repeated retention', async () => {
+    contract = null;
+    await expect(retainRentalContractGuarantee(7, 0, 9)).rejects.toMatchObject({ statusCode: 409 });
+    contract = savedContract({ tipo: 'convenio' });
+    await expect(retainRentalContractGuarantee(7, 1, 9)).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_CONVENIO_UNAVAILABLE' });
+    contract!.tipo = 'normal'; await retainRentalContractGuarantee(7, 1, 9);
+    await expect(retainRentalContractGuarantee(7, 1, 9)).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_REVISION' });
+    await expect(retainRentalContractGuarantee(7, 2, 9)).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('requires a return and a zero authoritative balance for an open signed contract, without finalizing', async () => {
+    contract = signedContract();
+    await expect(releaseRentalContractGuarantee(7, 1, 'REF', 9)).rejects.toMatchObject({ statusCode: 409 });
+    booking.devueltoAt = new Date();
+    await expect(releaseRentalContractGuarantee(7, 1, 'REF', 9)).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_BALANCE_PENDING' });
+    expect(contract!.update).not.toHaveBeenCalled();
+    db.balance.mockResolvedValue({ saldo: 0, total: 129000, pagado: 129000, depositoAplicado: 0, pagos: [], cargos: [] });
+    const result = await releaseRentalContractGuarantee(7, 1, ' REF ', 9);
+    expect(db.balance).toHaveBeenLastCalledWith(booking, contract, tx);
+    expect(result).toMatchObject({ revision: 2, estado: 'devuelto_por_cobrar', garantia: { estado: 'liberada', referenciaLiberacion: 'REF' } });
+    expect(contract).toMatchObject({ garantiaLiberadaPor: 9, garantiaLiberadaAt: expect.any(Date) });
+    expect(contract!.estado).toBe('activo'); expect(getRentalContractState(booking, contract)).toBe('devuelto_por_cobrar');
+  });
+
+  it.each(['cancelled', 'explicit-no-show', 'confirmed-no-show-cutoff', 'annulled-state'] as const)(
+    'releases a retained guarantee for an undelivered %s contract without requiring rental balance zero or changing its deposit', async (reason) => {
+      contract = signedContract();
+      booking.deposito = { monto: 50000, banco: 'Banco depósito', referencia: 'DEP-123' };
+      booking.depositoConfirmadoAt = new Date();
+      booking.depositoPerdidoAt = null;
+      if (reason === 'cancelled') booking.canceladoAt = new Date();
+      if (reason === 'explicit-no-show') {
+        booking.noShowAt = new Date(); booking.depositoPerdidoAt = new Date();
+      }
+      if (reason === 'confirmed-no-show-cutoff') booking.retiroAt = new Date(Date.now() - 7200000);
+      if (reason === 'annulled-state') contract.estado = 'anulado';
+      const depositBefore = structuredClone({ deposito: booking.deposito, confirmadoAt: booking.depositoConfirmadoAt,
+        perdidoAt: booking.depositoPerdidoAt, noShowAt: booking.noShowAt });
+      const snapshotBefore = structuredClone(contract.signedSnapshot);
+      const result = await releaseRentalContractGuarantee(7, 1, ' ANULACION-REF ', 9);
+      expect(result).toMatchObject({ revision: 2, estado: 'anulado', balance: { saldo: 129000 },
+        garantia: { estado: 'liberada', referenciaLiberacion: 'ANULACION-REF', monto: 300000 } });
+      expect(contract).toMatchObject({ garantiaLiberadaPor: 9, garantiaLiberadaAt: expect.any(Date), garantiaLiberacionReferencia: 'ANULACION-REF' });
+      expect(db.balance).toHaveBeenCalledWith(booking, contract, tx);
+      expect(booking.update).not.toHaveBeenCalled();
+      expect({ deposito: booking.deposito, confirmadoAt: booking.depositoConfirmadoAt,
+        perdidoAt: booking.depositoPerdidoAt, noShowAt: booking.noShowAt }).toEqual(depositBefore);
+      expect(contract.signedSnapshot).toEqual(snapshotBefore);
+      expect(db.eventCreate).toHaveBeenCalledWith(expect.objectContaining({ kind: 'guarantee_released', actorId: 9,
+        detail: { revision: 2, referencia: 'ANULACION-REF', estadoContrato: 'anulado', anuladoSinEntrega: true } }), { transaction: tx });
+    },
+  );
+
+  it('also frees a retained guarantee if the undelivered draft was cancelled before signing', async () => {
+    contract!.garantiaEstado = 'retenida'; booking.canceladoAt = new Date();
+    await expect(releaseRentalContractGuarantee(7, 1, 'DRAFT-CANCELLED', 9)).resolves.toMatchObject({ estado: 'anulado', garantia: { estado: 'liberada' } });
+    expect(contract!.signedAt).toBeNull(); expect(booking.update).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('does not allow an annulled contract with a delivered vehicle to bypass the return/balance guards (returned: %s)', async (returned) => {
+    contract = signedContract(); booking.canceladoAt = new Date(); booking.entregadoAt = new Date();
+    if (returned) booking.devueltoAt = new Date();
+    db.balance.mockResolvedValue({ saldo: 0 });
+    await expect(releaseRentalContractGuarantee(7, 1, 'REF', 9)).rejects.toMatchObject({ statusCode: 409 });
+    expect(contract!.update).not.toHaveBeenCalled(); expect(db.balance).not.toHaveBeenCalled(); expect(db.eventCreate).not.toHaveBeenCalled();
+  });
+
+  it.each(['pendiente', 'liberada'] as const)('rejects annulled guarantee release when the guarantee is %s', async (garantiaEstado) => {
+    contract = signedContract(); contract.garantiaEstado = garantiaEstado; booking.canceladoAt = new Date();
+    await expect(releaseRentalContractGuarantee(7, 1, 'REF', 9)).rejects.toMatchObject({ statusCode: 409 });
+    expect(contract.update).not.toHaveBeenCalled(); expect(db.eventCreate).not.toHaveBeenCalled();
+  });
+
+  it('still requires a reference and current revision and prevents releasing the same annulled guarantee twice', async () => {
+    contract = signedContract(); booking.canceladoAt = new Date();
+    await expect(releaseRentalContractGuarantee(7, 1, '   ', 9)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(releaseRentalContractGuarantee(7, 1, 'A'.repeat(101), 9)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(releaseRentalContractGuarantee(7, 0, 'REF', 9)).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_REVISION' });
+    expect(contract!.update).not.toHaveBeenCalled(); expect(db.eventCreate).not.toHaveBeenCalled();
+    await releaseRentalContractGuarantee(7, 1, 'REF', 9);
+    await expect(releaseRentalContractGuarantee(7, 1, 'REF', 9)).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_REVISION' });
+    await expect(releaseRentalContractGuarantee(7, 2, 'OTHER', 9)).rejects.toMatchObject({ statusCode: 409 });
+    expect(contract!.update).toHaveBeenCalledOnce(); expect(db.eventCreate).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Immutable signing and private signature retrieval', () => {
+  it('requires a retained guarantee and blocks convenio and confirmed no-show', async () => {
+    const sign = () => signRentalContract(7, { revision: 1, firma: signature, nombre: 'Firmante' }, 9);
+    await expect(sign()).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_GUARANTEE_REQUIRED' });
+    contract!.garantiaEstado = 'retenida'; contract!.tipo = 'convenio';
+    await expect(sign()).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_CONVENIO_UNAVAILABLE' });
+    contract!.tipo = 'normal'; booking.retiroAt = new Date(Date.now() - 7200000); booking.depositoConfirmadoAt = new Date();
+    await expect(sign()).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_IMMUTABLE' });
+    expect(db.store).not.toHaveBeenCalled();
+  });
+
+  it('signs an unpaid draft, freezes both booking and fields and stores canonical PNG with matching hash and audit', async () => {
+    contract!.garantiaEstado = 'retenida';
+    const result = await signRentalContract(7, { revision: 1, firma: signature, nombre: 'Firmante distinto' }, 9);
+    const stored = files.get(contract!.signatureStorageKey!)!;
+    expect(result).toMatchObject({ revision: 2, estado: 'activo', firma: { nombre: 'Firmante distinto', sha256: createHash('sha256').update(stored).digest('hex') } });
+    expect(contract).toMatchObject({ signedBy: 9, signedAt: expect.any(Date), estado: 'activo', revision: 2 });
+    expect(result.firma.documentHash).toBe(hashRentalSignedSnapshot(contract!.signedSnapshot));
+    expect(await readRentalContractSignature(7)).toEqual({ bytes: stored, mimeType: 'image/png' });
+    const saved = structuredClone(result.signedSnapshot);
+    booking.detalle.total = 1; contract!.campos.nombre = 'CAMBIADO SOLO EN EL MOCK';
+    expect(contract!.signedSnapshot).toEqual(saved);
+    const detail = await getRentalContract(7, true);
+    expect(detail.firma).toMatchObject({ nombre: 'Firmante distinto', sha256: result.firma.sha256, documentHash: result.firma.documentHash });
+  });
+
+  it('rejects a second signature without replacing stored evidence', async () => {
+    contract!.garantiaEstado = 'retenida';
+    await signRentalContract(7, { revision: 1, firma: signature, nombre: 'Firmante' }, 9);
+    await expect(signRentalContract(7, { revision: 2, firma: signature, nombre: 'Otro' }, 9)).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_IMMUTABLE' });
+    expect(db.store).toHaveBeenCalledOnce(); expect(db.remove).not.toHaveBeenCalled();
+  });
+
+  it('locks the vehicle first and rechecks availability before activating an unsigned draft', async () => {
+    contract!.garantiaEstado = 'retenida';
+    db.availability.mockRejectedValue(new Error('overlapping active booking'));
+    await expect(signRentalContract(7, { revision: 1, firma: signature, nombre: 'Firmante' }, 9)).rejects.toThrow('overlapping active booking');
+    expect(db.vehicleFind.mock.invocationCallOrder[0]).toBeLessThan(db.bookingFind.mock.invocationCallOrder[0]);
+    expect(db.availability).toHaveBeenCalledWith(12, booking.retiroAt, booking.devolucionAt, expect.any(Date), tx, 7);
+    expect(db.store).not.toHaveBeenCalled(); expect(contract!.update).not.toHaveBeenCalled();
+  });
+
+  it('removes a newly uploaded signature if database/audit work fails', async () => {
+    contract!.garantiaEstado = 'retenida'; db.eventCreate.mockRejectedValue(new Error('audit failed'));
+    await expect(signRentalContract(7, { revision: 1, firma: signature, nombre: 'Firmante' }, 9)).rejects.toThrow('audit failed');
+    expect(db.remove).toHaveBeenCalledWith(expect.stringMatching(/^rental-signatures\/7\/.+\.png$/), false);
+    expect(files.size).toBe(0);
+  });
+
+  it('returns contract balance and private metadata, excluding private document entries and image URL for read-only users', async () => {
+    contract = signedContract(); documents = [fileRow('tarjeta_credito'), fileRow('garantia_voucher'), fileRow('manual')];
+    const result = await getRentalContract(7, false);
+    expect(result.documentos.map(({ tipo }) => tipo)).toEqual(['manual']);
+    expect(result.firma?.url).toBeUndefined(); expect(result.balance?.saldo).toBe(129000);
+    expect(db.balance).toHaveBeenCalledWith(booking, contract);
+  });
+});
+
+describe('Private card and financial documents', () => {
+  it('requires a burn-masked image declaration for a credit card and rejects PDFs even with the flag', async () => {
+    await expect(saveRentalDocument(7, 'tarjeta_credito', 0, upload(), 9)).rejects.toMatchObject({ code: 'RENTAL_CARD_MASK_REQUIRED' });
+    await expect(saveRentalDocument(7, 'tarjeta_credito', 0, upload(Buffer.from('%PDF-1.7'), 'application/pdf'), 9, '1')).rejects.toMatchObject({ statusCode: 400 });
+    expect(db.store).not.toHaveBeenCalled();
+    await expect(saveRentalDocument(7, 'tarjeta_credito', 0, upload(), 9, '1')).resolves.toMatchObject({ tipo: 'tarjeta_credito', mimeType: 'image/jpeg', revision: 1 });
+    expect(db.eventCreate).toHaveBeenCalledWith(expect.objectContaining({ detail: expect.objectContaining({ masked: true }) }), { transaction: tx });
+  });
+
+  it.each(['finalizado', 'anulado', 'devuelto_por_cobrar'] as const)('blocks document mutations in terminal state %s before storing anything', async (estado) => {
+    contract!.estado = estado;
+    await expect(saveRentalDocument(7, 'manual', 0, upload(), 9)).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_DOCUMENTS_IMMUTABLE' });
+    expect(db.store).not.toHaveBeenCalled();
+  });
+
+  it.each(['tarjeta_credito', 'garantia_voucher', 'contrato_firmado'] as const)('never overwrites signed financial evidence: %s', async (tipo) => {
+    contract = signedContract(); documents = [fileRow(tipo)];
+    await expect(saveRentalDocument(7, tipo, 1, upload(), 9, '1')).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_DOCUMENTS_IMMUTABLE' });
+    expect(db.store).not.toHaveBeenCalled(); expect(documents[0].update).not.toHaveBeenCalled();
+  });
+
+  it('retains replaced draft files for history and removes failed new uploads only', async () => {
+    documents = [fileRow('manual')];
+    await saveRentalDocument(7, 'manual', 1, upload(), 9);
+    expect(db.remove).toHaveBeenCalledWith('old/manual.jpg');
+    db.documentCreate.mockRejectedValue(new Error('write failed'));
+    await expect(saveRentalDocument(7, 'garantia_voucher', 0, upload(), 9)).rejects.toThrow('write failed');
+    expect(db.remove).toHaveBeenLastCalledWith(expect.stringMatching(/^rental-documents\/7\//), false);
+  });
+});
+
+describe('Direct contracts remain unsigned drafts', () => {
+  it.each(['normal', 'convenio'] as const)('persists %s, pending guarantee and original booking creation flow', async (tipo) => {
+    contract = null;
+    const result = await createDirectRentalContract({ arriendo: input(), campos: fields(), tipo }, 9);
+    expect(result).toMatchObject({ tipo, estado: 'borrador', garantia: { estado: 'pendiente' }, firma: null, revision: 1 });
+    expect(db.createBooking).toHaveBeenCalledOnce();
+    expect(db.createBooking).toHaveBeenCalledWith(expect.any(Object), 9, tx, expect.objectContaining({ origen: 'contrato_directo' }));
+    expect(db.eventCreate).toHaveBeenCalledWith(expect.objectContaining({ kind: 'contract_created', detail: expect.objectContaining({ tipo }) }), { transaction: tx });
+    expect(db.store).not.toHaveBeenCalled();
+  });
+
+  it('reuses the existing direct draft on a retry without repeating creation or its email flow', async () => {
+    await createDirectRentalContract({ arriendo: input() }, 9);
+    db.bookingOne.mockResolvedValue(booking);
+    const result = await createDirectRentalContract({ arriendo: input() }, 9);
+    expect(result.revision).toBe(1); expect(db.createBooking).toHaveBeenCalledOnce(); expect(db.contractCreate).toHaveBeenCalledOnce();
+  });
+});

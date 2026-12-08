@@ -9,6 +9,9 @@ interface Props {
   fotoUrl?: string | null;
   privateSubline?: ReactNode;
   name: string;
+  categoryLabel?: string;
+  /** Control editable de la categoría (píldora) en lugar del texto estático. */
+  category?: ReactNode;
   reference?: string;
   owner: string;
   ownerLabel: string;
@@ -30,7 +33,7 @@ interface Props {
 }
 
 /** The summary expands locally; embedded controls keep their own interaction. */
-export default function VehicleDirectoryRow({ number, plate, fotoUrl, privateSubline, name, reference, owner, ownerLabel, facts, status, alerts, detailFacts, tone, open, onOpenChange, onOpen, onEdit, onDelete }: Props) {
+export default function VehicleDirectoryRow({ number, plate, fotoUrl, privateSubline, name, categoryLabel, category, reference, owner, ownerLabel, facts, status, alerts, detailFacts, tone, open, onOpenChange, onOpen, onEdit, onDelete }: Props) {
   const controlled = open !== undefined && onOpenChange !== undefined;
   const displayPlate = formatChilePatente(plate);
 
@@ -41,7 +44,7 @@ export default function VehicleDirectoryRow({ number, plate, fotoUrl, privateSub
           className="vehicle-directory-summary"
           aria-label={`Desplegar resumen de ${displayPlate}`}
           onClick={controlled ? (event) => {
-            if ((event.target as HTMLElement).closest('.fleet-status-control')) return;
+            if ((event.target as HTMLElement).closest('.fleet-status-control, .fleet-category-control')) return;
             event.preventDefault();
             onOpenChange(!open);
           } : undefined}
@@ -63,6 +66,7 @@ export default function VehicleDirectoryRow({ number, plate, fotoUrl, privateSub
             <strong>{displayPlate}</strong>
             {privateSubline && <small className="vehicle-directory-private">{privateSubline}</small>}
             <span>{name}</span>
+            {category ?? (categoryLabel && <small className="max-w-full truncate" title={`Rent a Car: ${categoryLabel}`}>Rent a Car: {categoryLabel}</small>)}
           </span>
           <span className="vehicle-directory-owner"><small>{ownerLabel}</small><span>{owner}</span></span>
           <span className="vehicle-directory-meta">

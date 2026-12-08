@@ -6,6 +6,7 @@ import { sequelize } from '../config/database.js';
 import { FleetVehicle } from '../models/FleetVehicle.js';
 import { RentalBooking } from '../models/Rental.js';
 import { RentalContract } from '../models/RentalContract.js';
+import { RentalContractEvent } from '../models/RentalContractFinance.js';
 import { ApiError } from '../utils/ApiError.js';
 
 import type { CreateDirectRentalContract, RentalContractDetail } from '@unithor/shared';
@@ -29,7 +30,10 @@ export async function createDirectRentalContract(input: CreateDirectRentalContra
     const booking = await RentalBooking.findByPk(created.id, { transaction });
     if (!booking) throw ApiError.internal('No se pudo preparar el contrato');
     const campos = input.campos ?? await initialRentalContractFields(booking, transaction);
-    await RentalContract.create({ reservationId: booking.id, campos, revision: 1, updatedBy: actor }, { transaction });
+    await RentalContract.create({ reservationId: booking.id, campos, tipo: input.tipo ?? 'normal', estado: 'borrador',
+      garantiaEstado: 'pendiente', revision: 1, updatedBy: actor }, { transaction });
+    await RentalContractEvent.create({ reservationId: booking.id, kind: 'contract_created', actorId: actor,
+      detail: { revision: 1, tipo: input.tipo ?? 'normal', origen: 'contrato_directo' } }, { transaction });
     return booking.id;
   });
   return getRentalContract(id, true);

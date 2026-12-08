@@ -1,12 +1,14 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '../lib/api';
+import { hasUserPermission } from '../lib/permissions';
 import { useAuthStore } from '../stores/auth.store';
 
 import type { UserPublic } from '../stores/auth.store';
 import type {
   FleetDocument,
   FleetDocumentVersion,
+  FleetRentacarCategory,
   FleetVehicleDetail,
   FleetVehicle,
   PaginatedResponse,
@@ -42,6 +44,7 @@ const viewerScope = (user: FleetViewer): string =>
 
 export const fleetVehicleKeys = {
   all: ['fleet-vehicles'] as const,
+  rentacarCategories: () => [...fleetVehicleKeys.all, 'rentacar-categories'] as const,
   lists: () => [...fleetVehicleKeys.all, 'list'] as const,
   list: (params: FleetVehicleQueryParams, user: FleetViewer) =>
     [...fleetVehicleKeys.lists(), viewerScope(user), params] as const,
@@ -56,6 +59,23 @@ const invalidateFleetData = (queryClient: ReturnType<typeof useQueryClient>): vo
   void queryClient.invalidateQueries({ queryKey: fleetVehicleKeys.all });
   void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
   void queryClient.invalidateQueries({ queryKey: ['rent-a-car', 'vehicles'] });
+};
+
+export const useFleetRentacarCategories = (enabled = false) => {
+  const user = useAuthStore((state) => state.user);
+
+  return useQuery({
+    queryKey: [...fleetVehicleKeys.rentacarCategories(), viewerScope(user)],
+    queryFn: async () => {
+      const response = await api.get<{ items: FleetRentacarCategory[] }>(
+        '/fleet-vehicles/rentacar-categories',
+      );
+      return response.data;
+    },
+    enabled: enabled && Boolean(user && hasUserPermission(user, 'flota', 'read')),
+    staleTime: 60_000,
+    retry: false,
+  });
 };
 
 export const useFleetVehicles = (queryParams: FleetVehicleQueryParams) => {
@@ -92,10 +112,13 @@ export const useFleetVehicle = (id: number | null) => {
 };
 
 const vehiclePayload = (data: CreateFleetVehicleInput | UpdateFleetVehicleInput) => {
-  const { propietario, ...publicData } = data;
+  const { propietario, categoriaRentacar, ...publicData } = data;
   const role = useAuthStore.getState().user?.role;
   return {
     ...publicData,
+    ...(categoriaRentacar !== undefined
+      ? { categoriaRentacar: categoriaRentacar?.trim() || null }
+      : {}),
     ...((role === 'admin' || role === 'desarrollador') && propietario !== undefined
       ? { propietario: propietario?.trim() || null }
       : {}),

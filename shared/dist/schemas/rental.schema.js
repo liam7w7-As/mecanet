@@ -20,6 +20,7 @@ export const RENTAL_FEE_LABELS = {
 };
 export const RENTAL_FEES = ['seguro', 'extra', 'entrega', 'devolucion'];
 export const RENTAL_VEHICLE_SIZES = ['S', 'M', 'L', 'XL'];
+const rateTier = z.object({ desdeDias: z.number().int().min(1).max(3650), hastaDias: z.number().int().min(1).max(3650).nullable(), precioDiario: amount.min(1) }).strict();
 export const rentalTariffSchema = z.object({
     tipoVehiculo: z.string().trim().min(1, 'Indica el tipo de vehículo').max(80),
     tamano: z.enum(RENTAL_VEHICLE_SIZES).nullable().optional(),
@@ -38,6 +39,12 @@ export const rentalTariffSchema = z.object({
     esExcepcion: z.boolean().optional(),
     precioDiarioExcepcion: z.boolean().optional(),
     conceptosExcepcion: z.array(z.string().max(60).regex(/^[a-z0-9_-]+$/)).max(60).optional(),
+    categoriaRentacar: z.string().max(60).regex(/^[a-z0-9_-]+$/).nullable().optional(),
+    categoriaRentacarNombre: z.string().max(100).nullable().optional(),
+    tramos: z.array(rateTier).max(30).optional(),
+    precioBase: amount.min(1).optional(), factor: z.number().positive().max(100).optional(),
+    seguroIncluidoId: z.string().max(60).regex(/^[a-z0-9_-]+$/).nullable().optional(),
+    seguroObligatorio: z.boolean().optional(),
 });
 export const createRentalReservationSchema = z.object({
     requestId: z.string().uuid(),
@@ -54,6 +61,7 @@ export const createRentalReservationSchema = z.object({
     precioDiario: amount.min(1, 'Ingresa una tarifa diaria mayor a cero'),
     cargos: z.array(z.enum(RENTAL_FEES)).max(RENTAL_FEES.length)
         .refine((cargos) => new Set(cargos).size === cargos.length, 'Revisa los cargos seleccionados'),
+    seguroId: z.string().trim().min(1).max(60).regex(/^[a-z0-9_-]+$/).nullable().optional(),
     extras: z.array(z.object({ conceptoId: z.string().min(1).max(60).regex(/^[a-z0-9_-]+$/), cantidad: z.number().int().min(1).max(99) }).strict()).max(60)
         .refine((entries) => new Set(entries.map((entry) => entry.conceptoId)).size === entries.length, 'No repitas los extras').optional(),
     configurationRevision: z.number().int().positive().optional(),

@@ -133,6 +133,9 @@ describe('FleetVehiclesPage', () => {
       isLoading: false,
     });
     vi.mocked(api.get).mockImplementation((url) => {
+      if (url === '/fleet-vehicles/rentacar-categories') {
+        return Promise.resolve({ data: { items: [] } } as AxiosResponse);
+      }
       if (url === '/fleet-vehicles') {
         return Promise.resolve({ data: paginated([fleetVehicle]) } as AxiosResponse<
           PaginatedResponse<FleetVehicle>
@@ -343,7 +346,7 @@ describe('FleetVehiclesPage', () => {
 
   it('envía el filtro dado_de_baja y respeta el orden recibido antes de paginar', async () => {
     const retired: FleetVehicle = { ...fleetVehicle, id: 8, patente: 'ZZZZ12', estadoOperativo: 'dado_de_baja' };
-    vi.mocked(api.get).mockResolvedValue({ data: paginated([fleetVehicle, retired]) });
+    vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/fleet-vehicles/rentacar-categories' ? { items: [] } : paginated([fleetVehicle, retired]) }));
     renderFlota();
     await screen.findByText('ZZZZ-12');
     const list = within(screen.getByRole('region', { name: 'Listado de vehículos de flota' }));
@@ -358,7 +361,7 @@ describe('FleetVehiclesPage', () => {
 
   it('mantiene un solo resumen desplegado y lo cierra al volver a pulsarlo', async () => {
     const second: FleetVehicle = { ...fleetVehicle, id: 9, patente: 'FLCD34' };
-    vi.mocked(api.get).mockResolvedValue({ data: paginated([fleetVehicle, second]) });
+    vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/fleet-vehicles/rentacar-categories' ? { items: [] } : paginated([fleetVehicle, second]) }));
     renderFlota();
     await screen.findByText('FLCD-34');
 
@@ -385,9 +388,9 @@ describe('FleetVehiclesPage', () => {
     const retired: FleetVehicle = {
       ...fleetVehicle, id: 11, patente: 'RRRR22', estadoOperativo: 'dado_de_baja',
     };
-    vi.mocked(api.get).mockResolvedValue({
-      data: paginated([fleetVehicle, outOfService, retired]),
-    });
+    vi.mocked(api.get).mockImplementation(async (url) => ({
+      data: url === '/fleet-vehicles/rentacar-categories' ? { items: [] } : paginated([fleetVehicle, outOfService, retired]),
+    }));
     renderFlota();
     await screen.findByText('OOOO-11');
 
@@ -452,6 +455,7 @@ describe('FleetVehiclesPage', () => {
     };
     let detail: FleetVehicleDetail = { ...fleetVehicleDetail, documents: [fileDocument] };
     vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url === '/fleet-vehicles/rentacar-categories') return { data: { items: [] } } as AxiosResponse;
       if (url === '/fleet-vehicles') return { data: paginated([detail]) } as AxiosResponse;
       if (url === '/fleet-vehicles/3') return { data: { fleetVehicle: detail } } as AxiosResponse;
       if (url === '/fleet-vehicles/3/documents/11/versions') return { data: { current: fileDocument, versions: [] } } as AxiosResponse;
@@ -510,7 +514,8 @@ describe('FleetVehiclesPage', () => {
       ...fleetVehicleDetail, estadoOperativo: 'dado_de_baja', fechaBaja: '2026-11-10T15:30:00.000Z', motivoBaja: 'Retiro temporal',
     };
     let detail = retired;
-    vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/fleet-vehicles' ? paginated([detail]) : { fleetVehicle: detail } } as AxiosResponse));
+    vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/fleet-vehicles/rentacar-categories'
+      ? { items: [] } : url === '/fleet-vehicles' ? paginated([detail]) : { fleetVehicle: detail } } as AxiosResponse));
     vi.mocked(api.patch).mockImplementation(async () => {
       detail = { ...retired, estadoOperativo: 'disponible' };
       return { data: { fleetVehicle: detail } } as AxiosResponse;

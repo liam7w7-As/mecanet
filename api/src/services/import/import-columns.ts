@@ -377,6 +377,27 @@ export const FLEET_IMPORT_COLUMNS: readonly ImportColumnDefinition[] = [
   },
   ...VEHICLE_BASE_COLUMNS.slice(1),
   {
+    key: 'categoriaRentacar',
+    header: 'Categoría Rent a Car',
+    required: false,
+    description:
+      'Nombre o ID de una categoría Rent a Car configurada. Vacío conserva la categoría existente; al crear queda sin categoría. No se crean categorías. Una categoría inactiva solo se admite si ya está asignada al mismo vehículo.',
+    example: null,
+    aliases: [
+      'categoria rent a car',
+      'categoria rentacar',
+      'categoria_rentacar',
+      'categoria',
+      'category',
+      'rental category',
+      'rental vehicle category',
+      'rent a car category',
+      'categoriaRentacarNombre',
+    ],
+    width: 26,
+    text: true,
+  },
+  {
     key: 'estadoOperativo',
     header: 'Estado operativo',
     required: false,

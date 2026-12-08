@@ -26,6 +26,7 @@ export type RentalFee = keyof typeof RENTAL_FEE_LABELS;
 export const RENTAL_FEES = ['seguro', 'extra', 'entrega', 'devolucion'] as const;
 export const RENTAL_VEHICLE_SIZES = ['S', 'M', 'L', 'XL'] as const;
 export type RentalVehicleSize = (typeof RENTAL_VEHICLE_SIZES)[number];
+const rateTier = z.object({ desdeDias: z.number().int().min(1).max(3650), hastaDias: z.number().int().min(1).max(3650).nullable(), precioDiario: amount.min(1) }).strict();
 
 export const rentalTariffSchema = z.object({
   tipoVehiculo: z.string().trim().min(1, 'Indica el tipo de vehículo').max(80),
@@ -45,6 +46,12 @@ export const rentalTariffSchema = z.object({
   esExcepcion: z.boolean().optional(),
   precioDiarioExcepcion: z.boolean().optional(),
   conceptosExcepcion: z.array(z.string().max(60).regex(/^[a-z0-9_-]+$/)).max(60).optional(),
+  categoriaRentacar: z.string().max(60).regex(/^[a-z0-9_-]+$/).nullable().optional(),
+  categoriaRentacarNombre: z.string().max(100).nullable().optional(),
+  tramos: z.array(rateTier).max(30).optional(),
+  precioBase: amount.min(1).optional(), factor: z.number().positive().max(100).optional(),
+  seguroIncluidoId: z.string().max(60).regex(/^[a-z0-9_-]+$/).nullable().optional(),
+  seguroObligatorio: z.boolean().optional(),
 });
 
 export const createRentalReservationSchema = z.object({
@@ -62,6 +69,7 @@ export const createRentalReservationSchema = z.object({
   precioDiario: amount.min(1, 'Ingresa una tarifa diaria mayor a cero'),
   cargos: z.array(z.enum(RENTAL_FEES)).max(RENTAL_FEES.length)
     .refine((cargos) => new Set(cargos).size === cargos.length, 'Revisa los cargos seleccionados'),
+  seguroId: z.string().trim().min(1).max(60).regex(/^[a-z0-9_-]+$/).nullable().optional(),
   extras: z.array(z.object({ conceptoId: z.string().min(1).max(60).regex(/^[a-z0-9_-]+$/), cantidad: z.number().int().min(1).max(99) }).strict()).max(60)
     .refine((entries) => new Set(entries.map((entry) => entry.conceptoId)).size === entries.length, 'No repitas los extras').optional(),
   configurationRevision: z.number().int().positive().optional(),
@@ -124,6 +132,7 @@ export interface RentalReturnDetail extends RentalSurcharge {
   notas: string;
   registradoAt: string;
   registradoPor: number;
+  exoneracion?: { monto: number; motivo: string; autorizadoPor: number; autorizadoAt: string };
 }
 
 export const getRentalSurcharge = (planned: Date, actual: Date, dailyRate: number): RentalSurcharge => {
@@ -142,6 +151,8 @@ export interface RentalVehicle {
   tarifa: RentalTariff | null;
   fotoUrl?: string | null;
   tariffRevision?: string | null;
+  categoriaRentacar?: string | null;
+  categoriaRentacarNombre?: string | null;
 }
 
 export type RentalBookingDetails = Pick<CreateRentalReservation,
@@ -152,11 +163,15 @@ export type RentalBookingDetails = Pick<CreateRentalReservation,
   tipoVehiculo: string;
   dias: number;
   cargos: Partial<Record<RentalFee, number>>;
+  cargosDetalle?: import('./rental-configuration.schema.js').RentalAdditionalCharge[];
   cargoNombres?: Partial<Record<RentalFee, string>>;
   adicionales?: import('./rental-configuration.schema.js').RentalAdditionalCharge[];
   configurationRevision?: number;
   tarifaId?: string | null;
   tarifaNombre?: string | null;
+  categoriaRentacar?: string | null;
+  categoriaRentacarNombre?: string | null;
+  seguro?: import('./rental-configuration.schema.js').RentalInsuranceSnapshot;
   total: number;
   tamano?: typeof RENTAL_VEHICLE_SIZES[number] | null;
   origen?: 'reserva' | 'contrato_directo';
@@ -177,6 +192,10 @@ export interface RentalReservation {
   depositoConfirmadoAt: string | null;
   depositoRechazado: string | null;
   createdAt: string;
+  contratoEstado?: import('./rental-contract.schema.js').RentalContractState;
+  contratoRevision?: number;
+  noShowAt?: string | null;
+  depositoPerdidoAt?: string | null;
 }
 
 export const getRentalDays = (start: Date, end: Date): number =>

@@ -7,9 +7,10 @@ import { Camera, ClipboardCheck, ImagePlus, Printer, Trash2 } from 'lucide-react
 import { useEffect, useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
+import RentalSignaturePad from './RentalSignaturePad';
 import {
   confirmRentalAct, deleteRentalActPhoto, fetchRentalAct, rentalActKey, rentalActPdfUrl, rentalActPhotoUrl,
-  saveRentalAct, uploadRentalActPhoto, useRentalAct,
+  rentalActSignatureUrl, saveRentalAct, saveRentalActSignature, uploadRentalActPhoto, useRentalAct,
 } from '../../hooks/useRentalActs';
 import { formatRentalDate } from '../../hooks/useRentals';
 import { getApiErrorMessage, isApiConflict } from '../../lib/api-error';
@@ -95,10 +96,12 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
     ...detail.campos,
     fecha: detail.estado === 'confirmada' || alreadyRegistered ? detail.campos.fecha : stage === 'devolucion'
       ? (detail.revision > 0 ? detail.campos.fecha : null) ?? new Date(Math.floor(Date.now() / 1000) * 1000).toISOString()
-      : detail.revision === 0 ? null : detail.campos.fecha,
+      : detail.campos.fecha,
   }));
   const [localTime, setLocalTime] = useState(() => fields.fecha ? toRentalLocalTime(new Date(fields.fecha)) : '');
   const [meta, setMeta] = useState(detail);
+  const [signature, setSignature] = useState('');
+  const [signerName, setSignerName] = useState(detail.firma?.nombre ?? booking.detalle.nombre);
   const [baseline, setBaseline] = useState(() => serialize(fields));
   const [queue, setQueue] = useState<PhotoQueue>({});
   const [omitted, setOmitted] = useState<number[]>([]);
@@ -119,9 +122,10 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
   useEffect(() => {
     if (detail.estado === 'confirmada') setMeta((current) => current.estado !== 'confirmada' || detail.revision > current.revision ? detail : current);
   }, [detail]);
-  const eligible = stage === 'entrega' ? booking.estado === 'activo' && !alreadyRegistered
+  const eligible = stage === 'entrega' ? !alreadyRegistered && Date.now() >= Date.parse(booking.retiroAt)
     : Boolean(booking.entregadoAt) && !alreadyRegistered && booking.estado !== 'cancelado';
-  const editable = canWrite && !confirmed && eligible;
+  const editable = canWrite && !confirmed && !booking.noShowAt && booking.estado !== 'cancelado' && booking.estado !== 'devuelto' && booking.estado !== 'vencido'
+    && (stage === 'entrega' || Boolean(booking.entregadoAt));
   const stale = detail.revision > meta.revision && !confirmed;
   const shown = confirmed ? confirmedDetail.campos : fields;
   const photos = confirmed ? confirmedDetail.fotos : meta.fotos;
@@ -137,10 +141,12 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
         ? 'La devolución debe ser posterior a la entrega del vehículo.' : '';
   const surcharge = stage === 'devolucion' && actual && !timeError && Number.isFinite(actual.getTime())
     ? getRentalSurcharge(new Date(booking.devolucionAt), actual, booking.detalle.precioDiario) : null;
-  const dirty = !confirmed && (serialize(fields) !== baseline || Object.keys(queue).length > 0 || omitted.length > 0);
+  const contentChanged = serialize(fields) !== serialize(meta.campos) || Object.keys(queue).length > 0 || omitted.length > 0;
+  const savedSignature = !contentChanged && signerName.trim() === meta.firma?.nombre ? meta.firma : undefined;
+  const dirty = !confirmed && (serialize(fields) !== baseline || Object.keys(queue).length > 0 || omitted.length > 0 || Boolean(signature));
 
   const edit = <K extends FieldName>(name: K, value: RentalActFields[K]) => {
-    if (editable && !busy.current) setFields((current) => ({ ...current, [name]: value }));
+    if (editable && !busy.current) { setSignature(''); setFields((current) => ({ ...current, [name]: value })); }
   };
   const editExtra = (id: string, patch: Partial<RentalActExtra>) => edit('extras', fields.extras.map((row) => row.id === id ? { ...row, ...patch } : row));
   const accept = (next: RentalActDetail) => {
@@ -169,6 +175,7 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
       if (replaceSlot !== undefined) break;
     }
     setQueue(next);
+    if (files.length) setSignature('');
     setError(message);
   };
   const fileInput = (event: ChangeEvent<HTMLInputElement>, slot?: number) => {
@@ -178,6 +185,7 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
   const removePhoto = async (slot: number) => {
     if (!editable || busy.current || conflict || stale || review) return;
     const dropLocal = () => {
+      setSignature('');
       setQueue((current) => { const next = { ...current }; delete next[slot]; return next; });
       setPhotoErrors((current) => ({ ...current, [slot]: '' }));
       setOmitted((current) => [...new Set([...current, slot])]);
@@ -215,6 +223,7 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
       return draft ? { ...row, estado: draft.estado, notas: draft.notas } : row;
     });
     setFields(merged);
+    setSignature('');
     setLocalTime(merged.fecha ? toRentalLocalTime(new Date(merged.fecha)) : '');
     // A reviewed version is a new base, even when the retained draft matches a prior save.
     lastSaved.current = '';
@@ -222,9 +231,9 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
     setStatus('Versión revisada. Borrador conservado.');
   };
 
-  const persist = async (onlySlot?: number) => {
-    if (!editable || busy.current || conflict || stale || review || timeError) return;
-    const draft = { ...fields, fecha: fields.fecha ?? new Date(Math.floor(Date.now() / 1000) * 1000).toISOString() };
+  const persist = async (mode: 'save' | 'sign' | 'confirm' = 'confirm', onlySlot?: number) => {
+    if (!editable || busy.current || conflict || stale || review || (mode === 'confirm' && (!eligible || timeError))) return;
+    const draft = { ...fields };
     const parsed = rentalActFieldsSchema.safeParse(draft);
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Revisa los campos del acta.'); return; }
     busy.current = true; setPending(true); setError(''); setStatus('Guardando acta…');
@@ -234,7 +243,7 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
     try {
       setFields(draft);
       const fingerprint = serialize({ campos: draft, slots });
-      if (lastSaved.current !== fingerprint) {
+      if (current.revision === 0 || lastSaved.current !== fingerprint) {
         current = accept(await saveRentalAct(booking.id, stage, { revision: current.revision, campos: parsed.data, expectedPhotoSlots: slots }));
         lastSaved.current = fingerprint;
         setBaseline(serialize(draft)); setOmitted([]);
@@ -250,9 +259,19 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
         uploadedSlot = null;
       }
       if (onlySlot !== undefined) { setStatus('Foto guardada.'); return; }
+      if (mode === 'save') return;
       if (slots.some((slot) => !current.fotos.some((photo) => photo.slot === slot))) {
         setError('Adjunta las fotos pendientes o quítalas antes de confirmar.'); return;
       }
+      if (signature) {
+        if (!signerName.trim()) { setError('Indica el nombre de quien firma.'); return; }
+        setStatus('Guardando firma del cliente…');
+        current = accept(await saveRentalActSignature(booking.id, stage, { revision: current.revision, firma: signature, nombre: signerName.trim() }));
+        setSignature('');
+      } else if (!current.firma || current.firma.nombre !== signerName.trim()) {
+        setError('El cliente debe dibujar su firma antes de confirmar el acta.'); return;
+      }
+      if (mode === 'sign') { setStatus('Firma guardada.'); return; }
       setActiveSlot(null); setStatus('Confirmando acta…');
       result = await confirmRentalAct(booking.id, stage, current.revision);
       const charge = stage === 'devolucion' ? result.cierreDevolucion?.recargo ?? surcharge?.recargo ?? 0 : 0;
@@ -294,8 +313,8 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
     className="rental-dialog rental-act-dialog" headerVariant="brand" headerIcon={<ClipboardCheck aria-hidden="true" />} scrollBody
     onClose={onClose} onSubmit={submit} dirty={dirty} pending={pending} pendingText={status}
     statusText={confirmed ? 'Acta confirmada' : status || undefined}
-    submitLabel={stage === 'entrega' ? 'Confirmar entrega' : 'Confirmar devolución'} hideSubmit={!editable}
-    submitDisabled={!editable || Boolean(timeError) || conflict || stale || Boolean(review)}>
+    submitLabel={stage === 'entrega' ? 'Confirmar entrega' : 'Confirmar devolución'} hideSubmit={!editable || alreadyRegistered}
+    submitDisabled={!editable || !eligible || Boolean(timeError) || conflict || stale || Boolean(review)}>
     <div className="rental-act-content">
       <section className="rental-act-header" aria-label="Datos del acta">
         <div className="rental-act-toolbar"><strong>{snapshot?.cliente ?? booking.detalle.nombre} · {snapshot?.vehiculo ?? booking.detalle.vehiculo}</strong>
@@ -306,7 +325,9 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
         {confirmedDetail.confirmedAt && confirmed && <p>Confirmada el {formatRentalDate(confirmedDetail.confirmedAt)}</p>}
       </section>
       {!confirmed && alreadyRegistered && <p role="status">La {stage === 'entrega' ? 'entrega' : 'devolución'} ya fue registrada. El acta histórica aún no está confirmada.</p>}
-      {!confirmed && !eligible && !alreadyRegistered && <p role="status">La reserva no permite confirmar esta {stage === 'entrega' ? 'entrega' : 'devolución'}.</p>}
+      {!confirmed && !eligible && !alreadyRegistered && <p role="status">{editable
+        ? 'Puedes guardar la preparación y la firma. Confirma la operación cuando corresponda.'
+        : `La reserva no permite preparar esta ${stage === 'entrega' ? 'entrega' : 'devolución'}.`}</p>}
       {!editable ? <ReadonlyFields campos={shown} /> : <>
         {stage === 'devolucion' && <label className="rental-act-field">Fecha y hora real de devolución
           <input type="datetime-local" aria-label="Fecha y hora real de devolución" required className={rentalInput} value={localTime} max={toRentalLocalTime(new Date())}
@@ -369,10 +390,29 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
             {editable && <div className="rental-act-toolbar">
               <label className="rental-act-button rental-act-file">Reemplazar<input type="file" aria-label={`Reemplazar foto ${slot}`} accept={INSPECTION_PHOTO_ACCEPT} onChange={(event) => fileInput(event, slot)} /></label>
               <button type="button" className="rental-act-button" disabled={conflict || stale || Boolean(review)} aria-label={`Quitar foto ${slot}`} onClick={() => { void removePhoto(slot); }}><Trash2 aria-hidden="true" /></button>
-              {queued?.error && <button type="button" className="rental-act-button" disabled={conflict || stale || Boolean(review) || Boolean(timeError)} onClick={() => { void persist(slot); }}>Reintentar foto {slot}</button>}
+              {queued?.error && <button type="button" className="rental-act-button" disabled={conflict || stale || Boolean(review)} onClick={() => { void persist('save', slot); }}>Reintentar foto {slot}</button>}
             </div>}
           </figure>;
         })}</div>
+      </section>
+      <section aria-label="Firma del acta" className="grid gap-3">
+        <h3 className="font-bold">Firma del cliente</h3>
+        {(confirmed ? confirmedDetail.firma : savedSignature) && <div className="grid gap-2">
+          <p>Firmada por {(confirmed ? confirmedDetail.firma : savedSignature)!.nombre} · {formatRentalDate((confirmed ? confirmedDetail.firma : savedSignature)!.signedAt)}</p>
+          <img alt="Firma guardada del cliente" className="max-h-44 rounded border bg-white"
+            src={rentalActSignatureUrl(booking.id, stage, (confirmed ? confirmedDetail.firma : savedSignature)!.sha256)} />
+        </div>}
+        {editable && <>
+          {meta.firma && contentChanged && <p role="status">Los cambios en campos o fotos requieren una nueva firma.</p>}
+          <label className="rental-act-field">Nombre de quien firma<input className={rentalInput} maxLength={180} value={signerName}
+            onChange={(event) => { setSignerName(event.target.value); setSignature(''); }} /></label>
+          <RentalSignaturePad value={signature} onChange={setSignature} disabled={pending || conflict || stale || Boolean(review)} label="Dibuja la firma del cliente" />
+          <p className="text-sm">Firma con el dedo, lápiz o ratón. Cambiar los campos o fotos requiere volver a firmar.</p>
+          <div className="rental-act-toolbar">
+            <button type="button" className="rental-act-button" disabled={conflict || stale || Boolean(review)} onClick={() => { void persist('save'); }}>Guardar preparación</button>
+            <button type="button" className="rental-act-button" disabled={!signature || !signerName.trim() || conflict || stale || Boolean(review)} onClick={() => { void persist('sign'); }}>Guardar firma</button>
+          </div>
+        </>}
       </section>
       {error && <p role="alert" className="rental-act-error">{error}</p>}
       {!confirmed && (conflict || stale) && !review && <div className="rental-act-review" role="alert">

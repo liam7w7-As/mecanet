@@ -11,6 +11,7 @@ import { FleetVehicle } from '../../models/FleetVehicle.js';
 import { RefreshToken } from '../../models/RefreshToken.js';
 import { RentalBooking, RentalVehicleTariff } from '../../models/Rental.js';
 import { RentalContract } from '../../models/RentalContract.js';
+import { RentalContractEvent } from '../../models/RentalContractFinance.js';
 import { RentalQuotation } from '../../models/RentalQuotation.js';
 import { Role } from '../../models/Role.js';
 import { User } from '../../models/User.js';
@@ -58,6 +59,7 @@ describe('Contratos directos Rent a Car (SQL serial)', () => {
     vi.restoreAllMocks();
     const bookings = await RentalBooking.findAll({ where: { createdBy: userIds }, attributes: ['id'] });
     const ids = bookings.map((row) => row.id);
+    await RentalContractEvent.destroy({ where: { reservationId: ids } });
     await RentalContract.destroy({ where: { reservationId: ids } });
     await CustomerEmail.destroy({ where: { kind: 'rental_reservation', entityId: ids } });
     await RentalBooking.destroy({ where: { id: ids } });

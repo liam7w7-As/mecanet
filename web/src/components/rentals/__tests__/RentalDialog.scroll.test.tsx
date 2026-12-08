@@ -44,6 +44,7 @@ describe('Rent a Car · cuerpos desplazables', () => {
     mount(<RentalConfigurationPanel onClose={vi.fn()} />);
     const dialog = screen.getByRole('dialog', { name: 'Configuración Rent a Car' });
     const scroll = expectScrollBody(dialog, 'Configuración Rent a Car');
+    fireEvent.click(within(dialog).getByRole('tab', { name: 'Conceptos y extras' }));
     const lastInput = await screen.findByLabelText(`Nombre del concepto ${longRecord.configuration.conceptos.length}`);
     expect(scroll).toContainElement(lastInput);
     expect(lastInput).toHaveValue('Extra 39');

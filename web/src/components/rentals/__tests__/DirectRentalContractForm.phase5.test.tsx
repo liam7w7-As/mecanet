@@ -24,6 +24,8 @@ describe('Contrato directo · formulario', () => {
   it('envía un único POST atómico, omite campos y conserva precio, revisión, tarifa, extras y contacto', async () => {
     const onCreated = vi.fn(); const onClose = vi.fn();
     mount(<DirectRentalContractForm vehicles={[{ ...vehicle, tariffRevision: 'a'.repeat(64) }]} onClose={onClose} onCreated={onCreated} />);
+    expect(screen.getByLabelText('Tipo de contrato')).toHaveValue('normal');
+    expect(screen.getByRole('option', { name: 'Convenio' })).toBeDisabled();
     fillDirectForm();
     fireEvent.click(await screen.findByRole('checkbox', { name: /Silla infantil/ }));
     fireEvent.change(screen.getByLabelText('Cantidad de Silla infantil'), { target: { value: '2' } });
@@ -31,7 +33,7 @@ describe('Contrato directo · formulario', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Crear contrato' }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(detail));
     expect(api.post).toHaveBeenCalledTimes(1);
-    expect(api.post).toHaveBeenCalledWith('/rent-a-car/contracts/direct', { arriendo: expect.objectContaining({
+    expect(api.post).toHaveBeenCalledWith('/rent-a-car/contracts/direct', { tipo: 'normal', arriendo: expect.objectContaining({
       requestId: expect.stringMatching(/^[0-9a-f-]{36}$/), fleetVehicleId: 8, clientId: null,
       nombre: 'Cliente directo', email: 'directo@example.com', rut: 'Documento 123', telefono: '12345678',
       precioDiario: 47000, configurationRevision: 7, tariffRevision: 'a'.repeat(64),
@@ -81,7 +83,7 @@ describe('Contrato directo · formulario', () => {
     expect(screen.getByLabelText('Precio por 24 horas')).toHaveValue('47.000');
     fireEvent.click(screen.getByRole('button', { name: 'Crear contrato' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
-    expect(api.post).toHaveBeenLastCalledWith('/rent-a-car/contracts/direct', { arriendo: expect.objectContaining({ configurationRevision: 8, precioDiario: 47000 }) });
+    expect(api.post).toHaveBeenLastCalledWith('/rent-a-car/contracts/direct', { tipo: 'normal', arriendo: expect.objectContaining({ configurationRevision: 8, precioDiario: 47000 }) });
   });
 
   it('bloquea cierre y envíos simultáneos mientras crea; pide descartar tras un fallo', async () => {

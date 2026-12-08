@@ -1,5 +1,5 @@
 import {
-  calculateRentalCharges, createDefaultRentalConfiguration, createRentalReservationSchema, fromRentalLocalTime, getRentalDays, RENTAL_FEES,
+  calculateRentalCharges, createDefaultRentalConfiguration, createRentalReservationSchema, fromRentalLocalTime, getRentalDailyPrice, getRentalDays, RENTAL_FEES,
   toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
@@ -7,8 +7,9 @@ import { CalendarPlus, Search } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
+import RentalInsuranceSelect from './RentalInsuranceSelect';
 import { useRentalConfiguration } from '../../hooks/useRentalConfiguration';
-import { createReservation, useRentalClientSearch, useRentalMutation } from '../../hooks/useRentals';
+import { createReservation, useRentalClientSearch, useRentalMutation, useRentalVehicles } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
 import { notifySuccess } from '../../stores/toast.store';
@@ -44,7 +45,8 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
 }) {
   const [requestId] = useState(() => crypto.randomUUID());
   const [vehicleId, setVehicleId] = useState('');
-  const [price, setPrice] = useState('');
+  const [priceOverride, setPriceOverride] = useState<string | null>(null);
+  const [seguroId, setSeguroId] = useState<string | null>(null);
   const [fees, setFees] = useState<RentalFee[]>([]);
   const [extras, setExtras] = useState<RentalExtraSelection[]>([]);
   const [places, setPlaces] = useState({ lugarRetiroId: '', lugarDevolucionId: '' });
@@ -52,6 +54,7 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [configurationChanged, setConfigurationChanged] = useState(false);
+  const [tariffChanged, setTariffChanged] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [trip, setTrip] = useState(() => {
     const now = Math.ceil((Date.now() + 45 * 60_000) / 900_000) * 900_000;
@@ -66,18 +69,30 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
     else await createReservation(input);
   });
   const configurationQuery = useRentalConfiguration();
+  const vehiclesQuery = useRentalVehicles(false);
+  const currentVehicles = vehiclesQuery.data ?? vehicles;
   const configuration = configurationQuery.data?.configuration ?? defaultConfiguration;
+  const insurances = configuration.seguros;
+  const hasInsurances = insurances.length > 0;
   const clients = useRentalClientSearch(search);
-  const vehicle = vehicles.find(({ id }) => String(id) === vehicleId);
-  const tariff = vehicle?.tarifa;
+  const vehicle = currentVehicles.find(({ id }) => String(id) === vehicleId);
+  const tariff = vehicle?.tarifa ? { ...vehicle.tarifa,
+    categoriaRentacar: vehicle.categoriaRentacar === undefined ? vehicle.tarifa.categoriaRentacar : vehicle.categoriaRentacar,
+    categoriaRentacarNombre: vehicle.categoriaRentacar === null ? null : vehicle.categoriaRentacarNombre ?? vehicle.tarifa.categoriaRentacarNombre,
+  } : undefined;
   const start = fromRentalLocalTime(trip.retiro);
   const end = fromRentalLocalTime(trip.devolucion);
   const days = start && end ? getRentalDays(start, end) : 0;
+  const price = priceOverride ?? (tariff ? String(getRentalDailyPrice(tariff, days || 1)) : '');
+  const effectiveSeguroId = seguroId ?? tariff?.seguroIncluidoId ?? null;
+  const visibleConcepts = configuration.conceptos.filter((concept) => !hasInsurances || concept.categoria !== 'seguro' && concept.id !== 'seguro');
+  const selectedExtras = extras.filter((extra) => !hasInsurances || !configuration.conceptos.some((concept) => concept.id === extra.conceptoId && concept.categoria === 'seguro'));
   const autoFees: RentalFee[] = [];
   if (configuration.lugares.some((place) => place.id === places.lugarRetiroId && place.activo && place.entrega > 0)) autoFees.push('entrega');
   if (configuration.lugares.some((place) => place.id === places.lugarDevolucionId && place.activo && place.devolucion > 0)) autoFees.push('devolucion');
-  const selectedFees = [...new Set([...fees, ...autoFees])];
-  const selection = { cargos: selectedFees, extras,
+  const selectedFees = [...new Set([...fees, ...autoFees])].filter((fee) => !hasInsurances || fee !== 'seguro');
+  const selection = { cargos: selectedFees, extras: selectedExtras,
+    ...(hasInsurances || effectiveSeguroId ? { seguroId } : {}),
     ...(places.lugarRetiroId ? { lugarRetiroId: places.lugarRetiroId } : {}),
     ...(places.lugarDevolucionId ? { lugarDevolucionId: places.lugarDevolucionId } : {}),
   };
@@ -108,7 +123,7 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
     event.preventDefault();
     if (submitting.current) return;
     setError('');
-    if (configurationChanged || configurationQuery.isFetching) return;
+    if (configurationChanged || tariffChanged || configurationQuery.isFetching || vehiclesQuery.isFetching || vehiclesQuery.isError) return;
     if (!configurationQuery.data?.revision || configurationQuery.isError) {
       setError(`Carga la configuración antes de guardar ${subject === 'contrato' ? 'el' : 'la'} ${subject}.`); return;
     }
@@ -134,8 +149,9 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
       if (onCreated) onCreated();
       else onClose();
     } catch (cause) {
-      if (axios.isAxiosError<{ error?: { code?: string } }>(cause) && cause.response?.data?.error?.code === 'RENTAL_CONFIGURATION_CHANGED')
-        setConfigurationChanged(true);
+      const code = axios.isAxiosError<{ error?: { code?: string } }>(cause) ? cause.response?.data?.error?.code : undefined;
+      if (code === 'RENTAL_CONFIGURATION_CHANGED') setConfigurationChanged(true);
+      if (code === 'RENTAL_TARIFF_CHANGED') setTariffChanged(true);
       setError(getApiErrorMessage(cause, errorMessage));
     } finally {
       submitting.current = false;
@@ -145,7 +161,7 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
     <FormDialog id="rental-create" title={title} code="Rent a Car" headerVariant="brand" className="rental-dialog"
       headerIcon={<CalendarPlus aria-hidden="true" />} dirty={dirty} pending={mutation.isPending} scrollBody
       onClose={onClose} onSubmit={submit} submitLabel={submitLabel}
-      submitDisabled={!tariff || !configurationQuery.data?.revision || configurationQuery.isError || configurationQuery.isFetching || configurationChanged || Boolean(chargeError)}>
+      submitDisabled={!tariff || !configurationQuery.data?.revision || configurationQuery.isError || configurationQuery.isFetching || vehiclesQuery.isFetching || vehiclesQuery.isError || configurationChanged || tariffChanged || Boolean(chargeError)}>
       <div className="grid gap-5 p-4 sm:p-6" onChange={() => setDirty(true)}>
         {error && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800" role="alert">{error}</p>}
         {configurationChanged && <button type="button" className="justify-self-start text-sm font-semibold text-brand-primaryInk underline"
@@ -156,6 +172,19 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
             setError('');
             notifySuccess('Servicios actualizados. Revisa el total antes de guardar.');
           }}>Actualizar servicios y total</button>}
+        {tariffChanged && <button type="button" className="justify-self-start text-sm font-semibold text-brand-primaryInk underline"
+          disabled={vehiclesQuery.isFetching} onClick={async () => {
+            const refreshed = await vehiclesQuery.refetch();
+            if (refreshed.isError || !refreshed.data) {
+              setError(getApiErrorMessage(refreshed.error, 'No se pudo actualizar la tarifa. Conservamos tus datos.')); return;
+            }
+            setTariffChanged(false); setError('');
+            notifySuccess('Tarifa actualizada. Revisa el total antes de guardar.');
+          }}>Actualizar tarifa y presupuesto</button>}
+        {vehiclesQuery.isError && !tariffChanged && <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">
+          <p>No se pudieron cargar los vehículos.</p>
+          <button type="button" className="mt-2 font-semibold underline" onClick={() => void vehiclesQuery.refetch()}>Reintentar vehículos</button>
+        </div>}
         {configurationQuery.isError && <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">
           <p>{getApiErrorMessage(configurationQuery.error, 'No se pudo cargar la configuración de arriendos.')}</p>
           <button type="button" className="mt-2 font-semibold underline" onClick={() => void configurationQuery.refetch()}>Reintentar configuración</button>
@@ -170,7 +199,7 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
               <SearchableSelect id="rental-plate" value={vehicleId} listLabel="Patentes de flota"
                 clearLabel="Quitar patente" placeholder="Buscar patente" className={rentalInput}
                 exactMatch={(option, query) => plateKey(option.label) === plateKey(query)}
-                options={vehicles.map((item) => ({
+                options={currentVehicles.map((item) => ({
                   value: String(item.id), label: item.patente, description: item.tarifa
                     ? labelVehicle(item) : 'Sin tarifa configurada',
                   keywords: [plateKey(item.patente), labelVehicle(item)],
@@ -180,15 +209,14 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
                   setVehicleId(value);
                   setFees([]);
                   setExtras([]);
-                  const next = vehicles.find(({ id }) => String(id) === value);
-                  setPrice(next?.tarifa ? String(next.tarifa.precioDiario) : '');
                 }} />
             </div>
             <label className={field}>Tipo de vehículo<input className={`${rentalInput} bg-slate-50`} readOnly value={tariff?.tipoVehiculo ?? ''} /></label>
             <label className={field}>Modelo<input className={`${rentalInput} bg-slate-50`} readOnly value={vehicle ? labelVehicle(vehicle) : ''} /></label>
           </div>
+          {vehicle?.categoriaRentacarNombre && <p className="text-sm text-brand-muted">Categoría de Flota: {vehicle.categoriaRentacarNombre}</p>}
           {vehicle && !tariff && <p role="status" className="text-sm text-amber-800">Configura la tarifa de esta patente en Tarifas.</p>}
-          {!vehicles.length && <p role="status" className="text-sm text-brand-muted">Aún no hay vehículos disponibles en Flota.</p>}
+          {!currentVehicles.length && <p role="status" className="text-sm text-brand-muted">Aún no hay vehículos disponibles en Flota.</p>}
         </section>
         <section className="grid gap-3 border-t border-brand-line pt-4">
           <h3 className="font-bold text-brand-primaryInk">Cliente</h3>
@@ -253,21 +281,31 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
           <div className="grid gap-3 sm:grid-cols-2">
             <label className={field} htmlFor="rental-price">Precio por 24 horas
               <CurrencyInput id="rental-price" className={rentalInput} value={price} disabled={!tariff}
-                onChange={(value) => { setPrice(value.slice(0, 9)); setDirty(true); }} />
+                onChange={(value) => { setPriceOverride(value.slice(0, 9)); setDirty(true); }} />
             </label>
             <div className="flex items-end justify-between gap-3 text-brand-primaryInk">
               <span className="text-sm">{days} {days === 1 ? 'bloque' : 'bloques'} de 24 h</span>
               <div className="text-right"><span className="block text-xs">Total de la reserva</span><strong className="text-xl">{formatClp(total)}</strong></div>
             </div>
           </div>
+          {tariff && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-primaryInk">
+            <span>{priceOverride === null ? 'Precio de tarifa según duración' : 'Precio editado'}</span>
+            <button type="button" className="font-semibold underline" onClick={() => { setPriceOverride(null); setDirty(true); }}>Usar precio de tarifa</button>
+          </div>}
+          <RentalInsuranceSelect id="rental-insurance" insurances={insurances} tariff={tariff}
+            categoriaRentacar={tariff?.categoriaRentacar} value={seguroId} days={days}
+            onChange={(value) => { setSeguroId(value); setDirty(true); }} />
           {tariff && <div className="grid gap-2 sm:grid-cols-2">
-            {configuration.conceptos.filter((concept) => concept.activo).map((concept) => {
+            {visibleConcepts.filter((concept) => concept.activo).map((concept) => {
               const legacy = RENTAL_FEES.find((fee) => fee === concept.id);
               const selected = legacy ? selectedFees.includes(legacy) : extras.some((extra) => extra.conceptoId === concept.id);
               const automatic = legacy && autoFees.includes(legacy);
               const quantity = extras.find((extra) => extra.conceptoId === concept.id)?.cantidad ?? 1;
               let amount = 0;
-              try { amount = calculateRentalCharges(configuration, tariff, days || 1, { ...selection, cargos: legacy ? [legacy] : [], extras: legacy ? [] : [{ conceptoId: concept.id, cantidad: quantity }] }).total; }
+              try {
+                const result = calculateRentalCharges(configuration, tariff, days || 1, { ...selection, cargos: legacy ? [legacy] : [], extras: legacy ? [] : [{ conceptoId: concept.id, cantidad: quantity }] });
+                amount = legacy ? result.cargos[legacy] ?? 0 : result.adicionales[0]?.total ?? 0;
+              }
               catch { /* A selected unavailable place is reported above. */ }
               return <div key={concept.id} className="grid content-start gap-1 text-sm text-brand-primaryInk">
                 <label className="flex items-center gap-2"><input type="checkbox" className="accent-brand-primary" checked={selected} disabled={Boolean(automatic)}
@@ -281,9 +319,9 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
                     ? { ...extra, cantidad: Number(event.target.value) } : extra))} /></label>}
               </div>;
             })}
-            {fees.filter((fee) => !configuration.conceptos.some((concept) => concept.id === fee && concept.activo)).map((fee) => <button type="button" key={fee} className="text-left text-sm underline"
+            {selectedFees.filter((fee) => !configuration.conceptos.some((concept) => concept.id === fee && concept.activo)).map((fee) => <button type="button" key={fee} className="text-left text-sm underline"
               onClick={() => setFees(fees.filter((item) => item !== fee))}>Quitar cargo no disponible: {fee}</button>)}
-            {extras.filter((extra) => !configuration.conceptos.some((concept) => concept.id === extra.conceptoId && concept.activo)).map((extra) => <button type="button" key={extra.conceptoId} className="text-left text-sm underline"
+            {selectedExtras.filter((extra) => !configuration.conceptos.some((concept) => concept.id === extra.conceptoId && concept.activo)).map((extra) => <button type="button" key={extra.conceptoId} className="text-left text-sm underline"
               onClick={() => setExtras(extras.filter((item) => item.conceptoId !== extra.conceptoId))}>Quitar extra no disponible: {extra.conceptoId}</button>)}
           </div>}
         </section>

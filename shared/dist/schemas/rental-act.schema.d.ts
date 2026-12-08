@@ -216,6 +216,20 @@ export declare const rentalActConfirmSchema: z.ZodObject<{
 }, {
     revision: number;
 }>;
+export declare const rentalActSignatureSchema: z.ZodObject<{
+    revision: z.ZodNumber;
+    nombre: z.ZodString;
+    firma: z.ZodString;
+}, "strict", z.ZodTypeAny, {
+    revision: number;
+    nombre: string;
+    firma: string;
+}, {
+    revision: number;
+    nombre: string;
+    firma: string;
+}>;
+export type RentalActSignatureInput = z.infer<typeof rentalActSignatureSchema>;
 export type RentalActExtra = z.infer<typeof rentalActExtraSchema>;
 export type RentalActFields = z.infer<typeof rentalActFieldsSchema>;
 export type RentalActWrite = z.infer<typeof rentalActWriteSchema>;
@@ -252,6 +266,12 @@ export interface RentalActDetail {
     snapshot: RentalActSnapshot | null;
     confirmedAt: string | null;
     confirmedBy: number | null;
+    firma?: {
+        signedAt: string;
+        nombre: string;
+        sha256: string;
+        url?: string;
+    };
     maxPhotos: number;
     maxFileSizeMb: number;
 }

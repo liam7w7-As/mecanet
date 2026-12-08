@@ -1,8 +1,9 @@
-import type { RentalConfiguration, RentalRateCard, RentalVehicleRateAssignment } from '../schemas/rental-configuration.schema.js';
+import type { RentalConfiguration, RentalRateCard, RentalVehicleRateAssignment, RentalVehicleCategory } from '../schemas/rental-configuration.schema.js';
 import type { RentalTariff, RentalVehicleSize } from '../schemas/rental.schema.js';
 export interface RentalRateGroup {
     tipoVehiculo: string;
     tamano: RentalVehicleSize | null;
+    categoriaRentacar?: string | null;
 }
 /** True when the card's type/size criteria include this vehicle group. */
 export declare function rentalRateCardApplies(card: RentalRateCard, group: RentalRateGroup): boolean;
@@ -14,5 +15,7 @@ export declare function parseRentalVehicleRate(stored: unknown): RentalTariff | 
  * Resolves the effective price of a vehicle. Historical bookings keep their own
  * snapshot; this only answers what a new quotation should charge today.
  */
-export declare function resolveRentalTariff(configuration: RentalConfiguration | null, stored: unknown): RentalTariff | null;
-export declare const rentalRateGroupLabel: (card: Pick<RentalRateCard, "tipoVehiculo" | "tamano">) => string;
+export declare function resolveRentalTariff(configuration: RentalConfiguration | null, stored: unknown, categoriaRentacar?: string | null): RentalTariff | null;
+export declare const rentalRateGroupLabel: (card: Pick<RentalRateCard, "tipoVehiculo" | "tamano"> & Pick<Partial<RentalRateCard>, "categoriaRentacar">, categories?: readonly RentalVehicleCategory[]) => string;
+/** Category base/factor is resolved once. Duration tiers apply to the whole rental, with no overlapping brackets. */
+export declare function getRentalDailyPrice(tariff: RentalTariff, days: number): number;

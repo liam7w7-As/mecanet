@@ -41,12 +41,16 @@ import { up as ensureRentalReturns } from './database/migrations/079-rental-retu
 import { up as ensureRentalConfiguration } from './database/migrations/080-rental-configuration.js';
 import { up as ensureRentalQuotations } from './database/migrations/081-rental-quotations.js';
 import { up as ensureRentalActs } from './database/migrations/082-rental-acts.js';
+import { up as ensureRentalCategories } from './database/migrations/083-fleet-rental-categories.js';
+import { up as ensureRentalCategoryPricing } from './database/migrations/084-rental-category-pricing.js';
+import { up as ensureRentalContractLifecycle } from './database/migrations/085-rental-contract-lifecycle.js';
 import { csrfProtection } from './middlewares/csrf-protection.js';
 import { errorHandler } from './middlewares/error-handler.js';
 import { notFoundHandler } from './middlewares/not-found.js';
 import { requestIdMiddleware } from './middlewares/request-id.js';
 import { apiRouter } from './routes/index.js';
 import { startCustomerEmailWorker } from './services/customer-email-worker.service.js';
+import { startRentalNoShowWorker } from './services/rental-no-show.service.js';
 import { initializeFileStorage } from './services/file-storage.service.js';
 import { startWorkshopShiftWorker } from './services/workshop-shift-worker.service.js';
 import { errorDiagnostic } from './utils/error-diagnostic.js';
@@ -231,9 +235,12 @@ if (env.NODE_ENV !== 'test') {
       await ensureRentalTables(sequelize.getQueryInterface());
       await ensureRentalQuotations(sequelize.getQueryInterface());
       await ensureRentalConfiguration(sequelize.getQueryInterface());
+      await ensureRentalCategories(sequelize.getQueryInterface());
+      await ensureRentalCategoryPricing(sequelize.getQueryInterface());
       await ensureRentalContracts(sequelize.getQueryInterface());
       await ensureRentalReturns(sequelize.getQueryInterface());
       await ensureRentalActs(sequelize.getQueryInterface());
+      await ensureRentalContractLifecycle(sequelize.getQueryInterface());
       try {
         await sequelize.sync({ alter: true });
         logger.info('Modelos sincronizados con la base de datos (alter: true).');
@@ -250,6 +257,9 @@ if (env.NODE_ENV !== 'test') {
       const stopEmailWorker = startCustomerEmailWorker();
       process.once('SIGTERM', stopEmailWorker);
       process.once('SIGINT', stopEmailWorker);
+      const stopRentalNoShows = startRentalNoShowWorker();
+      process.once('SIGTERM', stopRentalNoShows);
+      process.once('SIGINT', stopRentalNoShows);
     })
     .catch((err: unknown) => {
       logger.warn(

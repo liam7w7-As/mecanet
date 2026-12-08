@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { rentalActFieldsSchema, rentalActWriteSchema } from '../rental-act.schema.js';
+import { rentalActFieldsSchema, rentalActSignatureSchema, rentalActWriteSchema } from '../rental-act.schema.js';
 import { createDirectRentalContractSchema } from '../rental-contract.schema.js';
 
 const campos = {
@@ -26,6 +26,13 @@ describe('Actas y contratos directos Rent a Car', () => {
   it('no admite confirmar el estado ni alterar la cabecera histórica desde el guardado', () => {
     expect(rentalActWriteSchema.safeParse({ revision: 1, campos, expectedPhotoSlots: [], estado: 'confirmada' }).success).toBe(false);
     expect(rentalActWriteSchema.safeParse({ revision: 1, campos, expectedPhotoSlots: [], snapshot: { total: 1 } }).success).toBe(false);
+  });
+  it('firma una revisión numérica con PNG y nombre, sin aceptar propiedades para alterar el acta', () => {
+    const signature = { revision: 5, nombre: ' Cliente ', firma: `data:image/png;base64,${'A'.repeat(120)}` };
+    expect(rentalActSignatureSchema.parse(signature).nombre).toBe('Cliente');
+    for (const patch of [{ revision: -1 }, { revision: '5' }, { firma: '' }, { nombre: ' ' }, { firma: 'data:image/jpeg;base64,AAAA' }, { campos }, { signedAt: '2026-12-08T15:00:00Z' }]) {
+      expect(rentalActSignatureSchema.safeParse({ ...signature, ...patch }).success).toBe(false);
+    }
   });
   it('permite precargar un contrato directo pero mantiene las validaciones del arriendo', () => {
     const arriendo = { requestId: '4657f68f-9f4c-4fa6-9bfc-5db181bf5e66', fleetVehicleId: 1, clientId: null,

@@ -1,3 +1,4 @@
+import { RENTAL_CONTRACT_STATE_LABELS } from '@unithor/shared';
 import { FileCheck2, FolderOpen, Printer } from 'lucide-react';
 
 import { RentalPagination, RentalStatusBadge } from './RentalListControls';
@@ -8,11 +9,19 @@ import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
 
 import type { RentalListFilters } from './RentalFiltersPanel';
+import type { ContractDirectoryFilters, ContractState } from '../../hooks/useRentalContracts';
 
 export type RentalContractTab = 'contrato' | 'documentos' | 'entrega' | 'devolucion';
+const contractColors: Record<ContractState, string> = {
+  borrador: 'bg-slate-100 text-slate-700', activo: 'bg-emerald-100 text-emerald-800',
+  devuelto_por_cobrar: 'bg-amber-100 text-amber-900', finalizado: 'bg-blue-100 text-blue-800', anulado: 'bg-red-100 text-red-800',
+};
+export function RentalContractStatusBadge({ state }: { state: ContractState }) {
+  return <span className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${contractColors[state]}`}>{RENTAL_CONTRACT_STATE_LABELS[state]}</span>;
+}
 
 export default function RentalContractDirectory({ tab, search, page, onPage, onOpen, filters }: {
-  filters?: RentalListFilters;
+  filters?: RentalListFilters & ContractDirectoryFilters;
   tab: Extract<RentalContractTab, 'contrato' | 'documentos'>; search: string; page: number;
   onPage: (page: number) => void; onOpen: (id: number, tab: RentalContractTab) => void;
 }) {
@@ -30,7 +39,7 @@ export default function RentalContractDirectory({ tab, search, page, onPage, onO
   return (
     <div className="rounded-2xl border border-brand-line bg-white">
       {!query.data.items.length && <p className="p-6 text-center text-sm text-brand-muted">
-        {search.trim() ? 'Sin coincidencias' : documents ? 'No hay vehículos en arriendo' : 'Aún no hay reservas'}
+        {documents ? search.trim() ? 'Sin coincidencias' : 'No hay vehículos en arriendo' : 'Aún no hay contratos'}
       </p>}
       <ul className="divide-y divide-brand-line">
         {query.data.items.map((booking) => (
@@ -40,7 +49,7 @@ export default function RentalContractDirectory({ tab, search, page, onPage, onO
               <p>{booking.detalle.nombre}</p>
             </div>
             <div className="min-w-0">
-              <RentalStatusBadge state={booking.estado} />
+              {documents ? <RentalStatusBadge state={booking.estado} /> : <RentalContractStatusBadge state={booking.contratoEstado ?? 'borrador'} />}
               <p className="mt-1 text-xs text-brand-muted">
                 {formatRentalDate(booking.retiroAt)} → {formatRentalDate(booking.devolucionAt)}
               </p>

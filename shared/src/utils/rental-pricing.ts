@@ -1,16 +1,18 @@
-import { RENTAL_FEES, rentalTariffSchema } from '../schemas/rental.schema.js';
 import {
   rentalVehicleRateAssignmentSchema,
 } from '../schemas/rental-configuration.schema.js';
+import { RENTAL_FEES, rentalTariffSchema } from '../schemas/rental.schema.js';
 
 import type {
   RentalConfiguration, RentalRateCard, RentalVehicleRateAssignment,
+  RentalVehicleCategory,
 } from '../schemas/rental-configuration.schema.js';
 import type { RentalTariff, RentalVehicleSize } from '../schemas/rental.schema.js';
 
 export interface RentalRateGroup {
   tipoVehiculo: string;
   tamano: RentalVehicleSize | null;
+  categoriaRentacar?: string | null;
 }
 
 const normalizeGroup = (value: string): string =>
@@ -18,12 +20,13 @@ const normalizeGroup = (value: string): string =>
 
 /** True when the card's type/size criteria include this vehicle group. */
 export function rentalRateCardApplies(card: RentalRateCard, group: RentalRateGroup): boolean {
+  if (card.categoriaRentacar) return card.categoriaRentacar === group.categoriaRentacar;
   return (!card.tipoVehiculo || normalizeGroup(card.tipoVehiculo) === normalizeGroup(group.tipoVehiculo))
     && (!card.tamano || card.tamano === group.tamano);
 }
 
 const rateCardScore = (card: RentalRateCard): number =>
-  (card.tipoVehiculo ? 2 : 0) + (card.tamano ? 1 : 0);
+  card.categoriaRentacar ? 4 : (card.tipoVehiculo ? 2 : 0) + (card.tamano ? 1 : 0);
 
 /** Most specific active card wins; priority and configured order break ties. */
 export function findRentalRateCard(
@@ -55,22 +58,29 @@ const catalogPrice = (configuration: RentalConfiguration, id: string): number =>
  * snapshot; this only answers what a new quotation should charge today.
  */
 export function resolveRentalTariff(
-  configuration: RentalConfiguration | null, stored: unknown,
+  configuration: RentalConfiguration | null, stored: unknown, categoriaRentacar?: string | null,
 ): RentalTariff | null {
+  const category = configuration?.categorias.find((entry) => entry.id === categoriaRentacar);
+  if (!stored && category) stored = {
+    version: 2, tipoVehiculo: category.nombre, tamano: null, tarifaId: null, precioDiario: null, conceptos: {}, nota: '',
+  };
   const assignment = rentalVehicleRateAssignmentSchema.safeParse(stored);
   if (assignment.success) {
     if (!configuration) return null;
     const data = assignment.data;
     const card = data.tarifaId
       ? configuration.tarifas.find((entry) => entry.id === data.tarifaId) ?? null
-      : findRentalRateCard(configuration.tarifas, data);
+      : findRentalRateCard(configuration.tarifas, { ...data, categoriaRentacar });
+    if (card?.categoriaRentacar && (card.categoriaRentacar !== categoriaRentacar || !card.activa)) return null;
     if (!card && data.precioDiario === null) return null;
+    const basePrice = card?.modoPrecio === 'factor' ? Math.round((card.precioBase ?? 0) * (card.factor ?? 0)) : card?.precioDiario;
+    if (data.precioDiario === null && (!basePrice || !Number.isSafeInteger(basePrice) || basePrice > 999_999_999)) return null;
     const prices = { ...(card?.conceptos ?? {}), ...data.conceptos };
     const fixed = Object.fromEntries(RENTAL_FEES.map((fee) => [fee, prices[fee] ?? catalogPrice(configuration, fee)]));
     return {
       tipoVehiculo: data.tipoVehiculo,
       tamano: data.tamano,
-      precioDiario: data.precioDiario ?? card!.precioDiario,
+      precioDiario: data.precioDiario ?? basePrice!,
       seguro: fixed.seguro,
       extra: fixed.extra,
       entrega: fixed.entrega,
@@ -84,6 +94,11 @@ export function resolveRentalTariff(
       esExcepcion: data.precioDiario !== null || Object.keys(data.conceptos).length > 0,
       precioDiarioExcepcion: data.precioDiario !== null,
       conceptosExcepcion: Object.keys(data.conceptos),
+      ...(categoriaRentacar !== undefined ? { categoriaRentacar, categoriaRentacarNombre: category?.nombre ?? null } : {}),
+      ...(card?.tramos?.length && data.precioDiario === null ? { tramos: card.tramos.map((tier) => ({ ...tier })) } : {}),
+      ...(card?.modoPrecio === 'factor' && data.precioDiario === null ? { precioBase: card.precioBase, factor: card.factor } : {}),
+      ...(card?.seguroIncluidoId ? { seguroIncluidoId: card.seguroIncluidoId } : {}),
+      ...(card?.seguroObligatorio ? { seguroObligatorio: true } : {}),
     };
   }
   const legacy = rentalTariffSchema.safeParse(stored);
@@ -96,8 +111,19 @@ export function resolveRentalTariff(
     esExcepcion: false,
     precioDiarioExcepcion: false,
     conceptosExcepcion: [],
+    ...(categoriaRentacar !== undefined ? { categoriaRentacar, categoriaRentacarNombre: category?.nombre ?? null } : {}),
   };
 }
 
-export const rentalRateGroupLabel = (card: Pick<RentalRateCard, 'tipoVehiculo' | 'tamano'>): string =>
-  [card.tipoVehiculo || 'Cualquier tipo', card.tamano ?? 'Cualquier tamaño'].join(' · ');
+export const rentalRateGroupLabel = (
+  card: Pick<RentalRateCard, 'tipoVehiculo' | 'tamano'> & Pick<Partial<RentalRateCard>, 'categoriaRentacar'>,
+  categories: readonly RentalVehicleCategory[] = [],
+): string => card.categoriaRentacar
+  ? categories.find((entry) => entry.id === card.categoriaRentacar)?.nombre ?? 'Categoría asignada'
+  : [card.tipoVehiculo || 'Cualquier tipo', card.tamano ?? 'Cualquier tamaño'].join(' · ');
+
+/** Category base/factor is resolved once. Duration tiers apply to the whole rental, with no overlapping brackets. */
+export function getRentalDailyPrice(tariff: RentalTariff, days: number): number {
+  if (!Number.isInteger(days) || days < 1) throw new Error('Revisa la duración del arriendo');
+  return tariff.tramos?.find((tier) => days >= tier.desdeDias && (tier.hastaDias === null || days <= tier.hastaDias))?.precioDiario ?? tariff.precioDiario;
+}

@@ -1,4 +1,4 @@
-import { RENTAL_ACT_STAGES, rentalActConfirmSchema, rentalActWriteSchema } from '@unithor/shared';
+import { RENTAL_ACT_STAGES, rentalActConfirmSchema, rentalActSignatureSchema, rentalActWriteSchema } from '@unithor/shared';
 import { Router } from 'express';
 import multer, { MulterError } from 'multer';
 import { z } from 'zod';
@@ -7,7 +7,10 @@ import { env } from '../config/env.js';
 import { authorize } from '../middlewares/authorize.js';
 import { validate } from '../middlewares/validate.js';
 import { buildRentalActPdf } from '../services/rental-act-pdf.service.js';
-import { deleteRentalActPhoto, getRentalAct, readRentalActPhoto, saveRentalAct, saveRentalActPhoto } from '../services/rental-act.service.js';
+import {
+  deleteRentalActPhoto, getRentalAct, readRentalActPhoto, readRentalActSignature,
+  saveRentalAct, saveRentalActPhoto, saveRentalActSignature,
+} from '../services/rental-act.service.js';
 import { confirmRentalAct } from '../services/rental.service.js';
 import { ApiError } from '../utils/ApiError.js';
 
@@ -51,6 +54,17 @@ rentalActRouter.post(`${base}/confirm`, authorize('rent_a_car', 'update'), valid
   const { id, stage } = params.parse(req.params);
   const { revision } = rentalActConfirmSchema.parse(req.body);
   res.set('Cache-Control', 'private, no-store').json(await confirmRentalAct(id, stage, revision, req.user!.id));
+});
+rentalActRouter.post(`${base}/signature`, authorize('rent_a_car', 'update'), validate({ params, body: rentalActSignatureSchema }), async (req, res) => {
+  const { id, stage } = params.parse(req.params);
+  res.set('Cache-Control', 'private, no-store').json(await saveRentalActSignature(id, stage, rentalActSignatureSchema.parse(req.body), req.user!.id));
+});
+rentalActRouter.get(`${base}/signature`, validate({ params }), async (req, res) => {
+  const { id, stage } = params.parse(req.params);
+  const signature = await readRentalActSignature(id, stage);
+  res.set({
+    'Content-Type': signature.mimeType, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+  }).send(signature.bytes);
 });
 rentalActRouter.get(`${base}/pdf`, authorize('rent_a_car', 'export'), validate({ params }), async (req, res) => {
   const { id, stage } = params.parse(req.params);

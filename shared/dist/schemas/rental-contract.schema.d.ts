@@ -833,6 +833,7 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
     }>>;
     tipo: z.ZodOptional<z.ZodEnum<["normal", "convenio"]>>;
     tarifaMensual: z.ZodOptional<z.ZodNumber>;
+    agreementClientId: z.ZodOptional<z.ZodNumber>;
 }, "strict", z.ZodTypeAny, {
     arriendo: {
         nombre: string;
@@ -891,6 +892,7 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
     } | undefined;
+    agreementClientId?: number | undefined;
 }, {
     arriendo: {
         nombre: string;
@@ -949,6 +951,7 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
     } | undefined;
+    agreementClientId?: number | undefined;
 }>;
 export type CreateDirectRentalContract = z.infer<typeof createDirectRentalContractSchema>;
 export declare const RENTAL_DOCUMENT_TYPES: readonly ["ci_frente", "ci_reverso", "licencia_frente", "licencia_reverso", "contrato_firmado", "manual", "siniestro", "advertencias", "tarjeta_credito", "garantia_voucher"];

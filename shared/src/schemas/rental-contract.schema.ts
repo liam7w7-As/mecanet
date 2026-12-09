@@ -62,6 +62,7 @@ export const createDirectRentalContractSchema = z.object({
   arriendo: createRentalReservationSchema, campos: rentalContractFieldsSchema.optional(),
   tipo: z.enum(['normal', 'convenio']).optional(),
   tarifaMensual: money.min(1).optional(),
+  agreementClientId: z.number().int().positive().max(2_147_483_647).optional(),
 }).strict();
 export type CreateDirectRentalContract = z.infer<typeof createDirectRentalContractSchema>;
 

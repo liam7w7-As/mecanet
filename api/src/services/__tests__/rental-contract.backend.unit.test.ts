@@ -105,6 +105,7 @@ beforeEach(() => {
 describe('Draft contract writes and frozen pricing', () => {
   it('creates the first draft with its type, revision and audit in the same transaction', async () => {
     contract = null;
+    booking.agreementClientId = 31;
     const result = await saveRentalContract(7, { revision: 0, campos: fields(), tipo: 'convenio' }, 9);
     expect(result).toMatchObject({ revision: 1, estado: 'borrador', tipo: 'convenio' });
     expect(db.contractCreate).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'convenio', estado: 'borrador', updatedBy: 9 }), { transaction: tx });

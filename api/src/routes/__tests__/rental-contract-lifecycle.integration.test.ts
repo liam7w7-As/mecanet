@@ -215,28 +215,36 @@ describe('Contratos: borrador, garantía, tres firmas, cobro y cierre', () => {
     await login();
     await login('finanzas');
     await login('vendedor');
-    const company = await Client.create({ nombre: 'Empresa QA Convenio', tipo: 'empresa', rut: '76.521.653-7',
-      email: 'convenio@example.test', telefono: '', direccion: null, region: null, comuna: null, notas: null });
-    const path = `/agreements/${company.id}`;
-    const draft = { tipo: 'convenio', tarifaMensual: 195000, arriendo: {
-      requestId: randomUUID(), fleetVehicleId: vehicleId, clientId: company.id,
+    const company = { nombre: `Empresa QA Convenio ${randomUUID()}`, rut: '76.521.653-7', email: 'convenio@example.test' };
+    const registered = await call('post', '/agreements', company, 'finanzas');
+    expect(registered.status, JSON.stringify(registered.body)).toBe(201);
+    const agreementClientId = registered.body.clientId as number;
+    expect(await Client.findOne({ where: { nombre: company.nombre } })).toBeNull();
+    expect((await call('post', '/agreements', { ...company, rut: '765216537' }, 'finanzas')).status).toBe(409);
+    const path = `/agreements/${agreementClientId}`;
+    const draft = { tipo: 'convenio', agreementClientId, tarifaMensual: 195000, arriendo: {
+      requestId: randomUUID(), fleetVehicleId: vehicleId, clientId: null,
       nombre: company.nombre, rut: company.rut, email: company.email, telefono: '',
       retiroAt: '2027-01-15T12:00:00Z', devolucionAt: '2028-01-15T12:00:00Z',
       lugarRetiro: 'Central', lugarDevolucion: 'Central', precioDiario: 45000, cargos: [], notas: '',
     } };
-    expect((await call('post', '/agreements', { clientId: company.id }, 'finanzas')).status).toBe(201);
     const decision = (etapa: string, actor: string) => call('post', `${path}/decisions`, { etapa, decision: 'aprobar', motivo: 'Antecedentes revisados' }, actor);
     expect((await decision('admin', 'admin')).status).toBe(409);
     expect((await decision('finanzas', 'admin')).status).toBe(403);
     expect((await decision('finanzas', 'finanzas')).status).toBe(200);
     expect((await call('post', '/contracts/direct', draft)).status).toBe(409);
+    expect((await call('get', '/agreements/clients?q=Empresa%20QA')).body.items).toEqual([]);
     expect((await decision('admin', 'admin')).status).toBe(200);
     expect((await call('get', `${path}/eligibility`)).body).toEqual({ aprobado: true });
     expect((await call('get', `${path}/eligibility`, undefined, 'vendedor')).status).toBe(403);
     expect((await call('get', path, undefined, 'vendedor')).status).toBe(403);
+    expect((await call('get', '/agreements/clients?q=Empresa%20QA')).body.items).toEqual([
+      expect.objectContaining({ clientId: agreementClientId, nombre: company.nombre }),
+    ]);
     const created = await call('post', '/contracts/direct', draft);
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     id = created.body.reserva.id;
+    expect(await RentalBooking.findByPk(id)).toMatchObject({ agreementClientId, clientId: null });
     let current = await read();
     const campos = { ...current.campos, montoGarantia: 300000, titularTarjeta: 'Representante',
       marcaTarjeta: 'Visa', ultimosCuatro: '4242', autorizacion: 'TERMINAL-QA' };

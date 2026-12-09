@@ -13,6 +13,7 @@ interface Props {
   reservationId: number;
   disabled: boolean;
   fields: RentalContractFields;
+  conductorOnly?: boolean;
   onApply: (fields: RentalContractFields, capture?: RentalIdentityCapture) => void;
   onBusyChange?: (busy: boolean) => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -26,10 +27,11 @@ const currentValue = (fields: RentalContractFields, target: Target): string => {
 const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value)
   && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 
-function reviewRows(result: RentalIdentityScanResult, tipo: RentalIdentityDocumentType, fields: RentalContractFields): Review[] {
+function reviewRows(result: RentalIdentityScanResult, tipo: RentalIdentityDocumentType, fields: RentalContractFields, conductorOnly: boolean): Review[] {
   if (result.documento !== tipo) return [];
   const rows: Review[] = [];
   const add = (target: Target, label: string, value: string | null, max: number, explicit = false) => {
+    if (conductorOnly && !target.startsWith('conductor.')) return;
     if (!value?.trim() || (target === 'conductor.vencimiento' && !validDate(value))) return;
     rows.push({ target, label, value: value.trim(), max, selected: !explicit && !currentValue(fields, target).trim(), approvedCurrent: currentValue(fields, target) });
   };
@@ -49,7 +51,7 @@ function reviewRows(result: RentalIdentityScanResult, tipo: RentalIdentityDocume
   return rows;
 }
 
-export default function RentalIdentityScanner({ reservationId, disabled, fields, onApply, onBusyChange, onDirtyChange }: Props) {
+export default function RentalIdentityScanner({ reservationId, disabled, fields, conductorOnly = false, onApply, onBusyChange, onDirtyChange }: Props) {
   const config = useRentalIdentityScan(reservationId);
   const [tipo, setTipo] = useState<RentalIdentityDocumentType>('ci');
   const [file, setFile] = useState<File | null>(null);
@@ -97,7 +99,7 @@ export default function RentalIdentityScanner({ reservationId, disabled, fields,
     try {
       const data = await scanRentalIdentity(reservationId, file, tipo, controller.current.signal);
       if (request !== version.current) return;
-      setResult(data); setRows(reviewRows(data, tipo, fields));
+      setResult(data); setRows(reviewRows(data, tipo, fields, conductorOnly));
     } catch (cause) {
       if (request === version.current) setError(getApiErrorMessage(cause, 'No se pudo leer la imagen. Conservamos el archivo y los datos para reintentar.'));
     } finally {

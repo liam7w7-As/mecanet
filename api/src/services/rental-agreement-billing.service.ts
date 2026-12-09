@@ -64,7 +64,7 @@ export function buildAgreementBillingSchedule(booking: AgreementBillingDates, mo
 
 /** The caller holds the booking lock and commits the schedule together with the signature. */
 export async function createAgreementBillingSchedule(booking: RentalBooking, monthlyPrice: number, transaction: Transaction): Promise<number> {
-  if (!booking.clientId) throw ApiError.conflict('Selecciona el cliente del convenio antes de firmar.');
+  if (!booking.agreementClientId) throw ApiError.conflict('Selecciona el cliente del convenio antes de firmar.');
   const { periods, total } = buildAgreementBillingSchedule(booking, monthlyPrice);
   await RentalAgreementBillingPeriod.bulkCreate(periods.map((period) => ({ ...period, reservationId: booking.id })), { transaction });
   return total;
@@ -106,7 +106,7 @@ function serializePeriod(clientId: number, period: RentalAgreementBillingPeriod,
 }
 
 const bookingForClient = (clientId: number) => ({
-  association: 'booking', required: true, where: { clientId }, attributes: ['id', 'canceladoAt', 'entregadoAt'],
+  association: 'booking', required: true, where: { agreementClientId: clientId }, attributes: ['id', 'canceladoAt', 'entregadoAt'],
 });
 
 export async function listAgreementBilling(clientId: number) {
@@ -148,7 +148,7 @@ async function mutatePeriod(
       // Match the contract finance lock order so settlement and period writes serialize.
       const lock = transaction.LOCK.UPDATE;
       const booking = await RentalBooking.findByPk(initial.reservationId, { transaction, lock });
-      if (booking?.clientId !== clientId) throw periodNotFound();
+      if (booking?.agreementClientId !== clientId) throw periodNotFound();
       const contract = await RentalContract.findByPk(booking.id, { transaction, lock });
       const period = await RentalAgreementBillingPeriod.findByPk(periodId, { transaction, lock });
       if (!period || period.reservationId !== booking.id || contract?.tipo !== 'convenio' || !contract.signedAt) throw periodNotFound();

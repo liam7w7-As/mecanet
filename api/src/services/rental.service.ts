@@ -428,7 +428,7 @@ export const createRentalBooking = (input: CreateRentalReservation, actor: numbe
 /** Shared only by trusted booking/quotation services; never accepts frozen prices from HTTP input. */
 export const createRentalBookingInTransaction = async (
   input: CreateRentalReservation, actor: number, transaction: Transaction, frozenDetail?: RentalBookingDetails,
-  options: { enviarCorreo?: boolean } = {},
+  options: { enviarCorreo?: boolean; agreementClientId?: number } = {},
 ): Promise<RentalReservation> => {
     const vehicle = await FleetVehicle.findByPk(input.fleetVehicleId, {
       transaction, lock: transaction.LOCK.UPDATE,
@@ -455,6 +455,7 @@ export const createRentalBookingInTransaction = async (
     const detalle = frozenDetail ? { ...frozenDetail, patente: vehicle.patente } : await resolveRentalBookingDetails(input, transaction, vehicle);
     const booking = await RentalBooking.create({
       requestId: input.requestId, fleetVehicleId: vehicle.id, clientId: input.clientId,
+      ...(options.agreementClientId ? { agreementClientId: options.agreementClientId } : {}),
       createdBy: actor, patente: vehicle.patente, nombre: detalle.nombre, retiroAt, devolucionAt, detalle,
     }, { transaction });
     if (options.enviarCorreo !== false) await enqueueCustomerEmail({

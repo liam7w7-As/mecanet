@@ -1,7 +1,5 @@
 import { AutoIncrement, BelongsTo, Column, DataType, Model, PrimaryKey, Table } from 'sequelize-typescript';
 
-import { Client } from './Client.js';
-
 import type { CreationOptional, InferAttributes, InferCreationAttributes, NonAttribute } from 'sequelize';
 
 export type RentalAgreementState = 'pendiente_finanzas' | 'pendiente_admin' | 'aprobado' | 'rechazado' | 'revocado';
@@ -10,7 +8,7 @@ export type RentalAgreementDecisionKind = 'aprobar' | 'rechazar' | 'revocar';
 
 const company = {
   type: DataType.INTEGER, allowNull: false,
-  references: { model: 'clients', key: 'id' }, onDelete: 'RESTRICT',
+  references: { model: 'rental_agreement_clients', key: 'id' }, onDelete: 'RESTRICT',
 };
 const agreement = {
   type: DataType.INTEGER, allowNull: false,
@@ -22,14 +20,27 @@ const actor = {
 };
 const approvalActor = { ...actor, allowNull: true };
 
+@Table({ tableName: 'rental_agreement_clients', underscored: true, timestamps: true,
+  indexes: [{ name: 'rental_agreement_client_rut_unique', unique: true, fields: ['rut_key'] }],
+})
+export class RentalAgreementClient extends Model<InferAttributes<RentalAgreementClient>, InferCreationAttributes<RentalAgreementClient>> {
+  @PrimaryKey @AutoIncrement @Column(DataType.INTEGER) declare id: CreationOptional<number>;
+  @Column({ type: DataType.STRING(180), allowNull: false }) declare nombre: string;
+  @Column(DataType.STRING(20)) declare rut: string | null;
+  @Column(DataType.STRING(20)) declare rutKey: string | null;
+  @Column(DataType.STRING(180)) declare email: string | null;
+  @Column(DataType.STRING(30)) declare telefono: string | null;
+  @Column(DataType.STRING(220)) declare direccion: string | null;
+}
+
 @Table({ tableName: 'rental_agreements', underscored: true, timestamps: true })
 export class RentalAgreement extends Model<InferAttributes<RentalAgreement>, InferCreationAttributes<RentalAgreement>> {
   @PrimaryKey
   @Column(company)
   declare clientId: number;
 
-  @BelongsTo(() => Client, { foreignKey: 'clientId', onDelete: 'RESTRICT' })
-  declare client?: NonAttribute<Client>;
+  @BelongsTo(() => RentalAgreementClient, { foreignKey: 'clientId', onDelete: 'RESTRICT' })
+  declare client?: NonAttribute<RentalAgreementClient>;
 
   @Column({ type: DataType.STRING(24), allowNull: false, defaultValue: 'pendiente_finanzas' })
   declare estado: CreationOptional<RentalAgreementState>;
@@ -95,4 +106,4 @@ export class RentalAgreementDocument extends Model<InferAttributes<RentalAgreeme
   declare uploadedBy: number;
 }
 
-export const rentalAgreementModels = [RentalAgreement, RentalAgreementDecision, RentalAgreementDocument];
+export const rentalAgreementModels = [RentalAgreementClient, RentalAgreement, RentalAgreementDecision, RentalAgreementDocument];

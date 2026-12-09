@@ -49,11 +49,10 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('Convenios de Rent a Car', () => {
-  it('agrega una empresa existente y abre su expediente', async () => {
+  it('registra una empresa en Clientes de convenio y abre su expediente', async () => {
     useAuthStore.getState().setUser({ ...finance, role: 'admin', id: 3 });
     vi.mocked(api.get).mockImplementation(async (path) => {
       if (path === base) return response({ items: [] });
-      if (path === `${base}/clients`) return response({ items: [company] });
       throw new Error(`GET inesperado: ${path}`);
     });
     vi.mocked(api.post).mockImplementation(async () => {
@@ -61,14 +60,17 @@ describe('Convenios de Rent a Car', () => {
       return response({ ...company, estado: 'pendiente_finanzas' });
     });
     mount(<RentalAgreementsPanel />);
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar empresa' }));
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar empresa' }), { target: { value: 'Valle' } });
-    fireEvent.click(await screen.findByRole('radio', { name: /Transporte Valle/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar al registro' }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(base, { clientId: 40 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo cliente' }));
+    fireEvent.change(screen.getByLabelText('Razón social'), { target: { value: company.nombre } });
+    fireEvent.change(screen.getByLabelText('RUT'), { target: { value: company.rut } });
+    fireEvent.change(screen.getByLabelText('Correo'), { target: { value: 'contacto@example.test' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cliente' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(base, {
+      nombre: company.nombre, rut: company.rut, email: 'contacto@example.test', telefono: '', direccion: '',
+    }));
     const details = await screen.findByRole('region', { name: 'Detalle del convenio' });
     expect(within(details).getByRole('heading', { name: company.nombre })).toBeInTheDocument();
-    expect(api.get).toHaveBeenCalledWith(`${base}/clients`, expect.objectContaining({ params: { q: 'Valle' } }));
+    expect(api.get).not.toHaveBeenCalledWith(`${base}/clients`, expect.anything());
   });
 
   it('permite a Finanzas decidir sin acceso al módulo Rent a Car', async () => {
@@ -79,7 +81,7 @@ describe('Convenios de Rent a Car', () => {
     });
     mount(<RentalAgreementsPanel />);
     const detail = await openCompany();
-    expect(screen.queryByRole('button', { name: 'Agregar empresa' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Nuevo cliente' })).toBeNull();
     fireEvent.change(within(detail).getByLabelText(/Nota de aprobación/), { target: { value: ' Revisado ' } });
     fireEvent.click(within(detail).getByRole('button', { name: 'Registrar decisión' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${base}/40/decisions`, {

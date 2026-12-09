@@ -3,17 +3,16 @@ import {
   toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
-import { useQuery } from '@tanstack/react-query';
 import { CalendarPlus, Search } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
 import { useRentalConfiguration } from '../../hooks/useRentalConfiguration';
+import { useRentalAgreementCompanies } from '../../hooks/useRentalAgreements';
 import { createDirectRentalContract } from '../../hooks/useRentalContracts';
 import { useRentalClientSearch, useRentalMutation, useRentalVehicles } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
-import { api } from '../../lib/api';
 import { formatClp } from '../../lib/formatters';
 import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
@@ -50,13 +49,6 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   const [contractType, setContractType] = useState<'normal' | 'convenio'>('normal');
   const [monthlyPrice, setMonthlyPrice] = useState('');
   const isAgreement = contractType === 'convenio';
-  const eligibility = useQuery({
-    queryKey: ['rent-a-car', 'agreements', contact.clientId, 'eligibility'],
-    enabled: isAgreement && contact.clientId !== null,
-    queryFn: async ({ signal }) => (await api.get<{ aprobado: boolean }>(
-      `/rent-a-car/agreements/${contact.clientId}/eligibility`, { signal },
-    )).data,
-  });
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [configurationChanged, setConfigurationChanged] = useState(false);
@@ -72,8 +64,10 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   const submitting = useRef(false);
   const mutation = useRentalMutation(async (input: CreateRentalReservation) => {
     const tariffRevision = (vehiclesQuery.data ?? vehicles).find(({ id }) => id === input.fleetVehicleId)?.tariffRevision;
-    return createDirectRentalContract({ tipo: contractType, ...(isAgreement ? { tarifaMensual: Number(monthlyPrice) } : {}),
-      arriendo: { ...input, ...(tariffRevision ? { tariffRevision } : {}) } });
+    return createDirectRentalContract({
+      tipo: contractType, ...(isAgreement ? { tarifaMensual: Number(monthlyPrice), agreementClientId: contact.clientId ?? undefined } : {}),
+      arriendo: { ...input, clientId: isAgreement ? null : input.clientId, ...(tariffRevision ? { tariffRevision } : {}) },
+    });
   });
   const configurationQuery = useRentalConfiguration();
   const vehiclesQuery = useRentalVehicles(false);
@@ -81,7 +75,10 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   const configuration = configurationQuery.data?.configuration ?? defaultConfiguration;
   const insurances = configuration.seguros;
   const hasInsurances = insurances.length > 0;
-  const clients = useRentalClientSearch(search);
+  const generalClients = useRentalClientSearch(isAgreement ? '' : search);
+  const agreementClients = useRentalAgreementCompanies(isAgreement && search.trim().length >= 2 ? search.trim() : '');
+  const clients = isAgreement ? agreementClients : generalClients;
+  const clientOptions = isAgreement ? (agreementClients.data ?? []).map((item) => ({ ...item, id: item.clientId })) : generalClients.data;
   const vehicle = currentVehicles.find(({ id }) => String(id) === vehicleId);
   const tariff = vehicle?.tarifa ? { ...vehicle.tarifa,
     categoriaRentacar: vehicle.categoriaRentacar === undefined ? vehicle.tarifa.categoriaRentacar : vehicle.categoriaRentacar,
@@ -130,7 +127,7 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
     event.preventDefault();
     if (submitting.current) return;
     setError('');
-    if (isAgreement && (!eligibility.data?.aprobado || Number(monthlyPrice) <= 0)) {
+    if (isAgreement && (!contact.clientId || Number(monthlyPrice) <= 0)) {
       setError('Selecciona una empresa de convenio aprobada e indica la mensualidad.'); return;
     }
     if (configurationChanged || tariffChanged || configurationQuery.isFetching || vehiclesQuery.isFetching || vehiclesQuery.isError) return;
@@ -202,6 +199,7 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
         {chargeError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{chargeError}</p>}
         <label className={field}>Tipo de contrato<select className={rentalInput} value={contractType} onChange={(event) => {
           setContractType(event.target.value === 'convenio' ? 'convenio' : 'normal'); setDirty(true);
+          setContact(defaultContact); setSearch('');
         }}>
           <option value="normal">Normal</option><option value="convenio">Convenio</option>
         </select></label>
@@ -234,17 +232,14 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
         </section>
         <section className="grid gap-3 border-t border-brand-line pt-4">
           <h3 className="font-bold text-brand-primaryInk">{isAgreement ? 'Empresa' : 'Cliente'}</h3>
-          {isAgreement && <p role="status" className="text-sm text-brand-muted">{!contact.clientId ? 'Selecciona la empresa registrada por nombre o RUT.'
-            : eligibility.isError ? 'No se pudo verificar la aprobación. Vuelve a seleccionar la empresa.'
-              : eligibility.isFetching ? 'Verificando aprobación…'
-                : eligibility.data?.aprobado ? 'Convenio aprobado' : 'Requiere aprobación de Finanzas y Administración.'}</p>}
+          {isAgreement && <p className="text-sm text-brand-muted">{contact.clientId ? 'Convenio aprobado' : 'Busca una empresa aprobada en Clientes de convenio.'}</p>}
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-brand-muted" aria-hidden="true" />
             <input type="search" aria-label="Buscar cliente por nombre o RUT" placeholder="Buscar cliente por nombre o RUT"
               className={`${rentalInput} pl-9`} value={search} onChange={(event) => setSearch(event.target.value)} maxLength={100} />
             {search.trim().length >= 2 && (
               <div className="mt-1 max-h-36 overflow-y-auto rounded-xl border border-brand-line bg-white">
-                {clients.data?.map((client) => (
+                {clientOptions?.map((client) => (
                   <button type="button" key={client.id} className="block w-full px-3 py-2 text-left text-sm text-brand-primaryInk hover:bg-brand-pale"
                     onClick={() => {
                       setContact({ clientId: client.id, nombre: client.nombre, rut: client.rut ?? '', email: client.email ?? '', telefono: client.telefono ?? '' });
@@ -252,8 +247,8 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
                       setDirty(true);
                     }}>{client.nombre}{client.rut ? ` · ${client.rut}` : ''}</button>
                 ))}
-                {!clients.data?.length && <p className="p-2 text-sm text-brand-muted">
-                  {clients.isError ? 'No se pudo buscar. Puedes ingresar los datos.' : clients.isFetching ? 'Buscando…' : 'Sin coincidencias'}
+                {!clientOptions?.length && <p className="p-2 text-sm text-brand-muted">
+                  {clients.isError ? 'No se pudo buscar.' : clients.isFetching ? 'Buscando…' : 'Sin coincidencias'}
                 </p>}
               </div>
             )}

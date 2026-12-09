@@ -6,16 +6,15 @@ import RentalAgreementBilling from './RentalAgreementBilling';
 import {
   agreementCard, AgreementDownload, AgreementError, agreementField, agreementFile, useAgreementWrite,
 } from './RentalAgreementControls';
-import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import {
   addRentalAgreement, decideRentalAgreement, rentalAgreementDocumentPath, uploadRentalAgreementDocument,
-  useRentalAgreement, useRentalAgreementCompanies, useRentalAgreements,
+  useRentalAgreement, useRentalAgreements,
 } from '../../hooks/useRentalAgreements';
 import { formatDateTime } from '../../lib/formatters';
 import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
 
-import type { AgreementCompany, AgreementDecision, AgreementDetail, AgreementStage, AgreementState } from '../../hooks/useRentalAgreements';
+import type { AgreementDecision, AgreementDetail, AgreementStage, AgreementState } from '../../hooks/useRentalAgreements';
 
 const stateLabels: Record<AgreementState, string> = {
   pendiente_finanzas: 'Pendiente de Finanzas',
@@ -35,44 +34,33 @@ function AgreementStatus({ state }: { state: AgreementState }) {
 }
 
 function AddCompany({ onAdded, onCancel }: { onAdded: (id: number) => void; onCancel: () => void }) {
-  const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<AgreementCompany | null>(null);
-  const q = useDebouncedValue(search.trim(), 250);
-  const companies = useRentalAgreementCompanies(q);
-  const add = useAgreementWrite(async () => {
-    if (selected) await addRentalAgreement(selected.clientId);
-  });
+  const [company, setCompany] = useState({ nombre: '', rut: '', email: '', telefono: '', direccion: '' });
+  const add = useAgreementWrite(() => addRentalAgreement(company));
 
   return <form className={agreementCard} onSubmit={(event) => {
     event.preventDefault();
-    if (!selected || add.isPending) return;
-    const id = selected.clientId;
-    add.mutate(undefined, { onSuccess: () => onAdded(id) });
+    if (!add.isPending) add.mutate(undefined, { onSuccess: (created) => onAdded(created.clientId) });
   }}>
-    <h2 className="font-bold text-brand-primaryInk">Agregar empresa existente</h2>
-    <fieldset disabled={add.isPending} className="grid min-w-0 gap-3">
-      <label className={agreementField}>Buscar empresa
-        <input autoFocus type="search" maxLength={100} className={rentalInput} placeholder="Nombre o RUT" value={search}
-          onChange={(event) => { setSearch(event.target.value); setSelected(null); add.reset(); }} />
-      </label>
-      {q && q === search.trim() && <>
-        {companies.isPending && <p role="status" className="text-sm text-brand-muted">Buscando empresas…</p>}
-        <AgreementError error={companies.error} onRetry={() => { void companies.refetch(); }} />
-        {companies.data?.length === 0 && <p className="text-sm text-brand-muted">Sin empresas disponibles para esta búsqueda.</p>}
-        {Boolean(companies.data?.length) && <ul className="grid max-h-56 gap-1 overflow-y-auto rounded-xl border border-brand-line p-2">
-        {companies.data?.map((company) => <li key={company.clientId}>
-            <label className="flex cursor-pointer items-center gap-2 rounded-lg p-2 text-sm text-brand-primaryInk hover:bg-brand-pale">
-              <input type="radio" name="agreement-company" checked={selected?.clientId === company.clientId}
-                onChange={() => { setSelected(company); add.reset(); }} />
-              <span className="min-w-0 break-words">{company.nombre}{company.rut && ` · ${company.rut}`}</span>
-            </label>
-          </li>)}
-        </ul>}
-      </>}
-      <AgreementError error={add.error} />
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" className="insights-primary" disabled={!selected}>{add.isPending ? 'Agregando…' : 'Agregar al registro'}</button>
-        <button type="button" className="insights-secondary" onClick={onCancel}>Cancelar</button>
+    <h2 className="font-bold text-brand-primaryInk">Nuevo cliente de convenio</h2>
+    <fieldset disabled={add.isPending} className="grid min-w-0 gap-3 sm:grid-cols-2">
+      {([
+        ['nombre', 'Razón social', 180, 'text', true],
+        ['rut', 'RUT', 20, 'text', true],
+        ['email', 'Correo', 180, 'email', true],
+        ['telefono', 'Teléfono', 30, 'tel', false],
+        ['direccion', 'Dirección', 220, 'text', false],
+      ] as const).map(([key, label, maxLength, type, required]) => (
+        <label className={agreementField} key={key}>{label}
+          <input autoFocus={key === 'nombre'} type={type} required={required} maxLength={maxLength} className={rentalInput}
+            value={company[key]} onChange={(event) => setCompany({ ...company, [key]: event.target.value })} />
+        </label>
+      ))}
+      <div className="grid gap-3 sm:col-span-2">
+        <AgreementError error={add.error} />
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className="insights-primary">{add.isPending ? 'Guardando…' : 'Guardar cliente'}</button>
+          <button type="button" className="insights-secondary" onClick={onCancel}>Cancelar</button>
+        </div>
       </div>
     </fieldset>
   </form>;
@@ -164,6 +152,9 @@ function CompanyDetail({ clientId, canFinance, canAdmin, canCreate, canBill }: {
     <div className={agreementCard}>
       <h2 className="break-words text-lg font-bold text-brand-primaryInk">{agreement.nombre}</h2>
       {agreement.rut && <p className="text-sm text-brand-muted">{agreement.rut}</p>}
+      {agreement.email && <p className="break-words text-sm text-brand-muted">{agreement.email}</p>}
+      {agreement.telefono && <p className="text-sm text-brand-muted">{agreement.telefono}</p>}
+      {agreement.direccion && <p className="break-words text-sm text-brand-muted">{agreement.direccion}</p>}
       <AgreementStatus state={agreement.estado} />
     </div>
     <AgreementError error={query.error} onRetry={() => { void query.refetch(); }} />
@@ -186,9 +177,9 @@ export default function RentalAgreementsPanel() {
 
   return <section aria-labelledby="rental-agreements-title" className="insights-page grid min-w-0 content-start gap-4">
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <h1 id="rental-agreements-title" className="text-2xl font-bold text-brand-primaryInk sm:text-3xl">Convenios de Rent a Car</h1>
+      <h1 id="rental-agreements-title" className="text-2xl font-bold text-brand-primaryInk sm:text-3xl">Clientes de convenio</h1>
       {canCreate && !adding && <button type="button" className="insights-primary" onClick={() => setAdding(true)}>
-        <Plus aria-hidden="true" /> Agregar empresa
+        <Plus aria-hidden="true" /> Nuevo cliente
       </button>}
     </header>
     {adding && <AddCompany onCancel={() => setAdding(false)} onAdded={(id) => { setAdding(false); setSelectedId(id); }} />}

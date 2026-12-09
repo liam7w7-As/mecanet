@@ -15,6 +15,7 @@ import { Client } from '../models/Client.js';
 import { FleetVehicle } from '../models/FleetVehicle.js';
 import { RentalBooking } from '../models/Rental.js';
 import { RentalContract, RentalDocument } from '../models/RentalContract.js';
+import { RentalAgreementClient } from '../models/RentalAgreement.js';
 import { RentalContractEvent } from '../models/RentalContractFinance.js';
 import { ApiError } from '../utils/ApiError.js';
 
@@ -56,10 +57,11 @@ const signatureInfo = async (contract: RentalContract | null, privateDocuments: 
 
 export const initialRentalContractFields = async (booking: RentalBooking, transaction?: Transaction): Promise<RentalContractFields> => {
   const { nombre, rut, email, telefono, notas } = booking.detalle;
-  const client = booking.clientId ? await Client.findByPk(booking.clientId, { attributes: ['direccion'], transaction }) : null;
+  const client = booking.agreementClientId ? await RentalAgreementClient.findByPk(booking.agreementClientId, { attributes: ['direccion'], transaction })
+    : booking.clientId ? await Client.findByPk(booking.clientId, { attributes: ['direccion'], transaction }) : null;
   return {
     nombre, rut, email, telefono, domicilio: client?.direccion?.slice(0, 220) ?? '',
-    conductor: { nombre, licencia: '', clase: '', vencimiento: '' }, conductoresAdicionales: [],
+    conductor: { nombre: booking.agreementClientId ? '' : nombre, licencia: '', clase: '', vencimiento: '' }, conductoresAdicionales: [],
     kilometrajeSalida: null, combustibleSalida: '', montoGarantia: null, ultimosCuatro: '',
     titularTarjeta: '', marcaTarjeta: '', bancoTarjeta: '', autorizacion: '', notas, condiciones: '',
   };
@@ -85,8 +87,8 @@ export const getRentalContract = async (id: number, privateDocuments: boolean): 
     maxFileSizeMb: env.MAX_FLEET_DOCUMENT_SIZE_MB,
     estado: getRentalContractState(booking, contract), tipo: contract?.tipo ?? 'normal',
     ...(contract?.tipo === 'convenio' ? {
-      convenioAprobado: Boolean(booking.clientId &&
-        (await (await import('./rental-agreement.service.js')).getRentalAgreementState(booking.clientId)) === 'aprobado'),
+      convenioAprobado: Boolean(booking.agreementClientId &&
+        (await (await import('./rental-agreement.service.js')).getRentalAgreementState(booking.agreementClientId)) === 'aprobado'),
     } : {}),
     garantia: {
       estado: contract?.garantiaEstado ?? 'pendiente', retenidaAt: contract?.garantiaRetenidaAt?.toISOString() ?? null,
@@ -186,12 +188,16 @@ export const saveRentalContract = async (id: number, rawInput: RentalContractWri
     const current = await lockContract(id, input.revision, transaction);
     await assertRentalContractMutable(booking, transaction);
     assertRetainedGuaranteeUnchanged(current, input.campos);
+    const tipo = input.tipo ?? current?.tipo ?? 'normal';
+    if (Boolean(booking.agreementClientId) !== (tipo === 'convenio') || (tipo === 'convenio' && input.arriendo?.clientId)) {
+      throw ApiError.conflict('El tipo de contrato debe corresponder al registro de cliente con el que se creó.', 'RENTAL_AGREEMENT_APPROVAL_REQUIRED');
+    }
     let detail = input.arriendo ? await updateDraftBooking(booking, input.arriendo, transaction) : booking.detalle;
     if (input.precios) {
       detail = applyRentalContractPrices(detail, input.precios);
       await booking.update({ detalle: detail }, { transaction });
     }
-    const data = { campos: input.campos, tipo: input.tipo ?? current?.tipo ?? 'normal', estado: 'borrador' as const,
+    const data = { campos: input.campos, tipo, estado: 'borrador' as const,
       updatedBy: actor, revision: input.revision + 1 };
     const saved = current ? await current.update(data, { transaction }) :
       await RentalContract.create({ ...data, reservationId: id }, { transaction });
@@ -269,15 +275,14 @@ export const signRentalContract = async (id: number, rawInput: RentalSignatureIn
       if (!vehicle || vehicle.estadoOperativo !== 'disponible') throw ApiError.conflict('El vehículo no está habilitado en Flota.');
       await assertAvailability(vehicle.id, booking.retiroAt, booking.devolucionAt, signedAt, transaction, id);
       if (contract.tipo === 'convenio') {
-        if (!booking.clientId) throw ApiError.conflict('Selecciona una empresa aprobada para firmar por convenio.', 'RENTAL_AGREEMENT_APPROVAL_REQUIRED');
+        if (!booking.agreementClientId) throw ApiError.conflict('Selecciona una empresa aprobada para firmar por convenio.', 'RENTAL_AGREEMENT_APPROVAL_REQUIRED');
         if (booking.depositoConfirmadoAt || (booking.depositoInformadoAt && !booking.depositoRechazado)) {
           throw ApiError.conflict('El contrato tiene un depósito de reserva. Usa un contrato normal o crea un borrador de convenio aparte.');
         }
         const { assertApprovedRentalAgreement } = await import('./rental-agreement.service.js');
-        await assertApprovedRentalAgreement(booking.clientId, transaction);
-        const client = await Client.findByPk(booking.clientId, { transaction });
+        const { client } = await assertApprovedRentalAgreement(booking.agreementClientId, transaction);
         const normalizeRut = (value: string | null) => (value ?? '').replace(/[^0-9K]/gi, '').toUpperCase();
-        if (client?.tipo !== 'empresa' || !normalizeRut(client.rut)
+        if (!normalizeRut(client.rut)
           || normalizeRut(client.rut) !== normalizeRut(contract.campos.rut)
           || client.nombre.trim().toLocaleLowerCase('es') !== contract.campos.nombre.trim().toLocaleLowerCase('es')) {
           throw ApiError.conflict('El nombre y RUT del arrendatario deben coincidir con la empresa aprobada.');

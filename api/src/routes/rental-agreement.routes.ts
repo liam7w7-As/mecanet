@@ -1,3 +1,4 @@
+import { rutSchema } from '@unithor/shared';
 import { Router } from 'express';
 import multer, { MulterError } from 'multer';
 import { z } from 'zod';
@@ -27,7 +28,13 @@ const pathId = z.string().regex(/^\d+$/).transform(Number).pipe(clientId);
 const params = z.object({ clientId: pathId });
 const documentParams = params.extend({ documentId: pathId });
 const search = z.object({ q: z.string().trim().max(180).default('') });
-const registration = z.object({ clientId }).strict();
+const registration = z.object({
+  nombre: z.string().trim().min(1).max(180),
+  rut: rutSchema.pipe(z.string({ invalid_type_error: 'Ingresa el RUT de la empresa.', required_error: 'Ingresa el RUT de la empresa.' })),
+  email: z.string().trim().email().max(180),
+  telefono: z.string().trim().max(30).optional(),
+  direccion: z.string().trim().max(220).optional(),
+}).strict();
 const decision = z.object({
   etapa: z.enum(['finanzas', 'admin']),
   decision: z.enum(['aprobar', 'rechazar']),
@@ -56,6 +63,12 @@ const privateResponse: RequestHandler = (_req, res, next) => {
 };
 
 export const rentalAgreementRouter = Router();
+rentalAgreementRouter.get('/agreements/clients',
+  privateResponse, authenticate, authorize('rent_a_car', 'read'), validate({ query: search }),
+  async (_req, res) => {
+    res.json(await findRentalAgreementClients(res.locals.validatedQuery.q));
+  },
+);
 rentalAgreementRouter.get('/agreements/:clientId/eligibility',
   privateResponse, authenticate, authorize('rent_a_car', 'read'), validate({ params }),
   async (req, res) => {
@@ -73,14 +86,8 @@ oversight.get('/', ...oversightAccess, validate({ query: search }), async (_req,
   res.json(await listRentalAgreements(res.locals.validatedQuery.q));
 });
 
-oversight.get('/clients', ...oversightAccess, validate({ query: search }), async (_req, res) => {
-  res.json(await findRentalAgreementClients(res.locals.validatedQuery.q));
-});
-
 oversight.post('/', ...oversightAccess, reviewRole, authorize('finanzas', 'create'), validate({ body: registration }), async (req, res) => {
-  const body = req.body as z.infer<typeof registration>;
-  const { item, created } = await registerRentalAgreement(body.clientId, req.user!.id);
-  res.status(created ? 201 : 200).json(item);
+  res.status(201).json(await registerRentalAgreement(req.body as z.infer<typeof registration>, req.user!.id));
 });
 
 oversight.get('/:clientId', ...oversightAccess, validate({ params }), async (req, res) => {

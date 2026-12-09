@@ -9,7 +9,7 @@ export const agreementField = 'grid min-w-0 content-start gap-1 text-sm font-sem
 export const agreementFile = 'w-full min-w-0 rounded-xl border border-brand-line bg-white p-2 text-sm font-normal';
 export const agreementFileTypes = 'application/pdf,image/jpeg,image/png,image/webp';
 
-export const useAgreementWrite = (write: () => Promise<void>) => {
+export const useAgreementWrite = <T,>(write: () => Promise<T>) => {
   const cache = useQueryClient();
   return useMutation({
     mutationFn: write,

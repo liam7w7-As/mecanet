@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
-import { Op } from 'sequelize';
+import { normalizeRut } from '@unithor/shared';
+import { Op, UniqueConstraintError } from 'sequelize';
 
 import { readStoredFile, removeStoredFile, storeFile } from './file-storage.service.js';
 import { sequelize } from '../config/database.js';
-import { Client } from '../models/Client.js';
-import { RentalAgreement, RentalAgreementDecision, RentalAgreementDocument } from '../models/RentalAgreement.js';
+import { RentalAgreement, RentalAgreementClient, RentalAgreementDecision, RentalAgreementDocument } from '../models/RentalAgreement.js';
 import { ApiError } from '../utils/ApiError.js';
 
 import type { RentalAgreementStage, RentalAgreementState } from '../models/RentalAgreement.js';
@@ -31,21 +31,20 @@ export const MAX_RENTAL_AGREEMENT_DOCUMENT_BYTES = 10 * 1024 * 1024;
 const companyFilter = (search: string) => {
   const q = search.replace(/[%_\\]/g, '').trim();
   return {
-    tipo: 'empresa' as const,
-    ...(q && { [Op.or]: [{ nombre: { [Op.like]: `%${q}%` } }, { rut: { [Op.like]: `%${q}%` } }] }),
+    ...(q && { [Op.or]: [{ nombre: { [Op.like]: `%${q}%` } }, { rut: { [Op.like]: `%${normalizeRut(q) || q}%` } }] }),
   };
 };
 
 const companyJoin = (search = '') => ({
   association: 'client',
   required: true,
-  attributes: ['id', 'nombre', 'rut'],
+  attributes: ['id', 'nombre', 'rut', 'email', 'telefono', 'direccion'],
   where: companyFilter(search),
 });
 
-const companyItem = ({ id, nombre, rut }: Client) => ({ clientId: id, nombre, rut });
-const summary = (agreement: RentalAgreement, client: Client) => ({
-  ...companyItem(client),
+const companyItem = ({ id, nombre, rut, email, telefono, direccion }: RentalAgreementClient) => ({ clientId: id, nombre, rut, email, telefono, direccion });
+const summary = (agreement: RentalAgreement, client: RentalAgreementClient) => ({
+  clientId: client.id, nombre: client.nombre, rut: client.rut,
   estado: agreement.estado,
 });
 
@@ -53,7 +52,7 @@ const documentItem = ({ id, clientId, nombre }: RentalAgreementDocument) => ({
   id, nombre, url: `/api/rent-a-car/agreements/${clientId}/documents/${id}`,
 });
 
-async function detail(agreement: RentalAgreement, client: Client, transaction: Transaction) {
+async function detail(agreement: RentalAgreement, client: RentalAgreementClient, transaction: Transaction) {
   const decisions = await RentalAgreementDecision.findAll({
     where: { clientId: agreement.clientId }, order: [['id', 'ASC']], transaction,
   });
@@ -62,6 +61,7 @@ async function detail(agreement: RentalAgreement, client: Client, transaction: T
   });
   return {
     ...summary(agreement, client),
+    ...companyItem(client),
     decisiones: decisions.map(({ etapa, decision, motivo, createdAt, actorId }) => ({
       etapa, decision, motivo, createdAt, actorId,
     })),
@@ -76,8 +76,7 @@ const approvalRequired = () => ApiError.conflict(
 );
 
 async function lockCompany(clientId: number, transaction: Transaction) {
-  const client = await Client.findByPk(clientId, { transaction, lock: transaction.LOCK.UPDATE });
-  return client?.tipo === 'empresa' ? client : null;
+  return RentalAgreementClient.findByPk(clientId, { transaction, lock: transaction.LOCK.UPDATE });
 }
 
 // Serialize decisions and approval checks against the company and then the agreement.
@@ -109,51 +108,61 @@ function approvalFor(agreement: RentalAgreement | null): RentalAgreementApproval
 
 export async function assertApprovedRentalAgreement(
   clientId: number | null, transaction: Transaction,
-): Promise<RentalAgreementApproval> {
-  if (clientId === null || !await lockCompany(clientId, transaction)) throw approvalRequired();
+): Promise<RentalAgreementApproval & { client: RentalAgreementClient }> {
+  const client = clientId === null ? null : await lockCompany(clientId, transaction);
+  if (!client || !client.rut || clientId === null) throw approvalRequired();
   const approval = approvalFor(await lockAgreement(clientId, transaction));
   if (!approval) throw approvalRequired();
-  return approval;
+  return { ...approval, client };
 }
 
 export async function getRentalAgreementState(clientId: number | null): Promise<RentalAgreementState | null> {
   if (clientId === null) return null;
   const agreement = await RentalAgreement.findByPk(clientId, {
     attributes: ['clientId', 'estado', 'financeApprovedBy', 'adminApprovedBy', 'approvedAt'],
-    include: [{ ...companyJoin(), attributes: [] }],
+    include: [{ ...companyJoin(), attributes: ['rut'] }],
   });
-  if (agreement?.estado === 'aprobado' && !approvalFor(agreement)) return null;
+  if (agreement?.estado === 'aprobado' && (!approvalFor(agreement) || !agreement.client?.rut)) return null;
   return agreement?.estado ?? null;
 }
 
 export async function listRentalAgreements(search: string) {
   const agreements = await RentalAgreement.findAll({
     include: [companyJoin(search)],
-    order: [[{ model: Client, as: 'client' }, 'nombre', 'ASC'], ['clientId', 'ASC']],
+    order: [[{ model: RentalAgreementClient, as: 'client' }, 'nombre', 'ASC'], ['clientId', 'ASC']],
   });
   return { items: agreements.map((agreement) => summary(agreement, agreement.client!)) };
 }
 
 export async function findRentalAgreementClients(search: string) {
-  const clients = await Client.findAll({
-    where: companyFilter(search),
-    attributes: ['id', 'nombre', 'rut'],
-    order: [['nombre', 'ASC'], ['id', 'ASC']],
+  const agreements = await RentalAgreement.findAll({
+    where: { estado: 'aprobado' },
+    include: [companyJoin(search)],
+    order: [[{ model: RentalAgreementClient, as: 'client' }, 'nombre', 'ASC'], ['clientId', 'ASC']],
     limit: 20,
   });
-  return { items: clients.map(companyItem) };
+  return { items: agreements.filter((agreement) => approvalFor(agreement) && agreement.client?.rut)
+    .map((agreement) => companyItem(agreement.client!)) };
 }
 
-export async function registerRentalAgreement(clientId: number, actorId: number) {
-  return sequelize.transaction(async (transaction) => {
-    const client = await lockCompany(clientId, transaction);
-    if (!client) throw ApiError.unprocessable('Selecciona una empresa existente.');
-    const existing = await lockAgreement(clientId, transaction);
-    const agreement = existing ?? await RentalAgreement.create({
-      clientId, registeredBy: actorId, financeApprovedBy: null, adminApprovedBy: null, approvedAt: null,
-    }, { transaction });
-    return { item: summary(agreement, client), created: !existing };
-  });
+type CompanyInput = { nombre: string; rut: string; email: string; telefono?: string; direccion?: string };
+export async function registerRentalAgreement(input: CompanyInput, actorId: number) {
+  const duplicate = () => ApiError.conflict('Ya existe un cliente de convenio con ese RUT.');
+  try {
+    return await sequelize.transaction(async (transaction) => {
+      if (await RentalAgreementClient.findOne({ where: { rut: input.rut }, attributes: ['id'], transaction })) throw duplicate();
+      const client = await RentalAgreementClient.create({
+        ...input, rutKey: input.rut, telefono: input.telefono || null, direccion: input.direccion || null,
+      }, { transaction });
+      const agreement = await RentalAgreement.create({
+        clientId: client.id, registeredBy: actorId, financeApprovedBy: null, adminApprovedBy: null, approvedAt: null,
+      }, { transaction });
+      return summary(agreement, client);
+    });
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) throw duplicate();
+    throw error;
+  }
 }
 
 export async function getRentalAgreement(clientId: number) {

@@ -359,7 +359,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
         {draftEditable && <div hidden={tab !== 'contrato'}>
           <RentalIdentityScanner reservationId={reserva.id} disabled={saving || uploading !== null || actStage !== null}
-            fields={fields} onBusyChange={identityBusyChange} onDirtyChange={setIdentityDirty}
+            fields={fields} conductorOnly={isAgreement} onBusyChange={identityBusyChange} onDirtyChange={setIdentityDirty}
             onApply={(next, capture) => {
               setFields((current) => ({ ...current, ...next }));
               if (capture) {

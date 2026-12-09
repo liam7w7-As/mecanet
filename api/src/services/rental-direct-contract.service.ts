@@ -14,11 +14,12 @@ import type { CreateDirectRentalContract, RentalContractDetail } from '@unithor/
 /** One transaction and one request identity: contract failure cannot leave an orphan booking/mail. */
 export async function createDirectRentalContract(input: CreateDirectRentalContract, actor: number): Promise<RentalContractDetail> {
   const id = await sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED }, async (transaction) => {
-    const { arriendo } = input;
+    let { arriendo } = input;
     const vehicle = await FleetVehicle.findByPk(arriendo.fleetVehicleId, { transaction, lock: transaction.LOCK.UPDATE });
     const old = await RentalBooking.findOne({ where: { requestId: arriendo.requestId }, transaction, lock: transaction.LOCK.UPDATE });
     if (old) {
-      if (old.createdBy !== actor || old.fleetVehicleId !== arriendo.fleetVehicleId || old.detalle.origen !== 'contrato_directo')
+      if (old.createdBy !== actor || old.fleetVehicleId !== arriendo.fleetVehicleId || old.detalle.origen !== 'contrato_directo'
+        || (old.agreementClientId ?? null) !== (input.agreementClientId ?? null))
         throw ApiError.conflict('Esta solicitud ya se utilizó. Abre el arriendo existente antes de continuar.');
       if (!(await RentalContract.findByPk(old.id, { transaction })))
         throw ApiError.conflict('No se encontró el contrato de esta solicitud. Revisa el registro antes de reintentarlo.');
@@ -26,16 +27,19 @@ export async function createDirectRentalContract(input: CreateDirectRentalContra
     }
     if (!vehicle) throw ApiError.notFound('No se encontró el vehículo de Flota');
     if (input.tipo === 'convenio') {
-      if (!arriendo.clientId) throw ApiError.conflict('Selecciona una empresa aprobada para el convenio.', 'RENTAL_AGREEMENT_APPROVAL_REQUIRED');
+      if (!input.agreementClientId || arriendo.clientId !== null) {
+        throw ApiError.conflict('Selecciona una empresa de Clientes de convenio.', 'RENTAL_AGREEMENT_APPROVAL_REQUIRED');
+      }
       const { assertApprovedRentalAgreement } = await import('./rental-agreement.service.js');
-      await assertApprovedRentalAgreement(arriendo.clientId, transaction);
+      const { client } = await assertApprovedRentalAgreement(input.agreementClientId, transaction);
+      arriendo = { ...arriendo, nombre: client.nombre, rut: client.rut! };
       if (!(input.tarifaMensual ?? input.campos?.tarifaMensual)) {
         throw ApiError.unprocessable('Indica la mensualidad pactada.');
       }
-    }
+    } else if (input.agreementClientId) throw ApiError.unprocessable('La empresa seleccionada pertenece a un convenio.');
     const detalle = { ...await resolveRentalBookingDetails(arriendo, transaction, vehicle), origen: 'contrato_directo' as const };
     const created = input.tipo === 'convenio'
-      ? await createRentalBookingInTransaction(arriendo, actor, transaction, detalle, { enviarCorreo: false })
+      ? await createRentalBookingInTransaction(arriendo, actor, transaction, detalle, { enviarCorreo: false, agreementClientId: input.agreementClientId })
       : await createRentalBookingInTransaction(arriendo, actor, transaction, detalle);
     const booking = await RentalBooking.findByPk(created.id, { transaction });
     if (!booking) throw ApiError.internal('No se pudo preparar el contrato');

@@ -14,6 +14,9 @@ export interface AgreementCompany {
   clientId: number;
   nombre: string;
   rut: string | null;
+  email?: string | null;
+  telefono?: string | null;
+  direccion?: string | null;
 }
 
 export interface AgreementSummary extends AgreementCompany {
@@ -96,9 +99,8 @@ export const useRentalAgreementBilling = (clientId: number) => useQuery({
     (await api.get<{ items: AgreementBillingPeriod[] }>(billingPath(clientId), { signal })).data.items,
 });
 
-export const addRentalAgreement = async (clientId: number) => {
-  await api.post(agreementsPath, { clientId });
-};
+export const addRentalAgreement = async (company: { nombre: string; rut: string; email: string; telefono: string; direccion: string }) =>
+  (await api.post<AgreementSummary>(agreementsPath, company)).data;
 
 export const decideRentalAgreement = async (clientId: number, etapa: AgreementStage, decision: AgreementDecision, motivo: string) => {
   await api.post(`${companyPath(clientId)}/decisions`, { etapa, decision, motivo });

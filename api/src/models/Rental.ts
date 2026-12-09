@@ -52,6 +52,10 @@ export class RentalBooking extends Model<InferAttributes<RentalBooking>, InferCr
   })
   declare clientId: number | null;
 
+  @Column({ type: DataType.INTEGER, allowNull: true,
+    references: { model: 'rental_agreement_clients', key: 'id' }, onDelete: 'RESTRICT' })
+  declare agreementClientId: CreationOptional<number | null>;
+
   @Column({ type: DataType.INTEGER, allowNull: false })
   declare createdBy: number;
 

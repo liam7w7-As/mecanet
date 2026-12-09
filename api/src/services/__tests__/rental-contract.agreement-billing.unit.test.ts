@@ -73,7 +73,7 @@ describe('convenio civil billing periods', () => {
 
 describe('convenio billing registration dates', () => {
   const proof = Buffer.from('%PDF-payment');
-  const booking = { id: 3, clientId: 7, entregadoAt: new Date('2027-01-15T16:00:00Z') };
+  const booking = { id: 3, agreementClientId: 7, entregadoAt: new Date('2027-01-15T16:00:00Z') };
   const contract = { tipo: 'convenio', estado: 'activo', signedAt: new Date('2027-01-15T16:00:00Z'), revision: 1, update: vi.fn() };
   const tx = { LOCK: { UPDATE: 'UPDATE' } };
   const period = {

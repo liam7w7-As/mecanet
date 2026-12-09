@@ -43,6 +43,24 @@ describe('Contrato directo · formulario', () => {
     expect(useToastStore.getState().toasts.map(({ message }) => message)).toEqual(['Contrato creado']);
   });
 
+  it('busca solo clientes de convenio aprobados y envía el vínculo exclusivo', async () => {
+    vi.mocked(api.get).mockImplementation(async (path) => path === '/rent-a-car/agreements/clients'
+      ? response({ items: [{ clientId: 40, nombre: 'Empresa QA', rut: '765216537', email: 'empresa@example.test' }] })
+      : response(record()));
+    mount(<DirectRentalContractForm vehicles={[vehicle]} onClose={vi.fn()} onCreated={vi.fn()} />);
+    fillDirectForm();
+    fireEvent.change(screen.getByLabelText('Tipo de contrato'), { target: { value: 'convenio' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar cliente por nombre o RUT' }), { target: { value: 'Empresa' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Empresa QA/ }));
+    fireEvent.change(screen.getByLabelText('Mensualidad pactada'), { target: { value: '295000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear contrato' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/contracts/direct', {
+      tipo: 'convenio', agreementClientId: 40, tarifaMensual: 295000,
+      arriendo: expect.objectContaining({ clientId: null, nombre: 'Empresa QA', email: 'empresa@example.test' }),
+    }));
+    expect(api.get).not.toHaveBeenCalledWith('/rent-a-car/clients', expect.anything());
+  });
+
   it.each([409, 0])('conserva todos los campos tras error %s y reintenta con el mismo UUID', async (status) => {
     const onClose = vi.fn(); const onCreated = vi.fn();
     vi.mocked(api.post).mockRejectedValueOnce(status ? new AxiosError('Conflicto', '409', undefined, undefined,

@@ -107,6 +107,11 @@ export const APP_ROUTES = {
     path: '/rent-a-car/contracts',
     requiredAnyPermission: [{ modulo: 'rent_a_car', accion: 'read' }],
   },
+  rentACarAgreements: {
+    path: '/rent-a-car/agreements',
+    allowedRoles: ['desarrollador', 'admin', 'finanzas'],
+    requiredAnyPermission: [{ modulo: 'finanzas', accion: 'read' }],
+  },
   rentACarTariffs: {
     path: '/rent-a-car/tariffs',
     requiredAnyPermission: [{ modulo: 'rent_a_car', accion: 'read' }],

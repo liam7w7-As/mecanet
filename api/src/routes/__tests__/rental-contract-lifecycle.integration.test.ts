@@ -8,9 +8,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { sequelize } from '../../config/database.js';
 import { up as ensureLifecycle } from '../../database/migrations/085-rental-contract-lifecycle.js';
 import { app } from '../../main.js';
+import { Client } from '../../models/Client.js';
 import { FleetVehicle } from '../../models/FleetVehicle.js';
 import { RentalBooking, RentalVehicleTariff } from '../../models/Rental.js';
 import { RentalAct, RentalActPhoto } from '../../models/RentalAct.js';
+import { RentalAgreementBillingPayment } from '../../models/RentalAgreementBilling.js';
 import { RentalContract, RentalDocument } from '../../models/RentalContract.js';
 import { RentalContractEvent } from '../../models/RentalContractFinance.js';
 import { Role } from '../../models/Role.js';
@@ -69,7 +71,7 @@ describe('Contratos: borrador, garantía, tres firmas, cobro y cierre', () => {
 
   beforeAll(async () => {
     if (sequelize.getDatabaseName() !== 'unithor_test') throw new Error('Only unithor_test is allowed');
-    for (const actor of ['admin', 'vendedor', 'mecanico']) {
+    for (const actor of ['admin', 'vendedor', 'mecanico', 'finanzas']) {
       const role = await Role.findOne({ where: { nombre: actor } }); if (!role) throw new Error('Missing role');
       const user = await User.create({ nombre: `QA Contratos ${actor}`, email: `qa-lifecycle-${actor}-${randomUUID()}@example.test`,
         roleId: role.id, passwordHash: await hashPassword(password), activo: true });
@@ -87,6 +89,7 @@ describe('Contratos: borrador, garantía, tres firmas, cobro y cierre', () => {
     for (const row of await RentalAct.findAll()) if (row.signatureStorageKey) keys.add(row.signatureStorageKey);
     for (const row of await RentalActPhoto.findAll()) keys.add(row.storageKey);
     for (const row of await RentalDocument.findAll()) keys.add(row.storageKey);
+    for (const row of await RentalAgreementBillingPayment.findAll()) keys.add(row.proofStorageKey);
     for (const key of keys) await removeStoredFile(key, false);
   });
 
@@ -204,5 +207,74 @@ describe('Contratos: borrador, garantía, tres firmas, cobro y cierre', () => {
     expect(await RentalContractEvent.count({ where: { reservationId: confirmed, kind: 'no_presentacion' } })).toBe(1);
     await ensureLifecycle(sequelize.getQueryInterface());
     expect((await read()).reserva.depositoPerdidoAt).toBeTruthy(); id = originalId;
+  });
+
+  it('requires distinct approvals and bills a signed annual convenio in twelve monthly periods', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-15T11:50:00Z'));
+    await login();
+    await login('finanzas');
+    await login('vendedor');
+    const company = await Client.create({ nombre: 'Empresa QA Convenio', tipo: 'empresa', rut: '76.521.653-7',
+      email: 'convenio@example.test', telefono: '', direccion: null, region: null, comuna: null, notas: null });
+    const path = `/agreements/${company.id}`;
+    const draft = { tipo: 'convenio', tarifaMensual: 195000, arriendo: {
+      requestId: randomUUID(), fleetVehicleId: vehicleId, clientId: company.id,
+      nombre: company.nombre, rut: company.rut, email: company.email, telefono: '',
+      retiroAt: '2027-01-15T12:00:00Z', devolucionAt: '2028-01-15T12:00:00Z',
+      lugarRetiro: 'Central', lugarDevolucion: 'Central', precioDiario: 45000, cargos: [], notas: '',
+    } };
+    expect((await call('post', '/agreements', { clientId: company.id }, 'finanzas')).status).toBe(201);
+    const decision = (etapa: string, actor: string) => call('post', `${path}/decisions`, { etapa, decision: 'aprobar', motivo: 'Antecedentes revisados' }, actor);
+    expect((await decision('admin', 'admin')).status).toBe(409);
+    expect((await decision('finanzas', 'admin')).status).toBe(403);
+    expect((await decision('finanzas', 'finanzas')).status).toBe(200);
+    expect((await call('post', '/contracts/direct', draft)).status).toBe(409);
+    expect((await decision('admin', 'admin')).status).toBe(200);
+    expect((await call('get', `${path}/eligibility`)).body).toEqual({ aprobado: true });
+    expect((await call('get', `${path}/eligibility`, undefined, 'vendedor')).status).toBe(403);
+    expect((await call('get', path, undefined, 'vendedor')).status).toBe(403);
+    const created = await call('post', '/contracts/direct', draft);
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    id = created.body.reserva.id;
+    let current = await read();
+    const campos = { ...current.campos, montoGarantia: 300000, titularTarjeta: 'Representante',
+      marcaTarjeta: 'Visa', ultimosCuatro: '4242', autorizacion: 'TERMINAL-QA' };
+    expect((await call('put', contractPath(), { revision: current.revision, campos })).status).toBe(200);
+    current = await read();
+    expect((await call('post', `${contractPath()}/sign`, { revision: current.revision, nombre: 'Representante', firma: signature })).status).toBe(409);
+    expect((await call('post', `${contractPath()}/guarantee/retain`, { revision: current.revision })).status).toBe(200);
+    current = await read();
+    const signed = await call('post', `${contractPath()}/sign`, { revision: current.revision, nombre: 'Representante', firma: signature });
+    expect(signed.status, JSON.stringify(signed.body)).toBe(200);
+    expect(await read()).toMatchObject({ estado: 'activo', balance: { total: 2340000, pagado: 0, depositoAplicado: 0 } });
+    const billingPath = `${path}/billing`;
+    const schedule = (await call('get', billingPath, undefined, 'finanzas')).body.items;
+    expect(schedule).toHaveLength(12);
+    expect(schedule[0]).toMatchObject({ desde: '2027-01-15', hasta: '2027-02-15', facturarAt: '2027-02-15', monto: 195000 });
+    expect(schedule[11]).toMatchObject({ desde: '2027-12-15', hasta: '2028-01-15', facturarAt: '2028-01-15' });
+
+    vi.setSystemTime(new Date('2027-01-15T12:01:00Z'));
+    await saveAct('entrega');
+    const delivery = await signAct('entrega');
+    expect((await call('post', `${actPath('entrega')}/confirm`, { revision: delivery.revision })).status).toBe(200);
+    const first = `${billingPath}/${schedule[0].id}`;
+    const invoice = () => call('post', `${first}/invoice`, undefined, 'finanzas').field('folio', 'F-100').field('fecha', '2027-02-15');
+    expect((await invoice()).status).toBe(409);
+    vi.setSystemTime(new Date('2027-02-15T12:01:00Z'));
+    await login();
+    await login('finanzas');
+    expect((await invoice()).status).toBe(200);
+    const payment = (requestId: string, monto: number) => call('post', `${first}/payments`, undefined, 'finanzas')
+      .field('requestId', requestId).field('fecha', '2027-02-15').field('metodo', 'transferencia').field('monto', String(monto))
+      .field('referencia', 'ABONO QA').attach('file', Buffer.from(signature.split(',')[1]!, 'base64'), 'comprobante.png');
+    const paymentId = randomUUID();
+    expect((await payment(paymentId, 50000)).status).toBe(200);
+    expect((await payment(paymentId, 50000)).status).toBe(200);
+    const paid = await payment(randomUUID(), 145000);
+    expect(paid.status).toBe(200);
+    expect(paid.body).toMatchObject({ saldo: 0, estado: 'pagado' });
+    expect(paid.body.pagos).toHaveLength(2);
+    expect(await read()).toMatchObject({ balance: { pagado: 195000, saldo: 2145000 } });
   });
 });

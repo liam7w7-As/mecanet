@@ -43,6 +43,7 @@ export default function ContractSettlementPanel({ detail, canEdit, admin, disabl
   const dirty = Boolean(payment.monto || payment.referencia || payment.notas || payment.metodo !== 'efectivo' || charge.nombre || charge.monto || extension.devolucion || extension.motivo || release || waiver);
   useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   const { reserva, balance } = detail;
+  const agreement = detail.tipo === 'convenio';
   const signed = detail.estado === 'activo' || detail.estado === 'devuelto_por_cobrar';
   const editable = canEdit && signed;
   const returned = Boolean(reserva.devueltoAt);
@@ -55,7 +56,7 @@ export default function ContractSettlementPanel({ detail, canEdit, admin, disabl
   return <section aria-label="Liquidación del contrato" className="grid min-w-0 gap-4 border-t border-brand-line pt-4">
     <h3 className="font-bold text-brand-primaryInk">Liquidación</h3>
     <dl className="grid grid-cols-2 gap-3 rounded-xl bg-brand-pale p-4 text-sm text-brand-primaryInk sm:grid-cols-4">
-      {([['Total', balance?.total ?? reserva.detalle.total], ['Depósito aplicado', balance?.depositoAplicado ?? 0],
+      {([['Total', balance?.total ?? reserva.detalle.total], ...(agreement ? [] : [['Depósito aplicado', balance?.depositoAplicado ?? 0] as const]),
         ['Pagado', balance?.pagado ?? 0], ['Saldo', balance?.saldo ?? reserva.detalle.total]] as const).map(([label, value]) => <div key={label}>
         <dt className="text-xs">{label}</dt><dd className="font-bold">{formatClp(value)}</dd>
       </div>)}
@@ -73,8 +74,9 @@ export default function ContractSettlementPanel({ detail, canEdit, admin, disabl
       </li>)}
     </ul>}
     {editable && <fieldset disabled={disabled} className="grid min-w-0 gap-4">
+      {agreement && <p className="text-sm text-brand-muted">Registra las mensualidades y sus comprobantes en Convenios.</p>}
       {returned && <div className="grid gap-3 rounded-xl border border-brand-line p-3">
-        <h4 className="font-semibold text-brand-primaryInk">Registrar pago</h4>
+        <h4 className="font-semibold text-brand-primaryInk">{agreement ? 'Pagar cargos de cierre' : 'Registrar pago'}</h4>
         <div className="grid gap-2 sm:grid-cols-2">
           <label className={field} htmlFor="contract-payment-amount">Monto del pago<CurrencyInput id="contract-payment-amount" className={rentalInput}
             value={payment.monto} onChange={(monto) => setPayment({ ...payment, monto })} /></label>
@@ -109,7 +111,7 @@ export default function ContractSettlementPanel({ detail, canEdit, admin, disabl
           }
         }}>Agregar cargo</button>
       </div>
-      {!returned && <div className="grid gap-3 rounded-xl border border-brand-line p-3">
+      {!returned && !agreement && <div className="grid gap-3 rounded-xl border border-brand-line p-3">
         <h4 className="font-semibold text-brand-primaryInk">Extender arriendo</h4>
         <div className="grid gap-2 sm:grid-cols-2">
           <label className={field}>Nueva devolución<input type="datetime-local" className={rentalInput} value={extension.devolucion}

@@ -105,6 +105,7 @@ export declare const rentalContractFieldsSchema: z.ZodObject<{
     kilometrajeSalida: z.ZodNullable<z.ZodNumber>;
     combustibleSalida: z.ZodString;
     montoGarantia: z.ZodNullable<z.ZodNumber>;
+    tarifaMensual: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
     ultimosCuatro: z.ZodString;
     titularTarjeta: z.ZodOptional<z.ZodString>;
     marcaTarjeta: z.ZodOptional<z.ZodString>;
@@ -137,6 +138,7 @@ export declare const rentalContractFieldsSchema: z.ZodObject<{
     ultimosCuatro: string;
     autorizacion: string;
     condiciones: string;
+    tarifaMensual?: number | null | undefined;
     titularTarjeta?: string | undefined;
     marcaTarjeta?: string | undefined;
     bancoTarjeta?: string | undefined;
@@ -165,6 +167,7 @@ export declare const rentalContractFieldsSchema: z.ZodObject<{
     ultimosCuatro: string;
     autorizacion: string;
     condiciones: string;
+    tarifaMensual?: number | null | undefined;
     titularTarjeta?: string | undefined;
     marcaTarjeta?: string | undefined;
     bancoTarjeta?: string | undefined;
@@ -213,6 +216,7 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         kilometrajeSalida: z.ZodNullable<z.ZodNumber>;
         combustibleSalida: z.ZodString;
         montoGarantia: z.ZodNullable<z.ZodNumber>;
+        tarifaMensual: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
         ultimosCuatro: z.ZodString;
         titularTarjeta: z.ZodOptional<z.ZodString>;
         marcaTarjeta: z.ZodOptional<z.ZodString>;
@@ -245,6 +249,7 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
@@ -273,6 +278,7 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
@@ -476,6 +482,7 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
@@ -541,6 +548,7 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
@@ -756,6 +764,7 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         kilometrajeSalida: z.ZodNullable<z.ZodNumber>;
         combustibleSalida: z.ZodString;
         montoGarantia: z.ZodNullable<z.ZodNumber>;
+        tarifaMensual: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
         ultimosCuatro: z.ZodString;
         titularTarjeta: z.ZodOptional<z.ZodString>;
         marcaTarjeta: z.ZodOptional<z.ZodString>;
@@ -788,6 +797,7 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
@@ -816,11 +826,13 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
     }>>;
     tipo: z.ZodOptional<z.ZodEnum<["normal", "convenio"]>>;
+    tarifaMensual: z.ZodOptional<z.ZodNumber>;
 }, "strict", z.ZodTypeAny, {
     arriendo: {
         nombre: string;
@@ -848,6 +860,7 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         lugarDevolucionId?: string | null | undefined;
     };
     tipo?: "normal" | "convenio" | undefined;
+    tarifaMensual?: number | undefined;
     campos?: {
         nombre: string;
         email: string;
@@ -873,6 +886,7 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
@@ -904,6 +918,7 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         lugarDevolucionId?: string | null | undefined;
     };
     tipo?: "normal" | "convenio" | undefined;
+    tarifaMensual?: number | undefined;
     campos?: {
         nombre: string;
         email: string;
@@ -929,6 +944,7 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
@@ -957,6 +973,7 @@ export interface RentalContractDetail {
     maxFileSizeMb: number;
     estado?: RentalContractState;
     tipo?: 'normal' | 'convenio';
+    convenioAprobado?: boolean;
     garantia?: {
         estado: 'pendiente' | 'retenida' | 'liberada';
         retenidaAt: string | null;

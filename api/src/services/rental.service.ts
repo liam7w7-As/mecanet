@@ -58,6 +58,7 @@ export const rentalState = (booking: RentalBooking, now = new Date()): RentalSta
   if (booking.canceladoAt) return 'cancelado';
   if (booking.devueltoAt) return 'devuelto';
   if (booking.entregadoAt) return 'activo';
+  if (booking.detalle?.tarifaMensual) return 'activo';
   if (!booking.depositoConfirmadoAt) return 'pendiente';
   return isNoShow(booking, now) ? 'vencido' : 'activo';
 };
@@ -93,7 +94,9 @@ const activeWhere = (now: Date): WhereOptions<RentalBooking> => ({
 
 const listWhere = (state: RentalState | undefined, now: Date): WhereOptions<RentalBooking> => {
   switch (state) {
-    case 'pendiente': return { canceladoAt: null, depositoConfirmadoAt: null, entregadoAt: null, devueltoAt: null };
+    case 'pendiente': return { canceladoAt: null, depositoConfirmadoAt: null, entregadoAt: null, devueltoAt: null,
+      id: { [Op.notIn]: sequelize.literal("(SELECT reservation_id FROM rental_contracts WHERE tipo = 'convenio' AND estado = 'activo' AND signed_at IS NOT NULL)") },
+    };
     case 'activo': return activeWhere(now);
     case 'cancelado': return { canceladoAt: { [Op.ne]: null } };
     case 'vencido': return { ...confirmed, entregadoAt: null, retiroAt: { [Op.lte]: noShowCutoff(now) } };
@@ -425,6 +428,7 @@ export const createRentalBooking = (input: CreateRentalReservation, actor: numbe
 /** Shared only by trusted booking/quotation services; never accepts frozen prices from HTTP input. */
 export const createRentalBookingInTransaction = async (
   input: CreateRentalReservation, actor: number, transaction: Transaction, frozenDetail?: RentalBookingDetails,
+  options: { enviarCorreo?: boolean } = {},
 ): Promise<RentalReservation> => {
     const vehicle = await FleetVehicle.findByPk(input.fleetVehicleId, {
       transaction, lock: transaction.LOCK.UPDATE,
@@ -453,7 +457,7 @@ export const createRentalBookingInTransaction = async (
       requestId: input.requestId, fleetVehicleId: vehicle.id, clientId: input.clientId,
       createdBy: actor, patente: vehicle.patente, nombre: detalle.nombre, retiroAt, devolucionAt, detalle,
     }, { transaction });
-    await enqueueCustomerEmail({
+    if (options.enviarCorreo !== false) await enqueueCustomerEmail({
       kind: 'rental_reservation', entityId: booking.id, userId: actor,
       dedupeKey: `created:rental_reservation:${booking.id}`,
       target: { recipient: detalle.email, name: detalle.nombre, code: rentalCode(booking) },
@@ -555,6 +559,9 @@ const changeBooking = async (
 
 export const reportRentalDeposit = (id: number, deposito: RentalDeposit) =>
   changeBooking(id, async (booking, _vehicle, transaction) => {
+    if ((await RentalContract.findByPk(id, { transaction }))?.tipo === 'convenio') {
+      throw ApiError.conflict('El contrato de convenio usa garantía y facturación mensual.');
+    }
     if (rentalState(booking) !== 'pendiente') throw ApiError.conflict('La reserva ya no admite depósitos');
     if (booking.depositoInformadoAt && !booking.depositoRechazado) {
       throw ApiError.conflict('Finanzas ya tiene un depósito para revisar');
@@ -566,6 +573,9 @@ export const reportRentalDeposit = (id: number, deposito: RentalDeposit) =>
 
 export const reviewRentalDeposit = (id: number, input: RentalDepositDecision, actor: number) =>
   changeBooking(id, async (booking, vehicle, transaction) => {
+    if ((await RentalContract.findByPk(id, { transaction }))?.tipo === 'convenio') {
+      throw ApiError.conflict('El contrato de convenio usa garantía y facturación mensual.');
+    }
     const now = new Date();
     if (rentalState(booking, now) !== 'pendiente' || !booking.depositoInformadoAt || booking.depositoRechazado) {
       throw ApiError.conflict('La reserva ya no tiene un depósito pendiente de revisión');

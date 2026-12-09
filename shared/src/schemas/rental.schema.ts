@@ -175,6 +175,7 @@ export type RentalBookingDetails = Pick<CreateRentalReservation,
   total: number;
   tamano?: typeof RENTAL_VEHICLE_SIZES[number] | null;
   origen?: 'reserva' | 'contrato_directo';
+  tarifaMensual?: number;
 };
 
 export interface RentalReservation {

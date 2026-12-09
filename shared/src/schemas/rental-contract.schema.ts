@@ -41,6 +41,7 @@ export const rentalContractFieldsSchema = z.object({
   kilometrajeSalida: z.number().int().min(0).max(9_999_999).nullable(),
   combustibleSalida: text(24),
   montoGarantia: z.number().int().min(0).max(999_999_999).nullable(),
+  tarifaMensual: money.min(1).nullable().optional(),
   ultimosCuatro: z.string().regex(/^(?:[0-9]{4})?$/, 'Ingresa solo los últimos cuatro dígitos'),
   titularTarjeta: text(180).optional(), marcaTarjeta: text(40).optional(), bancoTarjeta: text(100).optional(),
   autorizacion: z.string().trim().max(40)
@@ -60,6 +61,7 @@ export const rentalContractWriteSchema = z.object({
 export const createDirectRentalContractSchema = z.object({
   arriendo: createRentalReservationSchema, campos: rentalContractFieldsSchema.optional(),
   tipo: z.enum(['normal', 'convenio']).optional(),
+  tarifaMensual: money.min(1).optional(),
 }).strict();
 export type CreateDirectRentalContract = z.infer<typeof createDirectRentalContractSchema>;
 
@@ -103,6 +105,7 @@ export interface RentalContractDetail {
   maxFileSizeMb: number;
   estado?: RentalContractState;
   tipo?: 'normal' | 'convenio';
+  convenioAprobado?: boolean;
   garantia?: { estado: 'pendiente' | 'retenida' | 'liberada'; retenidaAt: string | null; liberadaAt: string | null; monto: number; referenciaLiberacion?: string | null };
   firma?: RentalSignatureInfo | null;
   signedSnapshot?: RentalContractSignedSnapshot | null;

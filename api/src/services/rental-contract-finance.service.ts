@@ -30,23 +30,37 @@ const assertBalance = (amount: number): number => {
 
 /** Retained card guarantees never pay the rental and never become rental revenue. */
 export async function getRentalContractBalance(
-  booking: RentalBooking, _contract: RentalContract | null, transaction?: Transaction,
+  booking: RentalBooking, contract: RentalContract | null, transaction?: Transaction,
 ): Promise<RentalContractBalance> {
+  return (await readRentalContractBalance(booking, contract, transaction)).balance;
+}
+
+async function readRentalContractBalance(booking: RentalBooking, contract: RentalContract | null, transaction?: Transaction) {
   const payments = await RentalContractPaymentEntry.findAll({ where: { reservationId: booking.id }, order: [['id', 'ASC']], transaction });
   const charges = await RentalContractChargeEntry.findAll({ where: { reservationId: booking.id }, order: [['id', 'ASC']], transaction });
-  const depositoAplicado = booking.depositoConfirmadoAt ? booking.deposito?.monto ?? 0 : 0;
+  const monthly = contract?.tipo === 'convenio' && contract.signedAt
+    ? await (await import('./rental-agreement-billing.service.js')).getAgreementBillingTotals(booking.id, transaction)
+    : null;
+  const depositoAplicado = !monthly && booking.depositoConfirmadoAt ? booking.deposito?.monto ?? 0 : 0;
   const noShow = Boolean(booking.noShowAt || booking.depositoPerdidoAt || (!booking.canceladoAt && !booking.entregadoAt
     && booking.depositoConfirmadoAt && Date.now() >= booking.retiroAt.getTime() + RENTAL_NO_SHOW_MS));
   const cancelledBeforeDelivery = Boolean(booking.canceladoAt && !booking.entregadoAt);
   const recargo = booking.cierreDevolucion?.recargo ?? 0;
   const exonerado = booking.cierreDevolucion?.exoneracion?.monto ?? 0;
   const total = assertBalance(noShow ? depositoAplicado : cancelledBeforeDelivery ? 0 : booking.detalle.total + recargo - exonerado + charges.reduce((sum, entry) => sum + entry.monto, 0));
-  const pagado = depositoAplicado + payments.reduce((sum, entry) => sum + entry.monto, 0);
-  return {
+  const pagado = depositoAplicado + (monthly?.pagado ?? 0) + payments.reduce((sum, entry) => sum + entry.monto, 0);
+  const balance: RentalContractBalance = {
     total, pagado, saldo: Math.max(0, total - pagado), depositoAplicado, aFavor: Math.max(0, pagado - total),
     pagos: payments.map((entry) => ({ id: entry.id, monto: entry.monto, metodo: entry.metodo, referencia: entry.referencia, createdAt: entry.createdAt.toISOString() })),
     cargos: charges.map((entry) => ({ id: entry.id, nombre: entry.nombre, monto: entry.monto, createdAt: entry.createdAt.toISOString() })),
   };
+  return { balance, monthly };
+}
+
+function assertMonthlyBillingSettled(booking: RentalBooking, monthly: Awaited<ReturnType<typeof readRentalContractBalance>>['monthly']) {
+  if (monthly && (!monthly.periodCount || monthly.total !== booking.detalle.total || monthly.saldo > 0)) {
+    throw ApiError.conflict('Completa el pago de todos los períodos del convenio antes de liquidar el contrato.');
+  }
 }
 
 async function mutateContract<T>(id: number, action: (booking: RentalBooking, contract: RentalContract, transaction: Transaction) => Promise<T>): Promise<T> {
@@ -78,7 +92,8 @@ export async function recordRentalContractPayment(id: number, input: RentalContr
     }
     assertOperational(booking, contract);
     if (!booking.devueltoAt) throw ApiError.conflict('Registra primero la devolución firmada para cobrar el saldo.');
-    const balance = await getRentalContractBalance(booking, contract, transaction);
+    const { balance, monthly } = await readRentalContractBalance(booking, contract, transaction);
+    assertMonthlyBillingSettled(booking, monthly);
     if (input.monto > balance.saldo) throw ApiError.unprocessable('El pago supera el saldo pendiente del contrato.');
     await RentalContractPaymentEntry.create({ ...input, reservationId: id, actorId: actor }, { transaction });
     await contract.update({ revision: contract.revision + 1, updatedBy: actor }, { transaction });
@@ -114,6 +129,7 @@ export async function extendRentalContract(id: number, input: RentalContractExte
       return;
     }
     assertOperational(booking, contract);
+    if (contract.tipo === 'convenio') throw ApiError.conflict('La extensión de un convenio requiere un nuevo calendario de facturación.');
     const until = new Date(input.devolucionAt);
     if (booking.devueltoAt || until <= booking.devolucionAt || until <= new Date())
       throw ApiError.conflict('Selecciona una devolución posterior para extender un arriendo abierto.');
@@ -176,7 +192,9 @@ export async function finalizeRentalContract(id: number, revision: number, actor
     if (!booking.devueltoAt) throw ApiError.conflict('Registra primero la devolución firmada.');
     const { assertRentalActSigned } = await import('./rental-act.service.js');
     await assertRentalActSigned(id, 'devolucion', transaction);
-    if ((await getRentalContractBalance(booking, contract, transaction)).saldo > 0)
+    const { balance, monthly } = await readRentalContractBalance(booking, contract, transaction);
+    assertMonthlyBillingSettled(booking, monthly);
+    if (balance.saldo > 0)
       throw ApiError.conflict('Cobra todo el saldo antes de finalizar el contrato.');
     if (contract.garantiaEstado !== 'liberada') throw ApiError.conflict('Devuelve la garantía antes de finalizar el contrato.');
     await contract.update({ estado: 'finalizado', revision: contract.revision + 1, updatedBy: actor }, { transaction });

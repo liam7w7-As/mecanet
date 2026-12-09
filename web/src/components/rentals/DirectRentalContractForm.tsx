@@ -3,6 +3,7 @@ import {
   toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
+import { useQuery } from '@tanstack/react-query';
 import { CalendarPlus, Search } from 'lucide-react';
 import { useRef, useState } from 'react';
 
@@ -12,6 +13,7 @@ import { useRentalConfiguration } from '../../hooks/useRentalConfiguration';
 import { createDirectRentalContract } from '../../hooks/useRentalContracts';
 import { useRentalClientSearch, useRentalMutation, useRentalVehicles } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
+import { api } from '../../lib/api';
 import { formatClp } from '../../lib/formatters';
 import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
@@ -45,6 +47,16 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   const [extras, setExtras] = useState<RentalExtraSelection[]>([]);
   const [places, setPlaces] = useState({ lugarRetiroId: '', lugarDevolucionId: '' });
   const [contact, setContact] = useState(defaultContact);
+  const [contractType, setContractType] = useState<'normal' | 'convenio'>('normal');
+  const [monthlyPrice, setMonthlyPrice] = useState('');
+  const isAgreement = contractType === 'convenio';
+  const eligibility = useQuery({
+    queryKey: ['rent-a-car', 'agreements', contact.clientId, 'eligibility'],
+    enabled: isAgreement && contact.clientId !== null,
+    queryFn: async ({ signal }) => (await api.get<{ aprobado: boolean }>(
+      `/rent-a-car/agreements/${contact.clientId}/eligibility`, { signal },
+    )).data,
+  });
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [configurationChanged, setConfigurationChanged] = useState(false);
@@ -60,7 +72,8 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   const submitting = useRef(false);
   const mutation = useRentalMutation(async (input: CreateRentalReservation) => {
     const tariffRevision = (vehiclesQuery.data ?? vehicles).find(({ id }) => id === input.fleetVehicleId)?.tariffRevision;
-    return createDirectRentalContract({ tipo: 'normal', arriendo: { ...input, ...(tariffRevision ? { tariffRevision } : {}) } });
+    return createDirectRentalContract({ tipo: contractType, ...(isAgreement ? { tarifaMensual: Number(monthlyPrice) } : {}),
+      arriendo: { ...input, ...(tariffRevision ? { tariffRevision } : {}) } });
   });
   const configurationQuery = useRentalConfiguration();
   const vehiclesQuery = useRentalVehicles(false);
@@ -117,6 +130,9 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
     event.preventDefault();
     if (submitting.current) return;
     setError('');
+    if (isAgreement && (!eligibility.data?.aprobado || Number(monthlyPrice) <= 0)) {
+      setError('Selecciona una empresa de convenio aprobada e indica la mensualidad.'); return;
+    }
     if (configurationChanged || tariffChanged || configurationQuery.isFetching || vehiclesQuery.isFetching || vehiclesQuery.isError) return;
     if (!configurationQuery.data?.revision || configurationQuery.isError) {
       setError(`Carga la configuración antes de guardar ${subject === 'contrato' ? 'el' : 'la'} ${subject}.`); return;
@@ -184,8 +200,10 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
         </div>}
         {configurationQuery.isPending && <p role="status" className="text-sm text-brand-muted">Cargando configuración…</p>}
         {chargeError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{chargeError}</p>}
-        <label className={field}>Tipo de contrato<select className={rentalInput} value="normal" onChange={() => undefined}>
-          <option value="normal">Normal</option><option value="convenio" disabled>Convenio</option>
+        <label className={field}>Tipo de contrato<select className={rentalInput} value={contractType} onChange={(event) => {
+          setContractType(event.target.value === 'convenio' ? 'convenio' : 'normal'); setDirty(true);
+        }}>
+          <option value="normal">Normal</option><option value="convenio">Convenio</option>
         </select></label>
         <section className="grid gap-3">
           <h3 className="font-bold text-brand-primaryInk">Vehículo</h3>
@@ -215,7 +233,11 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
           {!currentVehicles.length && <p role="status" className="text-sm text-brand-muted">Aún no hay vehículos disponibles en Flota.</p>}
         </section>
         <section className="grid gap-3 border-t border-brand-line pt-4">
-          <h3 className="font-bold text-brand-primaryInk">Cliente</h3>
+          <h3 className="font-bold text-brand-primaryInk">{isAgreement ? 'Empresa' : 'Cliente'}</h3>
+          {isAgreement && <p role="status" className="text-sm text-brand-muted">{!contact.clientId ? 'Selecciona la empresa registrada por nombre o RUT.'
+            : eligibility.isError ? 'No se pudo verificar la aprobación. Vuelve a seleccionar la empresa.'
+              : eligibility.isFetching ? 'Verificando aprobación…'
+                : eligibility.data?.aprobado ? 'Convenio aprobado' : 'Requiere aprobación de Finanzas y Administración.'}</p>}
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-brand-muted" aria-hidden="true" />
             <input type="search" aria-label="Buscar cliente por nombre o RUT" placeholder="Buscar cliente por nombre o RUT"
@@ -237,9 +259,9 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
             )}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className={field}>Nombre completo<input required maxLength={180} className={rentalInput}
+            <label className={field}>{isAgreement ? 'Razón social' : 'Nombre completo'}<input required readOnly={isAgreement} maxLength={180} className={rentalInput}
               value={contact.nombre} onChange={(event) => setContact({ ...contact, nombre: event.target.value, clientId: null })} /></label>
-            <label className={field}>RUT / documento<input maxLength={20} className={rentalInput}
+            <label className={field}>RUT / documento<input readOnly={isAgreement} maxLength={20} className={rentalInput}
               value={contact.rut} onChange={(event) => setContact({ ...contact, rut: event.target.value, clientId: null })} /></label>
             <label className={field}>Correo<input type="email" required maxLength={180} className={rentalInput}
               value={contact.email} onChange={(event) => setContact({ ...contact, email: event.target.value })} /></label>
@@ -274,7 +296,14 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
             maxLength={2000} value={trip.notas} onChange={(event) => setTripField('notas', event.target.value)} /></label>
         </section>
         <section className="grid gap-3 rounded-2xl bg-brand-pale p-4">
-          <div className="grid gap-3 sm:grid-cols-2">
+          {isAgreement && <div className="grid gap-1 sm:max-w-xs">
+            <label className={field} htmlFor="rental-monthly-price">Mensualidad pactada
+              <CurrencyInput id="rental-monthly-price" className={rentalInput} value={monthlyPrice}
+                onChange={(value) => { setMonthlyPrice(value.slice(0, 9)); setDirty(true); }} />
+            </label>
+            <p className="text-xs text-brand-muted">Facturación mensual vencida. Incluye los conceptos seleccionados.</p>
+          </div>}
+          {!isAgreement && <div className="grid gap-3 sm:grid-cols-2">
             <label className={field} htmlFor="rental-price">Precio por 24 horas
               <CurrencyInput id="rental-price" className={rentalInput} value={price} disabled={!tariff}
                 onChange={(value) => { setPriceOverride(value.slice(0, 9)); setDirty(true); }} />
@@ -283,8 +312,8 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
               <span className="text-sm">{days} {days === 1 ? 'bloque' : 'bloques'} de 24 h</span>
               <div className="text-right"><span className="block text-xs">Total del contrato</span><strong className="text-xl">{formatClp(total)}</strong></div>
             </div>
-          </div>
-          {tariff && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-primaryInk">
+          </div>}
+          {!isAgreement && tariff && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-primaryInk">
             <span>{priceOverride === null ? 'Precio de tarifa según duración' : 'Precio editado'}</span>
             <button type="button" className="font-semibold underline" onClick={() => { setPriceOverride(null); setDirty(true); }}>Usar precio de tarifa</button>
           </div>}
@@ -308,7 +337,7 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
                   onChange={(event) => {
                     if (legacy) setFees(event.target.checked ? [...fees, legacy] : fees.filter((item) => item !== legacy));
                     else setExtras(event.target.checked ? [...extras, { conceptoId: concept.id, cantidad: 1 }] : extras.filter((item) => item.conceptoId !== concept.id));
-                  }} />{concept.nombre} · {formatClp(amount)}{concept.cobro === 'diario' ? ` · ${days || 1} días` : ''}{automatic ? ' · Incluido por lugar' : ''}
+                  }} />{concept.nombre}{!isAgreement && ` · ${formatClp(amount)}`}{!isAgreement && concept.cobro === 'diario' ? ` · ${days || 1} días` : ''}{automatic ? ' · Incluido por lugar' : ''}
                 </label>
                 {!legacy && selected && <label className="flex items-center gap-2 text-xs">Cantidad de {concept.nombre}<input type="number" min={1} max={99} step={1}
                   className={`${rentalInput} !w-20`} value={quantity} onChange={(event) => setExtras(extras.map((extra) => extra.conceptoId === concept.id

@@ -25,11 +25,23 @@ export async function createDirectRentalContract(input: CreateDirectRentalContra
       return old.id;
     }
     if (!vehicle) throw ApiError.notFound('No se encontró el vehículo de Flota');
+    if (input.tipo === 'convenio') {
+      if (!arriendo.clientId) throw ApiError.conflict('Selecciona una empresa aprobada para el convenio.', 'RENTAL_AGREEMENT_APPROVAL_REQUIRED');
+      const { assertApprovedRentalAgreement } = await import('./rental-agreement.service.js');
+      await assertApprovedRentalAgreement(arriendo.clientId, transaction);
+      if (!(input.tarifaMensual ?? input.campos?.tarifaMensual)) {
+        throw ApiError.unprocessable('Indica la mensualidad pactada.');
+      }
+    }
     const detalle = { ...await resolveRentalBookingDetails(arriendo, transaction, vehicle), origen: 'contrato_directo' as const };
-    const created = await createRentalBookingInTransaction(arriendo, actor, transaction, detalle);
+    const created = input.tipo === 'convenio'
+      ? await createRentalBookingInTransaction(arriendo, actor, transaction, detalle, { enviarCorreo: false })
+      : await createRentalBookingInTransaction(arriendo, actor, transaction, detalle);
     const booking = await RentalBooking.findByPk(created.id, { transaction });
     if (!booking) throw ApiError.internal('No se pudo preparar el contrato');
-    const campos = input.campos ?? await initialRentalContractFields(booking, transaction);
+    const fields = input.campos ?? await initialRentalContractFields(booking, transaction);
+    const campos = input.tipo === 'convenio' && input.tarifaMensual
+      ? { ...fields, tarifaMensual: input.tarifaMensual } : fields;
     await RentalContract.create({ reservationId: booking.id, campos, tipo: input.tipo ?? 'normal', estado: 'borrador',
       garantiaEstado: 'pendiente', revision: 1, updatedBy: actor }, { transaction });
     await RentalContractEvent.create({ reservationId: booking.id, kind: 'contract_created', actorId: actor,

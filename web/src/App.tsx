@@ -21,6 +21,7 @@ import QuotationDetailPage from './pages/quotations/QuotationDetailPage';
 import QuotationDpCreatePage from './pages/quotations/QuotationDpCreatePage';
 import QuotationsPage from './pages/quotations/QuotationsPage';
 import RentACarPage from './pages/rentals/RentACarPage';
+import RentalAgreementsPanel from './components/rentals/RentalAgreementsPanel';
 import RentalQuotationsPage from './pages/rentals/RentalQuotationsPage';
 import ReportsPage from './pages/reports/ReportsPage';
 import SettingsPage from './pages/settings/SettingsPage';
@@ -238,6 +239,11 @@ export const App = () => (
             </ProtectedRoute>
           } />
         ))}
+        <Route path={APP_ROUTES.rentACarAgreements.path} element={
+          <ProtectedRoute access={APP_ROUTES.rentACarAgreements}>
+            <RentalAgreementsPanel />
+          </ProtectedRoute>
+        } />
         <Route
           path={APP_ROUTES.reports.path}
           element={

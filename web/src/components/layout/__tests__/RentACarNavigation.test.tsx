@@ -114,12 +114,14 @@ describe('mobile More groups and personal menu', () => {
     const navigation = openMore();
     expect(navigation.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent))
       .toEqual(['Principal', 'Taller', 'Comercial', 'Rent a Car', 'Administración']);
-    expect(pathsIn(navigation.getByRole('region', { name: 'Rent a Car' }))).toEqual(rentalPaths);
+    expect(pathsIn(navigation.getByRole('region', { name: 'Rent a Car' }))).toEqual([
+      ...rentalPaths.slice(0, 4), '/rent-a-car/agreements', ...rentalPaths.slice(4),
+    ]);
     expect(pathsIn(navigation.getByRole('region', { name: 'Comercial' })).some((path) => path?.startsWith('/rent-a-car')))
       .toBe(false);
     const morePaths = navigation.getAllByRole('link').map((link) => link.getAttribute('href'));
-    expect(morePaths).toHaveLength(19);
-    expect(new Set(morePaths).size).toBe(19);
+    expect(morePaths).toHaveLength(20);
+    expect(new Set(morePaths).size).toBe(morePaths.length);
     expect(morePaths.filter((path) => ['/dashboard', '/work-orders', '/vehicles', '/purchases'].includes(path ?? ''))).toEqual([]);
   });
 

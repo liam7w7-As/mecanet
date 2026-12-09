@@ -59,10 +59,11 @@ export function contractPriceWrite(draft: ContractCommercialDraft): ContractPric
   return { ...(draft.precioDiario === undefined ? {} : { precioDiario: Number(draft.precioDiario) }), lineas };
 }
 
-export default function ContractCommercialEditor({ booking, value, onChange, arriendo, onRentalChange, vehicles, configuration, disabled }: {
+export default function ContractCommercialEditor({ booking, value, onChange, arriendo, onRentalChange, vehicles, configuration, disabled, monthly }: {
   booking: RentalReservation; value: ContractCommercialDraft; onChange: (value: ContractCommercialDraft) => void;
   arriendo: ContractRentalDraft; onRentalChange: (value: ContractRentalDraft) => void;
   vehicles: RentalVehicle[]; configuration?: RentalConfiguration; disabled: boolean;
+  monthly?: { value: number | null | undefined; onChange: (value: number | null) => void };
 }) {
   const start = fromRentalLocalTime(arriendo.retiro); const end = fromRentalLocalTime(arriendo.devolucion);
   const days = start && end ? getRentalDays(start, end) : 0;
@@ -86,10 +87,13 @@ export default function ContractCommercialEditor({ booking, value, onChange, arr
           {vehicle.patente} · {[vehicle.marca, vehicle.modelo].filter(Boolean).join(' ')}
         </option>)}
       </select></label>
-      <label className={field} htmlFor="contract-daily-price">Precio por 24 horas
+      {monthly ? <label className={field} htmlFor="contract-monthly-price">Mensualidad pactada
+        <CurrencyInput id="contract-monthly-price" className={rentalInput} value={String(monthly.value ?? '')}
+          onChange={(value) => monthly.onChange(Number(value.slice(0, 9)) || null)} />
+      </label> : <label className={field} htmlFor="contract-daily-price">Precio por 24 horas
         <CurrencyInput id="contract-daily-price" className={rentalInput} value={value.precioDiario ?? String(booking.detalle.precioDiario)}
           onChange={(precioDiario) => onChange({ ...value, precioDiario })} />
-      </label>
+      </label>}
       {([['retiro', 'Fecha y hora de retiro'], ['devolucion', 'Fecha y hora de devolución']] as const).map(([key, label]) => (
         <label className={field} key={key}>{label}<input type="datetime-local" required className={rentalInput} value={arriendo[key]}
           onChange={(event) => onRentalChange({ ...arriendo, [key]: event.target.value })} /></label>
@@ -102,6 +106,9 @@ export default function ContractCommercialEditor({ booking, value, onChange, arr
     {lines.length > 0 && <ul className="grid min-w-0 gap-2">
       {lines.map((line) => {
         const draft = lineValue(line);
+        if (monthly) return <li key={line.id} className="rounded-xl border border-brand-line p-3 text-sm text-brand-primaryInk">
+          {line.nombre}{line.cantidad > 1 && ` × ${line.cantidad}`}
+        </li>;
         return <li key={line.id} className="contract-commercial-line rounded-xl border border-brand-line p-3">
           <div className="min-w-0 text-sm text-brand-primaryInk"><p className="font-semibold">{line.nombre}</p>
             <p className="text-xs text-brand-muted">{line.cantidad} × {line.cobro === 'diario' ? `${days} días` : 'único'}</p>
@@ -117,7 +124,9 @@ export default function ContractCommercialEditor({ booking, value, onChange, arr
       })}
     </ul>}
     <div className="flex flex-wrap justify-between gap-2 rounded-xl bg-brand-pale p-3 text-sm text-brand-primaryInk">
-      <span>{days} días</span><strong>Total del arriendo · {formatClp(total)}</strong>
+      {monthly ? <><span>Facturación mensual vencida</span>
+        {booking.detalle.tarifaMensual && <strong>Total del contrato · {formatClp(booking.detalle.total)}</strong>}</>
+        : <><span>{days} días</span><strong>Total del arriendo · {formatClp(total)}</strong></>}
     </div>
   </fieldset>;
 }

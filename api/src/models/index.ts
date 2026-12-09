@@ -22,6 +22,8 @@ import { RentalAct, RentalActPhoto } from './RentalAct.js';
 import { RentalConfiguration } from './RentalConfiguration.js';
 import { RentalContract, RentalDocument } from './RentalContract.js';
 import { RentalContractChargeEntry, RentalContractEvent, RentalContractPaymentEntry } from './RentalContractFinance.js';
+import { rentalAgreementModels } from './RentalAgreement.js';
+import { RentalAgreementBillingPayment, RentalAgreementBillingPeriod } from './RentalAgreementBilling.js';
 import { RentalQuotation } from './RentalQuotation.js';
 import { RentalResource } from './RentalResource.js';
 import { Role } from './Role.js';
@@ -91,6 +93,9 @@ export const models = [
   RentalContract,
   RentalContractChargeEntry,
   RentalContractEvent,
+  ...rentalAgreementModels,
+  RentalAgreementBillingPeriod,
+  RentalAgreementBillingPayment,
   RentalContractPaymentEntry,
   RentalDocument,
   RentalConfiguration,

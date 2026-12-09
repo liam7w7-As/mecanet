@@ -44,6 +44,8 @@ import { up as ensureRentalActs } from './database/migrations/082-rental-acts.js
 import { up as ensureRentalCategories } from './database/migrations/083-fleet-rental-categories.js';
 import { up as ensureRentalCategoryPricing } from './database/migrations/084-rental-category-pricing.js';
 import { up as ensureRentalContractLifecycle } from './database/migrations/085-rental-contract-lifecycle.js';
+import { up as ensureRentalAgreements } from './database/migrations/086-rental-agreements.js';
+import { up as ensureRentalAgreementBilling } from './database/migrations/087-rental-agreement-billing.js';
 import { csrfProtection } from './middlewares/csrf-protection.js';
 import { errorHandler } from './middlewares/error-handler.js';
 import { notFoundHandler } from './middlewares/not-found.js';
@@ -241,6 +243,8 @@ if (env.NODE_ENV !== 'test') {
       await ensureRentalReturns(sequelize.getQueryInterface());
       await ensureRentalActs(sequelize.getQueryInterface());
       await ensureRentalContractLifecycle(sequelize.getQueryInterface());
+      await ensureRentalAgreements(sequelize.getQueryInterface());
+      await ensureRentalAgreementBilling(sequelize.getQueryInterface());
       try {
         await sequelize.sync({ alter: true });
         logger.info('Modelos sincronizados con la base de datos (alter: true).');

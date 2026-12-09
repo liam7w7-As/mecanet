@@ -69,6 +69,7 @@ export const navigationGroups: NavigationGroup[] = [
       { ...APP_ROUTES.rentACarQuotations, label: 'Cotizaciones', icon: FileText, variant: 'slide-right' },
       { ...APP_ROUTES.rentACarVehicles, label: 'Vehículos', icon: Car, variant: 'slide-right' },
       { ...APP_ROUTES.rentACarContracts, label: 'Contratos', icon: FileCheck2, variant: 'hover-lift' },
+      { ...APP_ROUTES.rentACarAgreements, label: 'Convenios', icon: Landmark, variant: 'hover-lift' },
       { ...APP_ROUTES.rentACarTariffs, label: 'Tarifas', icon: CircleDollarSign, variant: 'pulse' },
       { ...APP_ROUTES.rentACarDocuments, label: 'Documentos', icon: FolderOpen, variant: 'hover-lift' },
       { ...APP_ROUTES.rentACarCalendar, label: 'Calendario', icon: CalendarRange, variant: 'slide-right' },

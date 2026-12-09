@@ -83,7 +83,8 @@ describe('Rent a Car navigation', () => {
   it.each(['jefe', 'vendedor', 'bodeguero', 'finanzas', 'mecanico'] satisfies Role[])(
     'does not grant default rental navigation to %s', (role) => {
       const groups = getNavigationGroups({ ...reader, role, permissions: undefined });
-      expect(groups.flatMap(({ items }) => items).some(({ path }) => path.startsWith('/rent-a-car'))).toBe(false);
+      expect(groups.flatMap(({ items }) => items).map(getNavigationItemKey).filter((path) => path.startsWith('/rent-a-car')))
+        .toEqual(role === 'finanzas' ? ['/rent-a-car/agreements'] : []);
       expect(getNavigationGroups({ ...reader, role })[0].items.map(getNavigationItemKey)).toEqual(rentalPaths);
     },
   );
@@ -106,7 +107,7 @@ describe('Rent a Car navigation', () => {
       .toEqual(['/dashboard', '/work-orders', '/vehicles', '/purchases']);
     expect(getMobilePrimaryItems(reader)).toEqual([]);
     expect(getNavigationGroups(admin).find(({ id }) => id === 'rent-a-car')?.items.map(({ path }) => path))
-      .toEqual(rentalPaths);
+      .toEqual([...rentalPaths.slice(0, 4), '/rent-a-car/agreements', ...rentalPaths.slice(4)]);
   });
 
   it.each(rentalPaths)('restores read-only rental deep links to %s', (path) => {

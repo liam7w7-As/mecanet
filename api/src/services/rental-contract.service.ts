@@ -84,6 +84,10 @@ export const getRentalContract = async (id: number, privateDocuments: boolean): 
     documentos: documents.filter(({ tipo }) => privateDocuments || !isPrivateRentalDocument(tipo)).map(serializeDocument),
     maxFileSizeMb: env.MAX_FLEET_DOCUMENT_SIZE_MB,
     estado: getRentalContractState(booking, contract), tipo: contract?.tipo ?? 'normal',
+    ...(contract?.tipo === 'convenio' ? {
+      convenioAprobado: Boolean(booking.clientId &&
+        (await (await import('./rental-agreement.service.js')).getRentalAgreementState(booking.clientId)) === 'aprobado'),
+    } : {}),
     garantia: {
       estado: contract?.garantiaEstado ?? 'pendiente', retenidaAt: contract?.garantiaRetenidaAt?.toISOString() ?? null,
       liberadaAt: contract?.garantiaLiberadaAt?.toISOString() ?? null, monto: contract?.campos.montoGarantia ?? 0,
@@ -204,7 +208,6 @@ export const retainRentalContractGuarantee = async (id: number, revision: number
     const contract = await lockContract(id, revision, transaction);
     await assertRentalContractMutable(booking, transaction);
     if (!contract || contract.revision < 1) throw ApiError.conflict('Guarda el borrador antes de retener la garantía.');
-    if (contract.tipo === 'convenio') throw ApiError.conflict('Los contratos de convenio aún no admiten retención de garantía.', 'RENTAL_CONTRACT_CONVENIO_UNAVAILABLE');
     if (contract.garantiaEstado === 'retenida' || contract.garantiaEstado === 'liberada') throw ApiError.conflict('La garantía ya fue procesada.');
     const fields = contract.campos;
     if (!Number.isSafeInteger(fields.montoGarantia) || (fields.montoGarantia ?? 0) <= 0 || !fields.titularTarjeta?.trim()
@@ -261,11 +264,30 @@ export const signRentalContract = async (id: number, rawInput: RentalSignatureIn
       const contract = await lockContract(id, input.revision, transaction);
       await assertRentalContractMutable(booking, transaction);
       if (!contract || contract.revision < 1) throw ApiError.conflict('Guarda el borrador antes de firmar.');
-      if (contract.tipo === 'convenio') throw ApiError.conflict('Los contratos de convenio aún no admiten firma.', 'RENTAL_CONTRACT_CONVENIO_UNAVAILABLE');
       if (contract.garantiaEstado !== 'retenida') throw ApiError.conflict('Confirma la retención de la garantía antes de firmar.', 'RENTAL_CONTRACT_GUARANTEE_REQUIRED');
       const signedAt = new Date();
       if (!vehicle || vehicle.estadoOperativo !== 'disponible') throw ApiError.conflict('El vehículo no está habilitado en Flota.');
       await assertAvailability(vehicle.id, booking.retiroAt, booking.devolucionAt, signedAt, transaction, id);
+      if (contract.tipo === 'convenio') {
+        if (!booking.clientId) throw ApiError.conflict('Selecciona una empresa aprobada para firmar por convenio.', 'RENTAL_AGREEMENT_APPROVAL_REQUIRED');
+        if (booking.depositoConfirmadoAt || (booking.depositoInformadoAt && !booking.depositoRechazado)) {
+          throw ApiError.conflict('El contrato tiene un depósito de reserva. Usa un contrato normal o crea un borrador de convenio aparte.');
+        }
+        const { assertApprovedRentalAgreement } = await import('./rental-agreement.service.js');
+        await assertApprovedRentalAgreement(booking.clientId, transaction);
+        const client = await Client.findByPk(booking.clientId, { transaction });
+        const normalizeRut = (value: string | null) => (value ?? '').replace(/[^0-9K]/gi, '').toUpperCase();
+        if (client?.tipo !== 'empresa' || !normalizeRut(client.rut)
+          || normalizeRut(client.rut) !== normalizeRut(contract.campos.rut)
+          || client.nombre.trim().toLocaleLowerCase('es') !== contract.campos.nombre.trim().toLocaleLowerCase('es')) {
+          throw ApiError.conflict('El nombre y RUT del arrendatario deben coincidir con la empresa aprobada.');
+        }
+        const monthlyPrice = contract.campos.tarifaMensual;
+        if (!monthlyPrice) throw ApiError.unprocessable('Indica la mensualidad pactada antes de firmar.');
+        const { createAgreementBillingSchedule } = await import('./rental-agreement-billing.service.js');
+        const total = await createAgreementBillingSchedule(booking, monthlyPrice, transaction);
+        await booking.update({ detalle: { ...booking.detalle, tarifaMensual: monthlyPrice, total } }, { transaction });
+      }
       const snapshot: RentalContractSignedSnapshot = JSON.parse(JSON.stringify({ reserva: serializeRentalBooking(booking, signedAt), campos: contract.campos }));
       const documentHash = hashRentalSignedSnapshot(snapshot);
       storageKey = `rental-signatures/${id}/${randomUUID()}.png`;

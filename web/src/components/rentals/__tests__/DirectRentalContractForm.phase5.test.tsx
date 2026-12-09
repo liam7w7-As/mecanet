@@ -25,7 +25,7 @@ describe('Contrato directo · formulario', () => {
     const onCreated = vi.fn(); const onClose = vi.fn();
     mount(<DirectRentalContractForm vehicles={[{ ...vehicle, tariffRevision: 'a'.repeat(64) }]} onClose={onClose} onCreated={onCreated} />);
     expect(screen.getByLabelText('Tipo de contrato')).toHaveValue('normal');
-    expect(screen.getByRole('option', { name: 'Convenio' })).toBeDisabled();
+    expect(screen.getByRole('option', { name: 'Convenio' })).toBeEnabled();
     fillDirectForm();
     fireEvent.click(await screen.findByRole('checkbox', { name: /Silla infantil/ }));
     fireEvent.change(screen.getByLabelText('Cantidad de Silla infantil'), { target: { value: '2' } });

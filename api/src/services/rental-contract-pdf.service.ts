@@ -22,6 +22,7 @@ export const buildRentalContractPdf = async (detail: RentalContractDetail) => {
   const { reserva, campos, revision, tipo, signature } = await getRentalContractPdfSource(detail);
   const branding = await getReportBranding();
   const { detalle, deposito, depositoConfirmadoAt } = reserva;
+  const agreement = tipo === 'convenio';
   const code = reserva.codigo.replace(/^RAC-/, 'CTR-');
   const state = signature ? 'Activo (firmado)' : 'Borrador';
   const emittedAt = signature?.signedAt ?? reserva.createdAt;
@@ -71,7 +72,9 @@ export const buildRentalContractPdf = async (detail: RentalContractDetail) => {
         { text: `Devolución: ${rentalPdfDateTime(reserva.devolucionAt)}`, bold: true },
         { text: line('Lugar de devolución', detalle.lugarDevolucion) },
         { text: `${detalle.dias} ${detalle.dias === 1 ? 'bloque' : 'bloques'} de 24 h` },
-        { text: `Total: ${currency.format(detalle.total)}`, bold: true },
+        { text: agreement && !signature
+          ? (campos.tarifaMensual ? `Mensualidad: ${currency.format(campos.tarifaMensual)}` : 'Mensualidad por definir')
+          : `Total: ${currency.format(detalle.total)}`, bold: true },
       ],
     },
   ]);
@@ -95,10 +98,10 @@ export const buildRentalContractPdf = async (detail: RentalContractDetail) => {
     currency.format(charge.total),
   ]);
   if (charges.length || adicionales.length) {
-    pdf.section('Detalle de cobros');
+    pdf.section(agreement ? 'Conceptos incluidos en la mensualidad' : 'Detalle de cobros');
     pdf.table([
       { header: 'Concepto', width: 320 }, { header: 'Importe', width: 150, align: 'right' },
-    ], [...charges, ...adicionales].map(([label, value]) => ({ Concepto: label, Importe: value })));
+    ], [...charges, ...adicionales].map(([label, value]) => ({ Concepto: label, Importe: agreement ? 'Incluido' : value })));
   }
 
   pdf.section('Garantía y medio de pago');
@@ -109,9 +112,13 @@ export const buildRentalContractPdf = async (detail: RentalContractDetail) => {
     ['Banco', campos.bancoTarjeta ?? '-'],
     ['Tarjeta', lastFour(campos.ultimosCuatro) ? `terminada en ${lastFour(campos.ultimosCuatro)}` : '-'],
     ['Autorización', authorization(campos.autorizacion) || '-'],
-    ['Depósito', depositoConfirmadoAt && deposito ? currency.format(deposito.monto) : 'Pendiente'],
+    ...(agreement ? [] : [['Depósito', depositoConfirmadoAt && deposito ? currency.format(deposito.monto) : 'Pendiente'] as [string, string]]),
   ]);
-  pdf.totals([
+  if (agreement && campos.tarifaMensual) pdf.totals([
+    ['Mensualidad pactada', currency.format(campos.tarifaMensual)],
+    ['Facturación', 'Mensual vencida'],
+  ], signature ? ['Total del contrato', currency.format(detalle.total)] : ['Mensualidad', currency.format(campos.tarifaMensual)]);
+  if (!agreement) pdf.totals([
     ['Tarifa por 24 h', currency.format(detalle.precioDiario)],
     ['Bloques de 24 h', String(detalle.dias)],
   ], ['Total del arriendo', currency.format(detalle.total)]);
@@ -119,8 +126,10 @@ export const buildRentalContractPdf = async (detail: RentalContractDetail) => {
   if (detalle.seguro) {
     pdf.section('Seguro contratado');
     for (const [label, value] of rentalInsurancePdfDetails(detalle.seguro)) {
+      if (agreement && ['Cobro del seguro', 'Precio unitario del seguro', 'Importe del seguro'].includes(label)) continue;
       pdf.paragraph(clean(`${label}: ${value}`));
     }
+    if (agreement) pdf.paragraph('Incluido en la mensualidad.');
   }
   if (campos.notas) pdf.section('Observaciones').paragraph(clean(campos.notas));
   if (campos.condiciones) pdf.section('Condiciones generales').paragraph(clean(campos.condiciones));

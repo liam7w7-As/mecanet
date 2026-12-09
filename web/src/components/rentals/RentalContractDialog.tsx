@@ -180,6 +180,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
   const user = useAuthStore((state) => state.user);
   const canExport = Boolean(user && hasUserPermission(user, 'rent_a_car', 'export'));
   const { reserva } = detail;
+  const isAgreement = detail.tipo === 'convenio';
   const contractState = detail.estado ?? (reserva.estado === 'cancelado' || reserva.estado === 'vencido' ? 'anulado'
     : detail.firma ? reserva.devueltoAt ? 'devuelto_por_cobrar' : 'activo' : 'borrador');
   const draftEditable = canEdit && contractState === 'borrador' && !detail.firma;
@@ -397,7 +398,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
             <section aria-label="Datos de la reserva" className="grid gap-2 rounded-2xl bg-brand-pale p-4 text-brand-primaryInk">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <h3 className="font-bold">{reserva.detalle.patente} · {reserva.detalle.vehiculo || reserva.detalle.tipoVehiculo}</h3>
-                <strong>{formatClp(reserva.detalle.total)}</strong>
+                <strong>{isAgreement && !detail.firma ? (fields.tarifaMensual ? `${formatClp(fields.tarifaMensual)} al mes` : 'Mensualidad pendiente') : formatClp(reserva.detalle.total)}</strong>
               </div>
               <div className="grid gap-2 text-xs sm:grid-cols-2">
                 <p><span className="block font-bold">Retiro</span>{formatRentalDate(reserva.retiroAt)} · {reserva.detalle.lugarRetiro}</p>
@@ -416,9 +417,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
               </div>}
             </section>
             <fieldset className="grid min-w-0 gap-4" disabled={!draftEditable}>
-              <label className={field}>Tipo de contrato<select className={rentalInput} value={detail.tipo ?? 'normal'} onChange={() => undefined}>
-                <option value="normal">Normal</option><option value="convenio" disabled>Convenio</option>
-              </select></label>
+              <label className={field}>Tipo de contrato<input className={rentalInput} value={isAgreement ? 'Convenio' : 'Normal'} readOnly /></label>
               <section className="grid gap-2">
                 <h3 className="font-bold text-brand-primaryInk">Arrendatario</h3>
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -427,6 +426,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
                     ['email', 'Correo', 180, 'email'], ['telefono', 'Teléfono', 30, 'tel'], ['domicilio', 'Domicilio', 220, 'text'],
                   ] as const).map(([key, label, max, type]) => <label key={key} className={field}>{label}
                     <input type={type} maxLength={max} required={key === 'nombre'} className={rentalInput}
+                      readOnly={isAgreement && (key === 'nombre' || key === 'rut')}
                       value={fields[key]} onChange={(event) => edit(key, event.target.value)} />
                   </label>)}
                 </div>
@@ -486,7 +486,8 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
               </section>
             </fieldset>
             <ContractCommercialEditor booking={detail.signedSnapshot?.reserva ?? reserva} value={commercial} onChange={setCommercial}
-              arriendo={rental} onRentalChange={setRental} vehicles={availableVehicles} configuration={configuration.data?.configuration} disabled={!draftEditable} />
+              arriendo={rental} onRentalChange={setRental} vehicles={availableVehicles} configuration={configuration.data?.configuration} disabled={!draftEditable}
+              monthly={isAgreement ? { value: fields.tarifaMensual, onChange: (value) => edit('tarifaMensual', value) } : undefined} />
             <section aria-label="Garantía del contrato" className="grid gap-2 border-t border-brand-line pt-3 text-sm text-brand-primaryInk">
               <h3 className="font-bold">Garantía</h3>
               <p>{({ pendiente: 'Pendiente de retención', retenida: 'Retenida', liberada: 'Liberada' } as const)[detail.garantia?.estado ?? 'pendiente']}
@@ -506,11 +507,13 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
         )}
         {draftEditable && <section hidden={tab !== 'contrato'} aria-label="Firma del contrato" className="grid gap-3 border-t border-brand-line pt-3">
           <h3 className="font-bold text-brand-primaryInk">Firma</h3>
+          {isAgreement && !detail.convenioAprobado && <p role="status" className="text-sm text-amber-800">La empresa requiere aprobación de Finanzas y Administración.</p>}
           <label className={field}>Nombre de quien firma<input maxLength={180} className={rentalInput} value={signer}
             onChange={(event) => setSigner(event.target.value)} /></label>
           <RentalSignaturePad value={signature} onChange={setSignature} disabled={Boolean(operation) || saving || identityBusy || uploading !== null || actStage !== null} label="Firma del arrendatario" />
           <button type="button" className="insights-primary justify-self-start disabled:opacity-50"
-            disabled={contractDirty || identityDirty || Object.values(files).some(Boolean) || !signature || !signer.trim() || detail.garantia?.estado !== 'retenida'}
+            disabled={contractDirty || identityDirty || Object.values(files).some(Boolean) || !signature || !signer.trim()
+              || detail.garantia?.estado !== 'retenida' || (isAgreement && (!detail.convenioAprobado || !fields.tarifaMensual))}
             title={contractDirty ? 'Guarda los cambios antes de firmar' : undefined} onClick={async () => {
               const data = rentalSignatureInputSchema.safeParse({ revision: base.revision, nombre: signer, firma: signature });
               if (!data.success) { setError(data.error.issues[0]?.message ?? 'Revisa la firma.'); return; }

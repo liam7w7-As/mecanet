@@ -189,12 +189,11 @@ describe('Office guarantee retention and release', () => {
     expect(contract!.update).not.toHaveBeenCalled();
   });
 
-  it('requires a saved normal draft and refuses repeated retention', async () => {
+  it('requires a saved draft and allows guarantee retention once for a convenio', async () => {
     contract = null;
     await expect(retainRentalContractGuarantee(7, 0, 9)).rejects.toMatchObject({ statusCode: 409 });
     contract = savedContract({ tipo: 'convenio' });
-    await expect(retainRentalContractGuarantee(7, 1, 9)).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_CONVENIO_UNAVAILABLE' });
-    contract!.tipo = 'normal'; await retainRentalContractGuarantee(7, 1, 9);
+    await expect(retainRentalContractGuarantee(7, 1, 9)).resolves.toMatchObject({ garantia: { estado: 'retenida' } });
     await expect(retainRentalContractGuarantee(7, 1, 9)).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_REVISION' });
     await expect(retainRentalContractGuarantee(7, 2, 9)).rejects.toMatchObject({ statusCode: 409 });
   });
@@ -276,11 +275,12 @@ describe('Office guarantee retention and release', () => {
 });
 
 describe('Immutable signing and private signature retrieval', () => {
-  it('requires a retained guarantee and blocks convenio and confirmed no-show', async () => {
+  it('requires a retained guarantee, an approved company for convenio, and no confirmed no-show', async () => {
     const sign = () => signRentalContract(7, { revision: 1, firma: signature, nombre: 'Firmante' }, 9);
     await expect(sign()).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_GUARANTEE_REQUIRED' });
     contract!.garantiaEstado = 'retenida'; contract!.tipo = 'convenio';
-    await expect(sign()).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_CONVENIO_UNAVAILABLE' });
+    booking.clientId = null;
+    await expect(sign()).rejects.toMatchObject({ code: 'RENTAL_AGREEMENT_APPROVAL_REQUIRED' });
     contract!.tipo = 'normal'; booking.retiroAt = new Date(Date.now() - 7200000); booking.depositoConfirmadoAt = new Date();
     await expect(sign()).rejects.toMatchObject({ code: 'RENTAL_CONTRACT_IMMUTABLE' });
     expect(db.store).not.toHaveBeenCalled();
@@ -365,7 +365,8 @@ describe('Private card and financial documents', () => {
 });
 
 describe('Direct contracts remain unsigned drafts', () => {
-  it.each(['normal', 'convenio'] as const)('persists %s, pending guarantee and original booking creation flow', async (tipo) => {
+  it('persists the normal draft and pending guarantee with the original booking creation flow', async () => {
+    const tipo = 'normal';
     contract = null;
     const result = await createDirectRentalContract({ arriendo: input(), campos: fields(), tipo }, 9);
     expect(result).toMatchObject({ tipo, estado: 'borrador', garantia: { estado: 'pendiente' }, firma: null, revision: 1 });
@@ -373,6 +374,12 @@ describe('Direct contracts remain unsigned drafts', () => {
     expect(db.createBooking).toHaveBeenCalledWith(expect.any(Object), 9, tx, expect.objectContaining({ origen: 'contrato_directo' }));
     expect(db.eventCreate).toHaveBeenCalledWith(expect.objectContaining({ kind: 'contract_created', detail: expect.objectContaining({ tipo }) }), { transaction: tx });
     expect(db.store).not.toHaveBeenCalled();
+  });
+
+  it('rejects a convenio draft without a linked company', async () => {
+    await expect(createDirectRentalContract({ arriendo: { ...input(), clientId: null }, tipo: 'convenio', tarifaMensual: 100000 }, 9))
+      .rejects.toMatchObject({ code: 'RENTAL_AGREEMENT_APPROVAL_REQUIRED' });
+    expect(db.createBooking).not.toHaveBeenCalled();
   });
 
   it('reuses the existing direct draft on a retry without repeating creation or its email flow', async () => {

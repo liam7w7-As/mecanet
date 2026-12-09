@@ -1,7 +1,9 @@
 import { toRentalLocalTime } from '@unithor/shared';
+import { Timer } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
+import RentalAgreementSimulationDialog from './RentalAgreementSimulationDialog';
 import {
   agreementCard, AgreementDownload, AgreementError, agreementField, agreementFile, agreementFileTypes, useAgreementWrite,
 } from './RentalAgreementControls';
@@ -9,6 +11,7 @@ import {
   agreementPaymentMethods, registerRentalAgreementInvoice, registerRentalAgreementPayment, useRentalAgreementBilling,
 } from '../../hooks/useRentalAgreements';
 import { formatClp, formatDate } from '../../lib/formatters';
+import { useAuthStore } from '../../stores/auth.store';
 import CurrencyInput from '../common/CurrencyInput';
 
 import type { AgreementBillingPeriod } from '../../hooks/useRentalAgreements';
@@ -158,14 +161,24 @@ function BillingPeriod({ clientId, period, today, canWrite }: PeriodProps & { ca
   </article>;
 }
 
-export default function RentalAgreementBilling({ clientId, canWrite }: { clientId: number; canWrite: boolean }) {
+export default function RentalAgreementBilling({ clientId, companyName, canWrite }: { clientId: number; companyName: string; canWrite: boolean }) {
   const billing = useRentalAgreementBilling(clientId);
+  const role = useAuthStore((state) => state.user?.role);
+  const canSimulate = role === 'admin' || role === 'desarrollador';
+  const [simulating, setSimulating] = useState(false);
   const today = toRentalLocalTime(new Date()).slice(0, 10);
   return <section aria-label="Facturación y pagos mensuales" className={agreementCard}>
-    <h3 className="font-bold text-brand-primaryInk">Facturación y pagos mensuales</h3>
+    <header className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="font-bold text-brand-primaryInk">Facturación y pagos mensuales</h3>
+      {canSimulate && <button type="button" className="insights-secondary" disabled={!billing.data?.length} onClick={() => setSimulating(true)}>
+        <Timer aria-hidden="true" /> Simular fechas
+      </button>}
+    </header>
     {billing.isPending && <p role="status" className="text-sm text-brand-muted">Cargando períodos…</p>}
     <AgreementError error={billing.error} onRetry={() => { void billing.refetch(); }} />
     {billing.data?.length === 0 && <p className="text-sm text-brand-muted">Aún no hay períodos de facturación.</p>}
     {billing.data?.map((period) => <BillingPeriod key={period.id} clientId={clientId} period={period} today={today} canWrite={canWrite} />)}
+    {canSimulate && simulating && billing.data?.length ? <RentalAgreementSimulationDialog companyName={companyName}
+      periods={billing.data} today={today} onClose={() => setSimulating(false)} /> : null}
   </section>;
 }

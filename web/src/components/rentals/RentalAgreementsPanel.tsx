@@ -160,7 +160,7 @@ function CompanyDetail({ clientId, canFinance, canAdmin, canCreate, canBill }: {
     <AgreementError error={query.error} onRetry={() => { void query.refetch(); }} />
     <AgreementApprovals agreement={agreement} stage={stage} />
     <AgreementDocuments agreement={agreement} canUpload={canCreate} />
-    <RentalAgreementBilling clientId={clientId} canWrite={canBill} />
+    <RentalAgreementBilling clientId={clientId} companyName={agreement.nombre} canWrite={canBill} />
   </section>;
 }
 

@@ -60,8 +60,7 @@ export default function RentACarPage() {
   const canExport = Boolean(user && hasUserPermission(user, 'rent_a_car', 'export'));
   const location = useLocation();
   const [params, setParams] = useSearchParams();
-  const simulationEnabled = params.get('simulacion') === '1';
-  const canSimulate = simulationEnabled && (user?.role === 'admin' || user?.role === 'desarrollador');
+  const canSimulate = canRead && (user?.role === 'admin' || user?.role === 'desarrollador');
   const pathTab = tabs.find(({ path }) => path !== APP_ROUTES.rentACar.path && matchPath(path, location.pathname));
   const tab = pathTab?.value ?? tabs.find(({ value }) => value === params.get('tab'))?.value ?? 'reservas';
   const [documentView, setDocumentView] = useState<'biblioteca' | 'arriendos'>('arriendos');

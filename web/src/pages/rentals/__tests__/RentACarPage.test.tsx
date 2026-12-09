@@ -171,7 +171,7 @@ it('simula la tolerancia, los recargos y una reserva vencida sin modificar la re
   });
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={['/rent-a-car?simulacion=1']}
+      <MemoryRouter initialEntries={['/rent-a-car']}
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><RentACarPage /></MemoryRouter>
     </QueryClientProvider>,
   );
@@ -212,7 +212,7 @@ it('simula la tolerancia, los recargos y una reserva vencida sin modificar la re
 });
 
 it.each([
-  { role: 'admin', url: '/rent-a-car' },
+  { role: 'finanzas', url: '/rent-a-car' },
   { role: 'vendedor', url: '/rent-a-car?simulacion=1' },
 ] as const)('oculta la simulación para $role en $url', async ({ role, url }) => {
   useAuthStore.setState({

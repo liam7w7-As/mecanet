@@ -82,6 +82,7 @@ describe('Convenios de Rent a Car', () => {
     mount(<RentalAgreementsPanel />);
     const detail = await openCompany();
     expect(screen.queryByRole('button', { name: 'Nuevo cliente' })).toBeNull();
+    expect(within(detail).queryByRole('button', { name: 'Simular fechas' })).toBeNull();
     fireEvent.change(within(detail).getByLabelText(/Nota de aprobación/), { target: { value: ' Revisado ' } });
     fireEvent.click(within(detail).getByRole('button', { name: 'Registrar decisión' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${base}/40/decisions`, {
@@ -89,6 +90,37 @@ describe('Convenios de Rent a Car', () => {
     }));
     await within(detail).findByText('Pendiente de Administración');
     expect(within(detail).queryByRole('button', { name: 'Registrar decisión' })).toBeNull();
+  });
+
+  it('simula las mensualidades al llegar su fecha, sin emitir facturas ni saltar la entrega', async () => {
+    useAuthStore.getState().setUser({ ...finance, role: 'admin', id: 3 });
+    mockRead('aprobado', [
+      { ...billingPeriod, estado: 'pagado', saldo: 0, pagado: 100000,
+        factura: { folio: 'F-19', fecha: '2026-11-01', archivoUrl: '/api/rent-a-car/agreements/40/billing/4/invoice' } },
+      { ...billingPeriod, id: 5, desde: '2026-11-01', hasta: '2026-12-01', facturarAt: '2026-12-01' },
+      { ...billingPeriod, id: 6, reservationId: 10, facturarAt: '2026-12-01', entregadoAt: null },
+      { ...billingPeriod, id: 7, desde: '2026-12-01', hasta: '2027-01-01', facturarAt: '2027-01-01' },
+    ]);
+    mount(<RentalAgreementsPanel />);
+    const detail = await openCompany();
+    const open = await within(detail).findByRole('button', { name: 'Simular fechas' });
+    await waitFor(() => expect(open).toBeEnabled());
+    fireEvent.click(open);
+    const dialog = within(screen.getByRole('dialog', { name: 'Simular mensualidades' }));
+    const date = dialog.getByLabelText('Fecha simulada (Chile)');
+    expect(date).toHaveValue('2026-11-01');
+    expect(dialog.queryByText('Vencida · Lista para facturar')).toBeNull();
+    expect(dialog.getByText('Pagada')).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole('button', { name: 'Próximo vencimiento' }));
+    expect(date).toHaveValue('2026-12-01');
+    expect(dialog.getAllByText('Vencida · Lista para facturar')).toHaveLength(1);
+    expect(dialog.getByText('Vencida · Falta confirmar entrega')).toBeInTheDocument();
+    expect(dialog.getByText('Todavía no vence')).toBeInTheDocument();
+    fireEvent.change(date, { target: { value: '2027-01-01' } });
+    expect(dialog.getAllByText('Vencida · Lista para facturar')).toHaveLength(2);
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancelar' }));
+    expect(within(detail).queryByRole('button', { name: 'Registrar factura' })).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   it('pide un motivo para el rechazo de Administración', async () => {

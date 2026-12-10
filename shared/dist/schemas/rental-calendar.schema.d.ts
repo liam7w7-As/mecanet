@@ -4,6 +4,7 @@ export declare const rentalCalendarMonthSchema: z.ZodString;
 export declare const rentalCalendarQuerySchema: z.ZodObject<{
     mes: z.ZodString;
     pendientes: z.ZodEffects<z.ZodDefault<z.ZodEnum<["0", "1"]>>, boolean, "0" | "1" | undefined>;
+    categoriaRentacar: z.ZodOptional<z.ZodString>;
     tamano: z.ZodOptional<z.ZodEnum<["S", "M", "L", "XL"]>>;
     tipoVehiculo: z.ZodOptional<z.ZodString>;
     estado: z.ZodOptional<z.ZodEnum<["pendiente", "activo", "devuelto"]>>;
@@ -11,11 +12,13 @@ export declare const rentalCalendarQuerySchema: z.ZodObject<{
     mes: string;
     pendientes: boolean;
     estado?: "pendiente" | "activo" | "devuelto" | undefined;
+    categoriaRentacar?: string | undefined;
     tipoVehiculo?: string | undefined;
     tamano?: "L" | "S" | "M" | "XL" | undefined;
 }, {
     mes: string;
     estado?: "pendiente" | "activo" | "devuelto" | undefined;
+    categoriaRentacar?: string | undefined;
     tipoVehiculo?: string | undefined;
     tamano?: "L" | "S" | "M" | "XL" | undefined;
     pendientes?: "0" | "1" | undefined;

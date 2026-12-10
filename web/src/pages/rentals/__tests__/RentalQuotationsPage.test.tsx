@@ -34,7 +34,7 @@ describe('página de cotizaciones Rent a Car', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Detalle de cotización' });
     expect(within(dialog).getByText('$90.000')).toBeInTheDocument();
     expect(within(dialog).getByText('Silla original')).toBeInTheDocument();
-    expect(api.get).not.toHaveBeenCalledWith('/rent-a-car/configuration', expect.anything());
+    expect(screen.getByLabelText('Categoría Rent a Car')).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled(); expect(api.put).not.toHaveBeenCalled();
   });
 
@@ -43,17 +43,16 @@ describe('página de cotizaciones Rent a Car', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/rent-a-car/quotations', expect.objectContaining({ params: expect.objectContaining({ page: 2 }) })));
     fireEvent.change(screen.getByLabelText('Buscar cotización'), { target: { value: '  Cliente prueba  ' } });
-    fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'cotizada' } });
+    fireEvent.change(screen.getByLabelText('Categoría Rent a Car'), { target: { value: 'sedan' } });
     fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-12-01' } });
     fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-12-31' } });
-    fireEvent.change(screen.getByLabelText('Tamaño'), { target: { value: 'L' } });
     const pdf = screen.getByRole('link', { name: 'PDF' });
     const url = new URL(pdf.getAttribute('href')!, 'http://localhost');
     expect(url.pathname).toBe('/api/rent-a-car/quotations/pdf'); expect(pdf).toHaveAttribute('target', '_blank');
-    expect(Object.fromEntries(url.searchParams)).toEqual({ q: 'Cliente prueba', estado: 'cotizada', fechaDesde: '2026-12-01', fechaHasta: '2026-12-31', tamano: 'L' });
+    expect(Object.fromEntries(url.searchParams)).toEqual({ q: 'Cliente prueba', categoriaRentacar: 'sedan', fechaDesde: '2026-12-01', fechaHasta: '2026-12-31' });
     expect(screen.getByRole('link', { name: 'Excel' }).getAttribute('href')).toContain('/quotations/excel?');
     expect(await screen.findByRole('link', { name: 'Ver PDF · COT-RAC-26-18' })).toHaveAttribute('href', '/api/rent-a-car/quotations/18/pdf');
-    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/rent-a-car/quotations', expect.objectContaining({ params: expect.objectContaining({ q: 'Cliente prueba', tamano: 'L', page: 1 }) })));
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/rent-a-car/quotations', expect.objectContaining({ params: expect.objectContaining({ q: 'Cliente prueba', categoriaRentacar: 'sedan', page: 1 }) })));
   });
 
   it('requiere create y update para convertir y bloquea edición de cotizaciones reservadas', async () => {
@@ -77,7 +76,6 @@ describe('página de cotizaciones Rent a Car', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/quotations/18/reservation', { revision: 3 }));
     expect(api.post).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.getByLabelText('Ruta actual')).toHaveTextContent('/rent-a-car?tab=reservas&q=RAC-26-70'));
-    expect(api.get).not.toHaveBeenCalledWith('/rent-a-car/configuration', expect.anything());
   });
 
   it('confirma cancelación con revisión y conserva diálogo tras error sin reintento automático', async () => {
@@ -106,7 +104,12 @@ describe('página de cotizaciones Rent a Car', () => {
   });
 
   it('no exporta rangos de fechas inválidos y permite reintentar lista fallida', async () => {
-    vi.mocked(api.get).mockRejectedValueOnce(new Error('offline'));
+    let failed = false;
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url.endsWith('/configuration')) return response(configurationRecord());
+      if (!failed) { failed = true; throw new Error('offline'); }
+      return response({ items: [quotation()], total: 1, page: 1, pageSize: 20 });
+    });
     mount(<RentalQuotationsPage />); fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
     await screen.findByRole('table');
     fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-12-31' } });

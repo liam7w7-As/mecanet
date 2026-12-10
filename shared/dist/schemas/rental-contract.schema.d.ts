@@ -1108,16 +1108,19 @@ export declare const rentalContractDirectoryQuerySchema: z.ZodObject<{
     fechaDesde: z.ZodOptional<z.ZodString>;
     fechaHasta: z.ZodOptional<z.ZodString>;
     categoriaRentacar: z.ZodOptional<z.ZodString>;
+    q: z.ZodOptional<z.ZodString>;
     page: z.ZodDefault<z.ZodNumber>;
 }, "strict", z.ZodTypeAny, {
     page: number;
     categoriaRentacar?: string | undefined;
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
+    q?: string | undefined;
 }, {
     page?: number | undefined;
     categoriaRentacar?: string | undefined;
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
+    q?: string | undefined;
 }>;
 export type RentalContractDirectoryQuery = z.infer<typeof rentalContractDirectoryQuerySchema>;

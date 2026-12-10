@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { createRentalReservationSchema } from './rental.schema.js';
+import { createRentalReservationSchema, rentalCategoryFilterSchema } from './rental.schema.js';
 const text = (max) => z.string().trim().max(max);
 const money = z.number().int().min(0).max(999_999_999);
 export const RENTAL_CONTRACT_STATES = ['borrador', 'activo', 'devuelto_por_cobrar', 'finalizado', 'anulado'];
@@ -78,6 +78,7 @@ export const rentalContractChargeSchema = z.object({ requestId: z.string().uuid(
 export const rentalContractExtensionSchema = z.object({ requestId: z.string().uuid(), devolucionAt: z.string().datetime(), motivo: text(500).min(1) }).strict();
 export const rentalContractDirectoryQuerySchema = z.object({
     fechaDesde: z.string().date().optional(), fechaHasta: z.string().date().optional(),
-    categoriaRentacar: text(60).min(1).regex(/^[a-z0-9_-]+$/).optional(),
+    categoriaRentacar: rentalCategoryFilterSchema,
+    q: text(100).optional(),
     page: z.coerce.number().int().min(1).max(100000).default(1),
 }).strict();

@@ -1,20 +1,16 @@
-import { RENTAL_VEHICLE_SIZES } from '@unithor/shared';
-import { useId } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import { rentalInput } from './rental-style';
+import { useRentalConfiguration } from '../../hooks/useRentalConfiguration';
 
-import type { RentalVehicle } from '@unithor/shared';
+import type { RentalVehicle, RentalVehicleCategory } from '@unithor/shared';
+import type { ReactNode } from 'react';
 
 export interface RentalListFilters {
+  categoriaRentacar?: string; fechaDesde?: string; fechaHasta?: string;
   tamano?: string; tipoVehiculo?: string; estado?: string; etapa?: string;
-  fechaDesde?: string; fechaHasta?: string; retiroDesde?: string; retiroHasta?: string;
-  devolucionDesde?: string; devolucionHasta?: string; modelo?: string; tarifa?: string;
+  retiroDesde?: string; retiroHasta?: string; devolucionDesde?: string; devolucionHasta?: string;
 }
-
-const dateLabels = {
-  fechaDesde: 'Creada desde', fechaHasta: 'Creada hasta', retiroDesde: 'Retiro desde',
-  retiroHasta: 'Retiro hasta', devolucionDesde: 'Devolución desde', devolucionHasta: 'Devolución hasta',
-} as const;
 
 export const validRentalFilterDates = (filters: RentalListFilters) =>
   (['fecha', 'retiro', 'devolucion'] as const).every((prefix) => {
@@ -22,43 +18,78 @@ export const validRentalFilterDates = (filters: RentalListFilters) =>
     return !from || !to || from <= to;
   });
 
-type FilterVehicle = RentalVehicle & { tipoVehiculo?: string | null; tamano?: string | null };
-export const rentalVehicleType = (vehicle: FilterVehicle) => vehicle.tipoVehiculo || vehicle.tarifa?.tipoVehiculo || '';
-export const rentalVehicleSize = (vehicle: FilterVehicle) => vehicle.tamano || vehicle.tarifa?.tamano || '';
-export const filterRentalVehicles = (vehicles: FilterVehicle[], q: string, filters: RentalListFilters) => vehicles.filter((vehicle) =>
-  (!filters.tamano || rentalVehicleSize(vehicle) === filters.tamano) &&
-  (!filters.tipoVehiculo || rentalVehicleType(vehicle).toLocaleLowerCase().includes(filters.tipoVehiculo.trim().toLocaleLowerCase())) &&
-  (!filters.tarifa || Boolean(vehicle.tarifa) === (filters.tarifa === 'con')) &&
-  [vehicle.patente, vehicle.marca, vehicle.modelo, rentalVehicleType(vehicle), vehicle.tarifa?.tarifaNombre, vehicle.sucursal]
-    .join(' ').toLocaleLowerCase().includes(q.trim().toLocaleLowerCase()));
+const filterKeys = ['categoriaRentacar', 'fechaDesde', 'fechaHasta', 'q'] as const;
+type FilterKey = typeof filterKeys[number];
+type FilterValues = Partial<Record<FilterKey, string>>;
 
-export default function RentalFiltersPanel({ values, onChange, onClear, dates = false, stage = false, tariff = false, types = [], children }: {
-  values: RentalListFilters; onChange: (key: keyof RentalListFilters, value: string) => void; onClear: () => void;
-  dates?: boolean | 'movement'; stage?: boolean; tariff?: boolean; types?: string[]; children?: React.ReactNode;
+/** URL-backed filters stay consistent when navigating between rental views. */
+export function useRentalListFilters() {
+  const [params, setParams] = useSearchParams();
+  const values: FilterValues = {};
+  for (const key of filterKeys) {
+    const value = params.get(key);
+    if (value) values[key] = key === 'q' ? value.slice(0, 100) : value;
+  }
+  const change = (updates: FilterValues) => setParams((current) => {
+    const next = new URLSearchParams(current);
+    for (const [key, value] of Object.entries(updates)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    return next;
+  }, { replace: true });
+  return {
+    values,
+    setFilter: (key: FilterKey, value: string) => change({ [key]: value }),
+    clear: (dates = true) => change(dates
+      ? { categoriaRentacar: '', fechaDesde: '', fechaHasta: '', q: '' }
+      : { categoriaRentacar: '', q: '' }),
+  };
+}
+
+const field = 'grid min-w-0 max-w-full gap-1 text-xs font-semibold text-brand-primaryInk';
+
+export function matchesRentalCategory(vehicle: RentalVehicle, category: string): boolean {
+  const vehicleCategory = vehicle.categoriaRentacar === undefined
+    ? vehicle.tarifa?.categoriaRentacar : vehicle.categoriaRentacar;
+  return !category || (category === 'sin_categoria' ? !vehicleCategory : vehicleCategory === category);
+}
+
+export function RentalCategorySelect({ categories, value, onChange }: {
+  categories: readonly RentalVehicleCategory[]; value: string; onChange: (value: string) => void;
 }) {
-  const typeList = useId();
-  return <div id="rental-filters" className="grid items-end gap-2 rounded-xl border border-brand-line bg-white p-3 sm:grid-cols-3 xl:grid-cols-4">
-    <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Tamaño
-      <select className={rentalInput} value={values.tamano ?? ''} onChange={(event) => onChange('tamano', event.target.value)}>
-        <option value="">Todos los tamaños</option>{RENTAL_VEHICLE_SIZES.map((size) => <option key={size}>{size}</option>)}
-      </select></label>
-    <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Tipo de vehículo
-      <input className={rentalInput} maxLength={80} list={typeList} placeholder="Todos los tipos" value={values.tipoVehiculo ?? ''}
-        onChange={(event) => onChange('tipoVehiculo', event.target.value)} />
-      <datalist id={typeList}>{[...new Set(types.filter(Boolean))].sort().map((type) => <option key={type} value={type} />)}</datalist>
+  return <label className={`${field} w-48`}>Categoría Rent a Car
+    <select className={rentalInput} value={value} onChange={(event) => onChange(event.target.value)}>
+      <option value="">Todas las categorías</option>
+      {categories.map(({ id, nombre, activo }) => <option key={id} value={id}>{nombre}{activo ? '' : ' (inactiva)'}</option>)}
+      {value && value !== 'sin_categoria' && !categories.some(({ id }) => id === value) && <option value={value}>{value}</option>}
+      <option value="sin_categoria">Sin categoría</option>
+    </select>
+  </label>;
+}
+
+export default function RentalFiltersPanel({ values, onChange, onClear, dates = true, searchLabel, searchPlaceholder, children }: {
+  values: FilterValues; onChange: (key: FilterKey, value: string) => void; onClear: () => void;
+  dates?: boolean; searchLabel: string; searchPlaceholder: string; children?: ReactNode;
+}) {
+  const configuration = useRentalConfiguration();
+  const categories = configuration.data?.configuration.categorias ?? [];
+  const category = values.categoriaRentacar ?? '';
+  const hasFilters = Boolean(category || values.q || (dates && (values.fechaDesde || values.fechaHasta)));
+  return <div className="flex flex-wrap items-end gap-2" role="group" aria-label="Filtros de Rent a Car">
+    <RentalCategorySelect categories={categories} value={category} onChange={(value) => onChange('categoriaRentacar', value)} />
+    {dates && ([['fechaDesde', 'Desde'], ['fechaHasta', 'Hasta']] as const).map(([key, label]) =>
+      <label key={key} className={`${field} w-36`}>{label}
+        <input type="date" className={rentalInput} value={values[key] ?? ''} onChange={(event) => onChange(key, event.target.value)} />
+      </label>)}
+    <label className={`${field} w-56`}>{searchLabel}
+      <input type="search" className={rentalInput} maxLength={100} value={values.q ?? ''} placeholder={searchPlaceholder}
+        onChange={(event) => onChange('q', event.target.value)} />
     </label>
-    {tariff && <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Tarifa asignada
-      <select className={rentalInput} value={values.tarifa ?? ''} onChange={(event) => onChange('tarifa', event.target.value)}>
-        <option value="">Todas las tarifas</option><option value="con">Con tarifa</option><option value="sin">Sin tarifa</option>
-      </select></label>}
-    {stage && <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Etapa del arriendo
-      <select className={rentalInput} value={values.etapa ?? ''} onChange={(event) => onChange('etapa', event.target.value)}>
-        <option value="">Todas las etapas</option><option value="sin_entregar">Sin entregar</option><option value="en_arriendo">En arriendo</option><option value="devuelto">Devuelto</option>
-      </select></label>}
-    {dates && Object.entries(dateLabels).filter(([key]) => dates !== 'movement' || !key.startsWith('fecha')).map(([key, label]) => <label key={key} className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">{label}
-      <input type="date" className={rentalInput} value={values[key as keyof RentalListFilters] ?? ''}
-        onChange={(event) => onChange(key as keyof RentalListFilters, event.target.value)} /></label>)}
+    {hasFilters && <button type="button" className="insights-secondary" onClick={onClear}>Limpiar</button>}
     {children}
-    <button type="button" className="insights-secondary justify-self-start" onClick={onClear}>Limpiar</button>
+    {configuration.isError && <button type="button" className="insights-secondary" onClick={() => void configuration.refetch()}>
+      Reintentar categorías
+    </button>}
   </div>;
 }

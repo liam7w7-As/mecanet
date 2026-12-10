@@ -46,7 +46,8 @@ export default function RentalContractDirectory({ tab, search, page, onPage, onO
           <li key={booking.id} className="grid min-w-0 gap-3 p-4 text-sm text-brand-primaryInk sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center">
             <div className="min-w-0 break-words">
               <p className="font-bold">{booking.codigo} · {booking.detalle.patente}</p>
-              <p>{booking.detalle.nombre}</p>
+               <p>{booking.detalle.nombre}</p>
+               {booking.detalle.categoriaRentacarNombre && <p className="text-xs text-brand-muted">{booking.detalle.categoriaRentacarNombre}</p>}
             </div>
             <div className="min-w-0">
               {documents ? <RentalStatusBadge state={booking.estado} /> : <RentalContractStatusBadge state={booking.contratoEstado ?? 'borrador'} />}

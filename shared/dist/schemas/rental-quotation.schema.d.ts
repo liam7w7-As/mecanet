@@ -374,6 +374,7 @@ export type UpdateRentalQuotation = z.infer<typeof updateRentalQuotationSchema>;
 export type ConvertRentalQuotation = z.infer<typeof convertRentalQuotationSchema>;
 export declare const rentalQuotationQuerySchema: z.ZodObject<{
     page: z.ZodDefault<z.ZodNumber>;
+    categoriaRentacar: z.ZodOptional<z.ZodString>;
     fechaDesde: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
     fechaHasta: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
     q: z.ZodOptional<z.ZodString>;
@@ -388,6 +389,7 @@ export declare const rentalQuotationQuerySchema: z.ZodObject<{
 }, "strip", z.ZodTypeAny, {
     page: number;
     estado?: "cancelada" | "cotizada" | "reservada" | undefined;
+    categoriaRentacar?: string | undefined;
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
     q?: string | undefined;
@@ -400,6 +402,7 @@ export declare const rentalQuotationQuerySchema: z.ZodObject<{
 }, {
     page?: number | undefined;
     estado?: "cancelada" | "cotizada" | "reservada" | undefined;
+    categoriaRentacar?: string | undefined;
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
     q?: string | undefined;

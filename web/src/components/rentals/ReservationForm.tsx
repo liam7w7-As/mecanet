@@ -7,6 +7,7 @@ import { CalendarPlus, Search } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
+import { matchesRentalCategory, RentalCategorySelect } from './RentalFiltersPanel';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
 import RentalLocationScheduleSelect from './RentalLocationScheduleSelect';
 import { useRentalConfiguration, useRentalUf } from '../../hooks/useRentalConfiguration';
@@ -46,6 +47,7 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
 }) {
   const [requestId] = useState(() => crypto.randomUUID());
   const [vehicleId, setVehicleId] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [priceOverride, setPriceOverride] = useState<string | null>(null);
   const [seguroId, setSeguroId] = useState<string | null>(null);
   const [fees, setFees] = useState<RentalFee[]>([]);
@@ -208,13 +210,14 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
         {needsUf && ufQuery.isError && <button type="button" onClick={() => void ufQuery.refetch()}>Reintentar consulta UF</button>}
         <section className="grid gap-3">
           <h3 className="font-bold text-brand-primaryInk">Vehículo</h3>
-          <div className="grid gap-3 sm:grid-cols-3">
+           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+             <RentalCategorySelect categories={configuration.categorias} value={categoryFilter} onChange={setCategoryFilter} />
             <div className={field}>
               <label htmlFor="rental-plate">Patente</label>
               <SearchableSelect id="rental-plate" value={vehicleId} listLabel="Patentes de flota"
                 clearLabel="Quitar patente" placeholder="Buscar patente" className={rentalInput}
                 exactMatch={(option, query) => plateKey(option.label) === plateKey(query)}
-                options={currentVehicles.map((item) => ({
+                 options={currentVehicles.filter((item) => String(item.id) === vehicleId || matchesRentalCategory(item, categoryFilter)).map((item) => ({
                   value: String(item.id), label: item.patente, description: item.tarifa
                     ? labelVehicle(item) : 'Sin tarifa configurada',
                   keywords: [plateKey(item.patente), labelVehicle(item)],
@@ -230,7 +233,7 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
             <label className={field}>Modelo<input className={`${rentalInput} bg-slate-50`} readOnly value={vehicle ? labelVehicle(vehicle) : ''} /></label>
           </div>
           {vehicle?.categoriaRentacarNombre && <p className="text-sm text-brand-muted">Categoría de Flota: {vehicle.categoriaRentacarNombre}</p>}
-          {vehicle && !tariff && <p role="status" className="text-sm text-amber-800">Configura la tarifa de esta patente en Tarifas.</p>}
+           {vehicle && !tariff && <p role="status" className="text-sm text-amber-800">Revisa la categoría en Flota y su precio en Tarifas.</p>}
           {!currentVehicles.length && <p role="status" className="text-sm text-brand-muted">Aún no hay vehículos disponibles en Flota.</p>}
         </section>
         <section className="grid gap-3 border-t border-brand-line pt-4">

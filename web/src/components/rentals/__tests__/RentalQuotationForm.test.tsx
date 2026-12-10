@@ -196,13 +196,14 @@ describe('formulario de cotización Rent a Car', () => {
     expect(api.post).not.toHaveBeenCalled();
   });
 
-  it('filtra tipo/tamaño, descarta sin tarifa y amplía solo foto protegida con Escape y foco', async () => {
-    const second = { ...quoteVehicle, id: 9, patente: 'RACQ-02', fotoUrl: 'https://external.invalid/image.jpg', tarifa: { ...quoteVehicle.tarifa!, tipoVehiculo: 'Sedán', tamano: 'S' as const } };
-    mount(<RentalQuotationForm vehicles={[quoteVehicle, second, { ...quoteVehicle, id: 10, patente: 'SIN-TARIFA', tarifa: null }]} onClose={vi.fn()} />);
+  it('filtra por categoría, descarta sin tarifa y amplía solo foto protegida con Escape y foco', async () => {
+    const pickup = { ...quoteVehicle, categoriaRentacar: 'pickup-24' };
+    const second = { ...quoteVehicle, id: 9, patente: 'RACQ-02', categoriaRentacar: 'sedan', fotoUrl: 'https://external.invalid/image.jpg' };
+    mount(<RentalQuotationForm vehicles={[pickup, second, { ...quoteVehicle, id: 10, patente: 'SIN-TARIFA', tarifa: null }]} onClose={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /Seleccionar SIN-TARIFA/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ampliar foto de RACQ-02' })).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Tipo', { exact: true }), { target: { value: 'Pickup' } });
-    fireEvent.change(screen.getByLabelText('Tamaño', { exact: true }), { target: { value: 'L' } });
+    await screen.findByRole('option', { name: 'PICKUP 2.4' });
+    fireEvent.change(screen.getByLabelText('Categoría Rent a Car'), { target: { value: 'pickup-24' } });
     expect(screen.queryByRole('button', { name: /Seleccionar RACQ-02/ })).not.toBeInTheDocument();
     const thumbnail = screen.getByRole('button', { name: 'Ampliar foto de RACQ-01' }); thumbnail.focus(); fireEvent.click(thumbnail);
     const photoDialog = screen.getByRole('dialog', { name: 'Foto del vehículo' });

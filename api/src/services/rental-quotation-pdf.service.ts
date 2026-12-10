@@ -111,6 +111,7 @@ export const buildRentalQuotationPdf = async (quote: RentalQuotation) => {
 export const buildRentalQuotationsPdf = async (quotes: RentalQuotation[], query: RentalQuotationQuery) => {
   const filters = [
     query.q && `Búsqueda: ${query.q}`, query.estado && `Estado: ${RENTAL_QUOTATION_STATE_LABELS[query.estado]}`,
+    query.categoriaRentacar && `Categoría: ${query.categoriaRentacar}`,
     query.tamano && `Tamaño: ${query.tamano}`, query.fechaDesde && `Desde: ${query.fechaDesde}`, query.fechaHasta && `Hasta: ${query.fechaHasta}`,
   ].filter(Boolean).join(' | ');
   const pdf = await document({

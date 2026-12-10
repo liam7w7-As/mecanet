@@ -1,5 +1,5 @@
 import {
-  calculateRentalCharges, calculateRentalRent, createRentalQuotationSchema, formatRentalUfAmount, fromRentalLocalTime, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES, RENTAL_VEHICLE_SIZES,
+  calculateRentalCharges, calculateRentalRent, createRentalQuotationSchema, formatRentalUfAmount, fromRentalLocalTime, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES,
   toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
@@ -7,6 +7,7 @@ import { CalendarDays, CarFront, Check, FileText, PackagePlus, Search, UserRound
 import { useState } from 'react';
 
 import { rentalInput } from './rental-style';
+import { matchesRentalCategory, RentalCategorySelect } from './RentalFiltersPanel';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
 import RentalLocationScheduleSelect from './RentalLocationScheduleSelect';
 import { RentalQuotationBudget } from './RentalQuotationSummary';
@@ -89,7 +90,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
     };
   });
   const [search, setSearch] = useState('');
-  const [vehicleFilters, setVehicleFilters] = useState({ q: '', tipo: '', tamano: '' });
+  const [vehicleFilters, setVehicleFilters] = useState({ q: '', categoria: '' });
   const [expanded, setExpanded] = useState<RentalVehicle | null>(null);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
@@ -164,8 +165,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
   const modes = Object.fromEntries((configuration?.conceptos ?? []).map((concept) => [concept.id, concept.cobro]));
   const availableVehicles = currentVehicles.filter((item) => item.tarifa);
   const visibleVehicles = availableVehicles.filter((item) =>
-    (!vehicleFilters.tipo || item.tarifa?.tipoVehiculo === vehicleFilters.tipo)
-    && (!vehicleFilters.tamano || item.tarifa?.tamano === vehicleFilters.tamano)
+    matchesRentalCategory(item, vehicleFilters.categoria)
     && searchable([item.patente, item.marca, item.modelo, item.sucursal, item.tarifa?.tipoVehiculo].join(' ')).includes(searchable(vehicleFilters.q.trim())),
   );
   const disabled = !allowed || !budget || !configurationQuery.data?.revision || configurationQuery.isError
@@ -279,17 +279,11 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
              <h3 id="rental-quote-vehicle-heading">Vehículo</h3>
              <span className="rental-quote-muted">{visibleVehicles.length} de {availableVehicles.length} con tarifa</span>
            </div>
-          <div className="rental-quote-vehicle-filters">
-            <label className={field}>Buscar vehículo<input type="search" className={rentalInput} maxLength={100} placeholder="Patente o modelo"
-              value={vehicleFilters.q} onChange={(event) => setVehicleFilters({ ...vehicleFilters, q: event.target.value })} /></label>
-            <label className={field}>Tipo<select className={rentalInput} value={vehicleFilters.tipo}
-              onChange={(event) => setVehicleFilters({ ...vehicleFilters, tipo: event.target.value })}>
-              <option value="">Todos</option>{[...new Set(availableVehicles.map((item) => item.tarifa!.tipoVehiculo))].sort().map((type) => <option key={type}>{type}</option>)}
-            </select></label>
-            <label className={field}>Tamaño<select className={rentalInput} value={vehicleFilters.tamano}
-              onChange={(event) => setVehicleFilters({ ...vehicleFilters, tamano: event.target.value })}>
-              <option value="">Todos</option>{RENTAL_VEHICLE_SIZES.map((size) => <option key={size}>{size}</option>)}
-            </select></label>
+           <div className="rental-quote-vehicle-filters">
+             <RentalCategorySelect categories={configuration?.categorias ?? []} value={vehicleFilters.categoria}
+               onChange={(categoria) => setVehicleFilters({ ...vehicleFilters, categoria })} />
+             <label className={field}>Buscar vehículo<input type="search" className={rentalInput} maxLength={100} placeholder="Patente o modelo"
+               value={vehicleFilters.q} onChange={(event) => setVehicleFilters({ ...vehicleFilters, q: event.target.value })} /></label>
           </div>
            {vehicle && <p className="rental-quote-selected"><Check aria-hidden="true" /> <strong>{vehicle.patente} · {vehicleName(vehicle)}</strong>
             {tariff && <> · {tariff.tipoVehiculo}{tariff.tamano ? ` · ${tariff.tamano}` : ''}

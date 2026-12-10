@@ -54,7 +54,8 @@
 .rental-quote-muted { color: #64748b; font-size: 12px; font-weight: 400; }
 .rental-quote-error { padding: 12px; border-radius: 12px; background: #fef2f2; color: #991b1b; font-size: 14px; overflow-wrap: anywhere; }
 .rental-quote-grid, .rental-quote-facts { display: grid; min-width: 0; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.rental-quote-vehicle-filters { display: grid; gap: 10px; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); }
+.rental-quote-vehicle-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.rental-quote-vehicle-filters > label:last-child { width: 14rem; max-width: 100%; }
 .rental-quote-selected { border-radius: 9px; background: #eef4fc; padding: 8px 10px; font-size: 12px; overflow-wrap: anywhere; }
 .rental-quote-selected svg { display: inline; vertical-align: middle; }
 .rental-quote-vehicles { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 330px; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
@@ -95,9 +96,6 @@
 .rental-quote-notes { white-space: pre-wrap; }
 .rental-quote-photo-dialog { width: 850px; }
 .rental-quote-expanded-photo { width: 100%; max-height: 65dvh; object-fit: contain; }
-.rental-quote-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
-.rental-quote-filters > label { flex: 1 1 145px; }
-.rental-quote-filters > label:first-child { flex-basis: 240px; }
 .rental-quote-table-wrap { min-width: 0; border: 1px solid #e2e8f0; border-radius: 16px; background: white; overflow: hidden; }
 .rental-quote-table { width: 100%; text-align: left; font-size: 14px; color: #18335c; }
 .rental-quote-table th { padding: 12px 14px; background: #f8fafc; font-size: 11px; color: #64748b; font-weight: 600; }
@@ -131,8 +129,6 @@
 }
 @media (max-width: 639px) {
   .rental-quote-grid, .rental-quote-facts, .rental-quote-vehicles { grid-template-columns: minmax(0, 1fr); }
-  .rental-quote-vehicle-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rental-quote-vehicle-filters > label:first-child { grid-column: 1 / -1; }
   .rental-quote-thumb { flex-basis: 88px; }
   .rental-quote-vehicles { max-height: 290px; }
   .rental-quote-budget { padding: 12px; }

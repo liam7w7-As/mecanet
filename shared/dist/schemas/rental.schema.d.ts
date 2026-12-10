@@ -18,6 +18,7 @@ export declare const RENTAL_FEES: readonly ["seguro", "extra", "entrega", "devol
 export declare const RENTAL_LOCATION_SCHEDULES: readonly ["normal", "fueraHorario", "feriado"];
 export type RentalLocationSchedule = (typeof RENTAL_LOCATION_SCHEDULES)[number];
 export declare const RENTAL_VEHICLE_SIZES: readonly ["S", "M", "L", "XL"];
+export declare const rentalCategoryFilterSchema: z.ZodOptional<z.ZodString>;
 export type RentalVehicleSize = (typeof RENTAL_VEHICLE_SIZES)[number];
 export declare const rentalTariffSchema: z.ZodObject<{
     tipoVehiculo: z.ZodString;
@@ -307,6 +308,7 @@ export declare const rentalReturnSchema: z.ZodDefault<z.ZodObject<{
 }>>;
 export declare const rentalReservationQuerySchema: z.ZodObject<{
     q: z.ZodOptional<z.ZodString>;
+    categoriaRentacar: z.ZodOptional<z.ZodString>;
     estado: z.ZodOptional<z.ZodEnum<["pendiente", "activo", "cancelado", "vencido", "devuelto"]>>;
     modelo: z.ZodOptional<z.ZodString>;
     tamano: z.ZodOptional<z.ZodEnum<["S", "M", "L", "XL"]>>;
@@ -323,6 +325,7 @@ export declare const rentalReservationQuerySchema: z.ZodObject<{
     page: number;
     estado?: "pendiente" | "vencido" | "activo" | "cancelado" | "devuelto" | undefined;
     modelo?: string | undefined;
+    categoriaRentacar?: string | undefined;
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
     q?: string | undefined;
@@ -337,6 +340,7 @@ export declare const rentalReservationQuerySchema: z.ZodObject<{
     page?: number | undefined;
     estado?: "pendiente" | "vencido" | "activo" | "cancelado" | "devuelto" | undefined;
     modelo?: string | undefined;
+    categoriaRentacar?: string | undefined;
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
     q?: string | undefined;

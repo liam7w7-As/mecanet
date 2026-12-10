@@ -2,7 +2,7 @@ import { getRentalDays, RENTAL_NO_SHOW_MS, RENTAL_TIMEZONE } from '@unithor/shar
 import { Op, Transaction } from 'sequelize';
 
 import { getRentalContractState } from './rental-contract-lifecycle.service.js';
-import { assertAvailability, serializeRentalBooking } from './rental.service.js';
+import { assertAvailability, rentalBookingSearch, rentalCategoryConditions, serializeRentalBooking } from './rental.service.js';
 import { getCivilDayRange } from './workshop-personnel.service.js';
 import { sequelize } from '../config/database.js';
 import { FleetVehicle } from '../models/FleetVehicle.js';
@@ -222,9 +222,8 @@ export async function listRentalContracts(query: RentalContractDirectoryQuery) {
       ...(query.fechaDesde && { [Op.gte]: getCivilDayRange(query.fechaDesde, RENTAL_TIMEZONE).start }),
       ...(query.fechaHasta && { [Op.lt]: getCivilDayRange(query.fechaHasta, RENTAL_TIMEZONE).end }),
     } }] : []),
-    ...(query.categoriaRentacar === 'sin_categoria'
-      ? [sequelize.literal("COALESCE(JSON_UNQUOTE(JSON_EXTRACT(detalle, '$.categoriaRentacar')), '') IN ('', 'null')")]
-      : query.categoriaRentacar ? [sequelize.where(sequelize.literal("JSON_UNQUOTE(JSON_EXTRACT(detalle, '$.categoriaRentacar'))"), query.categoriaRentacar)] : []),
+    ...rentalCategoryConditions(query.categoriaRentacar),
+    ...rentalBookingSearch(query.q),
   ] };
   const { count, rows } = await RentalBooking.findAndCountAll({ where, limit: 20, offset: (query.page - 1) * 20, order: [['id', 'DESC']] });
   const contracts = rows.length ? await RentalContract.findAll({ where: { reservationId: { [Op.in]: rows.map((row) => row.id) } } }) : [];

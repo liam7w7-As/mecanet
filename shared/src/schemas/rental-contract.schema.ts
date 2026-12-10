@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { createRentalReservationSchema } from './rental.schema.js';
+import { createRentalReservationSchema, rentalCategoryFilterSchema } from './rental.schema.js';
 
 import type { RentalReservation } from './rental.schema.js';
 
@@ -127,7 +127,8 @@ export const rentalContractExtensionSchema = z.object({ requestId: z.string().uu
 export type RentalContractExtensionInput = z.infer<typeof rentalContractExtensionSchema>;
 export const rentalContractDirectoryQuerySchema = z.object({
   fechaDesde: z.string().date().optional(), fechaHasta: z.string().date().optional(),
-  categoriaRentacar: text(60).min(1).regex(/^[a-z0-9_-]+$/).optional(),
+  categoriaRentacar: rentalCategoryFilterSchema,
+  q: text(100).optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),
 }).strict();
 export type RentalContractDirectoryQuery = z.infer<typeof rentalContractDirectoryQuerySchema>;

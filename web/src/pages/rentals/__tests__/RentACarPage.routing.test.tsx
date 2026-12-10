@@ -46,7 +46,6 @@ const activeRental: RentalReservation = {
 };
 const tabCases = [
   { tab: 'reservas', label: 'Reservas', path: '/rent-a-car' },
-  { tab: 'vehiculos', label: 'Vehículos', path: '/rent-a-car/vehicles' },
   { tab: 'contratos', label: 'Contratos', path: '/rent-a-car/contracts' },
   { tab: 'tarifas', label: 'Tarifas', path: '/rent-a-car/tariffs' },
   { tab: 'documentos', label: 'Documentos', path: '/rent-a-car/documents' },
@@ -92,14 +91,13 @@ describe('Rent a Car route integration', () => {
   it('places Cotizaciones second and navigates to its dedicated page without the vehicle fallback', () => {
     renderPage('/rent-a-car?tab=calendario&mes=2026-12&simulacion=1#detalle');
     expect(rentalNav().getAllByRole('button').map((button) => button.textContent?.trim()))
-      .toEqual(['Reservas', 'Cotizaciones', 'Vehículos', 'Contratos', 'Tarifas', 'Documentos', 'Calendario', 'Configuración']);
+      .toEqual(['Reservas', 'Cotizaciones', 'Contratos', 'Tarifas', 'Documentos', 'Calendario', 'Configuración']);
     fireEvent.click(rentalNav().getByRole('button', { name: 'Cotizaciones' }));
     expect(screen.getByLabelText('Current rental URL').textContent)
       .toBe('/rent-a-car/quotations?mes=2026-12&simulacion=1#detalle');
     expect(screen.getByRole('region', { name: 'Rental quotations page' })).toBeInTheDocument();
     expect(rentalNav().getByRole('button', { name: 'Cotizaciones' })).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByRole('searchbox', { name: 'Buscar vehículo' })).not.toBeInTheDocument();
-    expect(api.get).not.toHaveBeenCalled();
     fireEvent.click(rentalNav().getByRole('button', { name: 'Reservas' }));
     expect(screen.getByLabelText('Current rental URL').textContent)
       .toBe('/rent-a-car?mes=2026-12&simulacion=1#detalle');
@@ -122,7 +120,7 @@ describe('Rent a Car route integration', () => {
       expect(screen.getByRole('searchbox', { name: 'Buscar reserva' })).toHaveValue('RAC-26-14');
       expect(await screen.findByText('RAC-26-14')).toBeInTheDocument();
       expect(api.get).toHaveBeenCalledWith('/rent-a-car/reservations', {
-        params: { q: 'RAC-26-14', estado: undefined, fechaDesde: undefined, fechaHasta: undefined, modelo: undefined, page: 1 },
+        params: { q: 'RAC-26-14', page: 1 },
       });
       expect(screen.getByLabelText('Current rental URL').textContent).toBe(path);
     },
@@ -145,6 +143,20 @@ describe('Rent a Car route integration', () => {
     renderPage(path);
     expect(rentalNav().getByRole('button', { name: label })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByLabelText('Current rental URL')).toHaveTextContent(path);
+  });
+
+  it.each(['/rent-a-car?tab=vehiculos', '/rent-a-car/vehicles'])('redirects the removed vehicle tab from %s', (path) => {
+    renderPage(path);
+    expect(screen.getByLabelText('Current rental URL')).toHaveTextContent('/rent-a-car');
+    expect(rentalNav().queryByRole('button', { name: 'Vehículos' })).not.toBeInTheDocument();
+    expect(rentalNav().getByRole('button', { name: 'Reservas' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('shows only the tariff panel and does not fetch the old vehicle list', () => {
+    renderPage('/rent-a-car/tariffs');
+    expect(screen.getByRole('region', { name: 'Tarifas de Rent a Car' })).toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalledWith('/rent-a-car/vehicles');
   });
 
   it.each(tabCases)('selects $label from $path even with a stale query tab', ({ label, path }) => {
@@ -181,7 +193,9 @@ describe('Rent a Car route integration', () => {
   it('separates the generic library from active-client documents and preserves edit permission', async () => {
     renderPage('/rent-a-car/documents');
     const views = within(screen.getByRole('navigation', { name: 'Vistas de documentos' }));
-    expect(views.getByRole('button', { name: 'Documentos de arriendos activos' })).toHaveAttribute('aria-current', 'page');
+    expect(views.getByRole('button', { name: 'Biblioteca general' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('region', { name: 'Generic rental library' })).toBeInTheDocument();
+    fireEvent.click(views.getByRole('button', { name: 'Documentos de arriendos activos' }));
     expect(await screen.findByText('Cliente privado')).toBeInTheDocument();
     expect(api.get).toHaveBeenCalledWith('/rent-a-car/documents', expect.objectContaining({ params: { q: '', page: 1 } }));
 

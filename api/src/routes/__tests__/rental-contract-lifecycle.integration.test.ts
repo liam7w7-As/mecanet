@@ -99,6 +99,8 @@ describe('Contratos: borrador, garantía, tres firmas, cobro y cierre', () => {
     expect(await read()).toMatchObject({ estado: 'borrador', tipo: 'normal', garantia: { estado: 'pendiente' }, balance: { total: 45000, pagado: 0, saldo: 45000 } });
     expect((await call('get', '/contracts?categoriaRentacar=sedan')).body.items.some((row: { id: number }) => row.id === id)).toBe(true);
     expect((await call('get', '/contracts?categoriaRentacar=suv-l')).body.items).toEqual([]);
+    expect((await call('get', '/contracts?categoriaRentacar=sedan&q=QAC-085')).body.items).toContainEqual(expect.objectContaining({ id }));
+    expect((await call('get', '/contracts?categoriaRentacar=sedan&q=sin-coincidencias')).body.items).toEqual([]);
     expect((await call('get', '/contracts?estado=activo')).status).toBe(400);
     expect((await call('get', contractPath(), undefined, 'mecanico')).status).toBe(403);
   });

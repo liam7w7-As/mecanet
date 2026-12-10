@@ -134,6 +134,23 @@ describe('Category pricing and insurance across quotation, reservation and docum
     }
     expect((await get(`/reservations/${bookingId}/contract`)).body.reserva.detalle.seguro.nombre).toBe('Seguro de prueba');
   });
+  it('filters stored quotations, reservations and calendar entries by category ID after a rename', async () => {
+    const month = toRentalLocalTime(new Date(quote.input.retiroAt)).slice(0, 7);
+    for (const [path, field, id] of [
+      ['/quotations?', 'items', quote.id],
+      ['/reservations?', 'items', bookingId],
+      [`/calendar?mes=${month}&pendientes=1&`, 'reservas', bookingId],
+    ] as const) {
+      const matching = await get(`${path}categoriaRentacar=sedan`);
+      expect(matching.status).toBe(200);
+      expect(matching.body[field]).toContainEqual(expect.objectContaining({ id }));
+      for (const category of ['suv-l', 'sin_categoria']) {
+        const result = await get(`${path}categoriaRentacar=${category}`);
+        expect(result.status).toBe(200);
+        expect(result.body[field]).not.toContainEqual(expect.objectContaining({ id }));
+      }
+    }
+  });
   it('uses the cached Chilean UF in a 45-day quote and its reservation, including the selected schedule', async () => {
     await ensureUf(sequelize.getQueryInterface());
     const fecha = toRentalLocalTime(new Date()).slice(0, 10);

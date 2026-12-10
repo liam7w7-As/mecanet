@@ -208,15 +208,6 @@
 }
 .rental-tariff-add-row:hover:not(:disabled) { border-color: #9fb8d5; background: #f4f9ff; }
 .rental-tariff-add-row:disabled { opacity: .55; cursor: not-allowed; }
-.rental-tariff-table-note {
-  margin: 0;
-  padding: 9px 12px;
-  border: 1px dashed #dce4ee;
-  border-radius: 10px;
-  background: #fbfdff;
-  color: #637c9b;
-  font-size: .72rem;
-}
 .rental-tariffs-footer { border-top: 1px solid var(--rental-line); background: #fbfdff; }
 .rental-tariffs-footer > span { color: var(--rental-muted); font-size: .75rem; }
 

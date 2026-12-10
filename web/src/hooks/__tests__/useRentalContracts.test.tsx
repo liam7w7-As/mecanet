@@ -17,11 +17,11 @@ beforeEach(() => {
 });
 
 describe('API de contratos', () => {
-  it('usa GET /contracts y permite únicamente fechas, categoría y página', async () => {
+  it('usa GET /contracts con búsqueda, fechas, categoría y página', async () => {
     const filters = { fechaDesde: '2026-12-01', fechaHasta: '2026-12-31', categoriaRentacar: 'pickup-24', estado: 'activo', etapa: 'sin_entregar', tamano: 'L', retiroDesde: '2026-12-10', q: 'ignorar' };
-    renderHook(() => useRentalContractDirectory(false, 'buscador anterior', 3, filters), { wrapper });
+    renderHook(() => useRentalContractDirectory(false, '  cliente  ', 3, filters), { wrapper });
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/rent-a-car/contracts', { params: {
-      fechaDesde: '2026-12-01', fechaHasta: '2026-12-31', categoriaRentacar: 'pickup-24', page: 3,
+      q: 'cliente', fechaDesde: '2026-12-01', fechaHasta: '2026-12-31', categoriaRentacar: 'pickup-24', page: 3,
     } }));
   });
 

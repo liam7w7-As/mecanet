@@ -41,6 +41,7 @@ export const useRentalContract = (id: number) => useQuery({
 export const useRentalContractDirectory = (documents: boolean, search: string, page: number, filters: RentalListFilters & ContractDirectoryFilters = {}) => {
   const q = useDebouncedValue(search.trim(), 250);
   const params = documents ? { ...filters, q, page } : {
+    ...(q ? { q } : {}),
     ...(filters.fechaDesde ? { fechaDesde: filters.fechaDesde } : {}),
     ...(filters.fechaHasta ? { fechaHasta: filters.fechaHasta } : {}),
     ...(filters.categoriaRentacar ? { categoriaRentacar: filters.categoriaRentacar } : {}), page,

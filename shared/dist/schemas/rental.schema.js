@@ -23,6 +23,7 @@ export const RENTAL_FEE_LABELS = {
 export const RENTAL_FEES = ['seguro', 'extra', 'entrega', 'devolucion'];
 export const RENTAL_LOCATION_SCHEDULES = ['normal', 'fueraHorario', 'feriado'];
 export const RENTAL_VEHICLE_SIZES = ['S', 'M', 'L', 'XL'];
+export const rentalCategoryFilterSchema = z.string().trim().min(1).max(60).regex(/^[a-z0-9_-]+$/).optional();
 const rateTier = z.object({ desdeDias: z.number().int().min(1).max(3650), hastaDias: z.number().int().min(1).max(3650).nullable(), precioDiario: amount.min(1) }).strict();
 export const rentalTariffSchema = z.object({
     tipoVehiculo: z.string().trim().min(1, 'Indica el tipo de vehículo').max(80),
@@ -95,6 +96,7 @@ export const rentalReturnSchema = z.object({
 }).default({});
 export const rentalReservationQuerySchema = z.object({
     q: z.string().trim().max(100).optional(),
+    categoriaRentacar: rentalCategoryFilterSchema,
     estado: z.enum(RENTAL_STATES).optional(),
     modelo: z.string().trim().max(161).optional(),
     tamano: z.enum(RENTAL_VEHICLE_SIZES).optional(),

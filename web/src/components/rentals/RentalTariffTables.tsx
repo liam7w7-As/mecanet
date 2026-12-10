@@ -138,11 +138,10 @@ export function RentalVehicleRatesTable({ configuration, edit, disabled }: Renta
   const categories = configuration.categorias;
   const knownCategories = new Set(categories.map((category) => category.id));
   const categoryCards = new Map<string, RentalRateCard>();
-  let outsideTable = 0;
   for (const card of cards) {
     if (card.categoriaRentacar && knownCategories.has(card.categoriaRentacar) && !categoryCards.has(card.categoriaRentacar)) {
       categoryCards.set(card.categoriaRentacar, card);
-    } else outsideTable += 1;
+    }
   }
   const atCapacity = cards.length >= 60;
 
@@ -169,9 +168,6 @@ export function RentalVehicleRatesTable({ configuration, edit, disabled }: Renta
         </tbody>
       </table>
     </div>
-    {outsideTable > 0 && <p className="rental-tariff-table-note" role="note">
-      {outsideTable} {outsideTable === 1 ? 'tarifa adicional' : 'tarifas adicionales'} en vista detallada.
-    </p>}
   </div>;
 }
 

@@ -116,6 +116,23 @@ const list = async (where: WhereOptions<RentalBooking>, page: number, now: Date)
 };
 
 const vehicleNameSql = "CAST(JSON_UNQUOTE(JSON_EXTRACT(detalle, '$.vehiculo')) AS CHAR(161))";
+export const rentalCategoryConditions = (category?: string) => {
+  const field = sequelize.literal("JSON_UNQUOTE(JSON_EXTRACT(detalle, '$.categoriaRentacar'))");
+  if (category === 'sin_categoria') return [sequelize.where(sequelize.fn('COALESCE', field, ''), { [Op.in]: ['', 'null'] })];
+  return category ? [sequelize.where(field, category)] : [];
+};
+
+export const rentalBookingSearch = (query?: string): WhereOptions<RentalBooking>[] => {
+  const search = query?.replace(/[%_\\]/g, '').trim();
+  if (!search) return [];
+  const id = Number(search.match(/^(?:RAC-\d{2}-)?(\d+)$/i)?.[1] ?? 0);
+  return [{ [Op.or]: [
+    { patente: { [Op.like]: `%${search}%` } },
+    { nombre: { [Op.like]: `%${search}%` } },
+    ...(id > 0 && id <= 2_147_483_647 ? [{ id }] : []),
+  ] }];
+};
+
 const bookingVehicleFilters = ({ tamano, tipoVehiculo }: Pick<RentalReservationQuery, 'tamano' | 'tipoVehiculo'>): WhereOptions<RentalBooking>[] =>
   (['tamano', 'tipoVehiculo'] as const).flatMap((key) => {
     const value = key === 'tamano' ? tamano : tipoVehiculo;
@@ -128,13 +145,11 @@ const reservationWhere = (query: RentalReservationQuery, now: Date): WhereOption
   }
   const desde = fechaDesde ? getCivilDayRange(fechaDesde, RENTAL_TIMEZONE).start : undefined;
   const hasta = fechaHasta ? getCivilDayRange(fechaHasta, RENTAL_TIMEZONE).end : undefined;
-  const search = query.q?.replace(/[%_\\]/g, '').trim();
-  const codeMatch = search?.match(/^(?:RAC-\d{2}-)?(\d+)$/i);
-  const searchableId = codeMatch ? Number(codeMatch[1]) : 0;
   return {
     [Op.and]: [
       listWhere(query.estado, now),
       ...bookingVehicleFilters(query),
+      ...rentalCategoryConditions(query.categoriaRentacar),
       ...(['retiro', 'devolucion'] as const).flatMap((key) => {
         const from = query[`${key}Desde`]; const to = query[`${key}Hasta`];
         if (from && to && from > to) throw ApiError.badRequest('La fecha final debe ser igual o posterior a la inicial');
@@ -148,13 +163,7 @@ const reservationWhere = (query: RentalReservationQuery, now: Date): WhereOption
           query.etapa === 'devuelto' ? [{ devueltoAt: { [Op.ne]: null } }] : []),
       ...(desde || hasta ? [{ createdAt: { ...(desde && { [Op.gte]: desde }), ...(hasta && { [Op.lt]: hasta }) } }] : []),
       ...(modelo ? [sequelize.where(sequelize.literal(vehicleNameSql), modelo)] : []),
-      ...(search ? [{
-        [Op.or]: [
-          { patente: { [Op.like]: `%${search}%` } },
-          { nombre: { [Op.like]: `%${search}%` } },
-          ...(searchableId > 0 && searchableId <= 2_147_483_647 ? [{ id: searchableId }] : []),
-        ],
-      }] : []),
+      ...rentalBookingSearch(query.q),
     ],
   };
 };
@@ -167,7 +176,7 @@ export const listRentalBookings = (query: RentalReservationQuery, inUse = false)
   } : where, query.page, now);
 };
 
-export const getRentalCalendar = async ({ mes, pendientes, tamano, tipoVehiculo, estado: state }: RentalCalendarQuery): Promise<RentalCalendar> => {
+export const getRentalCalendar = async ({ mes, pendientes, tamano, tipoVehiculo, categoriaRentacar, estado: state }: RentalCalendarQuery): Promise<RentalCalendar> => {
   const dias = getDaysInRentalMonth(mes);
   const start = getCivilDayRange(`${mes}-01`, RENTAL_TIMEZONE).start;
   const end = getCivilDayRange(`${mes}-${dias}`, RENTAL_TIMEZONE).end;
@@ -191,6 +200,7 @@ export const getRentalCalendar = async ({ mes, pendientes, tamano, tipoVehiculo,
     where: { [Op.and]: [
       { canceladoAt: null, retiroAt: { [Op.lt]: end }, [Op.or]: relevant },
       listWhere(state, now), ...bookingVehicleFilters({ tamano, tipoVehiculo }),
+      ...rentalCategoryConditions(categoriaRentacar),
       ...(state === 'pendiente' ? [{ devueltoAt: null }] : []),
     ] },
     order: [['retiroAt', 'ASC'], ['id', 'ASC']],
@@ -224,6 +234,7 @@ export const getRentalCalendar = async ({ mes, pendientes, tamano, tipoVehiculo,
     where: state ? { id: ids } : { [Op.or]: [
       { estadoOperativo: 'disponible', deletedAt: null,
         ...(tamano || tipoVehiculo ? { id: [...currentMetadata.keys()] } : {}),
+        ...(categoriaRentacar ? { categoriaRentacar: categoriaRentacar === 'sin_categoria' ? null : categoriaRentacar } : {}),
       },
       ...(ids.length ? [{ id: ids }] : []),
     ] },
@@ -265,6 +276,7 @@ export const exportRentalBookings = async (query: RentalReservationQuery) => {
     title: 'Reservas de Rent a Car',
     filters: {
       ...(query.q && { search: query.q }), ...(query.estado && { estado: RENTAL_STATE_LABELS[query.estado] }),
+      ...(query.categoriaRentacar && { Categoría: query.categoriaRentacar }),
       ...(query.fechaDesde && { fechaDesde: query.fechaDesde }), ...(query.fechaHasta && { fechaHasta: query.fechaHasta }),
       ...(query.modelo && { Modelo: query.modelo }),
       ...(query.tamano && { Tamaño: query.tamano }), ...(query.tipoVehiculo && { Tipo: query.tipoVehiculo }),

@@ -5,7 +5,7 @@ import { Op, Transaction, UniqueConstraintError } from 'sequelize';
 
 import { generateListExportExcel } from './exports/export-renderer.service.js';
 import { EXPORT_MAX_ROWS } from './exports/export-utils.js';
-import { createRentalBookingInTransaction, rentalCode, resolveRentalBookingDetails, serializeRentalBooking } from './rental.service.js';
+import { createRentalBookingInTransaction, rentalCategoryConditions, rentalCode, resolveRentalBookingDetails, serializeRentalBooking } from './rental.service.js';
 import { getCivilDayRange } from './workshop-personnel.service.js';
 import { sequelize } from '../config/database.js';
 import { RentalBooking } from '../models/Rental.js';
@@ -153,6 +153,7 @@ const quotationWhere = (query: RentalQuotationQuery): WhereOptions<RentalQuotati
       query.estado === 'cotizada' ? { reservationId: null, cancelledAt: null } : {};
   return { [Op.and]: [
     state,
+    ...rentalCategoryConditions(query.categoriaRentacar),
     ...(since || until ? [{ createdAt: { ...(since && { [Op.gte]: since }), ...(until && { [Op.lt]: until }) } }] : []),
     ...(query.tamano ? [sequelize.where(detailText('tamano'), query.tamano)] : []),
     ...(query.tipoVehiculo ? [sequelize.where(detailText('tipoVehiculo'), query.tipoVehiculo)] : []),
@@ -192,6 +193,7 @@ export const exportRentalQuotations = async (query: RentalQuotationQuery): Promi
   const dataset: ExportDataset = {
     title: 'Cotizaciones de arriendo', filters: {
       ...(query.q && { search: query.q }), ...(query.estado && { estado: RENTAL_QUOTATION_STATE_LABELS[query.estado] }),
+      ...(query.categoriaRentacar && { Categoría: query.categoriaRentacar }),
       ...(query.fechaDesde && { fechaDesde: query.fechaDesde }), ...(query.fechaHasta && { fechaHasta: query.fechaHasta }),
       ...(query.tamano && { Tamaño: query.tamano }),
       ...(query.tipoVehiculo && { Tipo: query.tipoVehiculo }),

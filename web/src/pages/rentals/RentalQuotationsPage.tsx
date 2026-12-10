@@ -1,12 +1,11 @@
-import { RENTAL_QUOTATION_STATES, RENTAL_QUOTATION_STATE_LABELS } from '@unithor/shared';
+import { RENTAL_QUOTATION_STATE_LABELS } from '@unithor/shared';
 import { CalendarPlus, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, Pencil, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import FormDialog from '../../components/common/FormDialog';
 import RentACarNavigation from '../../components/rentals/RentACarNavigation';
-import { rentalInput } from '../../components/rentals/rental-style';
-import RentalFiltersPanel, { validRentalFilterDates } from '../../components/rentals/RentalFiltersPanel';
+import RentalFiltersPanel, { useRentalListFilters, validRentalFilterDates } from '../../components/rentals/RentalFiltersPanel';
 import RentalQuotationDialog from '../../components/rentals/RentalQuotationDialog';
 import RentalQuotationForm from '../../components/rentals/RentalQuotationForm';
 import {
@@ -21,7 +20,6 @@ import { useAuthStore } from '../../stores/auth.store';
 import '../../components/rentals/rental-quotations.css';
 
 import type { RentalQuotationDialogMode } from '../../components/rentals/RentalQuotationDialog';
-import type { RentalQuotationQuery, RentalQuotationState } from '@unithor/shared';
 
 type Selection = { id: number; mode: RentalQuotationDialogMode | 'edit' };
 
@@ -52,14 +50,14 @@ export default function RentalQuotationsPage() {
   const canUpdate = canRead && Boolean(user && hasUserPermission(user, 'rent_a_car', 'update'));
   const canExport = canRead && Boolean(user && hasUserPermission(user, 'rent_a_car', 'export'));
   const hasActions = canUpdate || canExport;
-  const [filters, setFilters] = useState<RentalQuotationQuery>({ q: '', page: 1 });
+  const { values, setFilter, clear } = useRentalListFilters();
+  const [page, setPage] = useState(1);
+  const filters = { ...values, page };
   const [creating, setCreating] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
   const validDates = validRentalFilterDates(filters);
   const quotes = useRentalQuotations(filters, canRead && validDates);
   const vehicles = useRentalVehicles(canCreate && creating);
-  const updateFilter = <K extends keyof RentalQuotationQuery>(key: K, value: RentalQuotationQuery[K]) =>
-    setFilters((current) => ({ ...current, [key]: value, page: 1 }));
   const total = quotes.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / (quotes.data?.pageSize || 20)));
   const columns = ['Cotización', 'Vehículo', 'Cliente', 'Retiro y devolución', 'Total', 'Estado', ...(hasActions ? ['Acciones'] : [])];
@@ -70,25 +68,13 @@ export default function RentalQuotationsPage() {
       {canCreate && <button type="button" className="insights-primary" onClick={() => setCreating(true)}><Plus aria-hidden="true" /> Nueva cotización</button>}
     </div>
     <RentACarNavigation activeTab="cotizaciones" />
-    <div className="rental-quote-filters">
-      <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Buscar cotización
-        <input type="search" maxLength={100} placeholder="Código, patente o cliente" className={rentalInput} value={filters.q ?? ''}
-          onChange={(event) => updateFilter('q', event.target.value)} /></label>
-      <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Estado
-        <select className={rentalInput} value={filters.estado ?? ''} onChange={(event) => updateFilter('estado', event.target.value as RentalQuotationState || undefined)}>
-          <option value="">Todos los estados</option>{RENTAL_QUOTATION_STATES.map((state) => <option key={state} value={state}>{RENTAL_QUOTATION_STATE_LABELS[state]}</option>)}
-        </select></label>
-      <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Desde
-        <input type="date" className={rentalInput} value={filters.fechaDesde ?? ''} onChange={(event) => updateFilter('fechaDesde', event.target.value || undefined)} /></label>
-      <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Hasta
-        <input type="date" className={rentalInput} value={filters.fechaHasta ?? ''} onChange={(event) => updateFilter('fechaHasta', event.target.value || undefined)} /></label>
+    <RentalFiltersPanel values={values} searchLabel="Buscar cotización" searchPlaceholder="Código, patente o cliente"
+      onChange={(key, value) => { setFilter(key, value); setPage(1); }} onClear={() => { clear(); setPage(1); }}>
       {canExport && validDates && <div className="flex flex-wrap gap-2">
         <a className="insights-secondary" href={rentalQuotationExportUrl(filters, 'pdf')} target="_blank" rel="noopener noreferrer"><FileText aria-hidden="true" /> PDF</a>
         <a className="insights-secondary" href={rentalQuotationExportUrl(filters, 'excel')}><FileSpreadsheet aria-hidden="true" /> Excel</a>
       </div>}
-    </div>
-    <RentalFiltersPanel dates="movement" values={filters} onChange={(key, value) => setFilters((current) => ({ ...current, [key]: value || undefined, page: 1 }))}
-      onClear={() => setFilters({ q: '', page: 1 })} />
+    </RentalFiltersPanel>
     {!validDates ? <p role="alert" className="rental-quote-error">La fecha final debe ser igual o posterior a la inicial.</p>
       : quotes.isError ? <div className="grid gap-3 rounded-2xl bg-white p-4">
         <p role="alert">{getApiErrorMessage(quotes.error, 'No se pudieron cargar las cotizaciones.')}</p>
@@ -103,8 +89,8 @@ export default function RentalQuotationsPage() {
                   aria-label={`Ver detalle · ${quote.codigo}`} onClick={() => setSelection({ id: quote.id, mode: 'detail' })}>{quote.codigo}</button>
                 <small>{formatRentalDate(quote.createdAt)}</small></td>
               <td><span className="rental-quote-row-label">Vehículo</span><strong>{quote.detalle.patente}</strong>
-                <small>{quote.detalle.vehiculo}</small><small>{quote.detalle.tipoVehiculo}{quote.detalle.tamano ? ` · ${quote.detalle.tamano}` : ''}</small>
-                <small>{quote.detalle.tarifaNombre ? `Tarifa: ${quote.detalle.tarifaNombre}` : 'Precio propio del vehículo'}</small></td>
+                 <small>{quote.detalle.vehiculo}</small>
+                 <small>{quote.detalle.categoriaRentacarNombre ?? quote.detalle.categoriaRentacar ?? 'Sin categoría'}</small></td>
               <td><span className="rental-quote-row-label">Cliente</span>{quote.detalle.nombre}<small className="break-all">{quote.detalle.email}</small></td>
               <td><span className="rental-quote-row-label">Retiro y devolución · Chile</span>
                 <span>{formatRentalDate(quote.input.retiroAt)}</span><small>{formatRentalDate(quote.input.devolucionAt)}</small></td>
@@ -133,10 +119,10 @@ export default function RentalQuotationsPage() {
             <span>{total} {total === 1 ? 'cotización' : 'cotizaciones'}</span>
             {(pages > 1 || filters.page > 1) && <div>
               <button type="button" className="rental-quote-action disabled:opacity-30" aria-label="Página anterior"
-                disabled={filters.page <= 1} onClick={() => setFilters({ ...filters, page: Math.min(filters.page - 1, pages) })}><ChevronLeft aria-hidden="true" /></button>
+                 disabled={page <= 1} onClick={() => setPage(Math.min(page - 1, pages))}><ChevronLeft aria-hidden="true" /></button>
               <span>Página {filters.page} de {pages}</span>
               <button type="button" className="rental-quote-action disabled:opacity-30" aria-label="Página siguiente"
-                disabled={filters.page >= pages} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}><ChevronRight aria-hidden="true" /></button>
+                 disabled={page >= pages} onClick={() => setPage(page + 1)}><ChevronRight aria-hidden="true" /></button>
             </div>}
           </div>}
         </div>}

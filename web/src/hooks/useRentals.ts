@@ -53,12 +53,6 @@ export const useRentalVehicles = (enabled = true) => useQuery({
   enabled,
 });
 
-export const useRentalModels = (enabled: boolean) => useQuery({
-  queryKey: [...key, 'models'],
-  queryFn: async () => (await api.get<string[]>(rentalPath + '/reservations/models')).data,
-  enabled,
-});
-
 export const useRentalClientSearch = (search: string) => {
   const q = useDebouncedValue(search.trim(), 250);
   return useQuery({

@@ -48,18 +48,18 @@ export function RentalResourceLibrary({ canEdit: allowEdit = true }: RentalResou
         <Sparkles aria-hidden="true" />{samples.isPending ? 'Agregando…' : 'Agregar ejemplos'}</button>
       <button type="button" className="rental-config-button" disabled={!query.data || samples.isPending} onClick={() => setEditor({})}><FilePlus2 aria-hidden="true" />Nuevo documento</button>
     </div>}</div>
-    <div className="grid items-end gap-2 sm:grid-cols-2 xl:grid-cols-5">
-      <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Buscar documento
+    <div className="flex flex-wrap items-end gap-2">
+      <label className="grid w-56 min-w-0 max-w-full gap-1 text-xs font-semibold text-brand-primaryInk">Buscar documento
         <input type="search" className={rentalInput} value={filters.q} maxLength={100} placeholder="Nombre o archivo" onChange={(event) => changeFilter('q', event.target.value)} /></label>
-      <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Categoría
+      <label className="grid w-44 min-w-0 max-w-full gap-1 text-xs font-semibold text-brand-primaryInk">Categoría
         <select className={rentalInput} value={filters.categoria} onChange={(event) => changeFilter('categoria', event.target.value)}>
           <option value="">Todas las categorías</option>{RENTAL_RESOURCE_CATEGORIES.map((category) => <option key={category} value={category}>{categories[category]}</option>)}
         </select></label>
-      <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Estado del documento
+      <label className="grid w-44 min-w-0 max-w-full gap-1 text-xs font-semibold text-brand-primaryInk">Estado del documento
         <select className={rentalInput} value={filters.activo} onChange={(event) => changeFilter('activo', event.target.value)}>
           <option value="">Todos los estados</option><option value="activo">Solo activos</option><option value="inactivo">Solo inactivos</option>
         </select></label>
-      <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-primaryInk">Etapa de envío
+      <label className="grid w-44 min-w-0 max-w-full gap-1 text-xs font-semibold text-brand-primaryInk">Etapa de envío
         <select className={rentalInput} value={filters.envio} onChange={(event) => changeFilter('envio', event.target.value)}>
           <option value="">Todos los envíos</option><option value="confirmacion">Confirmación</option><option value="entrega">Entrega</option><option value="sin_envio">Sin envío</option>
         </select></label>

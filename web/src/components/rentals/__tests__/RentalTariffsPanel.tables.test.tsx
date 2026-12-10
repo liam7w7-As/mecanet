@@ -222,7 +222,7 @@ describe('Rent a Car · tablas de tarifas', () => {
     expect(screen.getByText('Solo lectura')).toBeInTheDocument();
     expect(screen.getByLabelText('Precio diario de SEDAN')).toBeDisabled();
     expect(screen.queryByRole('columnheader', { name: 'Nombre interno' })).not.toBeInTheDocument();
-    expect(screen.getByRole('note')).toHaveTextContent('1 tarifa adicional en vista detallada.');
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Guardar tarifas' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Seguros' }));
     expect(screen.getByLabelText('Precio de SEDAN en el seguro 1')).toBeDisabled();

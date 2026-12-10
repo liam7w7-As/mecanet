@@ -10,6 +10,7 @@ interface Props {
   edit: (update: (configuration: RentalConfiguration) => void) => void;
   disabled: boolean;
   onDiscard?: () => void;
+  showToolbar?: boolean;
 }
 
 const newRateCard = (): RentalRateCard => ({
@@ -23,6 +24,8 @@ const newRateCard = (): RentalRateCard => ({
   categoriaRentacar: null,
   modoPrecio: 'fijo',
   precioDiario: 0,
+  precioSemanal: null,
+  precioMensualUF: null,
   tramos: [],
   seguroIncluidoId: null,
   seguroObligatorio: false,
@@ -36,7 +39,7 @@ const copyRateCard = (card: RentalRateCard): RentalRateCard => ({
   nombre: `${card.nombre} (copia)`,
 });
 
-export default function RentalRateCardsEditor({ configuration, edit, disabled, onDiscard }: Props) {
+export default function RentalRateCardsEditor({ configuration, edit, disabled, onDiscard, showToolbar = true }: Props) {
   const concepts = configuration.conceptos.filter((concept) => !configuration.seguros?.length || concept.categoria !== 'seguro');
   const change = (id: string, values: Partial<RentalRateCard>) => edit((next) => {
     const card = next.tarifas.find((entry) => entry.id === id);
@@ -51,7 +54,7 @@ export default function RentalRateCardsEditor({ configuration, edit, disabled, o
     [next.tarifas[index], next.tarifas[target]] = [next.tarifas[target], next.tarifas[index]];
   });
   return <div className="rental-rate-cards">
-    <div className="rental-config-toolbar">
+    {showToolbar && <div className="rental-config-toolbar">
       <h3>Tarifas</h3>
       {!disabled && <div className="rental-config-actions">
         {onDiscard && <button type="button" className="rental-config-button" onClick={onDiscard}><RotateCcw aria-hidden="true" />Descartar edición</button>}
@@ -60,7 +63,7 @@ export default function RentalRateCardsEditor({ configuration, edit, disabled, o
           <Plus aria-hidden="true" />Nueva tarifa
         </button>
       </div>}
-    </div>
+    </div>}
     {configuration.tarifas.length === 0 && <div className="rental-config-state">
       <p>Aún no hay tarifas.</p>
     </div>}
@@ -149,6 +152,16 @@ export default function RentalRateCardsEditor({ configuration, edit, disabled, o
               <CurrencyInput aria-label={`Precio por 24 horas de ${prefix}`} value={card.precioDiario ? String(card.precioDiario) : ''}
                 placeholder="0"
                 onChange={(value) => change(card.id, { precioDiario: Number(value.slice(0, 9)) })} />}
+            </label>
+            <label className="rental-config-field">Precio semanal
+              <CurrencyInput aria-label={`Precio semanal de ${prefix}`} value={card.precioSemanal ? String(card.precioSemanal) : ''}
+                placeholder="Opcional"
+                onChange={(value) => change(card.id, { precioSemanal: value === '' ? null : Number(value.slice(0, 9)) })} />
+            </label>
+            <label className="rental-config-field">Precio mensual (UF)
+              <CurrencyInput allowDecimals aria-label={`Precio mensual en UF de ${prefix}`}
+                value={card.precioMensualUF ? String(card.precioMensualUF) : ''} placeholder="Opcional"
+                onChange={(value) => change(card.id, { precioMensualUF: value === '' ? null : Math.round(Number(value) * 100) / 100 })} />
             </label>
             <label className="rental-config-field">Prioridad
               <input type="number" min={0} max={999} step={1} aria-label={`Prioridad de ${prefix}`} value={card.prioridad}

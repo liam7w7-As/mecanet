@@ -138,6 +138,7 @@ export async function extendRentalContract(id: number, input: RentalContractExte
     const detail = structuredClone(booking.detalle);
     const previousUntil = booking.devolucionAt.toISOString();
     detail.dias = getRentalDays(booking.retiroAt, until);
+    const extraDays = detail.dias - booking.detalle.dias;
     let feeDelta = 0;
     for (const line of detail.cargosDetalle ?? []) {
       const oldTotal = line.total;
@@ -153,10 +154,19 @@ export async function extendRentalContract(id: number, input: RentalContractExte
     }
     for (const line of detail.adicionales ?? []) {
       const oldTotal = line.total;
-      line.total = line.incluido ? 0 : line.precioUnitario * line.cantidad * (line.cobro === 'diario' ? detail.dias : 1);
+      if (line.renta && !line.incluido) {
+        line.renta.dias += extraDays;
+        line.renta.subtotal += extraDays * line.precioUnitario;
+        line.total = line.renta.subtotal * line.cantidad;
+      } else line.total = line.incluido ? 0 : line.precioUnitario * line.cantidad * (line.cobro === 'diario' ? detail.dias : 1);
       feeDelta += line.total - oldTotal;
     }
-    detail.total = assertAmount(booking.detalle.total + (detail.dias - booking.detalle.dias) * detail.precioDiario + feeDelta);
+    const rentDelta = extraDays * detail.precioDiario;
+    if (detail.renta) {
+      detail.renta.dias += extraDays;
+      detail.renta.subtotal += rentDelta;
+    }
+    detail.total = assertAmount(booking.detalle.total + rentDelta + feeDelta);
     const balance = await getRentalContractBalance(booking, contract, transaction);
     assertBalance(balance.total - booking.detalle.total + detail.total);
     await booking.update({ devolucionAt: until, detalle: detail }, { transaction });

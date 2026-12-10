@@ -1,4 +1,4 @@
-import { fromRentalLocalTime, getRentalDays, RENTAL_FEE_LABELS, toRentalLocalTime } from '@unithor/shared';
+import { describeRentalBlocks, formatRentalUfAmount, fromRentalLocalTime, getRentalDays, RENTAL_FEE_LABELS, toRentalLocalTime } from '@unithor/shared';
 
 import { rentalInput } from './rental-style';
 import { formatClp } from '../../lib/formatters';
@@ -6,6 +6,7 @@ import CurrencyInput from '../common/CurrencyInput';
 
 import type { ContractPriceWrite } from '../../hooks/useRentalContracts';
 import type { RentalConfiguration, RentalFee, RentalReservation, RentalVehicle } from '@unithor/shared';
+import type { RentalRentBreakdown } from '@unithor/shared';
 
 export interface ContractCommercialDraft {
   precioDiario?: string;
@@ -16,6 +17,7 @@ export interface ContractRentalDraft {
 }
 interface CommercialLine {
   id: string; nombre: string; precioUnitario: number; incluido: boolean; cantidad: number; cobro: 'unico' | 'diario';
+  renta?: RentalRentBreakdown;
 }
 const field = 'grid min-w-0 gap-1 text-sm font-semibold text-brand-primaryInk';
 
@@ -43,6 +45,7 @@ export function contractCommercialLines(booking: RentalReservation, configuratio
     const concept = configuration?.conceptos.find(({ id }) => id === extra.conceptoId);
     const included = extra.incluido ?? (extra.total === 0 && Boolean(tariff?.incluidos.includes(extra.conceptoId)));
     lines.push({ id: extra.conceptoId, nombre: extra.nombre, cantidad: extra.cantidad, cobro: extra.cobro,
+      renta: extra.renta,
       incluido: included, precioUnitario: extra.precioReferencia ?? (extra.precioUnitario || (included ? tariff?.conceptos[extra.conceptoId] ?? concept?.precio ?? 0 : 0)) });
   }
   return lines;
@@ -71,9 +74,15 @@ export default function ContractCommercialEditor({ booking, value, onChange, arr
   const lineValue = (line: CommercialLine) => value.lineas[line.id] ?? { precioUnitario: String(line.precioUnitario), incluido: line.incluido };
   const subtotal = (line: CommercialLine) => {
     const draft = lineValue(line);
+    if (line.renta && !line.incluido && !draft.incluido && Number(draft.precioUnitario) === line.precioUnitario && days === booking.detalle.dias)
+      return line.renta.subtotal * line.cantidad;
     return draft.incluido ? 0 : Number(draft.precioUnitario) * line.cantidad * (line.cobro === 'diario' ? days : 1);
   };
-  const total = days * Number(value.precioDiario ?? booking.detalle.precioDiario) + lines.reduce((sum, line) => sum + subtotal(line), 0);
+  const dailyPrice = Number(value.precioDiario ?? booking.detalle.precioDiario);
+  const rent = booking.detalle.renta;
+  const subtotalRent = rent && days === booking.detalle.dias && dailyPrice === booking.detalle.precioDiario
+    ? rent.subtotal : days * dailyPrice;
+  const total = subtotalRent + lines.reduce((sum, line) => sum + subtotal(line), 0);
   const updateLine = (line: CommercialLine, patch: Partial<ReturnType<typeof lineValue>>) => onChange({
     ...value, lineas: { ...value.lineas, [line.id]: { ...lineValue(line), ...patch } },
   });
@@ -111,7 +120,7 @@ export default function ContractCommercialEditor({ booking, value, onChange, arr
         </li>;
         return <li key={line.id} className="contract-commercial-line rounded-xl border border-brand-line p-3">
           <div className="min-w-0 text-sm text-brand-primaryInk"><p className="font-semibold">{line.nombre}</p>
-            <p className="text-xs text-brand-muted">{line.cantidad} × {line.cobro === 'diario' ? `${days} días` : 'único'}</p>
+            <p className="text-xs text-brand-muted">{line.cantidad} × {line.renta ? describeRentalBlocks(line.renta) : line.cobro === 'diario' ? `${days} días` : 'único'}</p>
           </div>
           <label className={field} htmlFor={`contract-line-${line.id}`}>Precio unitario · {line.nombre}
             <CurrencyInput id={`contract-line-${line.id}`} className={rentalInput} value={draft.precioUnitario}
@@ -128,5 +137,8 @@ export default function ContractCommercialEditor({ booking, value, onChange, arr
         {booking.detalle.tarifaMensual && <strong>Total del contrato · {formatClp(booking.detalle.total)}</strong>}</>
         : <><span>{days} días</span><strong>Total del arriendo · {formatClp(total)}</strong></>}
     </div>
+    {!monthly && booking.detalle.uf && <p className="text-sm text-brand-muted">
+      UF de referencia ({booking.detalle.uf.fecha}): ${formatRentalUfAmount(booking.detalle.uf.valor)}. El monto en pesos se fija con la UF del día de la entrega.
+    </p>}
   </fieldset>;
 }

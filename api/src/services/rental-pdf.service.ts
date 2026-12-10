@@ -1,4 +1,4 @@
-import { RENTAL_FEES, RENTAL_FEE_LABELS, RENTAL_STATE_LABELS } from '@unithor/shared';
+import { describeRentalBlocks, formatRentalUfAmount, RENTAL_FEES, RENTAL_FEE_LABELS, RENTAL_STATE_LABELS } from '@unithor/shared';
 
 import { RentalPdfDocument, rentalPdfClean as clean, rentalPdfDateTime, rentalPdfFileName } from './rental-pdf-document.js';
 import { rentalCategoryPdfLabel, rentalInsurancePdfDetails } from './rental-pdf-snapshot.js';
@@ -65,7 +65,7 @@ export const buildRentalPdf = async (booking: RentalBooking, state: RentalState 
     !(fee === 'seguro' && detalle.seguro) && detalle.cargos[fee] !== undefined
       ? [[detalle.cargoNombres?.[fee] ?? RENTAL_FEE_LABELS[fee], currency.format(detalle.cargos[fee]!)]] : []);
   const adicionales = (detalle.adicionales ?? []).map((charge): [string, string] => [
-    `${charge.nombre} (${charge.cantidad}${charge.cobro === 'diario' ? ` x ${detalle.dias} días` : ''})`,
+    `${charge.nombre} (${charge.cantidad}${charge.renta ? ` x ${describeRentalBlocks(charge.renta)}` : charge.cobro === 'diario' ? ` x ${detalle.dias} días` : ''})`,
     currency.format(charge.total),
   ]);
   pdf.section('Tarifa y cobros');
@@ -73,11 +73,13 @@ export const buildRentalPdf = async (booking: RentalBooking, state: RentalState 
     { header: 'Concepto', width: 320 }, { header: 'Importe', width: 150, align: 'right' },
   ], [
     { Concepto: 'Tarifa cada 24 h', Importe: currency.format(detalle.precioDiario) },
-    { Concepto: `Subtotal arriendo (${detalle.dias} bloques de 24 h)`, Importe: currency.format(detalle.precioDiario * detalle.dias) },
+    { Concepto: `Subtotal arriendo (${detalle.renta ? describeRentalBlocks(detalle.renta) : `${detalle.dias} bloques de 24 h`})`,
+      Importe: currency.format(detalle.renta?.subtotal ?? detalle.precioDiario * detalle.dias) },
     ...charges.map(([label, value]) => ({ Concepto: label, Importe: value })),
     ...adicionales.map(([label, value]) => ({ Concepto: label, Importe: value })),
   ]);
   pdf.totals([], ['Total del arriendo', currency.format(detalle.total)]);
+  if (detalle.uf) pdf.paragraph(`UF aplicada (${detalle.uf.fecha}): $${formatRentalUfAmount(detalle.uf.valor)}.${booking.entregadoAt ? '' : ' El monto en pesos se ajustará con la UF del día de la entrega.'}`);
 
   if (detalle.seguro) {
     pdf.section('Seguro contratado');

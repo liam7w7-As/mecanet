@@ -13,6 +13,8 @@ export const RENTAL_RETURN_GRACE_MS = 60 * 60 * 1000;
 export const RENTAL_RETURN_HALF_DAY_LIMIT_MS = 3 * RENTAL_RETURN_GRACE_MS;
 
 const amount = z.number().int('Ingresa un monto en pesos').nonnegative().max(999_999_999);
+export const rentalUfAmountSchema = z.number().finite().nonnegative().max(99_999.99)
+  .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6, 'Usa como máximo dos decimales de UF');
 const id = z.number().int().positive();
 const location = z.string().trim().min(1, 'Indica el lugar').max(180);
 const instant = z.string().datetime();
@@ -24,6 +26,8 @@ export const RENTAL_FEE_LABELS = {
 } as const;
 export type RentalFee = keyof typeof RENTAL_FEE_LABELS;
 export const RENTAL_FEES = ['seguro', 'extra', 'entrega', 'devolucion'] as const;
+export const RENTAL_LOCATION_SCHEDULES = ['normal', 'fueraHorario', 'feriado'] as const;
+export type RentalLocationSchedule = (typeof RENTAL_LOCATION_SCHEDULES)[number];
 export const RENTAL_VEHICLE_SIZES = ['S', 'M', 'L', 'XL'] as const;
 export type RentalVehicleSize = (typeof RENTAL_VEHICLE_SIZES)[number];
 const rateTier = z.object({ desdeDias: z.number().int().min(1).max(3650), hastaDias: z.number().int().min(1).max(3650).nullable(), precioDiario: amount.min(1) }).strict();
@@ -32,6 +36,8 @@ export const rentalTariffSchema = z.object({
   tipoVehiculo: z.string().trim().min(1, 'Indica el tipo de vehículo').max(80),
   tamano: z.enum(RENTAL_VEHICLE_SIZES).nullable().optional(),
   precioDiario: amount.min(1, 'Ingresa una tarifa diaria mayor a cero'),
+  precioSemanal: amount.nullable().optional(),
+  precioMensualUF: rentalUfAmountSchema.nullable().optional(),
   seguro: amount,
   extra: amount,
   entrega: amount,
@@ -76,6 +82,9 @@ export const createRentalReservationSchema = z.object({
   tariffRevision: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   lugarRetiroId: z.string().max(60).nullable().optional(),
   lugarDevolucionId: z.string().max(60).nullable().optional(),
+  horarioRetiro: z.enum(RENTAL_LOCATION_SCHEDULES).optional(),
+  horarioDevolucion: z.enum(RENTAL_LOCATION_SCHEDULES).optional(),
+  fechaUfPresupuesto: workshopDateSchema.optional(),
   notas: z.string().trim().max(2000),
 }).refine((value) => Date.parse(value.devolucionAt) > Date.parse(value.retiroAt), {
   path: ['devolucionAt'], message: 'La devolución debe ser posterior al retiro',
@@ -172,6 +181,13 @@ export type RentalBookingDetails = Pick<CreateRentalReservation,
   categoriaRentacar?: string | null;
   categoriaRentacarNombre?: string | null;
   seguro?: import('./rental-configuration.schema.js').RentalInsuranceSnapshot;
+  renta?: import('../utils/rental-duration.js').RentalRentBreakdown;
+  uf?: import('../utils/rental-duration.js').RentalUfSnapshot;
+  ufReserva?: import('../utils/rental-duration.js').RentalUfSnapshot;
+  lugarRetiroId?: string;
+  lugarDevolucionId?: string;
+  horarioRetiro?: RentalLocationSchedule;
+  horarioDevolucion?: RentalLocationSchedule;
   total: number;
   tamano?: typeof RENTAL_VEHICLE_SIZES[number] | null;
   origen?: 'reserva' | 'contrato_directo';

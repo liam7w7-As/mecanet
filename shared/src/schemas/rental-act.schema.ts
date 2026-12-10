@@ -38,6 +38,7 @@ export interface RentalActPhoto {
 export interface RentalActSnapshot {
   codigo: string; patente: string; vehiculo: string; cliente: string; rut: string; email: string; telefono: string;
   retiroAt: string; devolucionAt: string; precioDiario: number; total: number; recargo: number; totalFinal: number;
+  uf?: import('../utils/rental-duration.js').RentalUfSnapshot;
 }
 export interface RentalActDetail {
   reservationId: number; stage: RentalActStage; revision: number; estado: 'pendiente' | 'confirmada';

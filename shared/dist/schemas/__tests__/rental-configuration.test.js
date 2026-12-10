@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { calculateRentalRent } from '../../utils/rental-duration.js';
 import { calculateRentalCharges, createDefaultRentalConfiguration, rentalConfigurationSchema, rentalResourceInputSchema, updateRentalConfigurationSchema, } from '../rental-configuration.schema.js';
 import { createRentalReservationSchema, rentalTariffSchema } from '../rental.schema.js';
 const tariff = { tipoVehiculo: 'Pickup', precioDiario: 50000, seguro: 6000, extra: 1500, entrega: 8000, devolucion: 7000 };
@@ -12,7 +13,7 @@ describe('Configurable rental charges and immutable price breakdowns', () => {
     });
     it('combines quantities, per-day and one-time extras with vehicle overrides', () => {
         const configuration = createDefaultRentalConfiguration();
-        configuration.conceptos.push(chair, { ...chair, id: 'llanta', nombre: 'Llanta auxiliar', cobro: 'unico', precio: 4500 });
+        configuration.conceptos.push({ ...chair }, { ...chair, id: 'llanta', nombre: 'Llanta auxiliar', cobro: 'unico', precio: 4500 });
         const result = calculateRentalCharges(configuration, { ...tariff, conceptos: { silla_bebe: 2500 } }, 3, {
             cargos: ['seguro'], extras: [{ conceptoId: 'silla_bebe', cantidad: 2 }, { conceptoId: 'llanta', cantidad: 1 }],
         });
@@ -35,6 +36,26 @@ describe('Configurable rental charges and immutable price breakdowns', () => {
         expect(result.cargos).toEqual({ entrega: 12000, devolucion: 0 });
         expect(result.total).toBe(12000);
     });
+    it('charges 30-day UF blocks before weeks and days, preserving the daily override', () => {
+        const prices = { dailyPrice: 40_000, weeklyPrice: 200_000, monthlyUf: 40 };
+        expect(calculateRentalRent({ ...prices, days: 7 }).subtotal).toBe(200_000);
+        expect(calculateRentalRent({ ...prices, days: 45, uf: { fecha: '2026-12-10', valor: 41_509.95 } }))
+            .toMatchObject({ meses: 1, semanas: 2, dias: 1, subtotal: 2_100_398 });
+        expect(() => calculateRentalRent({ ...prices, days: 30 })).toThrow(/UF/);
+        expect(calculateRentalRent({ ...prices, days: 45, useBlocks: false }).subtotal).toBe(1_800_000);
+    });
+    it('prices monthly extras and selected pickup and return schedules without charging included extras', () => {
+        const configuration = createDefaultRentalConfiguration();
+        configuration.conceptos.push({ ...chair, precioSemanal: 10_000, precioMensualUF: 1.25 });
+        Object.assign(configuration.lugares[0], { entregaFueraHorario: 30_000, devolucionFeriado: 40_000 });
+        const selection = {
+            cargos: ['entrega', 'devolucion'], extras: [{ conceptoId: chair.id, cantidad: 2 }],
+            lugarRetiroId: 'central', lugarDevolucionId: 'central', horarioRetiro: 'fueraHorario', horarioDevolucion: 'feriado',
+        };
+        const result = calculateRentalCharges(configuration, tariff, 38, selection, { fecha: '2026-12-10', valor: 40_000 });
+        expect(result).toMatchObject({ cargos: { entrega: 30_000, devolucion: 40_000 }, adicionales: [{ total: 124_000 }] });
+        expect(calculateRentalCharges(configuration, { ...tariff, incluidos: [chair.id] }, 38, selection).total).toBe(70_000);
+    });
     it.each(['unknown', 'inactive', 'duplicate', 'legacy-duplicate'])('rejects invalid extra selection: %s', (scenario) => {
         const configuration = createDefaultRentalConfiguration();
         configuration.conceptos.push({ ...chair, activo: scenario !== 'inactive' });
@@ -55,6 +76,21 @@ describe('Configurable rental charges and immutable price breakdowns', () => {
         expect(rentalConfigurationSchema.safeParse({ ...initial, conceptos: initial.conceptos.filter((entry) => entry.id !== 'seguro') }).success).toBe(false);
         expect(rentalConfigurationSchema.safeParse({ ...initial, lugares: initial.lugares.map((entry) => ({ ...entry, activo: false })) }).success).toBe(false);
         expect(updateRentalConfigurationSchema.safeParse({ expectedRevision: 0, configuration: initial }).success).toBe(false);
+    });
+    it('persists optional weekly, monthly and schedule prices without changing quotation resolution', () => {
+        const configuration = createDefaultRentalConfiguration();
+        configuration.conceptos.push({ ...chair, precioSemanal: 12000, precioMensual: 40000 });
+        Object.assign(configuration.lugares[0], {
+            entregaFueraHorario: 5000, devolucionFueraHorario: 6000, entregaFeriado: 7000, devolucionFeriado: 8000,
+        });
+        configuration.tarifas.push({
+            id: 'tarifa-sedan', nombre: 'SEDAN', descripcion: '', activa: true, prioridad: 100,
+            tipoVehiculo: '', tamano: null, categoriaRentacar: 'sedan', modoPrecio: 'fijo',
+            precioDiario: 50000, precioSemanal: 250000, precioMensual: 900000, tramos: [],
+            seguroIncluidoId: null, seguroObligatorio: false, conceptos: {}, incluidos: [],
+        });
+        expect(rentalConfigurationSchema.parse(configuration)).toEqual(configuration);
+        expect(calculateRentalCharges(configuration, tariff, 3, { cargos: ['seguro'] }).total).toBe(6000);
     });
     it('validates resource sending stages without exposing private client document types', () => {
         expect(rentalResourceInputSchema.parse({ nombre: 'Manual', categoria: 'manual', envios: ['confirmacion', 'entrega'], activo: true })).toMatchObject({ categoria: 'manual' });

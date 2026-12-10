@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 
 import {
-  calculateRentalCharges, findRentalRateCard, getDaysInRentalMonth, getRentalDays, getRentalSurcharge, RENTAL_NO_SHOW_MS, RENTAL_STATE_LABELS, RENTAL_TIMEZONE,
-  resolveRentalTariff, rentalRateCardApplies, rentalTariffSchema, rentalVehicleRateAssignmentSchema, toRentalLocalTime,
+  calculateRentalCharges, calculateRentalRent, findRentalRateCard, getDaysInRentalMonth, getRentalDailyPrice, getRentalDays, getRentalLocationPrice,
+  getRentalSurcharge, RENTAL_NO_SHOW_MS, RENTAL_STATE_LABELS, RENTAL_TIMEZONE,
+  resolveRentalTariff, rentalNeedsUf, rentalRateCardApplies, rentalTariffSchema, rentalVehicleRateAssignmentSchema, toRentalLocalTime,
 } from '@unithor/shared';
 import { Op, QueryTypes, Transaction } from 'sequelize';
 
@@ -14,6 +15,7 @@ import { getRentalConfiguration } from './rental-configuration.service.js';
 import { assertRentalContractSigned } from './rental-contract-lifecycle.service.js';
 import { applyRentalNoShow } from './rental-no-show.service.js';
 import { snapshotRentalResources } from './rental-resource.service.js';
+import { getRentalUf } from './rental-uf.service.js';
 import { getCivilDayRange } from './workshop-personnel.service.js';
 import { sequelize } from '../config/database.js';
 import { Client } from '../models/Client.js';
@@ -24,7 +26,7 @@ import { RentalContractEvent } from '../models/RentalContractFinance.js';
 import { ApiError } from '../utils/ApiError.js';
 
 import type {
-  CreateRentalReservation, RentalActStage, RentalBookingDetails, RentalCalendar, RentalCalendarBooking, RentalCalendarQuery, RentalDeposit, RentalDepositDecision, RentalDepositView, RentalReservation,
+  CreateRentalReservation, RentalActStage, RentalAdditionalCharge, RentalBookingDetails, RentalCalendar, RentalCalendarBooking, RentalCalendarQuery, RentalDeposit, RentalDepositDecision, RentalDepositView, RentalReservation,
   RentalReservationQuery, RentalReturnInput, RentalState, RentalTariff, RentalVehicle, RentalVehicleRateAssignment,
 } from '@unithor/shared';
 import type { WhereOptions } from 'sequelize';
@@ -33,6 +35,7 @@ const PAGE_SIZE = 20;
 /** Stable across MySQL/MariaDB JSON key ordering; detects changed vehicle pricing. */
 export const rentalTariffRevision = (tariff: RentalTariff): string => createHash('sha256').update(JSON.stringify({
   tipoVehiculo: tariff.tipoVehiculo, tamano: tariff.tamano ?? null, precioDiario: tariff.precioDiario,
+  precioSemanal: tariff.precioSemanal ?? null, precioMensualUF: tariff.precioMensualUF ?? null,
   seguro: tariff.seguro, extra: tariff.extra, entrega: tariff.entrega, devolucion: tariff.devolucion,
   conceptos: Object.entries(tariff.conceptos ?? {}).sort(([left], [right]) => left.localeCompare(right)),
   tarifaId: tariff.tarifaId ?? null,
@@ -452,7 +455,9 @@ export const createRentalBookingInTransaction = async (
     await assertAvailability(vehicle.id, retiroAt, devolucionAt, now, transaction);
     if (frozenDetail && frozenDetail.dias !== getRentalDays(retiroAt, devolucionAt))
       throw ApiError.conflict('Cambió la duración cotizada. Actualiza la cotización antes de reservar.');
-    const detalle = frozenDetail ? { ...frozenDetail, patente: vehicle.patente } : await resolveRentalBookingDetails(input, transaction, vehicle);
+    const detalle = frozenDetail
+      ? { ...await revalueRentalBookingUf(frozenDetail, now, transaction), patente: vehicle.patente }
+      : await resolveRentalBookingDetails(input, transaction, vehicle);
     const booking = await RentalBooking.create({
       requestId: input.requestId, fleetVehicleId: vehicle.id, clientId: input.clientId,
       ...(options.agreementClientId ? { agreementClientId: options.agreementClientId } : {}),
@@ -471,7 +476,7 @@ export const createRentalBookingInTransaction = async (
 
 /** Quotes price the same configured services without creating a booking or blocking dates. */
 export const resolveRentalBookingDetails = async (
-  input: CreateRentalReservation, transaction: Transaction, lockedVehicle?: FleetVehicle,
+  input: CreateRentalReservation, transaction: Transaction, lockedVehicle?: FleetVehicle, useDurationRates = true,
 ): Promise<RentalBookingDetails> => {
     const vehicle = lockedVehicle ?? await FleetVehicle.findByPk(input.fleetVehicleId, { transaction, lock: transaction.LOCK.UPDATE });
     if (!isEligible(vehicle)) throw ApiError.conflict('El vehículo no está habilitado en Flota');
@@ -506,11 +511,23 @@ export const resolveRentalBookingDetails = async (
     const pickup = findLocation(input.lugarRetiroId);
     const dropoff = findLocation(input.lugarDevolucionId);
     const selectedFees = new Set(input.cargos);
-    if (pickup && pickup.entrega > 0) selectedFees.add('entrega');
-    if (dropoff && dropoff.devolucion > 0) selectedFees.add('devolucion');
+    if (getRentalLocationPrice(pickup, 'entrega', input.horarioRetiro) > 0) selectedFees.add('entrega');
+    if (getRentalLocationPrice(dropoff, 'devolucion', input.horarioDevolucion) > 0) selectedFees.add('devolucion');
+    const configuredDaily = getRentalDailyPrice(tariff, dias);
+    // A manually edited daily price keeps the historical day-by-day formula.
+    const useBlocks = useDurationRates && input.precioDiario === configuredDaily;
+    const needsUf = useDurationRates && rentalNeedsUf(configuration.configuration, tariff, dias, input.precioDiario, input.extras ?? []);
+    const uf = needsUf ? await getRentalUf(new Date(), transaction) : null;
+    if (uf && input.fechaUfPresupuesto && input.fechaUfPresupuesto !== uf.fecha)
+      throw ApiError.conflict('Cambió la fecha de la UF. Actualiza el presupuesto antes de guardar.', 'RENTAL_UF_CHANGED');
+    let renta: ReturnType<typeof calculateRentalRent>;
     let charges: ReturnType<typeof calculateRentalCharges>;
     try {
-      charges = calculateRentalCharges(configuration.configuration, tariff, dias, { ...input, cargos: [...selectedFees] });
+      renta = calculateRentalRent({
+        days: dias, dailyPrice: input.precioDiario, weeklyPrice: tariff.precioSemanal,
+        monthlyUf: tariff.precioMensualUF, uf, useBlocks,
+      });
+      charges = calculateRentalCharges(configuration.configuration, tariff, dias, { ...input, cargos: [...selectedFees], useDurationRates }, uf);
     } catch (error) {
       throw ApiError.unprocessable(error instanceof Error ? error.message : 'Revisa los cargos seleccionados');
     }
@@ -519,7 +536,7 @@ export const resolveRentalBookingDetails = async (
     const { nombre, rut, email, telefono, precioDiario, notas } = input;
     const lugarRetiro = pickup?.nombre ?? input.lugarRetiro;
     const lugarDevolucion = dropoff?.nombre ?? input.lugarDevolucion;
-    const total = dias * precioDiario + charges.total;
+    const total = renta.subtotal + charges.total;
     if (!Number.isSafeInteger(total) || total > 999_999_999)
       throw ApiError.unprocessable('El total de la reserva supera el máximo permitido');
     return {
@@ -529,6 +546,11 @@ export const resolveRentalBookingDetails = async (
         categoriaRentacarNombre: configuration.configuration.categorias.find((category) => category.id === vehicle.categoriaRentacar)?.nombre ?? null,
         tarifaId: tariff.tarifaId ?? null, tarifaNombre: tariff.tarifaNombre ?? null,
         nombre, rut, email, telefono, lugarRetiro, lugarDevolucion, precioDiario, notas, dias,
+        ...(pickup ? { lugarRetiroId: pickup.id } : {}),
+        ...(dropoff ? { lugarDevolucionId: dropoff.id } : {}),
+        ...(pickup && input.horarioRetiro ? { horarioRetiro: input.horarioRetiro } : {}),
+        ...(dropoff && input.horarioDevolucion ? { horarioDevolucion: input.horarioDevolucion } : {}),
+        ...(renta.meses || renta.semanas ? { renta } : {}), ...(uf ? { uf } : {}),
         cargos: charges.cargos, cargoNombres: charges.cargoNombres, cargosDetalle: charges.cargosDetalle, adicionales: charges.adicionales,
         ...(charges.seguro ? { seguro: charges.seguro } : {}),
         configurationRevision: configuration.revision, total,
@@ -540,6 +562,31 @@ export const getRentalBooking = async (id: number): Promise<RentalBooking> => {
   if (!booking) throw ApiError.notFound('No se encontró la reserva');
   return booking;
 };
+
+/** Revalues only the frozen UF components, using the date of the operation. */
+async function revalueRentalBookingUf(detalle: RentalBookingDetails, at: Date, transaction: Transaction): Promise<RentalBookingDetails> {
+  if (!detalle.uf || detalle.tarifaMensual || detalle.uf.fecha === toRentalLocalTime(at).slice(0, 10)) return detalle;
+  const uf = await getRentalUf(at, transaction);
+  let total = detalle.total;
+  const revalue = (rent: NonNullable<RentalBookingDetails['renta']>) => {
+    if (!rent.uf || !rent.precioMensualUF || !rent.meses) return rent;
+    const monthlyUnits = rent.precioMensualUF * rent.meses;
+    const delta = Math.round(monthlyUnits * uf.valor) - Math.round(monthlyUnits * rent.uf.valor);
+    return { ...rent, uf, subtotal: rent.subtotal + delta };
+  };
+  const renta = detalle.renta && revalue(detalle.renta);
+  if (renta && detalle.renta) total += renta.subtotal - detalle.renta.subtotal;
+  const adicionales = detalle.adicionales?.map((line: RentalAdditionalCharge) => {
+    if (line.incluido || !line.renta?.uf) return line;
+    const adjusted = revalue(line.renta);
+    const delta = (adjusted.subtotal - line.renta.subtotal) * line.cantidad;
+    total += delta;
+    return { ...line, renta: adjusted, total: line.total + delta };
+  });
+  if (!Number.isSafeInteger(total) || total > 999_999_999)
+    throw ApiError.unprocessable('El total de la reserva supera el máximo permitido');
+  return { ...detalle, ...(renta ? { renta } : {}), ...(adicionales ? { adicionales } : {}), uf, total };
+}
 
 /** All changes for the same vehicle share a lock with booking and tariff creation. */
 const changeBooking = async (
@@ -659,9 +706,13 @@ async function applyRentalLifecycle(
       });
       if (inUse) throw ApiError.conflict('El vehículo aún figura entregado en otra reserva');
       await assertAvailability(vehicle.id, new Date(Math.max(booking.retiroAt.getTime(), now.getTime())), booking.devolucionAt, now, transaction, booking.id);
+      const currentDetail = booking.detalle;
+      const detalle = await revalueRentalBookingUf(currentDetail, now, transaction);
       await booking.update({ entregadoAt: now }, { transaction });
       const { finalizeRentalActForBooking } = await import('./rental-act.service.js');
       const act = await finalizeRentalActForBooking(booking, 'entrega', actor, transaction);
+      // The signed act keeps its reference amount; the operational balance uses the delivery-day UF.
+      if (currentDetail.uf) await booking.update({ detalle: { ...detalle, ufReserva: currentDetail.uf } }, { transaction });
       await enqueueRentalStageEmail(booking, 'entrega', actor, transaction, { stage: 'entrega', revision: act.revision });
       return;
     }

@@ -74,6 +74,7 @@ export const getRentalActSnapshot = async (booking: RentalBooking, transaction?:
     email: fields?.email ?? detail.email, telefono: fields?.telefono ?? detail.telefono,
     retiroAt: booking.retiroAt.toISOString(), devolucionAt: booking.devolucionAt.toISOString(),
     precioDiario: detail.precioDiario, total: detail.total, recargo, totalFinal: detail.total + recargo,
+    ...(detail.uf ? { uf: detail.uf } : {}),
   };
 };
 

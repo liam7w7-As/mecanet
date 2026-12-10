@@ -319,6 +319,9 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         tariffRevision: z.ZodOptional<z.ZodString>;
         lugarRetiroId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
         lugarDevolucionId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+        horarioRetiro: z.ZodOptional<z.ZodEnum<["normal", "fueraHorario", "feriado"]>>;
+        horarioDevolucion: z.ZodOptional<z.ZodEnum<["normal", "fueraHorario", "feriado"]>>;
+        fechaUfPresupuesto: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
         notas: z.ZodString;
     }, "strip", z.ZodTypeAny, {
         nombre: string;
@@ -344,6 +347,9 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         tariffRevision?: string | undefined;
         lugarRetiroId?: string | null | undefined;
         lugarDevolucionId?: string | null | undefined;
+        horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+        horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+        fechaUfPresupuesto?: string | undefined;
     }, {
         nombre: string;
         email: string;
@@ -368,6 +374,9 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         tariffRevision?: string | undefined;
         lugarRetiroId?: string | null | undefined;
         lugarDevolucionId?: string | null | undefined;
+        horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+        horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+        fechaUfPresupuesto?: string | undefined;
     }>, {
         nombre: string;
         email: string;
@@ -392,6 +401,9 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         tariffRevision?: string | undefined;
         lugarRetiroId?: string | null | undefined;
         lugarDevolucionId?: string | null | undefined;
+        horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+        horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+        fechaUfPresupuesto?: string | undefined;
     }, {
         nombre: string;
         email: string;
@@ -416,6 +428,9 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         tariffRevision?: string | undefined;
         lugarRetiroId?: string | null | undefined;
         lugarDevolucionId?: string | null | undefined;
+        horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+        horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+        fechaUfPresupuesto?: string | undefined;
     }>>;
     precios: z.ZodOptional<z.ZodObject<{
         precioDiario: z.ZodOptional<z.ZodNumber>;
@@ -512,6 +527,9 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         tariffRevision?: string | undefined;
         lugarRetiroId?: string | null | undefined;
         lugarDevolucionId?: string | null | undefined;
+        horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+        horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+        fechaUfPresupuesto?: string | undefined;
     } | undefined;
     precios?: {
         lineas: {
@@ -578,6 +596,9 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         tariffRevision?: string | undefined;
         lugarRetiroId?: string | null | undefined;
         lugarDevolucionId?: string | null | undefined;
+        horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+        horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+        fechaUfPresupuesto?: string | undefined;
     } | undefined;
     precios?: {
         lineas: {
@@ -624,6 +645,9 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         tariffRevision: z.ZodOptional<z.ZodString>;
         lugarRetiroId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
         lugarDevolucionId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+        horarioRetiro: z.ZodOptional<z.ZodEnum<["normal", "fueraHorario", "feriado"]>>;
+        horarioDevolucion: z.ZodOptional<z.ZodEnum<["normal", "fueraHorario", "feriado"]>>;
+        fechaUfPresupuesto: z.ZodOptional<z.ZodEffects<z.ZodString, string, string>>;
         notas: z.ZodString;
     }, "strip", z.ZodTypeAny, {
         nombre: string;
@@ -649,6 +673,9 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         tariffRevision?: string | undefined;
         lugarRetiroId?: string | null | undefined;
         lugarDevolucionId?: string | null | undefined;
+        horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+        horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+        fechaUfPresupuesto?: string | undefined;
     }, {
         nombre: string;
         email: string;
@@ -673,6 +700,9 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         tariffRevision?: string | undefined;
         lugarRetiroId?: string | null | undefined;
         lugarDevolucionId?: string | null | undefined;
+        horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+        horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+        fechaUfPresupuesto?: string | undefined;
     }>, {
         nombre: string;
         email: string;
@@ -697,6 +727,9 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         tariffRevision?: string | undefined;
         lugarRetiroId?: string | null | undefined;
         lugarDevolucionId?: string | null | undefined;
+        horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+        horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+        fechaUfPresupuesto?: string | undefined;
     }, {
         nombre: string;
         email: string;
@@ -721,6 +754,9 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         tariffRevision?: string | undefined;
         lugarRetiroId?: string | null | undefined;
         lugarDevolucionId?: string | null | undefined;
+        horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+        horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+        fechaUfPresupuesto?: string | undefined;
     }>;
     campos: z.ZodOptional<z.ZodObject<{
         nombre: z.ZodString;
@@ -859,6 +895,9 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         tariffRevision?: string | undefined;
         lugarRetiroId?: string | null | undefined;
         lugarDevolucionId?: string | null | undefined;
+        horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+        horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+        fechaUfPresupuesto?: string | undefined;
     };
     tipo?: "normal" | "convenio" | undefined;
     tarifaMensual?: number | undefined;
@@ -918,6 +957,9 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         tariffRevision?: string | undefined;
         lugarRetiroId?: string | null | undefined;
         lugarDevolucionId?: string | null | undefined;
+        horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+        horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+        fechaUfPresupuesto?: string | undefined;
     };
     tipo?: "normal" | "convenio" | undefined;
     tarifaMensual?: number | undefined;

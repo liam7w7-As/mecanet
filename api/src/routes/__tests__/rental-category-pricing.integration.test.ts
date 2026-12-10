@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
+import { toRentalLocalTime } from '@unithor/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { sequelize } from '../../config/database.js';
 import { up as ensurePricing } from '../../database/migrations/084-rental-category-pricing.js';
+import { up as ensureUf } from '../../database/migrations/089-rental-uf-and-reference-tariffs.js';
 import { app } from '../../main.js';
 import { CustomerEmail } from '../../models/CustomerEmail.js';
 import { FleetVehicle } from '../../models/FleetVehicle.js';
@@ -12,6 +14,7 @@ import { RefreshToken } from '../../models/RefreshToken.js';
 import { RentalBooking, RentalVehicleTariff } from '../../models/Rental.js';
 import { RentalQuotation } from '../../models/RentalQuotation.js';
 import { Role } from '../../models/Role.js';
+import { UfRate } from '../../models/UfRate.js';
 import { User } from '../../models/User.js';
 import { hashPassword } from '../../utils/password.js';
 
@@ -130,5 +133,33 @@ describe('Category pricing and insurance across quotation, reservation and docum
       expect(Buffer.isBuffer(response.body)).toBe(true);
     }
     expect((await get(`/reservations/${bookingId}/contract`)).body.reserva.detalle.seguro.nombre).toBe('Seguro de prueba');
+  });
+  it('uses the cached Chilean UF in a 45-day quote and its reservation, including the selected schedule', async () => {
+    await ensureUf(sequelize.getQueryInterface());
+    const fecha = toRentalLocalTime(new Date()).slice(0, 10);
+    await UfRate.upsert({ fecha, valor: 41_509.95 });
+    try {
+      const record = await configuration();
+      Object.assign(record.configuration.tarifas[0], {
+        precioBase: 40_000, factor: 1, precioSemanal: 200_000, precioMensualUF: 40,
+        tramos: [], seguroIncluidoId: null, seguroObligatorio: false,
+      });
+      record.configuration.lugares[0].entregaFueraHorario = 30_000;
+      expect((await write('put', '/configuration', { expectedRevision: record.revision, configuration: record.configuration })).status).toBe(200);
+      const arriendo = await input(vehicles[2], { precioDiario: 40_000, seguroId: null, fechaUfPresupuesto: fecha,
+        lugarRetiroId: record.configuration.lugares[0].id, horarioRetiro: 'fueraHorario' });
+      arriendo.devolucionAt = new Date(Date.parse(arriendo.retiroAt) + 45 * 86_400_000).toISOString();
+      const monthly = await write('post', '/quotations', arriendo);
+      expect(monthly.status).toBe(201);
+      expect(monthly.body.detalle).toMatchObject({
+        renta: { meses: 1, semanas: 2, dias: 1, subtotal: 2_100_398 },
+        uf: { fecha, valor: 41_509.95 }, cargos: { entrega: 30_000 }, total: 2_130_398,
+      });
+      const reservation = await write('post', `/quotations/${monthly.body.id}/reservation`, { revision: monthly.body.revision });
+      expect(reservation.status).toBe(201);
+      expect(reservation.body.detalle).toEqual(monthly.body.detalle);
+    } finally {
+      await UfRate.destroy({ where: { fecha } });
+    }
   });
 });

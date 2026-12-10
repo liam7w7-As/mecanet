@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { RentalFee, RentalTariff } from './rental.schema.js';
+import type { RentalFee, RentalLocationSchedule, RentalTariff } from './rental.schema.js';
+import type { RentalRentBreakdown, RentalUfSnapshot } from '../utils/rental-duration.js';
 export declare const normalizeRentalCategoryName: (value: string) => string;
 export declare const rentalVehicleCategorySchema: z.ZodObject<{
     id: z.ZodEffects<z.ZodString, string, string>;
@@ -24,6 +25,9 @@ export declare const rentalConceptSchema: z.ZodObject<{
     cobro: z.ZodEnum<["unico", "diario"]>;
     precio: z.ZodNumber;
     activo: z.ZodBoolean;
+    precioSemanal: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+    precioMensualUF: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodNumber, number, number>>>;
+    precioMensual: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
 }, "strict", z.ZodTypeAny, {
     id: string;
     nombre: string;
@@ -31,6 +35,9 @@ export declare const rentalConceptSchema: z.ZodObject<{
     precio: number;
     categoria: "entrega" | "devolucion" | "seguro" | "extra";
     cobro: "unico" | "diario";
+    precioSemanal?: number | null | undefined;
+    precioMensualUF?: number | null | undefined;
+    precioMensual?: number | null | undefined;
 }, {
     id: string;
     nombre: string;
@@ -38,6 +45,9 @@ export declare const rentalConceptSchema: z.ZodObject<{
     precio: number;
     categoria: "entrega" | "devolucion" | "seguro" | "extra";
     cobro: "unico" | "diario";
+    precioSemanal?: number | null | undefined;
+    precioMensualUF?: number | null | undefined;
+    precioMensual?: number | null | undefined;
 }>;
 export declare const rentalLocationSchema: z.ZodObject<{
     id: z.ZodString;
@@ -45,18 +55,30 @@ export declare const rentalLocationSchema: z.ZodObject<{
     entrega: z.ZodNumber;
     devolucion: z.ZodNumber;
     activo: z.ZodBoolean;
+    entregaFueraHorario: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+    devolucionFueraHorario: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+    entregaFeriado: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+    devolucionFeriado: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
 }, "strict", z.ZodTypeAny, {
     entrega: number;
     id: string;
     nombre: string;
     activo: boolean;
     devolucion: number;
+    entregaFueraHorario?: number | null | undefined;
+    devolucionFueraHorario?: number | null | undefined;
+    entregaFeriado?: number | null | undefined;
+    devolucionFeriado?: number | null | undefined;
 }, {
     entrega: number;
     id: string;
     nombre: string;
     activo: boolean;
     devolucion: number;
+    entregaFueraHorario?: number | null | undefined;
+    devolucionFueraHorario?: number | null | undefined;
+    entregaFeriado?: number | null | undefined;
+    devolucionFeriado?: number | null | undefined;
 }>;
 export declare const rentalInsuranceTypeSchema: z.ZodObject<{
     id: z.ZodString;
@@ -133,6 +155,9 @@ export declare const rentalRateCardSchema: z.ZodObject<{
     seguroIncluidoId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     seguroObligatorio: z.ZodOptional<z.ZodBoolean>;
     precioDiario: z.ZodNumber;
+    precioSemanal: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+    precioMensualUF: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodNumber, number, number>>>;
+    precioMensual: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
     conceptos: z.ZodDefault<z.ZodEffects<z.ZodRecord<z.ZodString, z.ZodNumber>, Record<string, number>, Record<string, number>>>;
     incluidos: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
 }, "strict", z.ZodTypeAny, {
@@ -148,6 +173,9 @@ export declare const rentalRateCardSchema: z.ZodObject<{
     incluidos: string[];
     factor?: number | undefined;
     categoriaRentacar?: string | null | undefined;
+    precioSemanal?: number | null | undefined;
+    precioMensualUF?: number | null | undefined;
+    precioMensual?: number | null | undefined;
     modoPrecio?: "fijo" | "factor" | undefined;
     precioBase?: number | undefined;
     tramos?: {
@@ -164,6 +192,9 @@ export declare const rentalRateCardSchema: z.ZodObject<{
     factor?: number | undefined;
     categoriaRentacar?: string | null | undefined;
     descripcion?: string | undefined;
+    precioSemanal?: number | null | undefined;
+    precioMensualUF?: number | null | undefined;
+    precioMensual?: number | null | undefined;
     activa?: boolean | undefined;
     prioridad?: number | undefined;
     tipoVehiculo?: string | undefined;
@@ -258,6 +289,9 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         cobro: z.ZodEnum<["unico", "diario"]>;
         precio: z.ZodNumber;
         activo: z.ZodBoolean;
+        precioSemanal: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+        precioMensualUF: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodNumber, number, number>>>;
+        precioMensual: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
     }, "strict", z.ZodTypeAny, {
         id: string;
         nombre: string;
@@ -265,6 +299,9 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         precio: number;
         categoria: "entrega" | "devolucion" | "seguro" | "extra";
         cobro: "unico" | "diario";
+        precioSemanal?: number | null | undefined;
+        precioMensualUF?: number | null | undefined;
+        precioMensual?: number | null | undefined;
     }, {
         id: string;
         nombre: string;
@@ -272,6 +309,9 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         precio: number;
         categoria: "entrega" | "devolucion" | "seguro" | "extra";
         cobro: "unico" | "diario";
+        precioSemanal?: number | null | undefined;
+        precioMensualUF?: number | null | undefined;
+        precioMensual?: number | null | undefined;
     }>, "many">;
     lugares: z.ZodArray<z.ZodObject<{
         id: z.ZodString;
@@ -279,18 +319,30 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         entrega: z.ZodNumber;
         devolucion: z.ZodNumber;
         activo: z.ZodBoolean;
+        entregaFueraHorario: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+        devolucionFueraHorario: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+        entregaFeriado: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+        devolucionFeriado: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
     }, "strict", z.ZodTypeAny, {
         entrega: number;
         id: string;
         nombre: string;
         activo: boolean;
         devolucion: number;
+        entregaFueraHorario?: number | null | undefined;
+        devolucionFueraHorario?: number | null | undefined;
+        entregaFeriado?: number | null | undefined;
+        devolucionFeriado?: number | null | undefined;
     }, {
         entrega: number;
         id: string;
         nombre: string;
         activo: boolean;
         devolucion: number;
+        entregaFueraHorario?: number | null | undefined;
+        devolucionFueraHorario?: number | null | undefined;
+        entregaFeriado?: number | null | undefined;
+        devolucionFeriado?: number | null | undefined;
     }>, "many">;
     tarifas: z.ZodDefault<z.ZodArray<z.ZodObject<{
         id: z.ZodString;
@@ -320,6 +372,9 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         seguroIncluidoId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
         seguroObligatorio: z.ZodOptional<z.ZodBoolean>;
         precioDiario: z.ZodNumber;
+        precioSemanal: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+        precioMensualUF: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodNumber, number, number>>>;
+        precioMensual: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
         conceptos: z.ZodDefault<z.ZodEffects<z.ZodRecord<z.ZodString, z.ZodNumber>, Record<string, number>, Record<string, number>>>;
         incluidos: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
     }, "strict", z.ZodTypeAny, {
@@ -335,6 +390,9 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         incluidos: string[];
         factor?: number | undefined;
         categoriaRentacar?: string | null | undefined;
+        precioSemanal?: number | null | undefined;
+        precioMensualUF?: number | null | undefined;
+        precioMensual?: number | null | undefined;
         modoPrecio?: "fijo" | "factor" | undefined;
         precioBase?: number | undefined;
         tramos?: {
@@ -351,6 +409,9 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         factor?: number | undefined;
         categoriaRentacar?: string | null | undefined;
         descripcion?: string | undefined;
+        precioSemanal?: number | null | undefined;
+        precioMensualUF?: number | null | undefined;
+        precioMensual?: number | null | undefined;
         activa?: boolean | undefined;
         prioridad?: number | undefined;
         tipoVehiculo?: string | undefined;
@@ -380,6 +441,9 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         precio: number;
         categoria: "entrega" | "devolucion" | "seguro" | "extra";
         cobro: "unico" | "diario";
+        precioSemanal?: number | null | undefined;
+        precioMensualUF?: number | null | undefined;
+        precioMensual?: number | null | undefined;
     }[];
     seguros: {
         id: string;
@@ -398,6 +462,10 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         nombre: string;
         activo: boolean;
         devolucion: number;
+        entregaFueraHorario?: number | null | undefined;
+        devolucionFueraHorario?: number | null | undefined;
+        entregaFeriado?: number | null | undefined;
+        devolucionFeriado?: number | null | undefined;
     }[];
     tarifas: {
         id: string;
@@ -412,6 +480,9 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         incluidos: string[];
         factor?: number | undefined;
         categoriaRentacar?: string | null | undefined;
+        precioSemanal?: number | null | undefined;
+        precioMensualUF?: number | null | undefined;
+        precioMensual?: number | null | undefined;
         modoPrecio?: "fijo" | "factor" | undefined;
         precioBase?: number | undefined;
         tramos?: {
@@ -430,6 +501,9 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         precio: number;
         categoria: "entrega" | "devolucion" | "seguro" | "extra";
         cobro: "unico" | "diario";
+        precioSemanal?: number | null | undefined;
+        precioMensualUF?: number | null | undefined;
+        precioMensual?: number | null | undefined;
     }[];
     lugares: {
         entrega: number;
@@ -437,6 +511,10 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         nombre: string;
         activo: boolean;
         devolucion: number;
+        entregaFueraHorario?: number | null | undefined;
+        devolucionFueraHorario?: number | null | undefined;
+        entregaFeriado?: number | null | undefined;
+        devolucionFeriado?: number | null | undefined;
     }[];
     categorias?: {
         id: string;
@@ -461,6 +539,9 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         factor?: number | undefined;
         categoriaRentacar?: string | null | undefined;
         descripcion?: string | undefined;
+        precioSemanal?: number | null | undefined;
+        precioMensualUF?: number | null | undefined;
+        precioMensual?: number | null | undefined;
         activa?: boolean | undefined;
         prioridad?: number | undefined;
         tipoVehiculo?: string | undefined;
@@ -490,6 +571,9 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         precio: number;
         categoria: "entrega" | "devolucion" | "seguro" | "extra";
         cobro: "unico" | "diario";
+        precioSemanal?: number | null | undefined;
+        precioMensualUF?: number | null | undefined;
+        precioMensual?: number | null | undefined;
     }[];
     seguros: {
         id: string;
@@ -508,6 +592,10 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         nombre: string;
         activo: boolean;
         devolucion: number;
+        entregaFueraHorario?: number | null | undefined;
+        devolucionFueraHorario?: number | null | undefined;
+        entregaFeriado?: number | null | undefined;
+        devolucionFeriado?: number | null | undefined;
     }[];
     tarifas: {
         id: string;
@@ -522,6 +610,9 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         incluidos: string[];
         factor?: number | undefined;
         categoriaRentacar?: string | null | undefined;
+        precioSemanal?: number | null | undefined;
+        precioMensualUF?: number | null | undefined;
+        precioMensual?: number | null | undefined;
         modoPrecio?: "fijo" | "factor" | undefined;
         precioBase?: number | undefined;
         tramos?: {
@@ -540,6 +631,9 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         precio: number;
         categoria: "entrega" | "devolucion" | "seguro" | "extra";
         cobro: "unico" | "diario";
+        precioSemanal?: number | null | undefined;
+        precioMensualUF?: number | null | undefined;
+        precioMensual?: number | null | undefined;
     }[];
     lugares: {
         entrega: number;
@@ -547,6 +641,10 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         nombre: string;
         activo: boolean;
         devolucion: number;
+        entregaFueraHorario?: number | null | undefined;
+        devolucionFueraHorario?: number | null | undefined;
+        entregaFeriado?: number | null | undefined;
+        devolucionFeriado?: number | null | undefined;
     }[];
     categorias?: {
         id: string;
@@ -571,6 +669,9 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         factor?: number | undefined;
         categoriaRentacar?: string | null | undefined;
         descripcion?: string | undefined;
+        precioSemanal?: number | null | undefined;
+        precioMensualUF?: number | null | undefined;
+        precioMensual?: number | null | undefined;
         activa?: boolean | undefined;
         prioridad?: number | undefined;
         tipoVehiculo?: string | undefined;
@@ -642,6 +743,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             cobro: z.ZodEnum<["unico", "diario"]>;
             precio: z.ZodNumber;
             activo: z.ZodBoolean;
+            precioSemanal: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+            precioMensualUF: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodNumber, number, number>>>;
+            precioMensual: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
         }, "strict", z.ZodTypeAny, {
             id: string;
             nombre: string;
@@ -649,6 +753,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             precio: number;
             categoria: "entrega" | "devolucion" | "seguro" | "extra";
             cobro: "unico" | "diario";
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
         }, {
             id: string;
             nombre: string;
@@ -656,6 +763,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             precio: number;
             categoria: "entrega" | "devolucion" | "seguro" | "extra";
             cobro: "unico" | "diario";
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
         }>, "many">;
         lugares: z.ZodArray<z.ZodObject<{
             id: z.ZodString;
@@ -663,18 +773,30 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             entrega: z.ZodNumber;
             devolucion: z.ZodNumber;
             activo: z.ZodBoolean;
+            entregaFueraHorario: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+            devolucionFueraHorario: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+            entregaFeriado: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+            devolucionFeriado: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
         }, "strict", z.ZodTypeAny, {
             entrega: number;
             id: string;
             nombre: string;
             activo: boolean;
             devolucion: number;
+            entregaFueraHorario?: number | null | undefined;
+            devolucionFueraHorario?: number | null | undefined;
+            entregaFeriado?: number | null | undefined;
+            devolucionFeriado?: number | null | undefined;
         }, {
             entrega: number;
             id: string;
             nombre: string;
             activo: boolean;
             devolucion: number;
+            entregaFueraHorario?: number | null | undefined;
+            devolucionFueraHorario?: number | null | undefined;
+            entregaFeriado?: number | null | undefined;
+            devolucionFeriado?: number | null | undefined;
         }>, "many">;
         tarifas: z.ZodDefault<z.ZodArray<z.ZodObject<{
             id: z.ZodString;
@@ -704,6 +826,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             seguroIncluidoId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
             seguroObligatorio: z.ZodOptional<z.ZodBoolean>;
             precioDiario: z.ZodNumber;
+            precioSemanal: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+            precioMensualUF: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodNumber, number, number>>>;
+            precioMensual: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
             conceptos: z.ZodDefault<z.ZodEffects<z.ZodRecord<z.ZodString, z.ZodNumber>, Record<string, number>, Record<string, number>>>;
             incluidos: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
         }, "strict", z.ZodTypeAny, {
@@ -719,6 +844,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             incluidos: string[];
             factor?: number | undefined;
             categoriaRentacar?: string | null | undefined;
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
             modoPrecio?: "fijo" | "factor" | undefined;
             precioBase?: number | undefined;
             tramos?: {
@@ -735,6 +863,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             factor?: number | undefined;
             categoriaRentacar?: string | null | undefined;
             descripcion?: string | undefined;
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
             activa?: boolean | undefined;
             prioridad?: number | undefined;
             tipoVehiculo?: string | undefined;
@@ -764,6 +895,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             precio: number;
             categoria: "entrega" | "devolucion" | "seguro" | "extra";
             cobro: "unico" | "diario";
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
         }[];
         seguros: {
             id: string;
@@ -782,6 +916,10 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             nombre: string;
             activo: boolean;
             devolucion: number;
+            entregaFueraHorario?: number | null | undefined;
+            devolucionFueraHorario?: number | null | undefined;
+            entregaFeriado?: number | null | undefined;
+            devolucionFeriado?: number | null | undefined;
         }[];
         tarifas: {
             id: string;
@@ -796,6 +934,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             incluidos: string[];
             factor?: number | undefined;
             categoriaRentacar?: string | null | undefined;
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
             modoPrecio?: "fijo" | "factor" | undefined;
             precioBase?: number | undefined;
             tramos?: {
@@ -814,6 +955,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             precio: number;
             categoria: "entrega" | "devolucion" | "seguro" | "extra";
             cobro: "unico" | "diario";
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
         }[];
         lugares: {
             entrega: number;
@@ -821,6 +965,10 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             nombre: string;
             activo: boolean;
             devolucion: number;
+            entregaFueraHorario?: number | null | undefined;
+            devolucionFueraHorario?: number | null | undefined;
+            entregaFeriado?: number | null | undefined;
+            devolucionFeriado?: number | null | undefined;
         }[];
         categorias?: {
             id: string;
@@ -845,6 +993,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             factor?: number | undefined;
             categoriaRentacar?: string | null | undefined;
             descripcion?: string | undefined;
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
             activa?: boolean | undefined;
             prioridad?: number | undefined;
             tipoVehiculo?: string | undefined;
@@ -874,6 +1025,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             precio: number;
             categoria: "entrega" | "devolucion" | "seguro" | "extra";
             cobro: "unico" | "diario";
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
         }[];
         seguros: {
             id: string;
@@ -892,6 +1046,10 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             nombre: string;
             activo: boolean;
             devolucion: number;
+            entregaFueraHorario?: number | null | undefined;
+            devolucionFueraHorario?: number | null | undefined;
+            entregaFeriado?: number | null | undefined;
+            devolucionFeriado?: number | null | undefined;
         }[];
         tarifas: {
             id: string;
@@ -906,6 +1064,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             incluidos: string[];
             factor?: number | undefined;
             categoriaRentacar?: string | null | undefined;
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
             modoPrecio?: "fijo" | "factor" | undefined;
             precioBase?: number | undefined;
             tramos?: {
@@ -924,6 +1085,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             precio: number;
             categoria: "entrega" | "devolucion" | "seguro" | "extra";
             cobro: "unico" | "diario";
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
         }[];
         lugares: {
             entrega: number;
@@ -931,6 +1095,10 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             nombre: string;
             activo: boolean;
             devolucion: number;
+            entregaFueraHorario?: number | null | undefined;
+            devolucionFueraHorario?: number | null | undefined;
+            entregaFeriado?: number | null | undefined;
+            devolucionFeriado?: number | null | undefined;
         }[];
         categorias?: {
             id: string;
@@ -955,6 +1123,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             factor?: number | undefined;
             categoriaRentacar?: string | null | undefined;
             descripcion?: string | undefined;
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
             activa?: boolean | undefined;
             prioridad?: number | undefined;
             tipoVehiculo?: string | undefined;
@@ -987,6 +1158,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             precio: number;
             categoria: "entrega" | "devolucion" | "seguro" | "extra";
             cobro: "unico" | "diario";
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
         }[];
         seguros: {
             id: string;
@@ -1005,6 +1179,10 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             nombre: string;
             activo: boolean;
             devolucion: number;
+            entregaFueraHorario?: number | null | undefined;
+            devolucionFueraHorario?: number | null | undefined;
+            entregaFeriado?: number | null | undefined;
+            devolucionFeriado?: number | null | undefined;
         }[];
         tarifas: {
             id: string;
@@ -1019,6 +1197,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             incluidos: string[];
             factor?: number | undefined;
             categoriaRentacar?: string | null | undefined;
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
             modoPrecio?: "fijo" | "factor" | undefined;
             precioBase?: number | undefined;
             tramos?: {
@@ -1040,6 +1221,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             precio: number;
             categoria: "entrega" | "devolucion" | "seguro" | "extra";
             cobro: "unico" | "diario";
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
         }[];
         lugares: {
             entrega: number;
@@ -1047,6 +1231,10 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             nombre: string;
             activo: boolean;
             devolucion: number;
+            entregaFueraHorario?: number | null | undefined;
+            devolucionFueraHorario?: number | null | undefined;
+            entregaFeriado?: number | null | undefined;
+            devolucionFeriado?: number | null | undefined;
         }[];
         categorias?: {
             id: string;
@@ -1071,6 +1259,9 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             factor?: number | undefined;
             categoriaRentacar?: string | null | undefined;
             descripcion?: string | undefined;
+            precioSemanal?: number | null | undefined;
+            precioMensualUF?: number | null | undefined;
+            precioMensual?: number | null | undefined;
             activa?: boolean | undefined;
             prioridad?: number | undefined;
             tipoVehiculo?: string | undefined;
@@ -1157,6 +1348,9 @@ export interface RentalAdditionalCharge {
     cantidad: number;
     precioUnitario: number;
     total: number;
+    precioSemanal?: number | null;
+    precioMensualUF?: number | null;
+    renta?: RentalRentBreakdown;
     incluido?: boolean;
     precioReferencia?: number;
 }
@@ -1171,14 +1365,18 @@ export interface RentalInsuranceSnapshot {
     deducible?: string;
 }
 export declare function rentalInsuranceApplies(insurance: RentalInsuranceType, categoriaRentacar?: string | null): boolean;
+export declare function getRentalLocationPrice(place: z.infer<typeof rentalLocationSchema> | undefined, fee: 'entrega' | 'devolucion', schedule?: RentalLocationSchedule): number;
 /** Resolves current charges; saved reservations retain the resulting amounts and labels. */
 export declare function calculateRentalCharges(configuration: RentalConfiguration, tariff: RentalTariff, days: number, selection: {
     cargos: readonly RentalFee[];
     extras?: readonly RentalExtraSelection[];
     lugarRetiroId?: string | null;
     lugarDevolucionId?: string | null;
+    horarioRetiro?: RentalLocationSchedule;
+    horarioDevolucion?: RentalLocationSchedule;
+    useDurationRates?: boolean;
     seguroId?: string | null;
-}): {
+}, uf?: RentalUfSnapshot | null): {
     cargos: Partial<Record<RentalFee, number>>;
     cargoNombres: Partial<Record<RentalFee, string>>;
     cargosDetalle: RentalAdditionalCharge[];

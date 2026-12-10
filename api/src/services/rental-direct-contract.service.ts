@@ -37,7 +37,7 @@ export async function createDirectRentalContract(input: CreateDirectRentalContra
         throw ApiError.unprocessable('Indica la mensualidad pactada.');
       }
     } else if (input.agreementClientId) throw ApiError.unprocessable('La empresa seleccionada pertenece a un convenio.');
-    const detalle = { ...await resolveRentalBookingDetails(arriendo, transaction, vehicle), origen: 'contrato_directo' as const };
+    const detalle = { ...await resolveRentalBookingDetails(arriendo, transaction, vehicle, input.tipo !== 'convenio'), origen: 'contrato_directo' as const };
     const created = input.tipo === 'convenio'
       ? await createRentalBookingInTransaction(arriendo, actor, transaction, detalle, { enviarCorreo: false, agreementClientId: input.agreementClientId })
       : await createRentalBookingInTransaction(arriendo, actor, transaction, detalle);

@@ -1,4 +1,4 @@
-import { RENTAL_FEES, RENTAL_FEE_LABELS, RENTAL_QUOTATION_STATE_LABELS } from '@unithor/shared';
+import { describeRentalBlocks, formatRentalUfAmount, RENTAL_FEES, RENTAL_FEE_LABELS, RENTAL_QUOTATION_STATE_LABELS } from '@unithor/shared';
 
 import { RentalPdfDocument, rentalPdfClean as clean, rentalPdfDateTime, rentalPdfFileName } from './rental-pdf-document.js';
 import { rentalCategoryPdfLabel, rentalInsurancePdfDetails } from './rental-pdf-snapshot.js';
@@ -75,7 +75,7 @@ export const buildRentalQuotationPdf = async (quote: RentalQuotation) => {
     !(fee === 'seguro' && detalle.seguro) && detalle.cargos[fee] !== undefined
       ? [[detalle.cargoNombres?.[fee] ?? RENTAL_FEE_LABELS[fee], money.format(detalle.cargos[fee]!)]] : []);
   const adicionales = (detalle.adicionales ?? []).map((charge): [string, string] => [
-    `${charge.nombre} (${charge.cantidad} x ${money.format(charge.precioUnitario)}${charge.cobro === 'diario' ? ` x ${detalle.dias} días` : ''})`,
+    `${charge.nombre} (${charge.cantidad} x ${charge.renta ? describeRentalBlocks(charge.renta) : `${money.format(charge.precioUnitario)}${charge.cobro === 'diario' ? ` x ${detalle.dias} días` : ''}`})`,
     money.format(charge.total),
   ]);
   pdf.section('Precios y servicios cotizados');
@@ -83,7 +83,8 @@ export const buildRentalQuotationPdf = async (quote: RentalQuotation) => {
     { header: 'Concepto', width: 320 }, { header: 'Importe', width: 150, align: 'right' },
   ], [
     { Concepto: 'Tarifa cada 24 h', Importe: money.format(detalle.precioDiario) },
-    { Concepto: `Subtotal arriendo (${detalle.dias} bloques de 24 h)`, Importe: money.format(detalle.precioDiario * detalle.dias) },
+    { Concepto: `Subtotal arriendo (${detalle.renta ? describeRentalBlocks(detalle.renta) : `${detalle.dias} bloques de 24 h`})`,
+      Importe: money.format(detalle.renta?.subtotal ?? detalle.precioDiario * detalle.dias) },
     ...charges.map(([label, value]) => ({ Concepto: label, Importe: value })),
     ...adicionales.map(([label, value]) => ({ Concepto: label, Importe: value })),
   ]);
@@ -97,6 +98,7 @@ export const buildRentalQuotationPdf = async (quote: RentalQuotation) => {
   }
   pdf.section('Condiciones de la cotización');
   pdf.paragraph(conditions);
+  if (detalle.uf) pdf.paragraph(`UF de referencia (${detalle.uf.fecha}): $${formatRentalUfAmount(detalle.uf.valor)}. Se actualiza al reservar y queda fija con la UF del día de la entrega.`);
   if (quote.reservationCodigo) pdf.paragraph(`Reserva vinculada: ${quote.reservationCodigo}`);
   if (detalle.notas) pdf.section('Observaciones').paragraph(clean(detalle.notas));
   return {

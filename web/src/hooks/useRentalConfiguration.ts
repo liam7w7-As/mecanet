@@ -1,16 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { rentalConfigurationSchema, rentalResourceInputSchema, updateRentalConfigurationSchema } from '@unithor/shared';
+import { rentalConfigurationSchema, rentalResourceInputSchema, toRentalLocalTime, updateRentalConfigurationSchema } from '@unithor/shared';
 
 import { api } from '../lib/api';
 
 import type {
-  RentalConfigurationRecord, RentalResource, RentalResourceInput, RentalResourceList, UpdateRentalConfiguration,
+  RentalConfigurationRecord, RentalResource, RentalResourceInput, RentalResourceList, RentalUfSnapshot, UpdateRentalConfiguration,
 } from '@unithor/shared';
 
 const path = '/rent-a-car';
 export const rentalConfigurationKeys = {
   configuration: ['rent-a-car', 'configuration'] as const,
   resources: ['rent-a-car', 'resources'] as const,
+  uf: ['rent-a-car', 'uf'] as const,
 };
 
 export function useRentalConfiguration(enabled = true) {
@@ -25,6 +26,19 @@ export function useRentalConfiguration(enabled = true) {
   });
 }
 
+export function useRentalUf(enabled = true, refetchInterval?: number) {
+  return useQuery({
+    queryKey: [...rentalConfigurationKeys.uf, toRentalLocalTime(new Date()).slice(0, 10)],
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<RentalUfSnapshot>(`${path}/uf`, { signal });
+      if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data.fecha) || !Number.isFinite(data.valor) || data.valor <= 0)
+        throw new Error('No se recibió un valor válido de UF.');
+      return data;
+    },
+    enabled, staleTime: 60_000, retry: false, refetchInterval,
+  });
+}
+
 export function useUpdateRentalConfiguration() {
   const client = useQueryClient();
   return useMutation({
@@ -33,6 +47,7 @@ export function useUpdateRentalConfiguration() {
     onSuccess: (record) => {
       client.setQueryData(rentalConfigurationKeys.configuration, record);
       void client.invalidateQueries({ queryKey: ['fleet-vehicles'] });
+      void client.invalidateQueries({ queryKey: ['rent-a-car', 'vehicles'] });
     },
   });
 }

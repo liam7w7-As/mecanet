@@ -19,3 +19,6 @@ export declare function resolveRentalTariff(configuration: RentalConfiguration |
 export declare const rentalRateGroupLabel: (card: Pick<RentalRateCard, "tipoVehiculo" | "tamano"> & Pick<Partial<RentalRateCard>, "categoriaRentacar">, categories?: readonly RentalVehicleCategory[]) => string;
 /** Category base/factor is resolved once. Duration tiers apply to the whole rental, with no overlapping brackets. */
 export declare function getRentalDailyPrice(tariff: RentalTariff, days: number): number;
+export declare function rentalNeedsUf(configuration: RentalConfiguration | undefined, tariff: RentalTariff | undefined, days: number, dailyPrice: number, extras: readonly {
+    conceptoId: string;
+}[]): boolean;

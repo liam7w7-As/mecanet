@@ -297,6 +297,10 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
         nombre: fields.nombre, rut: fields.rut, email: fields.email, telefono: fields.telefono,
         retiroAt: start?.toISOString() ?? '', devolucionAt: end?.toISOString() ?? '',
         lugarRetiro: rental.lugarRetiro, lugarDevolucion: rental.lugarDevolucion,
+        ...(rental.lugarRetiro === reserva.detalle.lugarRetiro && reserva.detalle.lugarRetiroId
+          ? { lugarRetiroId: reserva.detalle.lugarRetiroId, horarioRetiro: reserva.detalle.horarioRetiro } : {}),
+        ...(rental.lugarDevolucion === reserva.detalle.lugarDevolucion && reserva.detalle.lugarDevolucionId
+          ? { lugarDevolucionId: reserva.detalle.lugarDevolucionId, horarioDevolucion: reserva.detalle.horarioDevolucion } : {}),
         precioDiario: prices?.precioDiario ?? reserva.detalle.precioDiario, notas: reserva.detalle.notas,
         cargos: RENTAL_FEES.filter((fee) => reserva.detalle.cargos[fee] !== undefined && !(fee === 'seguro' && reserva.detalle.seguro)),
         extras: reserva.detalle.adicionales?.map(({ conceptoId, cantidad }) => ({ conceptoId, cantidad })),

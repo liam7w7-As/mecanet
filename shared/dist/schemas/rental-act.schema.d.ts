@@ -254,6 +254,7 @@ export interface RentalActSnapshot {
     total: number;
     recargo: number;
     totalFinal: number;
+    uf?: import('../utils/rental-duration.js').RentalUfSnapshot;
 }
 export interface RentalActDetail {
     reservationId: number;

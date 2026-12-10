@@ -47,14 +47,16 @@ import { up as ensureRentalContractLifecycle } from './database/migrations/085-r
 import { up as ensureRentalAgreements } from './database/migrations/086-rental-agreements.js';
 import { up as ensureRentalAgreementBilling } from './database/migrations/087-rental-agreement-billing.js';
 import { up as ensureRentalAgreementClients } from './database/migrations/088-rental-agreement-clients.js';
+import { up as ensureRentalUf } from './database/migrations/089-rental-uf-and-reference-tariffs.js';
 import { csrfProtection } from './middlewares/csrf-protection.js';
 import { errorHandler } from './middlewares/error-handler.js';
 import { notFoundHandler } from './middlewares/not-found.js';
 import { requestIdMiddleware } from './middlewares/request-id.js';
 import { apiRouter } from './routes/index.js';
 import { startCustomerEmailWorker } from './services/customer-email-worker.service.js';
-import { startRentalNoShowWorker } from './services/rental-no-show.service.js';
 import { initializeFileStorage } from './services/file-storage.service.js';
+import { startRentalNoShowWorker } from './services/rental-no-show.service.js';
+import { startRentalUfWorker } from './services/rental-uf.service.js';
 import { startWorkshopShiftWorker } from './services/workshop-shift-worker.service.js';
 import { errorDiagnostic } from './utils/error-diagnostic.js';
 import { logger } from './utils/logger.js';
@@ -247,6 +249,7 @@ if (env.NODE_ENV !== 'test') {
       await ensureRentalAgreements(sequelize.getQueryInterface());
       await ensureRentalAgreementBilling(sequelize.getQueryInterface());
       await ensureRentalAgreementClients(sequelize.getQueryInterface());
+      await ensureRentalUf(sequelize.getQueryInterface());
       try {
         await sequelize.sync({ alter: true });
         logger.info('Modelos sincronizados con la base de datos (alter: true).');
@@ -266,6 +269,9 @@ if (env.NODE_ENV !== 'test') {
       const stopRentalNoShows = startRentalNoShowWorker();
       process.once('SIGTERM', stopRentalNoShows);
       process.once('SIGINT', stopRentalNoShows);
+      const stopRentalUf = startRentalUfWorker();
+      process.once('SIGTERM', stopRentalUf);
+      process.once('SIGINT', stopRentalUf);
     })
     .catch((err: unknown) => {
       logger.warn(

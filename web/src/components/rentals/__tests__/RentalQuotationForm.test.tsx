@@ -63,6 +63,30 @@ describe('formulario de cotización Rent a Car', () => {
     expect(vi.mocked(api.post).mock.calls[0][1]).not.toHaveProperty('lugarRetiroId');
   });
 
+  it('aplica duraciones rápidas y copia el lugar con presupuesto semanal y mensual en vivo', async () => {
+    const monthlyVehicle = { ...quoteVehicle, tarifa: { ...quoteVehicle.tarifa!, precioSemanal: 200_000, precioMensualUF: 40 } };
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/uf')
+      ? { fecha: '2026-12-10', valor: 40_000, fuente: 'findic.cl' } : configurationRecord()));
+    mount(<RentalQuotationForm vehicles={[monthlyVehicle]} onClose={vi.fn()} />);
+    await fill();
+    fireEvent.click(screen.getByRole('button', { name: '1 semana' }));
+    expect(screen.getByLabelText('Fecha y hora de devolución')).toHaveValue('2026-12-17T09:00');
+    expect(screen.getByRole('button', { name: '1 semana' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('region', { name: 'Presupuesto' })).toHaveTextContent('$200.000');
+
+    fireEvent.change(screen.getByLabelText('Lugar de retiro configurado'), { target: { value: 'aeropuerto' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Usar lugar de retiro' }));
+    expect(screen.getByLabelText('Lugar de devolución configurado')).toHaveValue('aeropuerto');
+    fireEvent.click(screen.getByRole('button', { name: '30 días' }));
+    const budget = await screen.findByRole('region', { name: 'Presupuesto' });
+    expect(budget).toHaveTextContent('1 mes × 40 UF');
+    expect(budget).toHaveTextContent('$1.627.000');
+    save();
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/quotations', expect.objectContaining({
+      lugarRetiroId: 'aeropuerto', lugarDevolucionId: 'aeropuerto', fechaUfPresupuesto: '2026-12-10',
+    })));
+  });
+
   it('refresca configuración tras 409 sin perder borrador ni enviar automáticamente', async () => {
     vi.mocked(api.post).mockRejectedValueOnce(conflict('RENTAL_CONFIGURATION_CHANGED'));
     mount(<RentalQuotationForm vehicles={[quoteVehicle]} onClose={vi.fn()} />); await fill();

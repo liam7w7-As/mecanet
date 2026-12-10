@@ -18,6 +18,7 @@ import { RentalPagination, RentalStatusBadge } from '../../components/rentals/Re
 import RentalResourceLibrary from '../../components/rentals/RentalResourceLibrary';
 import RentalSimulationDialog from '../../components/rentals/RentalSimulationDialog';
 import RentalTariffDialog from '../../components/rentals/RentalTariffDialog';
+import RentalTariffsPanel from '../../components/rentals/RentalTariffsPanel';
 import ReservationForm from '../../components/rentals/ReservationForm';
 import { listExportParams } from '../../hooks/useListExport';
 import { useRentalConfiguration } from '../../hooks/useRentalConfiguration';
@@ -188,6 +189,7 @@ export default function RentACarPage() {
             <option value="">Todos los modelos</option>{models.data?.map((model) => <option key={model} value={model}>{model}</option>)}
           </select></label>}
       </RentalFiltersPanel>}
+      {tab === 'tarifas' && <RentalTariffsPanel />}
       {tab === 'configuracion' ? (
         <RentalConfigurationPanel />
       ) : resourceLibrary ? (

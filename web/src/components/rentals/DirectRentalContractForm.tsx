@@ -1,5 +1,5 @@
 import {
-  calculateRentalCharges, createDefaultRentalConfiguration, createRentalReservationSchema, fromRentalLocalTime, getRentalDailyPrice, getRentalDays, RENTAL_FEES,
+  calculateRentalCharges, calculateRentalRent, createDefaultRentalConfiguration, createRentalReservationSchema, fromRentalLocalTime, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES,
   toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
@@ -8,8 +8,9 @@ import { useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
-import { useRentalConfiguration } from '../../hooks/useRentalConfiguration';
+import RentalLocationScheduleSelect from './RentalLocationScheduleSelect';
 import { useRentalAgreementCompanies } from '../../hooks/useRentalAgreements';
+import { useRentalConfiguration, useRentalUf } from '../../hooks/useRentalConfiguration';
 import { createDirectRentalContract } from '../../hooks/useRentalContracts';
 import { useRentalClientSearch, useRentalMutation, useRentalVehicles } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
@@ -21,7 +22,7 @@ import CurrencyInput from '../common/CurrencyInput';
 import FormDialog from '../common/FormDialog';
 import { SearchableSelect } from '../common/SearchableSelect';
 
-import type { CreateRentalReservation, RentalContractDetail, RentalExtraSelection, RentalFee, RentalVehicle } from '@unithor/shared';
+import type { CreateRentalReservation, RentalContractDetail, RentalExtraSelection, RentalFee, RentalLocationSchedule, RentalVehicle } from '@unithor/shared';
 import type { FormEvent } from 'react';
 
 import './rental-dialog.css';
@@ -45,6 +46,7 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   const [fees, setFees] = useState<RentalFee[]>([]);
   const [extras, setExtras] = useState<RentalExtraSelection[]>([]);
   const [places, setPlaces] = useState({ lugarRetiroId: '', lugarDevolucionId: '' });
+  const [schedules, setSchedules] = useState<Record<keyof typeof places, RentalLocationSchedule>>({ lugarRetiroId: 'normal', lugarDevolucionId: 'normal' });
   const [contact, setContact] = useState(defaultContact);
   const [contractType, setContractType] = useState<'normal' | 'convenio'>('normal');
   const [monthlyPrice, setMonthlyPrice] = useState('');
@@ -92,23 +94,33 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   const visibleConcepts = configuration.conceptos.filter((concept) => !hasInsurances || concept.categoria !== 'seguro' && concept.id !== 'seguro');
   const selectedExtras = extras.filter((extra) => !hasInsurances || !configuration.conceptos.some((concept) => concept.id === extra.conceptoId && concept.categoria === 'seguro'));
   const autoFees: RentalFee[] = [];
-  if (configuration.lugares.some((place) => place.id === places.lugarRetiroId && place.activo && place.entrega > 0)) autoFees.push('entrega');
-  if (configuration.lugares.some((place) => place.id === places.lugarDevolucionId && place.activo && place.devolucion > 0)) autoFees.push('devolucion');
+  if (getRentalLocationPrice(configuration.lugares.find((place) => place.id === places.lugarRetiroId && place.activo), 'entrega', schedules.lugarRetiroId) > 0) autoFees.push('entrega');
+  if (getRentalLocationPrice(configuration.lugares.find((place) => place.id === places.lugarDevolucionId && place.activo), 'devolucion', schedules.lugarDevolucionId) > 0) autoFees.push('devolucion');
   const selectedFees = [...new Set([...fees, ...autoFees])].filter((fee) => !hasInsurances || fee !== 'seguro');
   const selection = { cargos: selectedFees, extras: selectedExtras,
     ...(hasInsurances || effectiveSeguroId ? { seguroId } : {}),
     ...(places.lugarRetiroId ? { lugarRetiroId: places.lugarRetiroId } : {}),
     ...(places.lugarDevolucionId ? { lugarDevolucionId: places.lugarDevolucionId } : {}),
+    ...(places.lugarRetiroId && schedules.lugarRetiroId !== 'normal' ? { horarioRetiro: schedules.lugarRetiroId } : {}),
+    ...(places.lugarDevolucionId && schedules.lugarDevolucionId !== 'normal' ? { horarioDevolucion: schedules.lugarDevolucionId } : {}),
   };
-  let charges = 0;
+  const needsUf = !isAgreement && rentalNeedsUf(configuration, tariff, days, Number(price), selectedExtras);
+  const ufQuery = useRentalUf(needsUf);
+  const uf = needsUf ? ufQuery.data : undefined;
+  let total = 0;
   let chargeError = '';
   try {
     for (const id of Object.values(places).filter(Boolean)) {
       if (!configuration.lugares.some((place) => place.id === id && place.activo)) throw new Error('El lugar seleccionado ya no está disponible. Selecciona otro lugar.');
     }
-    if (tariff && days > 0) charges = calculateRentalCharges(configuration, tariff, days, selection).total;
+    if (needsUf && !uf) throw new Error(ufQuery.isError ? 'No se pudo obtener la UF de hoy.' : 'Cargando el valor de la UF…');
+    if (tariff && days > 0 && Number(price) > 0) {
+      const rent = calculateRentalRent({ days, dailyPrice: Number(price), weeklyPrice: tariff.precioSemanal,
+        monthlyUf: tariff.precioMensualUF, uf, useBlocks: !isAgreement && Number(price) === getRentalDailyPrice(tariff, days) });
+      total = rent.subtotal + calculateRentalCharges(configuration, tariff, days, { ...selection, useDurationRates: !isAgreement }, uf).total;
+      if (total > 999_999_999) throw new Error('El total supera el máximo permitido.');
+    }
   } catch (cause) { chargeError = cause instanceof Error ? cause.message : 'Revisa los cargos seleccionados.'; }
-  const total = days * Number(price) + charges;
   const selectPlace = (key: keyof typeof places, id: string) => {
     const fee = key === 'lugarRetiroId' ? 'entrega' : 'devolucion';
     setPlaces((current) => ({ ...current, [key]: id }));
@@ -142,6 +154,7 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
     const data = createRentalReservationSchema.safeParse({
       ...contact, requestId, fleetVehicleId: Number(vehicleId), precioDiario: Number(price), ...selection,
       configurationRevision: configurationQuery.data.revision,
+      ...(uf ? { fechaUfPresupuesto: uf.fecha } : {}),
       retiroAt: start.toISOString(), devolucionAt: end.toISOString(),
       lugarRetiro: trip.lugarRetiro, lugarDevolucion: trip.lugarDevolucion, notas: trip.notas,
     });
@@ -158,6 +171,7 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
       const code = axios.isAxiosError<{ error?: { code?: string } }>(cause) ? cause.response?.data?.error?.code : undefined;
       if (code === 'RENTAL_CONFIGURATION_CHANGED') setConfigurationChanged(true);
       if (code === 'RENTAL_TARIFF_CHANGED') setTariffChanged(true);
+      if (code === 'RENTAL_UF_CHANGED') void ufQuery.refetch();
       setError(getApiErrorMessage(cause, errorMessage));
     } finally {
       submitting.current = false;
@@ -197,6 +211,7 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
         </div>}
         {configurationQuery.isPending && <p role="status" className="text-sm text-brand-muted">Cargando configuración…</p>}
         {chargeError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{chargeError}</p>}
+        {needsUf && ufQuery.isError && <button type="button" onClick={() => void ufQuery.refetch()}>Reintentar consulta UF</button>}
         <label className={field}>Tipo de contrato<select className={rentalInput} value={contractType} onChange={(event) => {
           setContractType(event.target.value === 'convenio' ? 'convenio' : 'normal'); setDirty(true);
           setContact(defaultContact); setSearch('');
@@ -279,9 +294,11 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
               <div key={idKey} className="grid gap-2">
                 <label className={field}>{title} configurado<select className={rentalInput} value={places[idKey]} onChange={(event) => selectPlace(idKey, event.target.value)}>
                   <option value="">Dirección libre</option>
-                  {configuration.lugares.filter((place) => place.activo).map((place) => <option key={place.id} value={place.id}>{place.nombre} · {formatClp(place[fee])}</option>)}
+                   {configuration.lugares.filter((place) => place.activo).map((place) => <option key={place.id} value={place.id}>{place.nombre} · {formatClp(getRentalLocationPrice(place, fee, schedules[idKey]))}</option>)}
                   {places[idKey] && !configuration.lugares.some((place) => place.id === places[idKey] && place.activo) && <option value={places[idKey]}>Lugar no disponible</option>}
-                </select></label>
+                 </select></label>
+                {places[idKey] && <RentalLocationScheduleSelect title={title} value={schedules[idKey]}
+                  onChange={(value) => setSchedules((current) => ({ ...current, [idKey]: value }))} />}
                 {!places[idKey] && <label className={field}>{title}<input required maxLength={180} className={rentalInput} value={trip[nameKey]}
                   onChange={(event) => setTripField(nameKey, event.target.value)} /></label>}
               </div>
@@ -323,7 +340,7 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
               const quantity = extras.find((extra) => extra.conceptoId === concept.id)?.cantidad ?? 1;
               let amount = 0;
               try {
-                const result = calculateRentalCharges(configuration, tariff, days || 1, { ...selection, cargos: legacy ? [legacy] : [], extras: legacy ? [] : [{ conceptoId: concept.id, cantidad: quantity }] });
+                 const result = calculateRentalCharges(configuration, tariff, days || 1, { ...selection, useDurationRates: !isAgreement, cargos: legacy ? [legacy] : [], extras: legacy ? [] : [{ conceptoId: concept.id, cantidad: quantity }] }, uf);
                 amount = legacy ? result.cargos[legacy] ?? 0 : result.adicionales[0]?.total ?? 0;
               }
               catch { /* A selected unavailable place is reported above. */ }

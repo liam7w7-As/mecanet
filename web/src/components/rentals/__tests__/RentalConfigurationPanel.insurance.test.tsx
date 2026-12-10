@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { configUIConflict, configUIRecord, configUIResponse, mountConfigUI, signInConfigUI } from './configUI-fixtures';
+import { configUIRecord, configUIResponse, mountConfigUI, signInConfigUI } from './configUI-fixtures';
 import { rentalConfigurationKeys } from '../../../hooks/useRentalConfiguration';
 import { api } from '../../../lib/api';
 import RentalConfigurationPanel from '../RentalConfigurationPanel';
@@ -52,26 +52,6 @@ describe('Rent a Car · configuración de seguros', () => {
     });
   });
 
-  it.each([true, false])('oculta precios e incluidos del grupo genérico Seguro con catálogo activo=%s conservando su JSON', async (active) => {
-    const current = genericInsuranceRecord();
-    current.configuration.seguros[0].activo = active;
-    await openInsurances(current);
-    fireEvent.click(screen.getByRole('tab', { name: 'Tarifas' }));
-    fireEvent.click(screen.getByText('Conceptos y precios'));
-    for (const name of ['Cobertura', 'Seguro adicional heredado']) {
-      expect(screen.queryByLabelText(`Precio de ${name} en la tarifa 1`)).not.toBeInTheDocument();
-      expect(screen.queryByLabelText(`Incluir ${name} en la tarifa 1`)).not.toBeInTheDocument();
-    }
-    expect(screen.getByText('1 con precio propio · 1 incluidos')).toBeInTheDocument();
-    change(`Precio de ${current.configuration.conceptos.find((concept) => concept.id === 'entrega')!.nombre} en la tarifa 1`, '8800');
-    fireEvent.click(screen.getByLabelText('Incluir Extra en la tarifa 1'));
-    save();
-    const expected = structuredClone(current.configuration);
-    expected.tarifas[0].conceptos.entrega = 8800;
-    expected.tarifas[0].incluidos = ['seguro-heredado'];
-    expect((await saved()).configuration).toEqual(expected);
-  });
-
   it('oculta filas y opción Seguro en conceptos sin desplazar los índices originales ni borrar datos guardados', async () => {
     const current = genericInsuranceRecord();
     await openInsurances(current);
@@ -94,7 +74,7 @@ describe('Rent a Car · configuración de seguros', () => {
     expect((await saved()).configuration).toEqual(expected);
   });
 
-  it('mantiene filas, opción Seguro y controles de tarifas cuando el catálogo de seguros está vacío', async () => {
+  it('mantiene filas y opción Seguro en conceptos cuando el catálogo de seguros está vacío', async () => {
     const current = genericInsuranceRecord(); current.configuration.seguros = [];
     await openInsurances(current);
     fireEvent.click(screen.getByRole('tab', { name: 'Conceptos y extras' }));
@@ -102,10 +82,6 @@ describe('Rent a Car · configuración de seguros', () => {
     expect(screen.getByLabelText('Nombre del concepto 3')).toHaveValue('Seguro adicional heredado');
     expect(within(screen.getByLabelText('Categoría de Seguro adicional heredado')).getByRole('option', { name: 'Seguro' })).toBeInTheDocument();
     change('Nombre del concepto 2', 'Extra conservado');
-    fireEvent.click(screen.getByRole('tab', { name: 'Tarifas' }));
-    fireEvent.click(screen.getByText('Conceptos y precios'));
-    expect(screen.getByLabelText('Precio de Cobertura en la tarifa 1')).toHaveValue('2.500');
-    expect(screen.getByLabelText('Incluir Seguro adicional heredado en la tarifa 1')).toBeChecked();
     save();
     const expected = structuredClone(current.configuration); expected.conceptos[1].nombre = 'Extra conservado';
     expect((await saved()).configuration).toEqual(expected);
@@ -236,62 +212,7 @@ describe('Rent a Car · configuración de seguros', () => {
     for (const control of screen.getAllByRole('checkbox')) expect(control).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Nuevo seguro' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Guardar configuración' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Tarifas' }));
-    expect(screen.getByLabelText('Categoría de la tarifa 1')).toBeDisabled();
-    expect(screen.getByLabelText('Seguro incluido de la tarifa 1')).toBeDisabled();
     expect(api.put).not.toHaveBeenCalled();
-  });
-
-  it('conserva referencias al desactivar un seguro incluido y permite reactivarlo', async () => {
-    const current = insuredRecord();
-    Object.assign(current.configuration.tarifas[0], { categoriaRentacar: 'sedan', seguroIncluidoId: 'cobertura', seguroObligatorio: true });
-    await openInsurances(current);
-    fireEvent.click(screen.getByLabelText('Activar Seguro base'));
-    fireEvent.click(screen.getByRole('tab', { name: 'Tarifas' }));
-    expect(screen.getByLabelText('Seguro incluido de la tarifa 1')).toHaveValue('cobertura');
-    expect(screen.getByRole('option', { name: 'Seguro base (inactivo)' })).toBeDisabled();
-    save();
-    const input = await saved();
-    expect(input.configuration.seguros).toEqual([insurance({ activo: false })]);
-    expect(input.configuration.tarifas).toEqual(current.configuration.tarifas);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar configuración' })).toBeDisabled());
-    fireEvent.click(screen.getByRole('tab', { name: 'Seguros' }));
-    fireEvent.click(screen.getByLabelText('Activar Seguro base'));
-    save();
-    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(2));
-    expect((vi.mocked(api.put).mock.calls[1][1] as UpdateRentalConfiguration).configuration.seguros).toEqual([insurance()]);
-  });
-
-  it('mantiene un borrador común y la revisión original ante conflicto hasta confirmar la recarga', async () => {
-    const current = insuredRecord();
-    vi.mocked(api.put).mockRejectedValue(configUIConflict());
-    const { client } = await openInsurances(current);
-    change('Nombre del seguro 1', 'Mi cobertura');
-    fireEvent.click(screen.getByRole('tab', { name: 'Tarifas' }));
-    change('Categoría de la tarifa 1', 'sedan');
-    change('Seguro incluido de la tarifa 1', 'cobertura');
-    fireEvent.click(screen.getByRole('tab', { name: 'Categorías' }));
-    change('Nombre de la categoría 1', 'Sedán actualizado');
-    const server = insuredRecord(); server.revision = 9;
-    server.configuration.seguros[0].nombre = 'Cobertura servidor';
-    await act(async () => { client.setQueryData(rentalConfigurationKeys.configuration, server); });
-    fireEvent.click(screen.getByRole('tab', { name: 'Seguros' }));
-    expect(screen.getByLabelText('Nombre del seguro 1')).toHaveValue('Mi cobertura');
-    save();
-    expect(await screen.findByText('Otra persona actualizó la configuración.')).toBeInTheDocument();
-    const input = await saved();
-    expect(input.expectedRevision).toBe(7);
-    expect(input.configuration.tarifas[0]).toMatchObject({ categoriaRentacar: 'sedan', seguroIncluidoId: 'cobertura' });
-    expect(input.configuration.categorias[0]).toMatchObject({ id: 'sedan', nombre: 'Sedán actualizado' });
-    change('Descripción del seguro 1', 'Conservar borrador');
-    fireEvent.click(screen.getByRole('button', { name: 'Cargar versión actual' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Seguir editando' }));
-    expect(screen.getByLabelText('Descripción del seguro 1')).toHaveValue('Conservar borrador');
-    vi.mocked(api.get).mockResolvedValue(configUIResponse(server));
-    fireEvent.click(screen.getByRole('button', { name: 'Cargar versión actual' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Descartar y cargar' }));
-    await waitFor(() => expect(screen.getByLabelText('Nombre del seguro 1')).toHaveValue('Cobertura servidor'));
-    expect(screen.getByRole('button', { name: 'Guardar configuración' })).toBeDisabled();
   });
 
   it('bloquea edición y cierre al guardar y reintenta sin cambiar IDs tras fallo de red', async () => {

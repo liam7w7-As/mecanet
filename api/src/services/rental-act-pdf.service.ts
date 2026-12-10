@@ -1,4 +1,4 @@
-import { RENTAL_ACT_EXTRA_STATE_LABELS } from '@unithor/shared';
+import { formatRentalUfAmount, RENTAL_ACT_EXTRA_STATE_LABELS } from '@unithor/shared';
 import sharp from 'sharp';
 
 import { getRentalAct, getRentalActSnapshot, readRentalActPhoto } from './rental-act.service.js';
@@ -66,6 +66,8 @@ class ActDocument extends RentalPdfDocument {
 }
 
 const details = (pdf: ActDocument, act: RentalActPdfDetail, snapshot: RentalActPdfSnapshot, detail: ReturnType<typeof rentalActPdfCoverage>): void => {
+  const reference = act.stage === 'entrega' && Boolean(snapshot.uf);
+  const totalLabel = reference ? 'Total referencial' : 'Total del arriendo';
   pdf.dataBlocks([
     {
       title: 'Cliente',
@@ -90,7 +92,7 @@ const details = (pdf: ActDocument, act: RentalActPdfDetail, snapshot: RentalActP
         { text: `Retiro: ${rentalPdfDateTime(snapshot.retiroAt)}`, bold: true },
         { text: `Devolución: ${rentalPdfDateTime(snapshot.devolucionAt)}`, bold: true },
         { text: `Tarifa diaria: ${money.format(snapshot.precioDiario)}` },
-        { text: `Total del arriendo: ${money.format(snapshot.total)}` },
+        { text: `${totalLabel}: ${money.format(snapshot.total)}` },
       ],
     },
   ]);
@@ -104,8 +106,9 @@ const details = (pdf: ActDocument, act: RentalActPdfDetail, snapshot: RentalActP
   ]);
   pdf.totals([
     ['Recargo', money.format(snapshot.recargo)],
-    ['Total del arriendo', money.format(snapshot.total)],
-  ], ['Total final', money.format(snapshot.totalFinal)]);
+    [totalLabel, money.format(snapshot.total)],
+  ], [reference ? 'Total firmado de referencia' : 'Total final', money.format(snapshot.totalFinal)]);
+  if (snapshot.uf) pdf.paragraph(`UF ${reference ? 'de referencia' : 'aplicada'} (${snapshot.uf.fecha}): $${formatRentalUfAmount(snapshot.uf.valor)}.${reference ? ' El importe para cobro se fija con la UF del día de la entrega.' : ''}`);
   if (detail.seguro) {
     pdf.section('Seguro contratado');
     for (const [label, value] of rentalInsurancePdfDetails(detail.seguro)) {

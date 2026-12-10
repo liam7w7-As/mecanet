@@ -59,6 +59,8 @@ export function resolveRentalTariff(configuration, stored, categoriaRentacar) {
             tipoVehiculo: data.tipoVehiculo,
             tamano: data.tamano,
             precioDiario: data.precioDiario ?? basePrice,
+            ...(data.precioDiario === null && card?.precioSemanal !== undefined ? { precioSemanal: card.precioSemanal } : {}),
+            ...(data.precioDiario === null && card?.precioMensualUF !== undefined ? { precioMensualUF: card.precioMensualUF } : {}),
             seguro: fixed.seguro,
             extra: fixed.extra,
             entrega: fixed.entrega,
@@ -101,4 +103,12 @@ export function getRentalDailyPrice(tariff, days) {
     if (!Number.isInteger(days) || days < 1)
         throw new Error('Revisa la duración del arriendo');
     return tariff.tramos?.find((tier) => days >= tier.desdeDias && (tier.hastaDias === null || days <= tier.hastaDias))?.precioDiario ?? tariff.precioDiario;
+}
+export function rentalNeedsUf(configuration, tariff, days, dailyPrice, extras) {
+    if (!tariff || days < 30)
+        return false;
+    return (dailyPrice === getRentalDailyPrice(tariff, days) && Boolean(tariff.precioMensualUF))
+        || extras.some(({ conceptoId }) => configuration?.conceptos.some((entry) => entry.id === conceptoId && entry.activo && entry.categoria === 'extra' && entry.id !== 'extra'
+            && entry.cobro === 'diario' && Boolean(entry.precioMensualUF)
+            && !tariff.incluidos?.includes(entry.id) && tariff.conceptos?.[entry.id] === undefined));
 }

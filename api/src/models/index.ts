@@ -19,11 +19,11 @@ import { QuotationItem } from './QuotationItem.js';
 import { RefreshToken } from './RefreshToken.js';
 import { RentalBooking, RentalVehicleTariff } from './Rental.js';
 import { RentalAct, RentalActPhoto } from './RentalAct.js';
+import { rentalAgreementModels } from './RentalAgreement.js';
+import { RentalAgreementBillingPayment, RentalAgreementBillingPeriod } from './RentalAgreementBilling.js';
 import { RentalConfiguration } from './RentalConfiguration.js';
 import { RentalContract, RentalDocument } from './RentalContract.js';
 import { RentalContractChargeEntry, RentalContractEvent, RentalContractPaymentEntry } from './RentalContractFinance.js';
-import { rentalAgreementModels } from './RentalAgreement.js';
-import { RentalAgreementBillingPayment, RentalAgreementBillingPeriod } from './RentalAgreementBilling.js';
 import { RentalQuotation } from './RentalQuotation.js';
 import { RentalResource } from './RentalResource.js';
 import { Role } from './Role.js';
@@ -34,6 +34,7 @@ import { SpecialtyRate } from './SpecialtyRate.js';
 import { StockBalance } from './StockBalance.js';
 import { StockMovement } from './StockMovement.js';
 import { Supplier } from './Supplier.js';
+import { UfRate } from './UfRate.js';
 import { User } from './User.js';
 import { Vehicle } from './Vehicle.js';
 import { Warehouse } from './Warehouse.js';
@@ -101,6 +102,7 @@ export const models = [
   RentalConfiguration,
   RentalResource,
   RentalQuotation,
+  UfRate,
   FleetDocument,
   FleetDocumentVersion,
   CatalogItem,
@@ -143,6 +145,7 @@ export {
   RentalQuotation,
   RentalConfiguration,
   RentalResource,
+  UfRate,
   DpConfiguration,
   DpConfigurationRevision,
   WorkshopCommercialReview,

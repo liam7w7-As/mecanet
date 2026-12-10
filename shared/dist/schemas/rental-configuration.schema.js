@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { RENTAL_FEES, RENTAL_FEE_LABELS, RENTAL_VEHICLE_SIZES } from './rental.schema.js';
+import { RENTAL_FEES, RENTAL_FEE_LABELS, RENTAL_VEHICLE_SIZES, rentalUfAmountSchema } from './rental.schema.js';
+import { calculateRentalRent } from '../utils/rental-duration.js';
 const key = z.string().trim().min(1).max(60).regex(/^[a-z0-9_-]+$/, 'Usa letras minúsculas, números o guiones');
 const money = z.number().int().min(0).max(999_999_999);
 export const normalizeRentalCategoryName = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
@@ -19,9 +20,13 @@ export const RENTAL_CHARGE_MODES = ['unico', 'diario'];
 export const rentalConceptSchema = z.object({
     id: key, nombre: z.string().trim().min(1).max(100), categoria: z.enum(RENTAL_FEES),
     cobro: z.enum(RENTAL_CHARGE_MODES), precio: money, activo: z.boolean(),
+    precioSemanal: money.nullable().optional(), precioMensualUF: rentalUfAmountSchema.nullable().optional(),
+    precioMensual: money.nullable().optional(), // Historical CLP field.
 }).strict();
 export const rentalLocationSchema = z.object({
     id: key, nombre: z.string().trim().min(1).max(180), entrega: money, devolucion: money, activo: z.boolean(),
+    entregaFueraHorario: money.nullable().optional(), devolucionFueraHorario: money.nullable().optional(),
+    entregaFeriado: money.nullable().optional(), devolucionFeriado: money.nullable().optional(),
 }).strict();
 export const rentalInsuranceTypeSchema = z.object({
     id: key, nombre: z.string().trim().min(1, 'Indica el nombre del seguro').max(100),
@@ -48,6 +53,9 @@ export const rentalRateCardSchema = z.object({
     tramos: z.array(rentalRateTierSchema).max(30).optional(),
     seguroIncluidoId: key.nullable().optional(), seguroObligatorio: z.boolean().optional(),
     precioDiario: money.min(1, 'Ingresa una tarifa diaria mayor a cero'),
+    precioSemanal: money.nullable().optional(),
+    precioMensualUF: rentalUfAmountSchema.nullable().optional(),
+    precioMensual: money.nullable().optional(), // Historical CLP field.
     conceptos: conceptPrices.default({}),
     incluidos: z.array(key).max(60).default([]),
 }).strict();
@@ -143,8 +151,17 @@ export const rentalExtraSelectionSchema = z.object({ conceptoId: key, cantidad: 
 export function rentalInsuranceApplies(insurance, categoriaRentacar) {
     return !insurance.categorias?.length || Boolean(categoriaRentacar && insurance.categorias.includes(categoriaRentacar));
 }
+export function getRentalLocationPrice(place, fee, schedule) {
+    if (!place)
+        return 0;
+    if (schedule === 'feriado')
+        return place[`${fee}Feriado`] ?? place[fee];
+    if (schedule === 'fueraHorario')
+        return place[`${fee}FueraHorario`] ?? place[fee];
+    return place[fee];
+}
 /** Resolves current charges; saved reservations retain the resulting amounts and labels. */
-export function calculateRentalCharges(configuration, tariff, days, selection) {
+export function calculateRentalCharges(configuration, tariff, days, selection, uf) {
     if (!Number.isInteger(days) || days < 1)
         throw new Error('Revisa la duración del arriendo');
     const concepts = new Map(configuration.conceptos.map((entry) => [entry.id, entry]));
@@ -155,18 +172,31 @@ export function calculateRentalCharges(configuration, tariff, days, selection) {
         const included = tariff.incluidos?.includes(id) ?? false;
         const legacy = RENTAL_FEES.find((fee) => fee === id);
         const reference = tariff.conceptos?.[id] ?? (legacy ? tariff[legacy] : concept.precio);
-        let price = included ? 0 : reference;
+        const price = included ? 0 : reference;
         const locationId = id === 'entrega' ? selection.lugarRetiroId : id === 'devolucion' ? selection.lugarDevolucionId : null;
+        let unitPrice = price;
         if (!included && locationId) {
             const place = configuration.lugares.find((entry) => entry.id === locationId && entry.activo);
             if (!place)
                 throw new Error('El lugar seleccionado ya no está disponible');
-            price = id === 'entrega' ? place.entrega : place.devolucion;
+            const fee = id === 'entrega' ? 'entrega' : 'devolucion';
+            unitPrice = getRentalLocationPrice(place, fee, fee === 'entrega' ? selection.horarioRetiro : selection.horarioDevolucion);
         }
-        const total = price * cantidad * (concept.cobro === 'diario' ? days : 1);
+        const useBlocks = selection.useDurationRates !== false && !included && concept.categoria === 'extra' && !legacy && tariff.conceptos?.[id] === undefined
+            && Boolean(concept.precioSemanal || concept.precioMensualUF);
+        const duration = concept.cobro === 'diario' && useBlocks ? calculateRentalRent({
+            days, dailyPrice: unitPrice,
+            weeklyPrice: legacy ? null : concept.precioSemanal,
+            monthlyUf: legacy ? null : concept.precioMensualUF,
+            uf,
+        }) : null;
+        const total = (duration?.subtotal ?? unitPrice * (concept.cobro === 'diario' ? days : 1)) * cantidad;
         if (!Number.isSafeInteger(total) || total > 999_999_999)
             throw new Error('El importe de los cargos supera el máximo permitido');
-        return { conceptoId: id, nombre: concept.nombre, categoria: concept.categoria, cobro: concept.cobro, cantidad, precioUnitario: price, total,
+        return { conceptoId: id, nombre: concept.nombre, categoria: concept.categoria, cobro: concept.cobro, cantidad, precioUnitario: unitPrice, total,
+            ...(duration ? {
+                precioSemanal: concept.precioSemanal ?? null, precioMensualUF: concept.precioMensualUF ?? null, renta: duration,
+            } : {}),
             ...(included ? { incluido: true, precioReferencia: reference } : {}) };
     };
     const cargos = {};

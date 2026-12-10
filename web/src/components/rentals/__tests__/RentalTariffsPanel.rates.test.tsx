@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configUIRecord, configUIResponse, mountConfigUI, signInConfigUI } from './configUI-fixtures';
 import { api } from '../../../lib/api';
-import RentalConfigurationPanel from '../RentalConfigurationPanel';
+import RentalTariffsPanel from '../RentalTariffsPanel';
 
 import type { RentalConfigurationRecord, UpdateRentalConfiguration } from '@unithor/shared';
 
@@ -12,15 +12,15 @@ vi.mock('../../../lib/api', () => ({
 }));
 
 const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const save = () => fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'Guardar tarifas' }));
 async function saved() {
   await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
   return (vi.mocked(api.put).mock.calls[0][1] as UpdateRentalConfiguration).configuration;
 }
 async function openRates(current: RentalConfigurationRecord = configUIRecord()) {
   vi.mocked(api.get).mockResolvedValue(configUIResponse(current));
-  mountConfigUI(<RentalConfigurationPanel />);
-  fireEvent.click(screen.getByRole('tab', { name: 'Tarifas' }));
+  mountConfigUI(<RentalTariffsPanel />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Vista detallada' }));
   await screen.findByLabelText('Nombre de la tarifa 1');
 }
 function addRate() {
@@ -52,15 +52,14 @@ describe('Rent a Car · configuración de tarifas por categoría', () => {
     expect(configuration.seguros).toEqual([]);
   });
 
-  it('crea por ID de categoría y muestra su nombre actualizado sin controles de tipo o tamaño', async () => {
-    await openRates(); addRate();
+  it('crea por ID de categoría y muestra el nombre actualizado de la categoría', async () => {
+    const current = configUIRecord();
+    current.configuration.categorias.find((category) => category.id === 'suv-l')!.nombre = 'SUV familiar';
+    await openRates(current); addRate();
     change('Categoría de la tarifa 2', 'suv-l');
     expect(screen.queryByLabelText('Tipo de vehículo de la tarifa 2')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Tamaño de la tarifa 2')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Categorías' }));
-    change('Nombre de la categoría 6', 'SUV familiar');
-    fireEvent.click(screen.getByRole('tab', { name: 'Tarifas' }));
-    expect(screen.getByText('SUV familiar · Activa')).toBeInTheDocument();
+    expect(await screen.findByText('SUV familiar · Activa')).toBeInTheDocument();
     save();
     const configuration = await saved();
     expect(configuration.tarifas[1]).toMatchObject({
@@ -187,6 +186,42 @@ describe('Rent a Car · configuración de tarifas por categoría', () => {
     expect(api.put).not.toHaveBeenCalled();
     change('Seguro incluido de la tarifa 1', ''); save();
     expect((await saved()).tarifas[0].seguroIncluidoId).toBeNull();
+  });
+
+  it('crea una tarifa por categoría con conceptos incluidos', async () => {
+    const current = configUIRecord(); current.configuration.tarifas = [];
+    current.configuration.conceptos.push({
+      id: 'concepto-silla', nombre: 'Silla infantil', categoria: 'extra', cobro: 'diario', precio: 3000, activo: true,
+    });
+    vi.mocked(api.get).mockResolvedValue(configUIResponse(current));
+    mountConfigUI(<RentalTariffsPanel />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Vista detallada' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Nueva tarifa' }));
+    change('Nombre de la tarifa 1', 'SUV L');
+    change('Categoría de la tarifa 1', 'suv-l');
+    change('Precio por 24 horas de la tarifa 1', '70000');
+    fireEvent.click(screen.getByText(/Conceptos y precios/));
+    fireEvent.click(screen.getByLabelText('Incluir Silla infantil en la tarifa 1'));
+    save();
+    expect((await saved()).tarifas[0]).toMatchObject({
+      nombre: 'SUV L', categoriaRentacar: 'suv-l', tipoVehiculo: '', tamano: null,
+      precioDiario: 70000, conceptos: {}, incluidos: ['concepto-silla'], activa: true,
+    });
+  });
+
+  it('rechaza nombres de tarifa repetidos antes de enviar', async () => {
+    const current = configUIRecord();
+    current.configuration.tarifas = [{
+      ...current.configuration.tarifas[0], id: 'suv-l', nombre: 'SUV L', tipoVehiculo: '', tamano: null,
+      categoriaRentacar: null, conceptos: {}, incluidos: [],
+    }];
+    await openRates(current);
+    fireEvent.click(screen.getByRole('button', { name: 'Nueva tarifa' }));
+    change('Nombre de la tarifa 2', ' suv l ');
+    change('Precio por 24 horas de la tarifa 2', '70000');
+    save();
+    expect(await screen.findByText(/nombres de tarifa repetidos/)).toBeInTheDocument();
+    expect(api.put).not.toHaveBeenCalled();
   });
 
   it('duplica y ordena conservando la configuración y separando los tramos de la original', async () => {

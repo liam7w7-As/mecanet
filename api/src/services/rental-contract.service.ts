@@ -14,8 +14,8 @@ import { env } from '../config/env.js';
 import { Client } from '../models/Client.js';
 import { FleetVehicle } from '../models/FleetVehicle.js';
 import { RentalBooking } from '../models/Rental.js';
-import { RentalContract, RentalDocument } from '../models/RentalContract.js';
 import { RentalAgreementClient } from '../models/RentalAgreement.js';
+import { RentalContract, RentalDocument } from '../models/RentalContract.js';
 import { RentalContractEvent } from '../models/RentalContractFinance.js';
 import { ApiError } from '../utils/ApiError.js';
 
@@ -116,9 +116,11 @@ export const applyRentalContractPrices = (detail: RentalBookingDetails, input: R
     if (!change) return { ...line };
     const precioUnitario = checkedAmount(change.precioUnitario);
     const incluido = change.incluido ?? line.incluido ?? false;
+    if (precioUnitario === line.precioUnitario && incluido === (line.incluido ?? false)) return { ...line };
     return {
-      ...line, precioUnitario, incluido,
-      total: incluido ? 0 : checkedAmount(precioUnitario * line.cantidad * (line.cobro === 'diario' ? detail.dias : 1)),
+      ...line, precioUnitario, incluido, renta: undefined,
+      total: incluido ? 0
+        : checkedAmount(precioUnitario * line.cantidad * (line.cobro === 'diario' ? detail.dias : 1)),
       ...(incluido ? { precioReferencia: precioUnitario } : {}),
     };
   };
@@ -147,9 +149,14 @@ export const applyRentalContractPrices = (detail: RentalBookingDetails, input: R
   const adicionales = (detail.adicionales ?? []).map(reprice);
   const precioDiario = input.precioDiario ?? detail.precioDiario;
   if (checkedAmount(precioDiario) === 0) throw ApiError.unprocessable('Ingresa una tarifa diaria mayor a cero.');
-  const total = checkedAmount(precioDiario * detail.dias + Object.values(cargos).reduce((sum, amount) => sum + (amount ?? 0), 0)
+  const renta = precioDiario === detail.precioDiario ? detail.renta : undefined;
+  const total = checkedAmount((renta?.subtotal ?? precioDiario * detail.dias)
+    + Object.values(cargos).reduce((sum, amount) => sum + (amount ?? 0), 0)
     + adicionales.reduce((sum, line) => sum + line.total, 0));
-  return { ...detail, precioDiario, cargos, cargosDetalle, adicionales, ...(seguro ? { seguro } : {}), total };
+  return {
+    ...detail, precioDiario, cargos, cargosDetalle, adicionales, ...(seguro ? { seguro } : {}),
+    renta, uf: renta?.uf ?? adicionales.find((line) => !line.incluido && line.renta?.uf)?.renta?.uf ?? undefined, total,
+  };
 };
 
 const editableGuaranteeFields = ['montoGarantia', 'titularTarjeta', 'marcaTarjeta', 'bancoTarjeta', 'ultimosCuatro', 'autorizacion'] as const;
@@ -166,7 +173,9 @@ const updateDraftBooking = async (booking: RentalBooking, input: CreateRentalRes
   if (!vehicle || vehicle.estadoOperativo !== 'disponible') throw ApiError.conflict('El vehículo no está habilitado en Flota.');
   const retiroAt = new Date(input.retiroAt); const devolucionAt = new Date(input.devolucionAt);
   await assertAvailability(vehicle.id, retiroAt, devolucionAt, new Date(), transaction, booking.id);
-  const detail = await resolveRentalBookingDetails(update, transaction, vehicle);
+  const detail = booking.agreementClientId
+    ? await resolveRentalBookingDetails(update, transaction, vehicle, false)
+    : await resolveRentalBookingDetails(update, transaction, vehicle);
   const detalle = { ...detail, ...(booking.detalle.origen ? { origen: booking.detalle.origen } : {}) };
   await booking.update({ fleetVehicleId: vehicle.id, clientId: update.clientId, patente: vehicle.patente, nombre: input.nombre,
     retiroAt, devolucionAt, detalle }, { transaction });
@@ -275,8 +284,7 @@ export const signRentalContract = async (id: number, rawInput: RentalSignatureIn
       if (!vehicle || vehicle.estadoOperativo !== 'disponible') throw ApiError.conflict('El vehículo no está habilitado en Flota.');
       await assertAvailability(vehicle.id, booking.retiroAt, booking.devolucionAt, signedAt, transaction, id);
       if (contract.tipo === 'convenio') {
-        if (!booking.agreementClientId) throw ApiError.conflict('Selecciona una empresa aprobada para firmar por convenio.', 'RENTAL_AGREEMENT_APPROVAL_REQUIRED');
-        if (booking.depositoConfirmadoAt || (booking.depositoInformadoAt && !booking.depositoRechazado)) {
+        if (!booking.agreementClientId) throw ApiError.conflict('Selecciona una empresa aprobada para firmar por convenio.', 'RENTAL_AGREEMENT_APPROVAL_REQUIRED');        if (booking.depositoConfirmadoAt || (booking.depositoInformadoAt && !booking.depositoRechazado)) {
           throw ApiError.conflict('El contrato tiene un depósito de reserva. Usa un contrato normal o crea un borrador de convenio aparte.');
         }
         const { assertApprovedRentalAgreement } = await import('./rental-agreement.service.js');

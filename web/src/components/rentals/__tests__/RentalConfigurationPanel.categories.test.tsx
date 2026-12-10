@@ -135,8 +135,6 @@ describe('Rent a Car · categorías configurables', () => {
     fireEvent.change(screen.getByLabelText('Nombre del concepto 1'), { target: { value: 'Protección premium' } });
     fireEvent.click(screen.getByRole('tab', { name: 'Lugares' }));
     fireEvent.change(screen.getByLabelText('Nombre del lugar 1'), { target: { value: 'Oficina central' } });
-    fireEvent.click(screen.getByRole('tab', { name: 'Tarifas' }));
-    expect(screen.getByLabelText('Nombre de la tarifa 1')).toHaveValue('Tarifa urbana');
     fireEvent.click(screen.getByRole('tab', { name: 'Documentos' }));
     expect(await screen.findByRole('link', { name: 'Ver Manual general' })).toHaveAttribute('href', '/api/rent-a-car/resources/3/file');
     expect(screen.queryByRole('button', { name: 'Guardar configuración' })).not.toBeInTheDocument();

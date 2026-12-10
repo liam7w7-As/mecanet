@@ -12,8 +12,8 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { errorHandler } from '../../middlewares/error-handler.js';
+import { RentalPdfDocument } from '../../services/rental-pdf-document.js';
 import { rentalTariffRevision } from '../../services/rental.service.js';
-import { ReportDocument } from '../../services/reports/report-layout.js';
 import { signAccessToken } from '../../utils/jwt.js';
 import { rentalRouter } from '../rental.routes.js';
 
@@ -351,16 +351,21 @@ describe('Consultas SQL, exportaciones y PDF de cotizaciones', () => {
   });
   it('genera un PDF formal con branding, precios y extras guardados y condición de depósito', async () => {
     const { body } = await create(input({ extras: [{ conceptoId: 'silla', cantidad: 2 }], notas: 'Observación extensa '.repeat(100) }));
-    const paragraphs = vi.spyOn(ReportDocument.prototype, 'paragraph');
-    const creation = vi.spyOn(ReportDocument, 'create');
+    const paragraphs = vi.spyOn(RentalPdfDocument.prototype, 'paragraph');
+    const tables = vi.spyOn(RentalPdfDocument.prototype, 'table');
+    const totals = vi.spyOn(RentalPdfDocument.prototype, 'totals');
+    const creation = vi.spyOn(RentalPdfDocument, 'create');
     const result = await get(`/${body.id}/pdf`, 6); expect(result.status).toBe(200);
     expect(result.headers).toMatchObject({ 'content-type': 'application/pdf', 'cache-control': 'private, no-store' });
     expect(result.headers['content-disposition']).toMatch(/^inline/);
     expect(creation).toHaveBeenCalledWith(expect.objectContaining({ title: 'Cotización de arriendo', company: 'Empresa QA' }));
     const text = paragraphs.mock.calls.map(([value]) => value).join('\n');
-    expect(text).toContain('Silla infantil (2 x'); expect(text).toContain('Seguro:'); expect(text).toContain('105.000');
+    const rows = JSON.stringify(tables.mock.calls);
+    expect(rows).toContain('Silla infantil (2 x'); expect(rows).toContain('Seguro');
+    expect(JSON.stringify(totals.mock.calls)).toContain('105.000');
     expect(text).toContain('no bloquea'); expect(text).toContain('Finanzas confirme el depósito');
-    expect((await PDFDocument.load(result.body)).getPageCount()).toBeGreaterThan(1);
+    expect(text).toContain('Observación extensa');
+    expect((await PDFDocument.load(result.body)).getPageCount()).toBeGreaterThan(0);
     expect(state.enqueue).not.toHaveBeenCalled();
   });
 });

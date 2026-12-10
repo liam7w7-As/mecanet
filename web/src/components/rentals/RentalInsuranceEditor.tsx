@@ -9,9 +9,10 @@ interface Props {
   edit: (update: (configuration: RentalConfiguration) => void) => void;
   disabled: boolean;
   onDiscard?: () => void;
+  showToolbar?: boolean;
 }
 
-export default function RentalInsuranceEditor({ configuration, edit, disabled, onDiscard }: Props) {
+export default function RentalInsuranceEditor({ configuration, edit, disabled, onDiscard, showToolbar = true }: Props) {
   const insurances = configuration.seguros ?? [];
   const change = (id: string, update: (insurance: RentalInsuranceType) => void) => edit((next) => {
     const insurance = next.seguros.find((entry) => entry.id === id);
@@ -25,7 +26,7 @@ export default function RentalInsuranceEditor({ configuration, edit, disabled, o
   });
 
   return <div className="rental-insurances">
-    <div className="rental-config-toolbar">
+    {showToolbar && <div className="rental-config-toolbar">
       <h3>Seguros</h3>
       {!disabled && <div className="rental-config-actions">
         {onDiscard && <button type="button" className="rental-config-button" onClick={onDiscard}><RotateCcw aria-hidden="true" />Descartar edición</button>}
@@ -34,7 +35,7 @@ export default function RentalInsuranceEditor({ configuration, edit, disabled, o
           edit((next) => { (next.seguros ??= []).push(insurance); });
         }}><Plus aria-hidden="true" />Nuevo seguro</button>
       </div>}
-    </div>
+    </div>}
     {insurances.length === 0 && <p className="rental-config-state">Aún no hay seguros.</p>}
     <fieldset disabled={disabled} className="rental-config-fields rental-insurance-list">
       {insurances.map((insurance, index) => {

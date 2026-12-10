@@ -9,6 +9,7 @@ import { getRentalConfiguration, updateRentalConfiguration } from '../services/r
 import {
   createRentalResource, createRentalResourceSamples, listRentalResources, readRentalResourceFile, updateRentalResource,
 } from '../services/rental-resource.service.js';
+import { getRentalUf } from '../services/rental-uf.service.js';
 import { ApiError } from '../utils/ApiError.js';
 
 import type { RentalResourceInput, UpdateRentalConfiguration } from '@unithor/shared';
@@ -26,6 +27,9 @@ const updateFields = createFields.extend({ revision: z.coerce.number().int().pos
 
 // Main mounts this under authenticate + authorize('rent_a_car', 'read').
 export const rentalConfigurationRouter = Router();
+rentalConfigurationRouter.get('/uf', async (_req, res) => {
+  res.set('Cache-Control', 'private, no-store').json(await getRentalUf());
+});
 rentalConfigurationRouter.get('/configuration', async (_req, res) => {
   res.set('Cache-Control', 'private, no-store').json(await getRentalConfiguration());
 });

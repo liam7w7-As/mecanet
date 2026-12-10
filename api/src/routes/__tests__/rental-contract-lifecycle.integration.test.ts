@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { sequelize } from '../../config/database.js';
 import { up as ensureLifecycle } from '../../database/migrations/085-rental-contract-lifecycle.js';
+import { up as ensureUf } from '../../database/migrations/089-rental-uf-and-reference-tariffs.js';
 import { app } from '../../main.js';
 import { Client } from '../../models/Client.js';
 import { FleetVehicle } from '../../models/FleetVehicle.js';
@@ -16,6 +17,7 @@ import { RentalAgreementBillingPayment } from '../../models/RentalAgreementBilli
 import { RentalContract, RentalDocument } from '../../models/RentalContract.js';
 import { RentalContractEvent } from '../../models/RentalContractFinance.js';
 import { Role } from '../../models/Role.js';
+import { UfRate } from '../../models/UfRate.js';
 import { User } from '../../models/User.js';
 import { removeStoredFile } from '../../services/file-storage.service.js';
 import { processRentalNoShows } from '../../services/rental-no-show.service.js';
@@ -60,10 +62,9 @@ describe('Contratos: borrador, garantía, tres firmas, cobro y cierre', () => {
     const response = await call('post', `${actPath(stage)}/signature`, { revision: current.revision, nombre: 'Cliente QA', firma: signature });
     expect(response.status).toBe(200); return response.body as RentalActDetail;
   };
-  const newBooking = async (direct = true) => {
-    const start = Math.ceil((Date.now() + 60000) / 60000) * 60000;
+  const newBooking = async (direct = true, days = 1, start = Math.ceil((Date.now() + 60000) / 60000) * 60000) => {
     const arriendo = { requestId: randomUUID(), fleetVehicleId: vehicleId, clientId: null, nombre: 'Cliente QA contratos', rut: '', email: 'lifecycle@example.test',
-      telefono: '', retiroAt: new Date(start).toISOString(), devolucionAt: new Date(start + 86400000).toISOString(),
+      telefono: '', retiroAt: new Date(start).toISOString(), devolucionAt: new Date(start + days * 86400000).toISOString(),
       lugarRetiro: 'Central', lugarDevolucion: 'Central', precioDiario: 45000, cargos: [], notas: '' };
     const response = await call('post', direct ? '/contracts/direct' : '/reservations', direct ? { arriendo, tipo: 'normal' } : arriendo);
     expect(response.status).toBe(201); return direct ? response.body.reserva.id as number : response.body.id as number;
@@ -284,5 +285,55 @@ describe('Contratos: borrador, garantía, tres firmas, cobro y cierre', () => {
     expect(paid.body).toMatchObject({ saldo: 0, estado: 'pagado' });
     expect(paid.body.pagos).toHaveLength(2);
     expect(await read()).toMatchObject({ balance: { pagado: 195000, saldo: 2145000 } });
+  });
+
+  it('fixes the actual delivery-day UF without modifying the signed contract or double-charging on retry', async () => {
+    const reservationDate = '2027-04-01';
+    const deliveryDate = '2027-04-02';
+    vi.useRealTimers();
+    await ensureUf(sequelize.getQueryInterface());
+    await UfRate.bulkCreate([{ fecha: reservationDate, valor: 40_000 }, { fecha: deliveryDate, valor: 41_000 }]);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vehicleId = (await FleetVehicle.create({ patente: 'QA089U', estadoOperativo: 'disponible', categoriaRentacar: 'sedan' })).id;
+      await RentalVehicleTariff.create({ fleetVehicleId: vehicleId, tarifa: {
+        tipoVehiculo: 'Sedán', precioDiario: 45_000, precioMensualUF: 40, seguro: 0, extra: 0, entrega: 0, devolucion: 0,
+      } });
+      vi.setSystemTime(new Date(`${reservationDate}T16:00:00Z`));
+      await login();
+      const deliveryAt = Date.parse(`${deliveryDate}T16:00:00Z`);
+      id = await newBooking(true, 30, deliveryAt);
+      let current = await read();
+      expect(current.reserva.detalle.total).toBe(1_600_000);
+      const campos = { ...current.campos, montoGarantia: 300_000, titularTarjeta: 'Cliente QA',
+        marcaTarjeta: 'Visa', ultimosCuatro: '4242', autorizacion: 'UF-QA' };
+      expect((await call('put', contractPath(), { revision: current.revision, campos })).status).toBe(200);
+      current = await read();
+      expect((await call('post', `${contractPath()}/guarantee/retain`, { revision: current.revision })).status).toBe(200);
+      current = await read();
+      expect((await call('post', `${contractPath()}/sign`, { revision: current.revision, nombre: 'Cliente QA', firma: signature })).status).toBe(200);
+      const signed = (await read()).signedSnapshot;
+
+      vi.setSystemTime(deliveryAt);
+      await login();
+      await saveAct('entrega');
+      const delivery = await signAct('entrega');
+      const confirm = () => call('post', `${actPath('entrega')}/confirm`, { revision: delivery.revision });
+      const confirmed = await confirm();
+      expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
+      expect((await confirm()).status).toBe(200);
+      expect(await act('entrega')).toMatchObject({ estado: 'confirmada', snapshot: { total: 1_600_000 } });
+      current = await read();
+      expect(current.reserva.detalle).toMatchObject({
+        uf: { fecha: deliveryDate, valor: 41_000 },
+        ufReserva: { fecha: reservationDate, valor: 40_000 },
+        renta: { meses: 1, subtotal: 1_640_000 }, total: 1_640_000,
+      });
+      expect(current.balance?.total).toBe(1_640_000);
+      expect(current.signedSnapshot).toEqual(signed);
+    } finally {
+      vi.useRealTimers();
+      await UfRate.destroy({ where: { fecha: [reservationDate, deliveryDate] } });
+    }
   });
 });

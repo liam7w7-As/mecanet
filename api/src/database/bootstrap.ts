@@ -34,6 +34,7 @@ import { up as ensureRentalContractLifecycle } from './migrations/085-rental-con
 import { up as ensureRentalAgreements } from './migrations/086-rental-agreements.js';
 import { up as ensureRentalAgreementBilling } from './migrations/087-rental-agreement-billing.js';
 import { up as ensureRentalAgreementClients } from './migrations/088-rental-agreement-clients.js';
+import { up as ensureRentalUf } from './migrations/089-rental-uf-and-reference-tariffs.js';
 import { sequelize } from '../config/database.js';
 import { env } from '../config/env.js';
 import { CatalogItem } from '../models/CatalogItem.js';
@@ -211,6 +212,7 @@ async function ensureSchemaUpToDate(): Promise<void> {
   await ensureRentalConfiguration(qi);
   await ensureRentalCategories(qi);
   await ensureRentalCategoryPricing(qi);
+  await ensureRentalUf(qi);
   try {
     const woCols = await qi.describeTable('work_orders');
     if (!woCols.vehicle_owner_client_id) {

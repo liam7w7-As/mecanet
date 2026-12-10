@@ -1,4 +1,4 @@
-import { RENTAL_FEES, RENTAL_FEE_LABELS } from '@unithor/shared';
+import { describeRentalBlocks, formatRentalUfAmount, RENTAL_FEES, RENTAL_FEE_LABELS } from '@unithor/shared';
 
 import { formatRentalDate } from '../../hooks/useRentals';
 import { formatClp } from '../../lib/formatters';
@@ -13,8 +13,11 @@ export function RentalQuotationBudget({ detail, title = 'Presupuesto', modes }: 
   return <section className="rental-quote-budget" aria-label={title}>
     <h3>{title}</h3>
     <dl>
-      <div><dt>Arriendo · {formatClp(detail.precioDiario)} × {detail.dias} {detail.dias === 1 ? 'día' : 'días'}</dt>
-        <dd>{formatClp(detail.precioDiario * detail.dias)}</dd></div>
+      <div><dt>Arriendo · {detail.renta ? describeRentalBlocks(detail.renta) : `${formatClp(detail.precioDiario)} × ${detail.dias} ${detail.dias === 1 ? 'día' : 'días'}`}</dt>
+        <dd>{formatClp(detail.renta?.subtotal ?? detail.precioDiario * detail.dias)}</dd></div>
+      {detail.uf && <div><dt>UF de referencia · {detail.uf.fecha}
+        <small>Se actualiza al reservar y se fija con la UF de la entrega.</small></dt>
+        <dd>${formatRentalUfAmount(detail.uf.valor)}</dd></div>}
       {RENTAL_FEES.filter((fee) => detail.cargos[fee] !== undefined && !(fee === 'seguro' && detail.seguro)).map((fee) => <div key={fee}>
         <dt>{detail.cargoNombres?.[fee] ?? RENTAL_FEE_LABELS[fee]}
           {modes?.[fee] && <small>{modes[fee] === 'diario' ? `Diario · ${detail.dias} días` : 'Cobro único'}</small>}</dt>
@@ -30,8 +33,8 @@ export function RentalQuotationBudget({ detail, title = 'Presupuesto', modes }: 
         <dd>{formatClp(detail.seguro.total)}</dd>
       </div>}
       {detail.adicionales?.map((extra) => <div key={extra.conceptoId}>
-        <dt>{extra.nombre}<small>{formatClp(extra.precioUnitario)} × {extra.cantidad}
-          {extra.cobro === 'diario' ? ` × ${detail.dias} días · Diario` : ' · Cobro único'}</small></dt>
+        <dt>{extra.nombre}<small>{extra.renta ? `${extra.cantidad} × (${describeRentalBlocks(extra.renta)})`
+          : `${formatClp(extra.precioUnitario)} × ${extra.cantidad}${extra.cobro === 'diario' ? ` × ${detail.dias} días · Diario` : ' · Cobro único'}`}</small></dt>
         <dd>{formatClp(extra.total)}</dd>
       </div>)}
       <div className="rental-quote-total"><dt>Total</dt><dd>{formatClp(detail.total)}</dd></div>

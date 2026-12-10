@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 
 import RentalCategoriesEditor from './RentalCategoriesEditor';
 import RentalInsuranceEditor from './RentalInsuranceEditor';
-import RentalRateCardsEditor from './RentalRateCardsEditor';
 import RentalResourceLibrary from './RentalResourceLibrary';
 import { useRentalConfiguration, useUpdateRentalConfiguration } from '../../hooks/useRentalConfiguration';
 import { getApiErrorMessage, isApiConflict } from '../../lib/api-error';
@@ -23,7 +22,7 @@ import './rental-dialog.css';
 export interface RentalConfigurationPanelProps { onClose?: () => void }
 const tabs = [
   ['categorias', 'Categorías'],
-  ['conceptos', 'Conceptos y extras'], ['tarifas', 'Tarifas'], ['seguros', 'Seguros'], ['lugares', 'Lugares'], ['documentos', 'Documentos'],
+  ['conceptos', 'Conceptos y extras'], ['seguros', 'Seguros'], ['lugares', 'Lugares'], ['documentos', 'Documentos'],
 ] as const;
 type Tab = typeof tabs[number][0];
 
@@ -115,8 +114,6 @@ export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelPr
                 <p>{getApiErrorMessage(query.error, 'No se pudo cargar la configuración.')}</p>
                 <button type="button" className="rental-config-button" onClick={() => void query.refetch()}>Reintentar</button></div>}
             </div> : tab === 'categorias' ? <RentalCategoriesEditor configuration={record.configuration}
-              edit={edit} disabled={!canEdit || busy} onDiscard={draft ? () => setConfirmReload(true) : undefined} />
-              : tab === 'tarifas' ? <RentalRateCardsEditor configuration={record.configuration}
               edit={edit} disabled={!canEdit || busy} onDiscard={draft ? () => setConfirmReload(true) : undefined} />
               : tab === 'seguros' ? <RentalInsuranceEditor configuration={record.configuration}
               edit={edit} disabled={!canEdit || busy} onDiscard={draft ? () => setConfirmReload(true) : undefined} /> : <>

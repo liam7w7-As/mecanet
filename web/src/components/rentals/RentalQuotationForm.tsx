@@ -353,25 +353,27 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
          <div className="rental-quote-layout">
          <div className="rental-quote-fields">
          <section className="rental-quote-section" id="rental-quote-vehiculo" data-quote-section="vehiculo" data-active={step === 'vehiculo'} tabIndex={-1} aria-labelledby="rental-quote-vehicle-heading">
-           <div className="rental-quote-section-title">
-             <h3 id="rental-quote-vehicle-heading">Vehículo</h3>
-             <span className="rental-quote-muted">{visibleVehicles.length} de {availableVehicles.length} con tarifa</span>
+           <div className="rental-quote-vehicle-header">
+             <div className="rental-quote-section-title">
+               <h3 id="rental-quote-vehicle-heading">Vehículo</h3>
+               <span className="rental-quote-muted">{visibleVehicles.length} de {availableVehicles.length} con tarifa</span>
+             </div>
+             <div className="rental-quote-vehicle-filters">
+               <RentalCategorySelect categories={configuration?.categorias ?? []} value={vehicleFilters.categoria}
+                 onChange={(categoria) => setVehicleFilters({ ...vehicleFilters, categoria })} />
+               <label className={field}>Buscar vehículo<input type="search" className={rentalInput} maxLength={100} placeholder="Patente o modelo"
+                 value={vehicleFilters.q} onChange={(event) => setVehicleFilters({ ...vehicleFilters, q: event.target.value })} /></label>
+             </div>
            </div>
-           <div className="rental-quote-vehicle-filters">
-             <RentalCategorySelect categories={configuration?.categorias ?? []} value={vehicleFilters.categoria}
-               onChange={(categoria) => setVehicleFilters({ ...vehicleFilters, categoria })} />
-             <label className={field}>Buscar vehículo<input type="search" className={rentalInput} maxLength={100} placeholder="Patente o modelo"
-               value={vehicleFilters.q} onChange={(event) => setVehicleFilters({ ...vehicleFilters, q: event.target.value })} /></label>
-          </div>
           {vehicleId > 0 && !tariff && <p role="alert" className="rental-quote-error">El vehículo guardado ya no está activo con tarifa. Selecciona otro para guardar.</p>}
-          <div className="rental-quote-vehicle-rate">
+          {layout === 'dialog' && <div className="rental-quote-vehicle-rate">
             <label className={field} htmlFor="rental-quote-price">Precio por 24 horas
               <CurrencyInput id="rental-quote-price" className={rentalInput} value={price} disabled={!tariff}
                 onChange={(value) => { setPriceOverride(value.slice(0, 9)); setDirty(true); }} />
             </label>
             {tariff && priceOverride !== null && <button type="button" className="rental-quote-rate-reset"
               onClick={() => { setPriceOverride(null); setDirty(true); }}>Usar precio de tarifa</button>}
-          </div>
+          </div>}
           <div className="rental-quote-vehicles" role="group" aria-label="Vehículos con tarifa">
             {visibleVehicles.map((item) => <article key={item.id} className={`rental-quote-vehicle ${vehicleId === item.id ? 'is-selected' : ''}`}>
               <VehiclePhoto vehicle={item} onExpand={setExpanded} />
@@ -379,7 +381,10 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
                 aria-label={`Seleccionar ${item.patente} · ${vehicleName(item)}`} onClick={() => {
                   if (vehicleId !== item.id) {
                     setVehicleId(item.id); setDirty(true);
-                    if (layout === 'page') setStep('viaje');
+                    if (layout === 'page') {
+                      setPriceOverride(item.id === input?.fleetVehicleId ? String(input.precioDiario) : null);
+                      setStep('viaje');
+                    }
                   }
                 }}>
                 <strong>{item.patente}</strong><span>{vehicleName(item)}</span>

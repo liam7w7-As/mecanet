@@ -210,6 +210,13 @@
 .rental-quote-grid, .rental-quote-facts { display: grid; min-width: 0; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .rental-quote-vehicle-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .rental-quote-vehicle-filters > label:last-child { width: 14rem; max-width: 100%; }
+.rental-quote-vehicle-header { display: grid; gap: 8px; min-width: 0; }
+.rental-quote-page .rental-quote-vehicle-header {
+  position: sticky; top: 0; z-index: 1; padding-block: 8px 10px;
+  border-bottom: 1px solid #e2e8f0; background: white;
+}
+.rental-quote-page #rental-quote-vehiculo[data-active='true'] { display: flex; flex-direction: column; }
+.rental-quote-page #rental-quote-vehiculo > * { flex-shrink: 0; }
 .rental-quote-page .rental-quote-vehicle-filters {
   display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px;
 }
@@ -317,6 +324,8 @@
   .rental-quote-page .rental-quote-section[data-active='true'] { overflow: visible; }
   .rental-quote-page .rental-quote-fields { grid-template-rows: auto auto; }
   .rental-quote-layout { grid-template-columns: minmax(0, 1fr); }
+  .rental-quote-jump-links { scrollbar-width: none; }
+  .rental-quote-page .rental-quote-vehicle-header { top: 48px; }
   .rental-quote-preview { scroll-margin-top: 69px; }
   .rental-quote-jump button.rental-quote-preview-link { display: inline-flex; background: #18335c; color: white; }
   .rental-quote-total-card { position: static; }

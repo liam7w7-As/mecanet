@@ -170,13 +170,12 @@ describe('página de cotizaciones Rent a Car', () => {
     expect(await screen.findByRole('heading', { name: 'Editar cotización' })).toBeInTheDocument();
     await screen.findByRole('checkbox', { name: /Silla infantil/ });
     fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Edición protegida' } });
-    fireEvent.change(screen.getByLabelText('Precio por 24 horas'), { target: { value: '42000' } });
+    expect(screen.queryByLabelText('Precio por 24 horas')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cliente' }));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Actualizar tarifa y presupuesto' }));
     await screen.findByText('No se pudo actualizar la tarifa. Conservamos tus datos.');
     expect(screen.getByLabelText('Nombre completo')).toHaveValue('Edición protegida');
-    expect(screen.getByLabelText('Precio por 24 horas')).toHaveValue('42.000');
     expect(screen.getByLabelText('Cantidad de Silla infantil')).toHaveValue(2);
     expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Actualizar tarifa y presupuesto' }));
@@ -184,6 +183,6 @@ describe('página de cotizaciones Rent a Car', () => {
     expect(api.put).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(api.put).mock.calls[1][1]).toMatchObject({ revision: 3, input: { nombre: 'Edición protegida', precioDiario: 42000, tariffRevision: 'c'.repeat(64) } });
+    expect(vi.mocked(api.put).mock.calls[1][1]).toMatchObject({ revision: 3, input: { nombre: 'Edición protegida', precioDiario: 40000, tariffRevision: 'c'.repeat(64) } });
   });
 });

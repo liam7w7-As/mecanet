@@ -7,6 +7,7 @@ import { CalendarPlus, Search } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
+import RentalDateTimeField from './RentalDateTimeField';
 import { matchesRentalCategory, RentalCategorySelect } from './RentalFiltersPanel';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
 import RentalLocationScheduleSelect from './RentalLocationScheduleSelect';
@@ -286,12 +287,11 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
           <h3 className="font-bold text-brand-primaryInk">Retiro y devolución <span className="text-xs font-normal text-brand-muted">· Hora de Chile</span></h3>
           <div className="grid gap-3 sm:grid-cols-2">
             {([
-              ['retiro', 'Fecha y hora de retiro', 'datetime-local', 0],
-              ['devolucion', 'Fecha y hora de devolución', 'datetime-local', 0],
-            ] as const).map(([key, title, type, length]) => (
-              <label key={key} className={field}>{title}<input type={type} required value={trip[key]}
-                maxLength={length || undefined} className={rentalInput}
-                onChange={(event) => setTripField(key, event.target.value)} /></label>
+              ['retiro', 'Fecha y hora de retiro'],
+              ['devolucion', 'Fecha y hora de devolución'],
+            ] as const).map(([key, title]) => (
+              <RentalDateTimeField key={key} label={title} value={trip[key]}
+                onChange={(value) => setTripField(key, value)} />
             ))}
             {([['lugarRetiroId', 'lugarRetiro', 'Lugar de retiro', 'entrega'], ['lugarDevolucionId', 'lugarDevolucion', 'Lugar de devolución', 'devolucion']] as const).map(([idKey, nameKey, title, fee]) => (
               <div key={idKey} className="grid gap-2">

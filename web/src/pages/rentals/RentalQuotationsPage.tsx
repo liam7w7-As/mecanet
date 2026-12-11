@@ -1,20 +1,20 @@
 import { RENTAL_QUOTATION_STATE_LABELS } from '@unithor/shared';
 import { CalendarPlus, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, Pencil, Plus, X } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 
 import FormDialog from '../../components/common/FormDialog';
 import RentACarNavigation from '../../components/rentals/RentACarNavigation';
 import RentalFiltersPanel, { useRentalListFilters, validRentalFilterDates } from '../../components/rentals/RentalFiltersPanel';
 import RentalQuotationDialog from '../../components/rentals/RentalQuotationDialog';
-import RentalQuotationForm from '../../components/rentals/RentalQuotationForm';
 import {
   rentalQuotationExportUrl, rentalQuotationPdfUrl, rentalQuotationReservationUrl, useRentalQuotation, useRentalQuotations,
 } from '../../hooks/useRentalQuotations';
-import { formatRentalDate, useRentalVehicles } from '../../hooks/useRentals';
+import { formatRentalDate } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
 import { hasUserPermission } from '../../lib/permissions';
+import { APP_ROUTES } from '../../lib/route-access';
 import { useAuthStore } from '../../stores/auth.store';
 
 import '../../components/rentals/rental-quotations.css';
@@ -25,22 +25,16 @@ type Selection = { id: number; mode: RentalQuotationDialogMode | 'edit' };
 
 function QuotationSelection({ selection, onClose }: { selection: Selection; onClose: () => void }) {
   const quote = useRentalQuotation(selection.id);
-  const vehicles = useRentalVehicles(selection.mode === 'edit');
-  const loading = quote.isPending || (selection.mode === 'edit' && vehicles.isPending);
-  const failed = (quote.isError && !quote.data) || (selection.mode === 'edit' && vehicles.isError && !vehicles.data);
-  if (loading || failed || !quote.data) return <FormDialog id="rental-quotation-loading" title="Cotización" code="Rent a Car"
+  if (selection.mode === 'edit') return <Navigate replace to={`/rent-a-car/quotations/${selection.id}/edit`} />;
+  if (quote.isPending || quote.isError || !quote.data) return <FormDialog id="rental-quotation-loading" title="Cotización" code="Rent a Car"
     dirty={false} pending={false} onClose={onClose} headerVariant="brand" scrollBody hideSubmit submitLabel="Cerrar"
     onSubmit={(event) => event.preventDefault()}>
-    {failed ? <div className="grid gap-3">
-      <p role="alert" className="rental-quote-error">{getApiErrorMessage(quote.error ?? vehicles.error, 'No se pudo cargar la cotización.')}</p>
-      <button type="button" className="insights-secondary justify-self-start" onClick={() => {
-        void quote.refetch(); if (selection.mode === 'edit') void vehicles.refetch();
-      }}>Reintentar cotización</button>
+    {quote.isError ? <div className="grid gap-3">
+      <p role="alert" className="rental-quote-error">{getApiErrorMessage(quote.error, 'No se pudo cargar la cotización.')}</p>
+      <button type="button" className="insights-secondary justify-self-start" onClick={() => void quote.refetch()}>Reintentar cotización</button>
     </div> : <p role="status">Cargando cotización…</p>}
   </FormDialog>;
-  if (selection.mode === 'edit' && quote.data.estado === 'cotizada') return <RentalQuotationForm
-    quote={quote.data} vehicles={vehicles.data ?? []} onClose={onClose} />;
-  return <RentalQuotationDialog quote={quote.data} mode={selection.mode === 'edit' ? 'detail' : selection.mode} onClose={onClose} />;
+  return <RentalQuotationDialog quote={quote.data} mode={selection.mode} onClose={onClose} />;
 }
 
 export default function RentalQuotationsPage() {
@@ -53,11 +47,9 @@ export default function RentalQuotationsPage() {
   const { values, setFilter, clear } = useRentalListFilters();
   const [page, setPage] = useState(1);
   const filters = { ...values, page };
-  const [creating, setCreating] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
   const validDates = validRentalFilterDates(filters);
   const quotes = useRentalQuotations(filters, canRead && validDates);
-  const vehicles = useRentalVehicles(canCreate && creating);
   const total = quotes.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / (quotes.data?.pageSize || 20)));
   const columns = ['Cotización', 'Vehículo', 'Cliente', 'Retiro y devolución', 'Total', 'Estado', ...(hasActions ? ['Acciones'] : [])];
@@ -65,7 +57,7 @@ export default function RentalQuotationsPage() {
   return <section className="insights-page grid min-w-0 content-start gap-4" aria-label="Cotizaciones Rent a Car">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-bold text-brand-primaryInk sm:text-3xl">Cotizaciones Rent a Car</h1>
-      {canCreate && <button type="button" className="insights-primary" onClick={() => setCreating(true)}><Plus aria-hidden="true" /> Nueva cotización</button>}
+      {canCreate && <Link className="insights-primary" to={APP_ROUTES.rentACarQuotationNew.path}><Plus aria-hidden="true" /> Nueva cotización</Link>}
     </div>
     <RentACarNavigation activeTab="cotizaciones" />
     <RentalFiltersPanel values={values} searchLabel="Buscar cotización" searchPlaceholder="Código, patente o cliente"
@@ -104,8 +96,8 @@ export default function RentalQuotationsPage() {
                 {canExport && <a className="rental-quote-action" title="Ver PDF" aria-label={`Ver PDF · ${quote.codigo}`}
                   href={rentalQuotationPdfUrl(quote.id)} target="_blank" rel="noopener noreferrer"><FileText aria-hidden="true" /></a>}
                 {canUpdate && quote.estado === 'cotizada' && <>
-                  <button type="button" className="rental-quote-action" title="Editar" aria-label={`Editar · ${quote.codigo}`}
-                    onClick={() => setSelection({ id: quote.id, mode: 'edit' })}><Pencil aria-hidden="true" /></button>
+                  <Link className="rental-quote-action" title="Editar" aria-label={`Editar · ${quote.codigo}`}
+                    to={`/rent-a-car/quotations/${quote.id}/edit`}><Pencil aria-hidden="true" /></Link>
                   <button type="button" className="rental-quote-action" title="Cancelar cotización" aria-label={`Cancelar cotización · ${quote.codigo}`}
                     onClick={() => setSelection({ id: quote.id, mode: 'cancel' })}><X aria-hidden="true" /></button>
                   {canCreate && <button type="button" className="rental-quote-action" title="Crear reserva" aria-label={`Crear reserva · ${quote.codigo}`}
@@ -126,7 +118,6 @@ export default function RentalQuotationsPage() {
             </div>}
           </div>}
         </div>}
-    {creating && canCreate && <RentalQuotationForm vehicles={vehicles.data ?? []} onClose={() => setCreating(false)} />}
     {selection && <QuotationSelection key={`${selection.id}-${selection.mode}`} selection={selection} onClose={() => setSelection(null)} />}
   </section>;
 }

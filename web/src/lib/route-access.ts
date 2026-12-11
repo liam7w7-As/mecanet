@@ -99,6 +99,14 @@ export const APP_ROUTES = {
     path: '/rent-a-car/quotations',
     requiredAnyPermission: [{ modulo: 'rent_a_car', accion: 'read' }],
   },
+  rentACarQuotationNew: {
+    path: '/rent-a-car/quotations/new',
+    requiredAnyPermission: [{ modulo: 'rent_a_car', accion: 'read' }],
+  },
+  rentACarQuotationEdit: {
+    path: '/rent-a-car/quotations/:id/edit',
+    requiredAnyPermission: [{ modulo: 'rent_a_car', accion: 'read' }],
+  },
   rentACarVehicles: {
     path: '/rent-a-car/vehicles',
     requiredAnyPermission: [{ modulo: 'rent_a_car', accion: 'read' }],

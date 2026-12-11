@@ -171,7 +171,7 @@ const DatePicker = ({
             role="dialog"
             aria-label={`Calendario: ${label.toLowerCase()}`}
             style={position}
-            className="z-[80] overflow-y-auto overscroll-contain rounded-lg border border-brand-line bg-white shadow-xl"
+            className="unithor-calendar-panel z-[80] overflow-y-auto overscroll-contain rounded-xl border border-brand-line bg-white shadow-xl"
           >
             <div className="flex items-center justify-between border-b border-brand-line bg-brand-pale/50 px-3 py-1">
               <span className="inline-flex items-center gap-2 text-xs font-semibold text-brand-primaryInk">

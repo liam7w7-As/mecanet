@@ -29,12 +29,13 @@ export const rentalPath = '/rent-a-car';
 const depositsPath = '/finance/rental-deposits';
 const key = ['rent-a-car'] as const;
 
-export const useRentalCalendar = ({ mes, pendientes, ...filters }: Pick<RentalCalendarQuery, 'mes' | 'pendientes'> & RentalListFilters) => useQuery({
+export const useRentalCalendar = ({ mes, pendientes, ...filters }: Pick<RentalCalendarQuery, 'mes' | 'pendientes'> & RentalListFilters, enabled = true) => useQuery({
   queryKey: [...key, 'calendar', mes, pendientes, filters],
   queryFn: async ({ signal }) => (await api.get<RentalCalendar>(rentalPath + '/calendar', {
     params: { ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== undefined && value !== '')), mes, pendientes: pendientes ? '1' : '0' }, signal,
   })).data,
   refetchInterval: 30_000,
+  enabled,
 });
 
 export const useRentalBookings = (filters: RentalReservationQuery, enabled = true) => {

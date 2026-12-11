@@ -66,7 +66,8 @@ export const navigationGroups: NavigationGroup[] = [
     heading: 'Rent a Car',
     items: [
       { ...APP_ROUTES.rentACar, label: 'Reservas', icon: CalendarDays, variant: 'slide-right' },
-      { ...APP_ROUTES.rentACarQuotations, label: 'Cotizaciones', icon: FileText, variant: 'slide-right' },
+      { ...APP_ROUTES.rentACarQuotations, label: 'Cotizaciones', icon: FileText, variant: 'slide-right',
+        fallback: { route: APP_ROUTES.rentACarQuotationNew, label: 'Nueva cotización' } },
       { ...APP_ROUTES.rentACarVehicles, label: 'Vehículos', icon: Car, variant: 'slide-right' },
       { ...APP_ROUTES.rentACarContracts, label: 'Contratos', icon: FileCheck2, variant: 'hover-lift' },
       { ...APP_ROUTES.rentACarAgreements, label: 'Clientes de convenio', icon: Landmark, variant: 'hover-lift' },

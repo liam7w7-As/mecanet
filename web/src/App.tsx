@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import AppLayout from './components/layout/AppLayout';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import PublicRoute from './components/layout/PublicRoute';
+import RentalAgreementsPanel from './components/rentals/RentalAgreementsPanel';
 import { APP_ROUTES } from './lib/route-access';
 import { getSessionHomePath } from './lib/session-navigation';
 import { getWorkOrderManagementPath } from './lib/work-order-management';
@@ -21,7 +22,7 @@ import QuotationDetailPage from './pages/quotations/QuotationDetailPage';
 import QuotationDpCreatePage from './pages/quotations/QuotationDpCreatePage';
 import QuotationsPage from './pages/quotations/QuotationsPage';
 import RentACarPage from './pages/rentals/RentACarPage';
-import RentalAgreementsPanel from './components/rentals/RentalAgreementsPanel';
+import RentalQuotationEditorPage from './pages/rentals/RentalQuotationEditorPage';
 import RentalQuotationsPage from './pages/rentals/RentalQuotationsPage';
 import ReportsPage from './pages/reports/ReportsPage';
 import SettingsPage from './pages/settings/SettingsPage';
@@ -221,6 +222,22 @@ export const App = () => (
           element={
             <ProtectedRoute access={APP_ROUTES.rentACarQuotations}>
               <RentalQuotationsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={APP_ROUTES.rentACarQuotationNew.path}
+          element={
+            <ProtectedRoute access={APP_ROUTES.rentACarQuotationNew}>
+              <RentalQuotationEditorPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={APP_ROUTES.rentACarQuotationEdit.path}
+          element={
+            <ProtectedRoute access={APP_ROUTES.rentACarQuotationEdit}>
+              <RentalQuotationEditorPage />
             </ProtectedRoute>
           }
         />

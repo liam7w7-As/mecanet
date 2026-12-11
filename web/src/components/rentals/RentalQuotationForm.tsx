@@ -1,17 +1,19 @@
 import {
-  calculateRentalCharges, calculateRentalRent, createRentalQuotationSchema, formatRentalUfAmount, fromRentalLocalTime, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES,
-  toRentalLocalTime,
+  calculateRentalCharges, calculateRentalRent, createRentalQuotationSchema, describeRentalBlocks, formatRentalUfAmount, fromRentalLocalTime,
+  getRentalDailyPrice, getRentalDays, getRentalLocationPrice, normalizeRentalCategoryName, rentalNeedsUf, RENTAL_FEES, toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
-import { CalendarDays, CarFront, Check, FileText, PackagePlus, Search, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowLeft, ArrowRight, CalendarDays, CarFront, Check, FileText, Minus, PackagePlus, Plus, Search, UserRound, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
+import RentalDateRangeField from './RentalDateRangeField';
 import { matchesRentalCategory, RentalCategorySelect } from './RentalFiltersPanel';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
 import RentalLocationScheduleSelect from './RentalLocationScheduleSelect';
 import { RentalQuotationBudget } from './RentalQuotationSummary';
-import { useRentalConfiguration, useRentalUf } from '../../hooks/useRentalConfiguration';
+import { useRentalConfiguration, useRentalUf, useUpdateRentalConfiguration } from '../../hooks/useRentalConfiguration';
 import { useCreateRentalQuotation, useUpdateRentalQuotation } from '../../hooks/useRentalQuotations';
 import { useRentalClientSearch, useRentalVehicles } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
@@ -25,7 +27,9 @@ import FormDialog from '../common/FormDialog';
 import './rental-quotations.css';
 import './rental-dialog.css';
 
-import type { RentalBookingDetails, RentalExtraSelection, RentalFee, RentalLocationSchedule, RentalQuotation, RentalVehicle } from '@unithor/shared';
+import type {
+  RentalBookingDetails, RentalConfiguration, RentalExtraSelection, RentalFee, RentalLocationSchedule, RentalQuotation, RentalVehicle,
+} from '@unithor/shared';
 import type { FormEvent } from 'react';
 
 const field = 'grid min-w-0 gap-1 text-sm font-semibold text-brand-primaryInk';
@@ -36,10 +40,15 @@ const quoteSections = [
   ['vehiculo', 'Vehículo', CarFront], ['viaje', 'Fechas y lugares', CalendarDays],
   ['servicios', 'Servicios', PackagePlus], ['cliente', 'Cliente', UserRound],
 ] as const;
-const tripLegs = [
-  ['retiro', 'lugarRetiroId', 'lugarRetiro', 'Retiro', 'Lugar de retiro', 'Fecha y hora de retiro', 'entrega'],
-  ['devolucion', 'lugarDevolucionId', 'lugarDevolucion', 'Devolución', 'Lugar de devolución', 'Fecha y hora de devolución', 'devolucion'],
+const placeFields = [
+  ['lugarRetiroId', 'Lugar de retiro', 'entrega'],
+  ['lugarDevolucionId', 'Lugar de devolución', 'devolucion'],
 ] as const;
+const formatLocalDateTime = (value: string): string => {
+  const [date, time = ''] = value.split('T');
+  const [year, month, day] = date.split('-');
+  return `${day}/${month}/${year}${time ? ` ${time.slice(0, 5)}` : ''}`;
+};
 
 // Only use the protected fleet photo supplied by the API, never remote pictures.
 function photoUrl(vehicle: RentalVehicle) {
@@ -61,11 +70,12 @@ function VehiclePhoto({ vehicle, onExpand }: { vehicle: RentalVehicle; onExpand:
     : <span className="rental-quote-thumb rental-quote-no-photo"><CarFront aria-hidden="true" /><span>Sin foto</span></span>;
 }
 
-export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved }: {
+export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved, layout = 'dialog' }: {
   vehicles: RentalVehicle[];
   quote?: RentalQuotation;
   onClose: () => void;
   onSaved?: (quote: RentalQuotation) => void;
+  layout?: 'dialog' | 'page';
 }) {
   const [sourceQuote] = useState(quote);
   const input = sourceQuote?.input;
@@ -80,6 +90,10 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
   const [schedules, setSchedules] = useState<Record<keyof typeof places, RentalLocationSchedule>>({
     lugarRetiroId: input?.horarioRetiro ?? 'normal', lugarDevolucionId: input?.horarioDevolucion ?? 'normal',
   });
+  const [placeEditor, setPlaceEditor] = useState<{
+    target: typeof placeFields[number][0]; nombre: string; entrega: string; devolucion: string;
+  } | null>(null);
+  const defaultsApplied = useRef(false);
   const [contact, setContact] = useState({ clientId: input?.clientId ?? null, nombre: input?.nombre ?? '', rut: input?.rut ?? '', email: input?.email ?? '', telefono: input?.telefono ?? '' });
   const [trip, setTrip] = useState(() => {
     const now = Math.ceil((Date.now() + 45 * 60_000) / 900_000) * 900_000;
@@ -92,6 +106,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
   const [search, setSearch] = useState('');
   const [vehicleFilters, setVehicleFilters] = useState({ q: '', categoria: '' });
   const [expanded, setExpanded] = useState<RentalVehicle | null>(null);
+  const [step, setStep] = useState('vehiculo');
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
   const [configurationChanged, setConfigurationChanged] = useState(false);
@@ -107,6 +122,8 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
   const hasInsurances = insurances.length > 0;
   const clients = useRentalClientSearch(search);
   const user = useAuthStore((state) => state.user);
+  const canEditConfiguration = Boolean(user && hasUserPermission(user, 'rent_a_car', 'update'));
+  const savePlace = useUpdateRentalConfiguration();
   const allowed = Boolean(user && hasUserPermission(user, 'rent_a_car', 'read') && hasUserPermission(user, 'rent_a_car', quote ? 'update' : 'create'))
     && (!quote || quote.estado === 'cotizada');
   const pending = create.isPending || update.isPending;
@@ -118,6 +135,18 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
   const start = fromRentalLocalTime(trip.retiro);
   const end = fromRentalLocalTime(trip.devolucion);
   const days = start && end ? getRentalDays(start, end) : 0;
+  // A quote without an explicit place starts at the first configured one; clearing it later is respected.
+  useEffect(() => {
+    if (defaultsApplied.current || !configuration?.lugares.length) return;
+    defaultsApplied.current = true;
+    const first = configuration.lugares.find((place) => place.activo) ?? configuration.lugares[0];
+    setPlaces({ lugarRetiroId: places.lugarRetiroId || first.id, lugarDevolucionId: places.lugarDevolucionId || first.id });
+    setTrip((current) => ({
+      ...current,
+      ...(!places.lugarRetiroId ? { lugarRetiro: first.nombre } : {}),
+      ...(!places.lugarDevolucionId ? { lugarDevolucion: first.nombre } : {}),
+    }));
+  }, [configuration, places]);
   const price = priceOverride ?? (tariff ? String(getRentalDailyPrice(tariff, days || 1)) : '');
   const effectiveSeguroId = seguroId ?? tariff?.seguroIncluidoId ?? null;
   const visibleConcepts = configuration?.conceptos.filter((concept) => !hasInsurances || concept.categoria !== 'seguro' && concept.id !== 'seguro') ?? [];
@@ -137,6 +166,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
   const ufQuery = useRentalUf(needsUf);
   const uf = needsUf ? ufQuery.data ?? null : null;
   let budget: RentalBookingDetails | null = null;
+  let rentaSummary: ReturnType<typeof calculateRentalRent> | null = null;
   let chargeError = '';
   try {
     if (configuration) {
@@ -154,6 +184,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
         });
         const total = renta.subtotal + charges.total;
         if (!Number.isSafeInteger(total) || total > 999_999_999) throw new Error('El total supera el máximo permitido.');
+        rentaSummary = renta;
         budget = { ...contact, ...trip, precioDiario: Number(price), patente: vehicle!.patente, vehiculo: vehicleName(vehicle!),
           tipoVehiculo: tariff.tipoVehiculo, tamano: tariff.tamano, dias: days,
           ...(renta.meses || renta.semanas ? { renta } : {}), ...(uf ? { uf } : {}),
@@ -174,7 +205,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
     setPlaces((current) => ({ ...current, [key]: id }));
     setFees((current) => current.filter((fee) => fee !== (key === 'lugarRetiroId' ? 'entrega' : 'devolucion')));
     const place = configuration?.lugares.find((item) => item.id === id);
-    if (place) setTrip((current) => ({ ...current, [key === 'lugarRetiroId' ? 'lugarRetiro' : 'lugarDevolucion']: place.nombre }));
+    setTrip((current) => ({ ...current, [key === 'lugarRetiroId' ? 'lugarRetiro' : 'lugarDevolucion']: place?.nombre ?? '' }));
     setDirty(true);
   };
   const setDuration = (duration: number) => {
@@ -190,10 +221,54 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
     setFees((current) => current.filter((fee) => fee !== 'devolucion'));
     setDirty(true);
   };
-  const goTo = (section: string) => {
+  const submitPlace = async () => {
+    if (!placeEditor || !configurationQuery.data) return;
+    const nombre = placeEditor.nombre.trim();
+    const current = configurationQuery.data.configuration;
+    if (!nombre) { setError('Indica el nombre del lugar.'); return; }
+    if (current.lugares.some((place) => normalizeRentalCategoryName(place.nombre) === normalizeRentalCategoryName(nombre))) {
+      setError('Ya existe un lugar con ese nombre.'); return;
+    }
+    const entrega = Number(placeEditor.entrega || 0);
+    const devolucion = Number(placeEditor.devolucion || 0);
+    if (!Number.isSafeInteger(entrega) || !Number.isSafeInteger(devolucion)) { setError('Revisa los precios del lugar.'); return; }
+    const place: RentalConfiguration['lugares'][number] = {
+      id: `lugar-${crypto.randomUUID()}`, nombre, entrega, devolucion, activo: true,
+    };
+    try {
+      await savePlace.mutateAsync({
+        expectedRevision: configurationQuery.data.revision,
+        configuration: { ...current, lugares: [...current.lugares, place] },
+      });
+      setPlaces((value) => ({ ...value, [placeEditor.target]: place.id }));
+      setTrip((value) => ({
+        ...value, [placeEditor.target === 'lugarRetiroId' ? 'lugarRetiro' : 'lugarDevolucion']: place.nombre,
+      }));
+      setPlaceEditor(null);
+      notifySuccess('Lugar agregado a la configuración.');
+    } catch (cause) {
+      setError(getApiErrorMessage(cause, 'No se pudo agregar el lugar.'));
+      if ((cause as { response?: { data?: { error?: { code?: string } } } }).response?.data?.error?.code === 'RENTAL_CONFIGURATION_CHANGED')
+        void configurationQuery.refetch();
+    }
+  };
+  const goTo = (section: typeof quoteSections[number][0] | 'presupuesto') => {
+    if (section !== 'presupuesto') {
+      setStep(section);
+      if (layout === 'page') return;
+    }
     const target = document.getElementById(`rental-quote-${section}`);
     target?.scrollIntoView?.({ block: 'start' });
     target?.focus({ preventScroll: true });
+  };
+  const completedSections = {
+    vehiculo: Boolean(vehicle), viaje: Boolean(start && days > 0),
+    servicios: Boolean(effectiveSeguroId || selectedExtras.length), cliente: Boolean(contact.nombre && contact.email),
+  };
+  const stepIndex = quoteSections.findIndex(([id]) => id === step);
+  const moveStep = (offset: number) => {
+    const next = quoteSections[stepIndex + offset];
+    if (next) goTo(next[0]);
   };
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -225,12 +300,12 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
       setError(getApiErrorMessage(cause, 'No se pudo guardar la cotización.'));
     }
   };
-  return <>
-    <FormDialog id="rental-quotation-form" title={quote ? 'Editar cotización' : 'Nueva cotización'} code={quote?.codigo ?? 'Rent a Car'}
-      headerVariant="brand" headerIcon={<FileText aria-hidden="true" />} className="rental-dialog rental-quote-dialog" scrollBody
-      dirty={dirty} pending={pending} onClose={onClose} onSubmit={submit}
-      submitLabel={quote ? 'Guardar cambios' : 'Guardar cotización'} submitDisabled={disabled}>
-      <div className="rental-quote-form" onChange={() => setDirty(true)}>
+  const requestClose = () => {
+    if (pending) return;
+    if (dirty && !window.confirm('Tienes cambios sin guardar. ¿Volver sin guardar?')) return;
+    onClose();
+  };
+  const body = <div className="rental-quote-form" onChange={() => setDirty(true)}>
         {error && <p role="alert" className="rental-quote-error">{error}</p>}
         {needsUf && ufQuery.isError && <button type="button" onClick={() => void ufQuery.refetch()}>Reintentar consulta UF</button>}
         {revisionConflict && <p role="alert" className="rental-quote-error">La cotización cambió. Conservamos tus campos; cierra y abre la versión actual para revisarla antes de editar.</p>}
@@ -264,8 +339,11 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
         {chargeError && <p role="alert" className="rental-quote-error">{chargeError}</p>}
          <nav className="rental-quote-jump" aria-label="Secciones de la cotización">
            <div className="rental-quote-jump-links">
-             {quoteSections.map(([id, label, Icon]) => <button key={id} type="button" onClick={() => goTo(id)}>
+             {quoteSections.map(([id, label, Icon], index) => <button key={id} type="button" onClick={() => goTo(id)}
+               aria-current={step === id ? 'step' : undefined} aria-controls={`rental-quote-${id}`} data-complete={completedSections[id]}>
+               <span className="rental-quote-jump-index" aria-hidden="true">{index + 1}</span>
                <Icon aria-hidden="true" />{label}
+               {completedSections[id] && <Check className="rental-quote-jump-check" aria-hidden="true" />}
              </button>)}
            </div>
            <button type="button" className="rental-quote-preview-link" onClick={() => goTo('presupuesto')}>
@@ -274,7 +352,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
          </nav>
          <div className="rental-quote-layout">
          <div className="rental-quote-fields">
-         <section className="rental-quote-section" id="rental-quote-vehiculo" tabIndex={-1} aria-labelledby="rental-quote-vehicle-heading">
+         <section className="rental-quote-section" id="rental-quote-vehiculo" data-quote-section="vehiculo" data-active={step === 'vehiculo'} tabIndex={-1} aria-labelledby="rental-quote-vehicle-heading">
            <div className="rental-quote-section-title">
              <h3 id="rental-quote-vehicle-heading">Vehículo</h3>
              <span className="rental-quote-muted">{visibleVehicles.length} de {availableVehicles.length} con tarifa</span>
@@ -285,73 +363,111 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
              <label className={field}>Buscar vehículo<input type="search" className={rentalInput} maxLength={100} placeholder="Patente o modelo"
                value={vehicleFilters.q} onChange={(event) => setVehicleFilters({ ...vehicleFilters, q: event.target.value })} /></label>
           </div>
-           {vehicle && <p className="rental-quote-selected"><Check aria-hidden="true" /> <strong>{vehicle.patente} · {vehicleName(vehicle)}</strong>
-            {tariff && <> · {tariff.tipoVehiculo}{tariff.tamano ? ` · ${tariff.tamano}` : ''}
-              {tariff.tarifaNombre ? ` · Tarifa ${tariff.tarifaNombre}` : ' · Precio propio'}</>}</p>}
-          {vehicle?.categoriaRentacarNombre && <p className="rental-quote-muted">Categoría de Flota: {vehicle.categoriaRentacarNombre}</p>}
           {vehicleId > 0 && !tariff && <p role="alert" className="rental-quote-error">El vehículo guardado ya no está activo con tarifa. Selecciona otro para guardar.</p>}
+          <div className="rental-quote-vehicle-rate">
+            <label className={field} htmlFor="rental-quote-price">Precio por 24 horas
+              <CurrencyInput id="rental-quote-price" className={rentalInput} value={price} disabled={!tariff}
+                onChange={(value) => { setPriceOverride(value.slice(0, 9)); setDirty(true); }} />
+            </label>
+            {tariff && priceOverride !== null && <button type="button" className="rental-quote-rate-reset"
+              onClick={() => { setPriceOverride(null); setDirty(true); }}>Usar precio de tarifa</button>}
+          </div>
           <div className="rental-quote-vehicles" role="group" aria-label="Vehículos con tarifa">
             {visibleVehicles.map((item) => <article key={item.id} className={`rental-quote-vehicle ${vehicleId === item.id ? 'is-selected' : ''}`}>
               <VehiclePhoto vehicle={item} onExpand={setExpanded} />
               <button type="button" className="rental-quote-vehicle-select" aria-pressed={vehicleId === item.id}
                 aria-label={`Seleccionar ${item.patente} · ${vehicleName(item)}`} onClick={() => {
-                  if (vehicleId !== item.id) { setVehicleId(item.id); setDirty(true); }
+                  if (vehicleId !== item.id) {
+                    setVehicleId(item.id); setDirty(true);
+                    if (layout === 'page') setStep('viaje');
+                  }
                 }}>
                 <strong>{item.patente}</strong><span>{vehicleName(item)}</span>
-                <small>{item.tarifa!.tipoVehiculo}{item.tarifa!.tamano ? ` · ${item.tarifa!.tamano}` : ''}
-                  {item.tarifa!.tarifaNombre ? ` · ${item.tarifa!.tarifaNombre}` : ''}</small>
-                 <span className="font-semibold">{formatClp(getRentalDailyPrice(item.tarifa!, days || 1))} / 24 h</span>
-                 {Boolean(item.tarifa?.precioSemanal) && <small>{formatClp(item.tarifa!.precioSemanal!)} / semana</small>}
-                 {Boolean(item.tarifa?.precioMensualUF) && <small>{formatRentalUfAmount(item.tarifa!.precioMensualUF!)} UF / 30 días</small>}
+                <small>{item.categoriaRentacarNombre ?? item.tarifa!.tipoVehiculo}{item.tarifa!.tamano ? ` · ${item.tarifa!.tamano}` : ''}</small>
+                <span className="rental-quote-vehicle-price">{formatClp(getRentalDailyPrice(item.tarifa!, days || 1))}<small> / 24 h</small></span>
               </button>
             </article>)}
           </div>
           {!visibleVehicles.length && !vehiclesQuery.isFetching && !vehiclesQuery.isError && <p role="status" className="rental-quote-muted">Sin vehículos activos con tarifa para estos filtros.</p>}
-          <label className={field} htmlFor="rental-quote-price">Precio por 24 horas
-            <CurrencyInput id="rental-quote-price" className={rentalInput} value={price} disabled={!tariff}
-              onChange={(value) => { setPriceOverride(value.slice(0, 9)); setDirty(true); }} />
-          </label>
-          {tariff && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-primaryInk">
-            <span>{priceOverride === null ? 'Precio de tarifa según duración' : 'Precio editado'}</span>
-            <button type="button" className="font-semibold underline" onClick={() => { setPriceOverride(null); setDirty(true); }}>Usar precio de tarifa</button>
-          </div>}
         </section>
-         <section className="rental-quote-section" id="rental-quote-viaje" tabIndex={-1} aria-labelledby="rental-quote-trip-heading">
-           <h3 id="rental-quote-trip-heading">Retiro y devolución <span className="rental-quote-muted">· Hora de Chile</span></h3>
-           <div className="rental-quote-durations" role="group" aria-label="Duración rápida">
-             {durationOptions.map(([duration, label]) => <button type="button" key={duration} disabled={!start}
-               aria-pressed={Boolean(start && end && end.getTime() - start.getTime() === duration * 86_400_000)}
-               onClick={() => setDuration(duration)}>{label}</button>)}
-             {days > 0 && <span>{days} {days === 1 ? 'bloque' : 'bloques'} de 24 h</span>}
-           </div>
-           <div className="rental-quote-grid">
-             {tripLegs.map(([dateKey, idKey, nameKey, leg, title, dateLabel, fee]) =>
-               <fieldset key={idKey} className="rental-quote-leg">
-                 <legend>{leg}</legend>
-                 <label className={field}>{dateLabel}<input required type="datetime-local" className={rentalInput} value={trip[dateKey]}
-                   onChange={(event) => setTrip({ ...trip, [dateKey]: event.target.value })} /></label>
-                <label className={field}>{title} configurado<select className={rentalInput} value={places[idKey]} onChange={(event) => selectPlace(idKey, event.target.value)}>
-                  <option value="">Dirección libre</option>
-                   {configuration?.lugares.filter((place) => place.activo).map((place) => <option key={place.id} value={place.id}>{place.nombre} · {formatClp(getRentalLocationPrice(place, fee, schedules[idKey]))}</option>)}
-                  {places[idKey] && !configuration?.lugares.some((place) => place.id === places[idKey] && place.activo) && <option value={places[idKey]}>Lugar no disponible</option>}
-                 </select></label>
-                 {places[idKey] && <RentalLocationScheduleSelect title={title} value={schedules[idKey]}
-                   onChange={(value) => setSchedules((current) => ({ ...current, [idKey]: value }))} />}
-                {!places[idKey] && <label className={field}>{title}<input required maxLength={180} className={rentalInput} value={trip[nameKey]}
-                  onChange={(event) => setTrip({ ...trip, [nameKey]: event.target.value })} /></label>}
-                 {idKey === 'lugarDevolucionId' && <button type="button" className="rental-quote-copy-place" onClick={copyPickup}>
-                   Usar lugar de retiro
-                 </button>}
-               </fieldset>)}
-          </div>
-          {start && end && days <= 0 && <p role="alert" className="rental-quote-error">La devolución debe ser posterior al retiro.</p>}
-        </section>
-         <section className="rental-quote-section" id="rental-quote-servicios" tabIndex={-1} aria-labelledby="rental-quote-services-heading">
+          <section className="rental-quote-section" id="rental-quote-viaje" data-quote-section="viaje" data-active={step === 'viaje'} tabIndex={-1} aria-labelledby="rental-quote-trip-heading">
+            <div className="rental-quote-section-title">
+              <h3 id="rental-quote-trip-heading">Retiro y devolución <span className="rental-quote-muted">· Hora de Chile</span></h3>
+              <div className="rental-quote-durations" role="group" aria-label="Duración rápida">
+                {durationOptions.map(([duration, label]) => <button type="button" key={duration} disabled={!start}
+                  aria-pressed={Boolean(start && end && end.getTime() - start.getTime() === duration * 86_400_000)}
+                  onClick={() => setDuration(duration)}>{label}</button>)}
+              </div>
+            </div>
+            <RentalDateRangeField retiro={trip.retiro} devolucion={trip.devolucion}
+              vehicleId={vehicleId || undefined} showAvailability={layout === 'page'}
+              onChange={({ retiro, devolucion }) => setTrip((current) => ({ ...current, retiro, devolucion }))}>
+            {start && end && days > 0 && <div className="rental-quote-duration-summary" aria-live="polite">
+              <strong>{days} {days === 1 ? 'día' : 'días'} de arriendo</strong>
+              <span>{formatLocalDateTime(trip.retiro)} → {formatLocalDateTime(trip.devolucion)}</span>
+              {rentaSummary && <span>{describeRentalBlocks(rentaSummary)} · {formatClp(rentaSummary.subtotal)}</span>}
+            </div>}
+            {start && end && days <= 0 && <p role="alert" className="rental-quote-error">La devolución debe ser posterior al retiro.</p>}
+            {!placeEditor && <div className="rental-quote-places">
+              {placeFields.map(([idKey, title, fee]) =>
+                <fieldset key={idKey} className="rental-quote-leg">
+                  <legend>{title}</legend>
+                  <label className={field}>{title}
+                    <select required className={rentalInput} value={places[idKey]} onChange={(event) => {
+                      if (event.target.value === '__new') {
+                        setPlaceEditor({ target: idKey, nombre: '', entrega: '0', devolucion: '0' });
+                        return;
+                      }
+                      selectPlace(idKey, event.target.value);
+                    }}>
+                      <option value="">Selecciona un lugar</option>
+                      {configuration?.lugares.filter((place) => place.activo).map((place) =>
+                        <option key={place.id} value={place.id}>{place.nombre} · {formatClp(getRentalLocationPrice(place, fee, schedules[idKey]))}</option>)}
+                      {places[idKey] && !configuration?.lugares.some((place) => place.id === places[idKey] && place.activo) &&
+                        <option value={places[idKey]}>Lugar no disponible</option>}
+                      {canEditConfiguration && <option value="__new">+ Agregar lugar…</option>}
+                    </select>
+                  </label>
+                  {places[idKey] && <RentalLocationScheduleSelect title={title} value={schedules[idKey]}
+                    onChange={(value) => setSchedules((current) => ({ ...current, [idKey]: value }))} />}
+                  {idKey === 'lugarDevolucionId' && places.lugarRetiroId &&
+                    <button type="button" className="rental-quote-copy-place" onClick={copyPickup}>Usar lugar de retiro</button>}
+                </fieldset>)}
+            </div>}
+            {placeEditor && <fieldset className="rental-quote-new-place" disabled={savePlace.isPending}>
+              <legend>Nuevo lugar · {placeEditor.target === 'lugarRetiroId' ? 'retiro' : 'devolución'}</legend>
+              <label className={field}>Nombre
+                <input autoFocus maxLength={180} value={placeEditor.nombre} placeholder="Oficina, aeropuerto u hotel"
+                  onChange={(event) => setPlaceEditor({ ...placeEditor, nombre: event.target.value })} />
+              </label>
+              <label className={field}>Entrega
+                <CurrencyInput value={placeEditor.entrega}
+                  onChange={(value) => setPlaceEditor({ ...placeEditor, entrega: value })} />
+              </label>
+              <label className={field}>Devolución
+                <CurrencyInput value={placeEditor.devolucion}
+                  onChange={(value) => setPlaceEditor({ ...placeEditor, devolucion: value })} />
+              </label>
+              <div className="rental-quote-new-place-actions">
+                <button type="button" className="insights-secondary" onClick={() => setPlaceEditor(null)}>Cancelar</button>
+                <button type="button" className="insights-primary" onClick={() => void submitPlace()}>
+                  {savePlace.isPending ? 'Guardando…' : 'Agregar lugar'}
+                </button>
+              </div>
+              {savePlace.isError && <p role="alert" className="rental-quote-error">
+                {getApiErrorMessage(savePlace.error, 'No se pudo agregar el lugar.')}
+              </p>}
+            </fieldset>}
+            </RentalDateRangeField>
+          </section>
+         <section className="rental-quote-section" id="rental-quote-servicios" data-quote-section="servicios" data-active={step === 'servicios'} tabIndex={-1} aria-labelledby="rental-quote-services-heading">
            <h3 id="rental-quote-services-heading">Servicios y extras</h3>
-          <RentalInsuranceSelect id="rental-quote-insurance" insurances={insurances} tariff={tariff}
-            categoriaRentacar={tariff?.categoriaRentacar} value={seguroId} days={days}
-            onChange={(value) => { setSeguroId(value); setDirty(true); }} />
-          <div className="rental-quote-grid">
+          {(hasInsurances || effectiveSeguroId) && <div className="rental-quote-insurance">
+            <RentalInsuranceSelect id="rental-quote-insurance" insurances={insurances} tariff={tariff}
+              categoriaRentacar={tariff?.categoriaRentacar} value={seguroId} days={days}
+              onChange={(value) => { setSeguroId(value); setDirty(true); }} />
+          </div>}
+          <div className="rental-quote-grid rental-quote-extras">
             {visibleConcepts.filter((concept) => concept.activo).map((concept) => {
               const legacy = RENTAL_FEES.find((fee) => fee === concept.id);
               const selected = legacy ? selection.cargos.includes(legacy) : extras.some((extra) => extra.conceptoId === concept.id);
@@ -384,12 +500,16 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
            <label className={field}>Observaciones<textarea rows={2} maxLength={2000} className={`${rentalInput} h-auto py-2`}
              value={trip.notas} onChange={(event) => setTrip({ ...trip, notas: event.target.value })} /></label>
          </section>
-         <section className="rental-quote-section" id="rental-quote-cliente" tabIndex={-1} aria-labelledby="rental-quote-client-heading">
+         <section className="rental-quote-section" id="rental-quote-cliente" data-quote-section="cliente" data-active={step === 'cliente'} tabIndex={-1} aria-labelledby="rental-quote-client-heading">
            <h3 id="rental-quote-client-heading">Cliente</h3>
-           <div className="relative">
-             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-brand-muted" aria-hidden="true" />
-             <input type="search" aria-label="Buscar cliente por nombre o RUT" placeholder="Buscar cliente por nombre o RUT" maxLength={100}
-               className={`${rentalInput} pl-9`} value={search} onChange={(event) => setSearch(event.target.value)} />
+           <div className="rental-quote-client-lookup">
+             <label className={field}>Buscar cliente por nombre o RUT
+               <span className="rental-quote-client-search">
+                 <Search aria-hidden="true" />
+                 <input type="search" placeholder="Nombre o RUT" maxLength={100}
+                   className={rentalInput} value={search} onChange={(event) => setSearch(event.target.value)} />
+               </span>
+             </label>
              {search.trim().length >= 2 && <div className="rental-quote-client-results">
                {clients.data?.map((client) => <button type="button" key={client.id} onClick={() => {
                  setContact({ clientId: client.id, nombre: client.nombre, rut: client.rut ?? '', email: client.email ?? '', telefono: client.telefono ?? '' });
@@ -398,7 +518,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
                {!clients.data?.length && <p role="status">{clients.isError ? 'No se pudo buscar. Puedes ingresar los datos.' : clients.isFetching ? 'Buscando…' : 'Sin coincidencias'}</p>}
              </div>}
            </div>
-           <div className="rental-quote-grid">
+           <div className="rental-quote-grid rental-quote-contact">
              <label className={field}>Nombre completo<input required maxLength={180} className={rentalInput} value={contact.nombre}
                onChange={(event) => setContact({ ...contact, nombre: event.target.value, clientId: null })} /></label>
              <label className={field}>RUT / documento<input maxLength={20} className={rentalInput} value={contact.rut}
@@ -409,12 +529,67 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
                onChange={(event) => setContact({ ...contact, telefono: event.target.value })} /></label>
            </div>
          </section>
+         <nav className="rental-quote-step-nav" aria-label="Pasos de la cotización">
+           <button type="button" className="insights-secondary" onClick={() => moveStep(-1)} disabled={stepIndex <= 0}>
+             <ArrowLeft aria-hidden="true" /> Atrás
+           </button>
+           {stepIndex < quoteSections.length - 1
+             ? <button type="button" className="insights-primary" onClick={() => moveStep(1)}>
+               Continuar <ArrowRight aria-hidden="true" />
+             </button>
+             : <span className="rental-quote-muted">Revisa la selección y guarda la cotización.</span>}
+         </nav>
          </div>
          <aside className="rental-quote-preview" id="rental-quote-presupuesto" tabIndex={-1} aria-label="Resumen de la cotización">
-         {budget && !chargeError ? <div>
+          <div className="rental-quote-total-card" aria-live="polite">
+            <strong>{budget && !chargeError ? `Total ${formatClp(budget.total)}` : 'Total pendiente'}</strong>
+            <small>{days > 0 ? `${days} ${days === 1 ? 'día' : 'días'} de arriendo` : 'Selecciona vehículo y fechas'}
+              {uf ? ` · UF ${formatRentalUfAmount(uf.valor)}` : ''}</small>
+          </div>
+          <section className="rental-quote-selected-panel" aria-label="Selección actual">
+            <h3>Selección actual</h3>
+            <AnimatePresence initial={false}>
+              {vehicle ? <motion.div key="vehicle" layout initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.22 }}
+                className="rental-quote-selected-item">
+                <VehiclePhoto vehicle={vehicle} onExpand={setExpanded} />
+                <div><strong>{vehicle.patente} · {vehicleName(vehicle)}</strong>
+                  <small>{vehicle.categoriaRentacarNombre ?? tariff?.categoriaRentacarNombre ?? ''}{tariff ? ` · ${formatClp(Number(price))} / 24 h` : ''}</small></div>
+                <button type="button" aria-label={`Quitar vehículo ${vehicle.patente}`} onClick={() => { setVehicleId(0); setPriceOverride(null); setDirty(true); }}><X aria-hidden="true" /></button>
+              </motion.div> : <p key="vehicle-empty" className="rental-quote-muted">Sin vehículo seleccionado.</p>}
+              {contact.nombre && <motion.div key="client" layout initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="rental-quote-selected-item">
+                <div><strong>{contact.nombre}</strong><small>{contact.email}</small></div>
+                <button type="button" aria-label="Quitar cliente" onClick={() => { setContact({ clientId: null, nombre: '', rut: '', email: '', telefono: '' }); setDirty(true); }}><X aria-hidden="true" /></button>
+              </motion.div>}
+              {days > 0 && <motion.div key="dates" layout initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="rental-quote-selected-item">
+                <div><strong>{trip.retiro.replace('T', ' ')} → {trip.devolucion.replace('T', ' ')}</strong>
+                  <small>{trip.lugarRetiro} → {trip.lugarDevolucion} · {days} {days === 1 ? 'día' : 'días'}</small></div>
+              </motion.div>}
+              {effectiveSeguroId && <motion.div key="insurance" layout initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} className="rental-quote-selected-item">
+                <div><strong>{budget?.seguro?.nombre ?? insurances.find((entry) => entry.id === effectiveSeguroId)?.nombre ?? 'Seguro'}</strong>
+                  <small>{budget?.seguro ? formatClp(budget.seguro.total) : ''}</small></div>
+                <button type="button" aria-label="Quitar seguro" onClick={() => { setSeguroId(null); setDirty(true); }}><X aria-hidden="true" /></button>
+              </motion.div>}
+              {selectedExtras.map((extra) => {
+                const concept = configuration?.conceptos.find((entry) => entry.id === extra.conceptoId);
+                return <motion.div key={extra.conceptoId} layout initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.22 }} className="rental-quote-selected-item">
+                  <div><strong>{concept?.nombre ?? extra.conceptoId}</strong><small>Cantidad</small></div>
+                  <div className="rental-quote-qty">
+                    <button type="button" aria-label={`Disminuir cantidad de ${concept?.nombre ?? extra.conceptoId}`} disabled={extra.cantidad <= 1}
+                      onClick={() => setExtras(extras.map((entry) => entry.conceptoId === extra.conceptoId ? { ...entry, cantidad: entry.cantidad - 1 } : entry))}><Minus aria-hidden="true" /></button>
+                    <span>{extra.cantidad}</span>
+                    <button type="button" aria-label={`Aumentar cantidad de ${concept?.nombre ?? extra.conceptoId}`} disabled={extra.cantidad >= 99}
+                      onClick={() => setExtras(extras.map((entry) => entry.conceptoId === extra.conceptoId ? { ...entry, cantidad: entry.cantidad + 1 } : entry))}><Plus aria-hidden="true" /></button>
+                  </div>
+                  <button type="button" aria-label={`Quitar ${concept?.nombre ?? extra.conceptoId}`} onClick={() => setExtras(extras.filter((entry) => entry.conceptoId !== extra.conceptoId))}><X aria-hidden="true" /></button>
+                </motion.div>;
+              })}
+            </AnimatePresence>
+          </section>
+         {budget && !chargeError ? <details className="rental-quote-breakdown">
+           <summary>Desglose del presupuesto</summary>
            <RentalQuotationBudget detail={budget} title={quote ? 'Total actual al guardar' : 'Presupuesto'} modes={modes} />
            <span className="sr-only" role="status">Total de la cotización: {formatClp(budget.total)}</span>
-         </div> : <section className="rental-quote-budget">
+         </details> : <section className="rental-quote-budget">
            <h3>Presupuesto</h3>
            <p className="rental-quote-muted">{chargeError ? 'Total pendiente.' : 'Selecciona un vehículo y fechas válidas para calcular el total.'}</p>
          </section>}
@@ -422,12 +597,44 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved 
            <RentalQuotationBudget detail={sourceQuote.detalle} title="Precios originales" /></details>}
          </aside>
          </div>
-      </div>
-    </FormDialog>
-    {expanded && <FormDialog id="rental-quote-photo" title="Foto del vehículo" code={expanded.patente} headerVariant="brand"
+      </div>;
+  const photoDialog = expanded ? <FormDialog id="rental-quote-photo" title="Foto del vehículo" code={expanded.patente} headerVariant="brand"
       className="rental-quote-photo-dialog" dirty={false} pending={false} onClose={() => setExpanded(null)} hideSubmit scrollBody
       submitLabel="Cerrar" onSubmit={(event) => event.preventDefault()}>
       <img className="rental-quote-expanded-photo" src={photoUrl(expanded) ?? ''} alt={`${vehicleName(expanded)} · ${expanded.patente}`} />
-    </FormDialog>}
+    </FormDialog> : null;
+
+  if (layout === 'page') return <form className="rental-quote-page" onSubmit={submit}>
+    <header className="rental-quote-page-head">
+      <button type="button" className="insights-secondary" onClick={requestClose} disabled={pending}>
+        <ArrowLeft aria-hidden="true" /> Volver
+      </button>
+      <div>
+        <h1>{quote ? 'Editar cotización' : 'Nueva cotización'}</h1>
+        <p>{quote?.codigo ?? 'Rent a Car'}</p>
+      </div>
+      <span aria-live="polite">{budget ? `Total ${formatClp(budget.total)}` : ''}</span>
+    </header>
+    {body}
+    {stepIndex === quoteSections.length - 1 && <footer className="rental-quote-page-foot">
+      <span>{pending ? 'Guardando…' : ''}</span>
+      <div>
+        <button type="button" className="insights-secondary" onClick={requestClose} disabled={pending}>Cancelar</button>
+        <button type="submit" className="insights-primary" disabled={disabled || pending}>
+          {pending ? 'Guardando…' : quote ? 'Guardar cambios' : 'Guardar cotización'}
+        </button>
+      </div>
+    </footer>}
+    {photoDialog}
+  </form>;
+
+  return <>
+    <FormDialog id="rental-quotation-form" title={quote ? 'Editar cotización' : 'Nueva cotización'} code={quote?.codigo ?? 'Rent a Car'}
+      headerVariant="brand" headerIcon={<FileText aria-hidden="true" />} className="rental-dialog rental-quote-dialog" scrollBody
+      dirty={dirty} pending={pending} onClose={onClose} onSubmit={submit}
+      submitLabel={quote ? 'Guardar cambios' : 'Guardar cotización'} submitDisabled={disabled}>
+      {body}
+    </FormDialog>
+    {photoDialog}
   </>;
 }

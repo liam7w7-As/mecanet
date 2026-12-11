@@ -6,7 +6,7 @@ import { rentalConfigurationKeys } from '../../../hooks/useRentalConfiguration';
 import { api } from '../../../lib/api';
 import RentalQuotationForm from '../RentalQuotationForm';
 
-import type { CreateRentalQuotation } from '@unithor/shared';
+import type { CreateRentalQuotation, UpdateRentalConfiguration } from '@unithor/shared';
 
 vi.mock('../../../lib/api', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn() }, getCookie: vi.fn(), setSessionExpiredHandler: vi.fn() }));
 
@@ -32,8 +32,8 @@ describe('formulario de cotización Rent a Car', () => {
     mount(<RentalQuotationForm vehicles={[quoteVehicle]} onClose={vi.fn()} />); await fill();
     fireEvent.click(screen.getByRole('checkbox', { name: /Silla infantil/ }));
     fireEvent.change(screen.getByLabelText('Cantidad de Silla infantil'), { target: { value: '2' } });
-    fireEvent.change(screen.getByLabelText('Lugar de retiro configurado'), { target: { value: 'aeropuerto' } });
-    fireEvent.change(screen.getByLabelText('Lugar de devolución configurado'), { target: { value: 'aeropuerto' } });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: 'aeropuerto' } });
+    fireEvent.change(screen.getByLabelText('Lugar de devolución'), { target: { value: 'aeropuerto' } });
     expect(screen.getByRole('checkbox', { name: /Entrega fuera de central/ })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: /Entrega fuera de central/ })).toBeDisabled();
     const budget = screen.getByRole('region', { name: 'Presupuesto' });
@@ -50,17 +50,17 @@ describe('formulario de cotización Rent a Car', () => {
     expect(api.post).toHaveBeenCalledTimes(1);
   });
 
-  it('usa bloques de 24h y permite dirección libre sin cargos automáticos de un lugar anterior', async () => {
+  it('usa bloques de 24 h y recalcula el cargo al cambiar de lugar sin dejar el anterior', async () => {
     mount(<RentalQuotationForm vehicles={[quoteVehicle]} onClose={vi.fn()} />); await fill();
     fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-11T09:01' } });
-    fireEvent.change(screen.getByLabelText('Lugar de retiro configurado'), { target: { value: 'aeropuerto' } });
-    fireEvent.change(screen.getByLabelText('Lugar de retiro configurado'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Lugar de retiro', { exact: true }), { target: { value: 'Av. Prueba 123' } });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: 'aeropuerto' } });
+    expect(screen.getByRole('checkbox', { name: /Entrega fuera de central/ })).toBeChecked();
+    fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: 'central' } });
     expect(screen.getByRole('checkbox', { name: /Entrega fuera de central/ })).not.toBeChecked();
     expect(within(screen.getByRole('region', { name: 'Presupuesto' })).getAllByText('$100.000')).toHaveLength(2);
     save(); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({ lugarRetiro: 'Av. Prueba 123', cargos: [] });
-    expect(vi.mocked(api.post).mock.calls[0][1]).not.toHaveProperty('lugarRetiroId');
+    expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({ lugarRetiro: 'Central', lugarDevolucion: 'Central', cargos: [] });
+    expect(vi.mocked(api.post).mock.calls[0][1]).toHaveProperty('lugarRetiroId', 'central');
   });
 
   it('aplica duraciones rápidas y copia el lugar con presupuesto semanal y mensual en vivo', async () => {
@@ -74,9 +74,9 @@ describe('formulario de cotización Rent a Car', () => {
     expect(screen.getByRole('button', { name: '1 semana' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('region', { name: 'Presupuesto' })).toHaveTextContent('$200.000');
 
-    fireEvent.change(screen.getByLabelText('Lugar de retiro configurado'), { target: { value: 'aeropuerto' } });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: 'aeropuerto' } });
     fireEvent.click(screen.getByRole('button', { name: 'Usar lugar de retiro' }));
-    expect(screen.getByLabelText('Lugar de devolución configurado')).toHaveValue('aeropuerto');
+    expect(screen.getByLabelText('Lugar de devolución')).toHaveValue('aeropuerto');
     fireEvent.click(screen.getByRole('button', { name: '30 días' }));
     const budget = await screen.findByRole('region', { name: 'Presupuesto' });
     expect(budget).toHaveTextContent('1 mes × 40 UF');
@@ -85,6 +85,67 @@ describe('formulario de cotización Rent a Car', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/quotations', expect.objectContaining({
       lugarRetiroId: 'aeropuerto', lugarDevolucionId: 'aeropuerto', fechaUfPresupuesto: '2026-12-10',
     })));
+  });
+
+  it('en página completa muestra la selección a la derecha y permite editarla sin modal', async () => {
+    mount(<RentalQuotationForm layout="page" vehicles={[quoteVehicle]} onClose={vi.fn()} />);
+    expect(screen.queryByRole('dialog', { name: 'Nueva cotización' })).not.toBeInTheDocument();
+    await fill();
+    const panel = screen.getByRole('region', { name: 'Selección actual' });
+    expect(within(panel).getByText(/RACQ-01 · Toyota Hilux/)).toBeInTheDocument();
+    expect(within(panel).getByText('Cliente nuevo')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Silla infantil/ }));
+    expect(await within(panel).findByText('Silla infantil')).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Aumentar cantidad de Silla infantil' }));
+    expect(within(panel).getByText('2')).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Quitar Silla infantil' }));
+    await waitFor(() => expect(within(panel).queryByText('Silla infantil')).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Guardar cotización' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cliente' }));
+    expect(screen.getByRole('button', { name: 'Guardar cotización' })).toBeEnabled();
+  });
+
+  it('avisa cuando el vehículo ya está reservado en el rango elegido', async () => {
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/vehicles')
+      ? [quoteVehicle]
+      : url.endsWith('/calendar') ? {
+        mes: '2026-12', dias: 31, vehiculos: [],
+        reservas: [{
+          id: 1, codigo: 'RAC-26-1', fleetVehicleId: 8, cliente: 'Otro cliente', estado: 'activo',
+          retiroAt: '2026-12-11T12:00:00.000Z', devolucionAt: '2026-12-13T12:00:00.000Z', entregadoAt: null, devueltoAt: null,
+          finOcupacionAt: '2026-12-13T12:00:00.000Z', lugarRetiro: 'Central', lugarDevolucion: 'Central', total: 1000, recargo: 0,
+        }],
+      } : configurationRecord()));
+    mount(<RentalQuotationForm layout="page" vehicles={[quoteVehicle]} onClose={vi.fn()} />);
+    await fill();
+    expect(await screen.findByText(/ya tiene una reserva que se cruza/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Fecha y hora de retiro'), { target: { value: '2026-12-20T09:00' } });
+    fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-21T09:00' } });
+    await waitFor(() => expect(screen.queryByText(/ya tiene una reserva que se cruza/)).not.toBeInTheDocument());
+  });
+
+  it('agrega un lugar desde la misma lista y lo deja seleccionado', async () => {
+    let record = configurationRecord();
+    vi.mocked(api.put).mockImplementation(async (url, body) => {
+      if (url === '/rent-a-car/configuration') {
+        const input = body as UpdateRentalConfiguration;
+        record = { ...record, revision: input.expectedRevision + 1, configuration: input.configuration };
+        return response(record);
+      }
+      return response(quotation());
+    });
+    mount(<RentalQuotationForm vehicles={[quoteVehicle]} onClose={vi.fn()} />); await fill();
+    fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: '__new' } });
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Sucursal Sur' } });
+    fireEvent.change(screen.getByLabelText('Entrega'), { target: { value: '5000' } });
+    fireEvent.change(screen.getByLabelText('Devolución'), { target: { value: '6000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar lugar' }));
+    await waitFor(() => expect((screen.getByLabelText('Lugar de retiro') as HTMLSelectElement).value).toContain('lugar-'));
+    expect(api.put).toHaveBeenCalledWith('/rent-a-car/configuration', expect.objectContaining({
+      expectedRevision: 7,
+      configuration: expect.objectContaining({ lugares: expect.arrayContaining([expect.objectContaining({ nombre: 'Sucursal Sur', entrega: 5000, devolucion: 6000 })]) }),
+    }));
+    expect(screen.queryByText('Nuevo lugar · retiro')).not.toBeInTheDocument();
   });
 
   it('refresca configuración tras 409 sin perder borrador ni enviar automáticamente', async () => {

@@ -31,7 +31,7 @@ const demoPrimaryPaths = ['/dashboard', '/work-orders', '/vehicles', '/purchases
 const adminMorePaths = [
   '/reports', '/work-orders/journal', '/work-orders/daily-report', '/warehouses',
   '/quotations', '/quotations/dp', '/clients', '/catalog', '/rent-a-car',
-  '/rent-a-car/quotations', '/rent-a-car/vehicles', '/rent-a-car/contracts', '/rent-a-car/tariffs',
+  '/rent-a-car/quotations', '/rent-a-car/vehicles', '/rent-a-car/contracts', '/rent-a-car/agreements', '/rent-a-car/tariffs',
   '/rent-a-car/documents', '/rent-a-car/calendar', '/rent-a-car/settings',
   '/finance', '/users', '/settings',
 ];
@@ -43,7 +43,7 @@ const mobileRoleCases: { role: Role; permissions?: PermissionDefinition[]; prima
   ) },
   { role: 'vendedor', primary: ['/dashboard', '/work-orders', '/vehicles', '/quotations'], more: ['/reports', '/warehouses', '/quotations/dp', '/clients', '/catalog'] },
   { role: 'bodeguero', primary: demoPrimaryPaths, more: ['/reports', '/warehouses', '/quotations', '/quotations/dp', '/clients', '/catalog'] },
-  { role: 'finanzas', primary: ['/dashboard', '/vehicles', '/purchases'], more: ['/reports', '/quotations', '/quotations/dp', '/clients', '/catalog', '/finance'] },
+  { role: 'finanzas', primary: ['/dashboard', '/vehicles', '/purchases'], more: ['/reports', '/quotations', '/quotations/dp', '/clients', '/catalog', '/rent-a-car/agreements', '/finance'] },
   { role: 'mecanico', primary: ['/work-orders/mine', '/work-orders/journal'], more: [] },
   { role: 'mecanico', permissions: [{ modulo: 'taller', accion: 'read' }, { modulo: 'almacen', accion: 'read' }],
     primary: ['/work-orders/mine', '/work-orders/journal'], more: ['/reports', '/warehouses'] },

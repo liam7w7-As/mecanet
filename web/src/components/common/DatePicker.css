@@ -1,13 +1,24 @@
+.unithor-calendar-panel {
+  animation: unithor-calendar-in .18s cubic-bezier(.22, 1, .36, 1);
+}
+@keyframes unithor-calendar-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .unithor-calendar-panel { animation: none; }
+}
 .unithor-calendar {
   --rdp-day-width: 38px;
-  --rdp-day-height: 34px;
-  --rdp-day_button-width: 32px;
-  --rdp-day_button-height: 32px;
-  --rdp-day_button-border-radius: 6px;
+  --rdp-day-height: 36px;
+  --rdp-day_button-width: 34px;
+  --rdp-day_button-height: 34px;
+  --rdp-day_button-border-radius: 10px;
   --rdp-selected-border: 0;
   --rdp-nav_button-width: 30px;
   --rdp-nav_button-height: 30px;
   --rdp-nav-height: 32px;
+  --rdp-accent-color: #18335c;
   @apply p-2 text-sm text-brand-ink;
 }
 
@@ -34,7 +45,7 @@
 }
 
 .unithor-calendar .rdp-weekday {
-  @apply py-1 text-xs font-medium text-brand-muted;
+  @apply py-1 text-[10px] font-bold uppercase tracking-wide text-brand-muted;
 }
 
 .unithor-calendar .rdp-day_button {
@@ -42,7 +53,7 @@
 }
 
 .unithor-calendar .rdp-selected .rdp-day_button {
-  @apply bg-brand-primaryInk text-sm font-semibold text-white hover:bg-brand-primaryInkHover;
+  @apply bg-brand-primaryInk text-sm font-semibold text-white shadow-sm hover:bg-brand-primaryInkHover;
 }
 
 .unithor-calendar .rdp-today:not(.rdp-selected) .rdp-day_button {
@@ -50,10 +61,20 @@
 }
 
 .unithor-calendar .rdp-outside {
-  @apply text-brand-muted;
+  @apply text-brand-muted opacity-50;
 }
 
 .unithor-calendar .rdp-button_previous,
 .unithor-calendar .rdp-button_next {
-  @apply rounded-md border border-brand-line text-brand-primaryInk transition-colors hover:bg-brand-pale focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary;
+  @apply rounded-lg border border-brand-line bg-white text-brand-primaryInk transition-colors hover:bg-brand-pale focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary;
+}
+
+.reception-calendar-time {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 14px; border-top: 1px solid #edf1f7;
+  color: #64748b; font-size: 12px; font-weight: 600;
+}
+.reception-calendar-time input {
+  min-height: 36px; padding: 6px 10px; border: 1px solid #dce5f1; border-radius: 9px;
+  background: white; color: #18335c; font-size: 14px;
 }

@@ -13,6 +13,7 @@ export * from './constants/quotation-lifecycle.js';
 export * from './constants/quotation-commercial.js';
 export * from './utils/quotation-pricing.js';
 export * from './constants/catalog-types.js';
+export * from './constants/catalog-subcategories.js';
 export * from './schemas/dp-configuration.schema.js';
 export * from './constants/dp-configuration.js';
 export * from './utils/dp-pricing.js';

@@ -1956,6 +1956,7 @@ export async function getCatalogReportPreview(filters: CatalogReportFilters & Sa
       tipo: item.tipo,
       division: item.division ?? (item.tipo === 'parte' ? 'ACC' : 'MEC'),
       subtipo: item.subtipo ?? (item.tipo === 'parte' ? 'en_stock' : item.tipo === 'especifico' ? 'especifico' : 'estandar'),
+      subcategoria: item.subcategoria ?? null,
       codigo: item.codigo,
       nombre: item.nombre,
       descripcion: item.descripcion,

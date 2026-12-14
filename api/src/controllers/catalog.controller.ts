@@ -1,4 +1,5 @@
 import { subscribeCatalogChanges } from '../services/catalog-events.service.js';
+import { scanCatalogImage } from '../services/catalog-scan.service.js';
 import * as catalogService from '../services/catalog.service.js';
 import { hasPermission } from '../services/permission.service.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -8,6 +9,7 @@ import { verifyAccessToken } from '../utils/jwt.js';
 import type {
   CatalogItemQueryInput,
   CreateCatalogItemInput,
+  CreateCatalogItemsBulkInput,
   UpdateCatalogItemInput,
   UpdateStockInput,
 } from '@unithor/shared';
@@ -113,6 +115,23 @@ export const createCatalogItemHandler = asyncHandler(
       req.user?.id,
     );
     res.status(201).json({ item });
+  },
+);
+
+export const scanCatalogHandler = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const result = await scanCatalogImage(req.file, req.user!.id);
+    res.status(200).json(result);
+  },
+);
+
+export const createCatalogItemsBulkHandler = asyncHandler(
+  async (req: Request, res: Response): Promise<void> => {
+    const items = await catalogService.createCatalogItemsBulk(
+      req.body as CreateCatalogItemsBulkInput,
+      req.user?.id,
+    );
+    res.status(201).json({ items });
   },
 );
 

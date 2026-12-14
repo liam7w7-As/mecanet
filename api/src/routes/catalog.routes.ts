@@ -1,6 +1,7 @@
 import {
   catalogItemQuerySchema,
   createCatalogItemSchema,
+  createCatalogItemsBulkSchema,
   importRequestQuerySchema,
   updateCatalogItemSchema,
   updateStockSchema,
@@ -12,10 +13,12 @@ import { dpCatalogRouter } from './dp-configuration.routes.js';
 import {
   adjustStockHandler,
   createCatalogItemHandler,
+  createCatalogItemsBulkHandler,
   deleteCatalogItemHandler,
   getCatalogItemByIdHandler,
   getCatalogEventsHandler,
   getCatalogItemsHandler,
+  scanCatalogHandler,
   updateCatalogItemHandler,
 } from '../controllers/catalog.controller.js';
 import {
@@ -23,6 +26,7 @@ import {
   importSpreadsheetHandler,
 } from '../controllers/import.controller.js';
 import { authenticate } from '../middlewares/authenticate.js';
+import { catalogImageUpload } from '../middlewares/catalog-image-upload.js';
 import { spreadsheetUpload } from '../middlewares/spreadsheet-upload.js';
 import { validate } from '../middlewares/validate.js';
 import { hasPermission } from '../services/permission.service.js';
@@ -98,6 +102,26 @@ catalogRouter.post(
   ]),
   validate({ body: createCatalogItemSchema }),
   createCatalogItemHandler,
+);
+
+catalogRouter.post(
+  '/scan',
+  authorizeAny([
+    { modulo: 'taller', accion: 'create' },
+    { modulo: 'admin', accion: 'create' },
+  ]),
+  catalogImageUpload,
+  scanCatalogHandler,
+);
+
+catalogRouter.post(
+  '/bulk',
+  authorizeAny([
+    { modulo: 'taller', accion: 'create' },
+    { modulo: 'admin', accion: 'create' },
+  ]),
+  validate({ body: createCatalogItemsBulkSchema }),
+  createCatalogItemsBulkHandler,
 );
 
 catalogRouter.get(

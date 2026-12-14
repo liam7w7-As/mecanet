@@ -98,6 +98,14 @@ export const CATALOG_IMPORT_COLUMNS: readonly ImportColumnDefinition[] = [
     list: ['servicio_dp', 'en_stock', 'a_pedido', 'estandar', 'especifico'],
   },
   {
+    key: 'subcategoria', header: 'Subcategoría ACC', required: false,
+    description: 'Solo repuestos ACC: Actualizaciones, Insumos, Accesorios o Aros. Vacío conserva la subcategoría actual.',
+    example: 'Insumos',
+    aliases: ['subcategoria', 'sub categoria', 'subcategoría', 'categoria acc', 'categoria repuesto'],
+    width: 22,
+    list: ['Actualizaciones', 'Insumos', 'Accesorios', 'Aros'],
+  },
+  {
     key: 'tipo',
     header: 'Tipo',
     required: false,

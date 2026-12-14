@@ -1,4 +1,4 @@
-import { UNIT_MEASURE_LABELS } from '@unithor/shared';
+import { CATALOG_ACC_SUBCATEGORY_LABELS, UNIT_MEASURE_LABELS } from '@unithor/shared';
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -180,6 +180,16 @@ export const CatalogItemDetailModal = ({
                   <dt>Modalidad / Subtipo</dt>
                   <dd>{SUBTYPE_LABELS[subtypeKey] ?? subtypeKey}</dd>
                 </div>
+                {isACC && (
+                  <div>
+                    <dt>Subcategoría ACC</dt>
+                    <dd>
+                      {item.subcategoria
+                        ? CATALOG_ACC_SUBCATEGORY_LABELS[item.subcategoria]
+                        : 'Sin subcategoría'}
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt>Precio de venta</dt>
                   <dd>
@@ -204,6 +214,16 @@ export const CatalogItemDetailModal = ({
                         <dt>Stock total</dt>
                         <dd>{item.stock} uds.</dd>
                       </div>
+                      {item.stockPorAlmacen && item.stockPorAlmacen.length > 0 && (
+                        <div>
+                          <dt>Unidades por almacén</dt>
+                          <dd>
+                            {item.stockPorAlmacen
+                              .map((balance) => `${balance.nombre}: ${balance.cantidad}`)
+                              .join(' · ')}
+                          </dd>
+                        </div>
+                      )}
                       <div>
                         <dt>Stock mínimo de alerta</dt>
                         <dd>{item.stockMinimo} uds.</dd>

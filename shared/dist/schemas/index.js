@@ -7,6 +7,7 @@ export * from './vehicle.schema.js';
 export * from './fleet-vehicle.schema.js';
 export * from './fleet-document.schema.js';
 export * from './catalog-item.schema.js';
+export * from './catalog-scan.schema.js';
 export * from './work-order.schema.js';
 export * from './quotation.schema.js';
 export * from './payment.schema.js';

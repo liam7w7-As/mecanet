@@ -1,5 +1,6 @@
 import {
   CATALOG_TYPES,
+  type CatalogAccSubcategory,
   type CatalogDivision,
   type CatalogSubtype,
   type CatalogType,
@@ -61,6 +62,15 @@ export class CatalogItem extends Model<
     defaultValue: 'estandar',
   })
   declare subtipo: CreationOptional<CatalogSubtype>;
+
+  /** Subcategoría comercial de ACC (Actualizaciones, Insumos, Accesorios, Aros). */
+  @Index
+  @Column({
+    type: DataType.STRING(30),
+    allowNull: true,
+    defaultValue: null,
+  })
+  declare subcategoria: CreationOptional<CatalogAccSubcategory | null>;
 
   @Index
   @Column({

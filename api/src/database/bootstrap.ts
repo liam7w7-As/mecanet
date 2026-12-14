@@ -36,6 +36,7 @@ import { up as ensureRentalAgreementBilling } from './migrations/087-rental-agre
 import { up as ensureRentalAgreementClients } from './migrations/088-rental-agreement-clients.js';
 import { up as ensureRentalCustomers } from './migrations/090-rental-customers.js';
 import { up as ensureRentalUf } from './migrations/089-rental-uf-and-reference-tariffs.js';
+import { up as ensureCatalogAccSubcategories } from './migrations/091-catalog-acc-subcategories.js';
 import { sequelize } from '../config/database.js';
 import { env } from '../config/env.js';
 import { CatalogItem } from '../models/CatalogItem.js';
@@ -210,6 +211,7 @@ async function ensureSchemaUpToDate(): Promise<void> {
   await ensureQuotationPhoto(qi);
   await ensureQuotationPhotos(qi);
   await ensureQuotationOrigin(qi);
+  await ensureCatalogAccSubcategories(qi);
   await ensureRentalConfiguration(qi);
   await ensureRentalCategories(qi);
   await ensureRentalCategoryPricing(qi);
@@ -346,6 +348,7 @@ export async function ensureDatabaseBootstrapped(): Promise<void> {
     await ensurePurchasePermissions();
     await ensureImportPermissions();
     await ensureModulePermissionCatalog(sequelize.getQueryInterface());
+    await ensureCatalogAccSubcategories(sequelize.getQueryInterface());
     await ensureRentalReservations(sequelize.getQueryInterface());
     await ensureRentalQuotations(sequelize.getQueryInterface());
     await ensureRentalActs(sequelize.getQueryInterface());

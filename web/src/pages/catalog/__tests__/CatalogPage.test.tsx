@@ -56,6 +56,9 @@ const serviceItem: CatalogItem = {
 const partItem: CatalogItem = {
   id: 2,
   tipo: 'parte',
+  division: 'ACC',
+  subtipo: 'en_stock',
+  subcategoria: 'insumos',
   codigo: 'REP-002',
   nombre: 'Filtro de aceite',
   descripcion: 'Filtro de motor',
@@ -64,6 +67,9 @@ const partItem: CatalogItem = {
   horasHombreEstandar: null,
   stock: 3,
   stockMinimo: 2,
+  stockPorAlmacen: [
+    { warehouseId: 1, codigo: 'CENTRAL', nombre: 'Bodega Central', cantidad: 3 },
+  ],
   createdAt: '2026-09-15T10:00:00.000Z',
   updatedAt: '2026-09-15T10:00:00.000Z',
 };
@@ -308,6 +314,139 @@ describe('CatalogPage', () => {
     });
   });
 
+  it('filtra ACC por subcategoría y muestra las unidades por almacén', async () => {
+    renderPage();
+    await screen.findByText('Filtro de aceite');
+
+    expect(screen.getByTestId('stock-por-almacen-2')).toHaveTextContent('CENTRAL: 3');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'ACC (Repuestos / Accesorios)' }));
+    fireEvent.change(screen.getByLabelText('Filtrar por subcategoría ACC'), {
+      target: { value: 'aros' },
+    });
+
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledWith('/catalog', {
+        params: expect.objectContaining({ division: 'ACC', subcategoria: 'aros' }),
+      });
+    });
+  });
+
+  it('permite cambiar la subcategoría ACC desde la fila', async () => {
+    vi.mocked(api.patch).mockResolvedValue({
+      data: { item: { ...partItem, subcategoria: 'aros' } },
+    } as AxiosResponse<{ item: CatalogItem }>);
+    renderPage();
+    await screen.findByText('Filtro de aceite');
+
+    fireEvent.change(screen.getByLabelText('Subcategoría de Filtro de aceite'), {
+      target: { value: 'aros' },
+    });
+
+    await waitFor(() => {
+      expect(api.patch).toHaveBeenCalledWith('/catalog/2', { subcategoria: 'aros' });
+    });
+  });
+
+  it('abre el escaneo mágico del catálogo', async () => {
+    renderPage();
+    await screen.findByText('Filtro de aceite');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Escaneo mágico' }));
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Escaneo mágico de catálogo' }),
+    ).toBeInTheDocument();
+  });
+
+  it('escanea una foto, revisa el stock detectado y crea el lote en el almacén elegido', async () => {
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:catalog-scan'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+    vi.mocked(api.post)
+      .mockResolvedValueOnce({
+        data: {
+          documento: 'recibo',
+          proveedorNombre: 'Repuestos del Sur',
+          items: [
+            {
+              nombre: 'Filtro escaneado',
+              codigo: 'SCAN-1',
+              descripcion: null,
+              precio: 5000,
+              cantidad: 4,
+              aPedido: false,
+              subcategoria: 'insumos',
+              unidadMedida: 'unidad',
+            },
+            {
+              nombre: 'Snorkel escaneado',
+              codigo: 'SCAN-2',
+              descripcion: null,
+              precio: 90000,
+              cantidad: null,
+              aPedido: true,
+              subcategoria: 'accesorios',
+              unidadMedida: 'unidad',
+            },
+          ],
+          advertencias: [],
+        },
+      } as AxiosResponse)
+      .mockResolvedValueOnce({ data: { items: [] } } as AxiosResponse);
+
+    renderPage();
+    await screen.findByText('Filtro de aceite');
+    fireEvent.click(screen.getByRole('button', { name: 'Escaneo mágico' }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Escaneo mágico de catálogo' }),
+    );
+    fireEvent.change(dialog.getByLabelText('Elegir imagen de la etiqueta o recibo'), {
+      target: { files: [new File(['foto'], 'etiqueta.jpg', { type: 'image/jpeg' })] },
+    });
+
+    expect(await dialog.findByText('2 productos detectados')).toBeInTheDocument();
+    expect(api.post).toHaveBeenNthCalledWith(
+      1,
+      '/catalog/scan',
+      expect.any(FormData),
+      expect.objectContaining({ timeout: 55000 }),
+    );
+    expect(dialog.getByLabelText('Cantidad del producto 1')).toHaveValue(4);
+    expect(dialog.getByLabelText('Cantidad del producto 2')).toBeDisabled();
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Agregar 2 productos' }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenNthCalledWith(
+        2,
+        '/catalog/bulk',
+        expect.objectContaining({
+          warehouseId: 1,
+          items: [
+            expect.objectContaining({
+              nombre: 'Filtro escaneado',
+              codigo: 'SCAN-1',
+              precio: 5000,
+              cantidad: 4,
+              aPedido: false,
+              subcategoria: 'insumos',
+            }),
+            expect.objectContaining({
+              nombre: 'Snorkel escaneado',
+              codigo: 'SCAN-2',
+              cantidad: 0,
+              aPedido: true,
+              subcategoria: 'accesorios',
+            }),
+          ],
+        }),
+      ),
+    );
+  });
+
   it('deshabilita la exportación del catálogo mientras carga y cuando falla el listado', async () => {
     vi.mocked(api.get).mockRejectedValue(new Error('Sin conexión'));
     renderPage();
@@ -430,6 +569,39 @@ describe('CatalogPage', () => {
     fireEvent.change(dialog.getByLabelText('Nombre'), { target: { value: 'Repuesto sin existencias' } });
     fireEvent.click(dialog.getByRole('button', { name: 'Crear item' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/catalog', expect.objectContaining({ stock: 0, tipo: 'parte' })));
+  });
+
+  it('envía el almacén elegido al crear un repuesto con stock inicial', async () => {
+    vi.mocked(api.post).mockResolvedValue({
+      data: { item: { ...partItem, stock: 4 } },
+    } as AxiosResponse<{ item: CatalogItem }>);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo item' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Nuevo item de catálogo' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Repuesto' }));
+
+    await waitFor(() =>
+      expect(dialog.getByLabelText('Almacén del stock inicial')).toHaveValue('1'),
+    );
+    fireEvent.change(dialog.getByLabelText('Nombre'), {
+      target: { value: 'Filtro con stock inicial' },
+    });
+    fireEvent.change(dialog.getByLabelText('Stock inicial'), { target: { value: '4' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Crear item' }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/catalog',
+        expect.objectContaining({
+          division: 'ACC',
+          subtipo: 'en_stock',
+          tipo: 'parte',
+          subcategoria: null,
+          stock: 4,
+          warehouseId: 1,
+        }),
+      ),
+    );
   });
 
   it('edita los datos del repuesto sin reenviar un stock global anterior', async () => {

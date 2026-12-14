@@ -177,11 +177,19 @@ export interface QuickSearchResult {
   vehicles: QuickSearchVehicle[];
 }
 
+export interface CatalogStockByWarehouse {
+  warehouseId: number;
+  codigo: string;
+  nombre: string;
+  cantidad: number;
+}
+
 export interface CatalogItem {
   id: number;
   tipo: 'parte' | 'estandar' | 'especifico';
   division?: import('@unithor/shared').CatalogDivision;
   subtipo?: import('@unithor/shared').CatalogSubtype;
+  subcategoria?: import('@unithor/shared').CatalogAccSubcategory | null;
   codigo: string | null;
   nombre: string;
   descripcion: string | null;
@@ -190,6 +198,7 @@ export interface CatalogItem {
   stock: number;
   stockMinimo: number;
   horasHombreEstandar: number | null;
+  stockPorAlmacen?: CatalogStockByWarehouse[];
   createdAt: string;
   updatedAt: string;
 }

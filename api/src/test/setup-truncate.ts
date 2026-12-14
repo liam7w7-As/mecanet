@@ -58,6 +58,7 @@ import { up as ensureRentalAgreements } from '../database/migrations/086-rental-
 import { up as ensureRentalAgreementBilling } from '../database/migrations/087-rental-agreement-billing.js';
 import { up as ensureRentalAgreementClients } from '../database/migrations/088-rental-agreement-clients.js';
 import { up as ensureRentalCustomers } from '../database/migrations/090-rental-customers.js';
+import { up as ensureCatalogAccSubcategories } from '../database/migrations/091-catalog-acc-subcategories.js';
 
 /**
  * Vacia las tablas transaccionales antes de cada archivo de test.
@@ -163,6 +164,7 @@ beforeAll(async () => {
   await ensureWorkshopDailyEntries(sequelize.getQueryInterface());
   await ensureWorkshopDeclaredHours(sequelize.getQueryInterface());
   await ensureCatalogDivisionsAndDpWorkflow(sequelize.getQueryInterface());
+  await ensureCatalogAccSubcategories(sequelize.getQueryInterface());
   await ensureDpTimeStage(sequelize.getQueryInterface());
   await ensureDpConfiguration(sequelize.getQueryInterface());
   await ensureDpWorkSnapshots(sequelize.getQueryInterface());

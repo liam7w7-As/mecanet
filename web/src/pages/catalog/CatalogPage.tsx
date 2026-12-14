@@ -1,4 +1,8 @@
-import { UNIT_MEASURE_LABELS } from '@unithor/shared';
+import {
+  CATALOG_ACC_SUBCATEGORIES,
+  CATALOG_ACC_SUBCATEGORY_LABELS,
+  UNIT_MEASURE_LABELS,
+} from '@unithor/shared';
 import {
   AlertCircle,
   Boxes,
@@ -19,6 +23,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import CatalogItemDetailModal from '../../components/catalog/CatalogItemDetailModal';
 import CatalogItemModal from '../../components/catalog/CatalogItemModal';
+import CatalogScanModal from '../../components/catalog/CatalogScanModal';
 import DpCatalogExplorer from '../../components/catalog/DpCatalogExplorer';
 import DpCatalogPanel from '../../components/catalog/DpCatalogPanel';
 import StockAdjustmentModal from '../../components/catalog/StockAdjustmentModal';
@@ -27,7 +32,11 @@ import ListExportButtons from '../../components/common/ListExportButtons';
 import Pagination from '../../components/common/Pagination';
 import { canReadDpSettings } from '../../components/settings/dp-configuration-ui';
 import DpConfigurationPanel from '../../components/settings/DpConfigurationPanel';
-import { useCatalogItems, useDeleteCatalogItemMutation } from '../../hooks/useCatalog';
+import {
+  useCatalogItems,
+  useDeleteCatalogItemMutation,
+  useUpdateCatalogItemMutation,
+} from '../../hooks/useCatalog';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
@@ -35,7 +44,12 @@ import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
 
 import type { CatalogItem } from '../../types/entities';
-import type { CatalogDivision, CatalogSubtype, CatalogType } from '@unithor/shared';
+import type {
+  CatalogAccSubcategory,
+  CatalogDivision,
+  CatalogSubtype,
+  CatalogType,
+} from '@unithor/shared';
 
 type CatalogTab = 'all' | CatalogDivision | CatalogType;
 
@@ -148,6 +162,7 @@ export const CatalogPage = () => {
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<CatalogTab>('all');
   const [accSubtype, setAccSubtype] = useState<'all' | 'en_stock' | 'a_pedido'>('all');
+  const [accSubcategoria, setAccSubcategoria] = useState<'all' | CatalogAccSubcategory>('all');
   const [mecSubtype, setMecSubtype] = useState<'all' | 'estandar' | 'especifico'>('all');
   const [onlyInStock, setOnlyInStock] = useState(false);
   const [page, setPage] = useState(1);
@@ -156,6 +171,7 @@ export const CatalogPage = () => {
   const [stockItem, setStockItem] = useState<CatalogItem | null>(null);
   const [deleteItem, setDeleteItem] = useState<CatalogItem | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const [dpCalculatorInitial, setDpCalculatorInitial] = useState<DpInitialSelection | null>(null);
   const [dpSettingsOpen, setDpSettingsOpen] = useState(false);
 
@@ -190,11 +206,14 @@ export const CatalogPage = () => {
     division: resolvedDivision,
     tipo: resolvedTipo,
     subtipo: resolvedSubtipo,
+    subcategoria:
+      resolvedDivision === 'ACC' && accSubcategoria !== 'all' ? accSubcategoria : undefined,
     soloConStock: (resolvedDivision === 'ACC' || resolvedTipo === 'parte') && onlyInStock ? true : undefined,
   } satisfies Parameters<typeof useCatalogItems>[0];
 
   const catalogQuery = useCatalogItems(filters, !isDpTab);
   const deleteMutation = useDeleteCatalogItemMutation();
+  const subcategoryMutation = useUpdateCatalogItemMutation();
 
   const canCreate = Boolean(
     user &&
@@ -218,13 +237,14 @@ export const CatalogPage = () => {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, tab, accSubtype, mecSubtype, onlyInStock]);
+  }, [debouncedSearch, tab, accSubtype, accSubcategoria, mecSubtype, onlyInStock]);
 
   const selectTab = (nextTab: CatalogTab): void => {
     setTab(nextTab);
     if (nextTab !== 'ACC' && nextTab !== 'parte') {
       setOnlyInStock(false);
       setAccSubtype('all');
+      setAccSubcategoria('all');
     }
     if (nextTab !== 'MEC') {
       setMecSubtype('all');
@@ -350,6 +370,23 @@ export const CatalogPage = () => {
               >
                 A pedido
               </button>
+              <label className="catalog-subcategory-filter">
+                <span className="sr-only">Subcategoría ACC</span>
+                <select
+                  value={accSubcategoria}
+                  onChange={(event) =>
+                    setAccSubcategoria(event.target.value as 'all' | CatalogAccSubcategory)
+                  }
+                  aria-label="Filtrar por subcategoría ACC"
+                >
+                  <option value="all">Todas las subcategorías</option>
+                  {CATALOG_ACC_SUBCATEGORIES.map((subcategory) => (
+                    <option key={subcategory} value={subcategory}>
+                      {CATALOG_ACC_SUBCATEGORY_LABELS[subcategory]}
+                    </option>
+                  ))}
+                </select>
+              </label>
               {accSubtype !== 'a_pedido' && (
                 <label className="inventory-stock-filter ml-1 flex items-center gap-1.5 rounded-full border border-brand-line bg-white px-3 py-1.5 text-xs font-semibold text-brand-ink">
                   <input
@@ -430,6 +467,16 @@ export const CatalogPage = () => {
               >
                 <Upload aria-hidden="true" />
                 Importar
+              </button>
+            )}
+            {canCreate && (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => setScanOpen(true)}
+              >
+                <Sparkles aria-hidden="true" />
+                Escaneo mágico
               </button>
             )}
             {canCreate && (
@@ -555,6 +602,30 @@ export const CatalogPage = () => {
                         <span className="text-xs font-medium text-brand-ink">{subtipoLabel}</span>
                       </div>
                       <small>{UNIT_MEASURE_LABELS[item.unidadMedida]}</small>
+                      {isACC && (
+                        <select
+                          className="catalog-subcategory-select"
+                          value={item.subcategoria ?? ''}
+                          disabled={!canEdit || subcategoryMutation.isPending}
+                          onClick={(event) => event.stopPropagation()}
+                          onChange={(event) => {
+                            const value = event.target.value as CatalogAccSubcategory | '';
+                            subcategoryMutation.mutate({
+                              id: item.id,
+                              data: { subcategoria: value || null },
+                            });
+                          }}
+                          aria-label={`Subcategoría de ${item.nombre}`}
+                          title="Subcategoría ACC"
+                        >
+                          <option value="">Sin subcategoría</option>
+                          {CATALOG_ACC_SUBCATEGORIES.map((subcategory) => (
+                            <option key={subcategory} value={subcategory}>
+                              {CATALOG_ACC_SUBCATEGORY_LABELS[subcategory]}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
 
                     <div className="inventory-catalog-numbers">
@@ -574,6 +645,18 @@ export const CatalogPage = () => {
                       <div data-testid={'stock-' + item.id}>
                         <small>{isACC ? 'Disponibilidad' : 'Tiempo / Modo'}</small>
                         <AvailabilityBadge item={item} />
+                        {isACC &&
+                          item.subtipo !== 'a_pedido' &&
+                          (item.stockPorAlmacen?.length ?? 0) > 0 && (
+                            <small
+                              className="catalog-stock-warehouses"
+                              data-testid={`stock-por-almacen-${item.id}`}
+                            >
+                              {item.stockPorAlmacen!
+                                .map((balance) => `${balance.codigo}: ${balance.cantidad}`)
+                                .join(' · ')}
+                            </small>
+                          )}
                       </div>
                     </div>
 
@@ -672,6 +755,7 @@ export const CatalogPage = () => {
       {stockItem && <StockAdjustmentModal item={stockItem} onClose={() => setStockItem(null)} />}
 
       {importOpen && <ImportModal target="catalog" onClose={() => setImportOpen(false)} />}
+      {scanOpen && <CatalogScanModal onClose={() => setScanOpen(false)} />}
       {dpCalculatorInitial && (
         <DpCatalogPanel
           key={JSON.stringify(dpCalculatorInitial)}

@@ -10,6 +10,7 @@ import { Role } from '../../models/Role.js';
 import { StockBalance } from '../../models/StockBalance.js';
 import { StockMovement } from '../../models/StockMovement.js';
 import { User } from '../../models/User.js';
+import { Warehouse } from '../../models/Warehouse.js';
 import { hashPassword } from '../../utils/password.js';
 
 const TEST_PASSWORD = 'Desarrollador2026!';
@@ -144,6 +145,11 @@ describe('Catalog Routes (E2E)', () => {
   it('requiere autenticación para listar el catálogo', async () => {
     const response = await request(app).get('/api/catalog');
     expect(response.status).toBe(401);
+  });
+
+  it('protege el escaneo mágico del catálogo sin sesión', async () => {
+    const response = await request(app).post('/api/catalog/scan');
+    expect(response.status).toBe(403);
   });
 
   it('fuerza stock cero al crear servicios estándar y específicos', async () => {
@@ -360,6 +366,87 @@ describe('Catalog Routes (E2E)', () => {
     expect(stockResponse.status).toBe(200);
     expect(stockResponse.body.total).toBe(1);
     expect(stockResponse.body.items[0]).toMatchObject({ id: partItemId, stock: 11 });
+  });
+
+  it('crea un lote ACC escaneado con stock por almacén y subcategoría', async () => {
+    const cookies = await loginAs('dev@unithor.local');
+    const warehouse = await Warehouse.findOne({ where: { codigo: 'CENTRAL' } });
+    expect(warehouse).not.toBeNull();
+
+    const response = await request(app)
+      .post('/api/catalog/bulk')
+      .set('Cookie', authCookie(cookies))
+      .set('X-CSRF-Token', cookies.csrfToken)
+      .send({
+        warehouseId: warehouse!.id,
+        items: [
+          {
+            nombre: `Filtro lote ${TEST_NAME_MARKER}`,
+            codigo: `${TEST_CODE_PREFIX}BULK-01`,
+            precio: 5000,
+            cantidad: 4,
+            aPedido: false,
+            subcategoria: 'insumos',
+            unidadMedida: 'unidad',
+          },
+          {
+            nombre: `Snorkel lote ${TEST_NAME_MARKER}`,
+            codigo: `${TEST_CODE_PREFIX}BULK-02`,
+            precio: 99000,
+            cantidad: 0,
+            aPedido: true,
+            subcategoria: 'accesorios',
+            unidadMedida: 'unidad',
+          },
+        ],
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.items).toHaveLength(2);
+    expect(response.body.items[0]).toMatchObject({
+      division: 'ACC',
+      subtipo: 'en_stock',
+      subcategoria: 'insumos',
+      stock: 4,
+    });
+    expect(response.body.items[1]).toMatchObject({
+      division: 'ACC',
+      subtipo: 'a_pedido',
+      subcategoria: 'accesorios',
+      stock: 0,
+    });
+
+    const listResponse = await request(app)
+      .get('/api/catalog')
+      .query({ search: `lote ${TEST_NAME_MARKER}`, division: 'ACC' })
+      .set('Cookie', authCookie(cookies));
+
+    expect(listResponse.status).toBe(200);
+    const stocked = listResponse.body.items.find(
+      (item: { codigo: string }) => item.codigo === `${TEST_CODE_PREFIX}BULK-01`,
+    );
+    expect(stocked).toMatchObject({
+      stock: 4,
+      stockPorAlmacen: [
+        {
+          warehouseId: warehouse!.id,
+          codigo: 'CENTRAL',
+          nombre: warehouse!.nombre,
+          cantidad: 4,
+        },
+      ],
+    });
+  });
+
+  it('rechaza un lote de catálogo sin productos', async () => {
+    const cookies = await loginAs('dev@unithor.local');
+    const response = await request(app)
+      .post('/api/catalog/bulk')
+      .set('Cookie', authCookie(cookies))
+      .set('X-CSRF-Token', cookies.csrfToken)
+      .send({ items: [] });
+
+    expect(response.status).toBe(400);
   });
 
   it('aplica soft delete y excluye el item de consultas ordinarias', async () => {

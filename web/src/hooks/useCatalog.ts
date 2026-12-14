@@ -6,7 +6,9 @@ import { api } from '../lib/api';
 import type { CatalogItem, PaginatedResponse } from '../types/entities';
 import type {
   CatalogItemQueryInput,
+  CatalogScanResult,
   CreateCatalogItemInput,
+  CreateCatalogItemsBulkInput,
   UpdateCatalogItemInput,
   UpdateStockInput,
 } from '@unithor/shared';
@@ -39,7 +41,14 @@ const replaceCatalogItem = (
 
   return {
     ...current,
-    items: current.items.map((currentItem) => (currentItem.id === item.id ? item : currentItem)),
+    items: current.items.map((currentItem) =>
+      currentItem.id === item.id
+        ? {
+            ...item,
+            stockPorAlmacen: item.stockPorAlmacen ?? currentItem.stockPorAlmacen,
+          }
+        : currentItem,
+    ),
   };
 };
 
@@ -120,6 +129,38 @@ export const useDeleteCatalogItemMutation = () => {
   return useMutation({
     mutationFn: async (id: number) => {
       await api.delete(`/catalog/${id}`);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: catalogKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ['warehouses'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+  });
+};
+
+export const useScanCatalogImageMutation = () =>
+  useMutation({
+    retry: false,
+    mutationFn: async ({ file, signal }: { file: File; signal: AbortSignal }) => {
+      const body = new FormData();
+      body.append('imagen', file);
+      return (
+        await api.post<CatalogScanResult>('/catalog/scan', body, {
+          signal,
+          timeout: 55_000,
+        })
+      ).data;
+    },
+  });
+
+export const useCreateCatalogItemsBulkMutation = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    retry: false,
+    mutationFn: async (data: CreateCatalogItemsBulkInput) => {
+      const response = await api.post<{ items: CatalogItem[] }>('/catalog/bulk', data);
+      return response.data.items;
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: catalogKeys.all });

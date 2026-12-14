@@ -1,4 +1,8 @@
-import { createCatalogItemSchema, resolveCatalogClassification } from '@unithor/shared';
+import {
+  createCatalogItemSchema,
+  parseCatalogAccSubcategory,
+  resolveCatalogClassification,
+} from '@unithor/shared';
 import { Transaction } from 'sequelize';
 
 import { CATALOG_IMPORT_COLUMNS, aliasesOf } from './import-columns.js';
@@ -28,12 +32,19 @@ import { registerMovement } from '../warehouse.service.js';
 
 import type { ImportActor, ImportContext, ImportPlanRow } from './import-plan.service.js';
 import type { SpreadsheetData } from './spreadsheet.service.js';
-import type { CatalogDivision, CatalogSubtype, ImportPreview, ImportResult } from '@unithor/shared';
+import type {
+  CatalogAccSubcategory,
+  CatalogDivision,
+  CatalogSubtype,
+  ImportPreview,
+  ImportResult,
+} from '@unithor/shared';
 
 interface CatalogMetadata {
   tipo: 'parte' | 'estandar' | 'especifico';
   division: CatalogDivision;
   subtipo: CatalogSubtype;
+  subcategoria: CatalogAccSubcategory | null;
   codigo: string | null;
   nombre: string;
   descripcion: string | null;
@@ -105,6 +116,7 @@ const FIELD_LABELS: Record<string, string> = {
   tipo: 'Tipo',
   division: 'División',
   subtipo: 'Subtipo',
+  subcategoria: 'Subcategoría ACC',
   codigo: 'Código',
   nombre: 'Nombre',
   descripcion: 'Descripción',
@@ -123,6 +135,7 @@ const metadataOf = (item: CatalogItem): CatalogMetadata => ({
   ...resolveCatalogClassification({}, {
     tipo: item.tipo, division: item.division, subtipo: item.subtipo,
   }),
+  subcategoria: item.subcategoria ?? null,
   codigo: item.codigo,
   nombre: item.nombre,
   descripcion: item.descripcion,
@@ -213,6 +226,12 @@ const prepareRows = async (
     const rawSubtype = parseTextValue(row.values.subtipo);
     const subtipo = rawSubtype ? SUBTYPE_LABELS[normalizedName(rawSubtype)] : undefined;
     if (rawSubtype && !subtipo) messages.push(`Subtipo no reconocido: "${rawSubtype}".`);
+    const rawSubcategory = parseTextValue(row.values.subcategoria);
+    const subcategoria = rawSubcategory
+      ? parseCatalogAccSubcategory(rawSubcategory) ?? undefined
+      : undefined;
+    if (rawSubcategory && !subcategoria)
+      messages.push(`Subcategoría ACC no reconocida: "${rawSubcategory}".`);
     let suppliedClassification = { tipo: type, division, subtipo };
     const identityType = resolveCatalogClassification(suppliedClassification).tipo;
     const candidates = hasCell(row.values.id)
@@ -304,13 +323,18 @@ const prepareRows = async (
     const stockValidationStart = messages.length;
     const requestedStock = numeric('stock', 0, true) ?? 0;
     const validStock = messages.length === stockValidationStart && requestedStock >= 0;
+    const classification = resolveCatalogClassification(
+      !type && !division && !subtipo && !before
+        ? { tipo: code ? 'parte' : 'estandar' }
+        : suppliedClassification,
+      before,
+    );
     let after: CatalogMetadata = {
-      ...resolveCatalogClassification(
-        !type && !division && !subtipo && !before
-          ? { tipo: code ? 'parte' : 'estandar' }
-          : suppliedClassification,
-        before,
-      ),
+      ...classification,
+      subcategoria:
+        classification.division === 'ACC'
+          ? subcategoria ?? before?.subcategoria ?? null
+          : null,
       codigo: code ?? before?.codigo ?? null,
       nombre: name ?? before?.nombre ?? '',
       descripcion: parseTextValue(row.values.descripcion) ?? before?.descripcion ?? null,

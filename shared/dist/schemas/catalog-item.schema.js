@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { paginationSchema } from './pagination.schema.js';
+import { CATALOG_ACC_SUBCATEGORIES, } from '../constants/catalog-subcategories.js';
 import { CATALOG_DIVISIONS, CATALOG_SUBTYPES, CATALOG_TYPES, CATALOG_DIVISION_SUBTYPES, resolveCatalogClassification, } from '../constants/catalog-types.js';
 import { UNIT_MEASURES } from '../constants/unit-measures.js';
 const optionalCodeSchema = z
@@ -20,22 +21,34 @@ const optionalHoursSchema = z.preprocess((value) => (value === '' || value === n
     .min(0, 'Las horas hombre no pueden ser negativas')
     .max(999.99, 'Las horas hombre no pueden superar 999,99')
     .nullable());
+const optionalSubcategorySchema = z
+    .enum(CATALOG_ACC_SUBCATEGORIES)
+    .nullable()
+    .optional();
 const validateClassification = (data, ctx) => {
     if (data.division && data.subtipo &&
         !CATALOG_DIVISION_SUBTYPES[data.division].includes(data.subtipo)) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['subtipo'],
             message: 'El subtipo no corresponde a la división seleccionada' });
     }
-    if (data.tipo && (data.division || data.subtipo) &&
-        resolveCatalogClassification(data).tipo !== data.tipo) {
+    const resolved = resolveCatalogClassification(data);
+    if (data.tipo && (data.division || data.subtipo) && resolved.tipo !== data.tipo) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tipo'],
             message: 'El tipo no corresponde a la división y subtipo seleccionados' });
+    }
+    // A subtype-only PATCH must remain valid: the service merges it with the
+    // locked row before deciding whether the subcategory belongs to ACC.
+    const suppliesClassification = Boolean(data.division || data.subtipo || data.tipo);
+    if (data.subcategoria && suppliesClassification && resolved.division !== 'ACC') {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['subcategoria'],
+            message: 'La subcategoría solo aplica a la división ACC' });
     }
 };
 const catalogItemFields = {
     tipo: z.enum(CATALOG_TYPES).optional(),
     division: z.enum(CATALOG_DIVISIONS).optional(),
     subtipo: z.enum(CATALOG_SUBTYPES).optional(),
+    subcategoria: optionalSubcategorySchema,
     codigo: optionalCodeSchema,
     nombre: z
         .string()
@@ -48,6 +61,8 @@ const catalogItemFields = {
     stock: z.coerce.number().int().min(0, 'El stock no puede ser negativo').default(0),
     stockMinimo: z.coerce.number().int().min(0, 'El stock mínimo no puede ser negativo').default(0),
     horasHombreEstandar: optionalHoursSchema.optional(),
+    /** Almacén que recibirá el stock inicial de un repuesto ACC en stock. */
+    warehouseId: z.coerce.number().int().positive('Almacén inválido').optional(),
 };
 export const createCatalogItemSchema = z
     .object(catalogItemFields)
@@ -60,6 +75,7 @@ export const createCatalogItemSchema = z
         division: resolved.division,
         subtipo: resolved.subtipo,
         tipo: resolved.tipo,
+        subcategoria: resolved.division === 'ACC' ? data.subcategoria ?? null : null,
         stock: resolved.division === 'ACC' && resolved.subtipo === 'en_stock' ? data.stock : 0,
     };
 });
@@ -68,6 +84,7 @@ export const updateCatalogItemSchema = z
     tipo: catalogItemFields.tipo,
     division: catalogItemFields.division,
     subtipo: catalogItemFields.subtipo,
+    subcategoria: catalogItemFields.subcategoria,
     codigo: catalogItemFields.codigo,
     nombre: catalogItemFields.nombre.optional(),
     descripcion: catalogItemFields.descripcion,
@@ -96,6 +113,7 @@ export const catalogItemQuerySchema = paginationSchema.extend({
     tipo: z.enum(CATALOG_TYPES).optional(),
     division: z.enum(CATALOG_DIVISIONS).optional(),
     subtipo: z.enum(CATALOG_SUBTYPES).optional(),
+    subcategoria: z.enum(CATALOG_ACC_SUBCATEGORIES).optional(),
     soloConStock: z
         .enum(['true', 'false'])
         .transform((value) => value === 'true')

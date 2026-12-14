@@ -1,4 +1,8 @@
-import { createCatalogItemSchema, resolveCatalogClassification } from '@unithor/shared';
+import {
+  createCatalogItemSchema,
+  createCatalogItemsBulkSchema,
+  resolveCatalogClassification,
+} from '@unithor/shared';
 import { Op, Transaction } from 'sequelize';
 
 import { publishCatalogChange } from './catalog-events.service.js';
@@ -7,25 +11,36 @@ import { getDefaultWarehouse, registerMovement } from './warehouse.service.js';
 import { sequelize } from '../config/database.js';
 import { CatalogItem } from '../models/CatalogItem.js';
 import { StockBalance } from '../models/StockBalance.js';
+import { Warehouse } from '../models/Warehouse.js';
 import { ApiError } from '../utils/ApiError.js';
 import { getPagination } from '../utils/paginate.js';
 
 import type {
+  CatalogAccSubcategory,
   CatalogDivision,
   CatalogItemQueryInput,
   CatalogSubtype,
   CatalogType,
   CreateCatalogItemInput,
+  CreateCatalogItemsBulkInput,
   UnitMeasure,
   UpdateCatalogItemInput,
 } from '@unithor/shared';
 import type { InferAttributes, WhereOptions } from 'sequelize';
+
+export interface CatalogStockByWarehouse {
+  warehouseId: number;
+  codigo: string;
+  nombre: string;
+  cantidad: number;
+}
 
 export interface CatalogItemPublic {
   id: number;
   tipo: CatalogType;
   division: CatalogDivision;
   subtipo: CatalogSubtype;
+  subcategoria: CatalogAccSubcategory | null;
   codigo: string | null;
   nombre: string;
   descripcion: string | null;
@@ -34,6 +49,8 @@ export interface CatalogItemPublic {
   stock: number;
   stockMinimo: number;
   horasHombreEstandar: number | null;
+  /** Presente en el listado; permite mostrar existencias por almacén. */
+  stockPorAlmacen?: CatalogStockByWarehouse[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -63,6 +80,7 @@ const toCatalogItemPublic = (item: CatalogItem): CatalogItemPublic => ({
   tipo: item.tipo,
   division: item.division ?? (item.tipo === 'parte' ? 'ACC' : 'MEC'),
   subtipo: item.subtipo ?? (item.tipo === 'parte' ? 'en_stock' : item.tipo === 'especifico' ? 'especifico' : 'estandar'),
+  subcategoria: item.subcategoria ?? null,
   codigo: item.codigo,
   nombre: item.nombre,
   descripcion: item.descripcion,
@@ -134,6 +152,44 @@ const assertNoStock = async (item: CatalogItem, transaction: Transaction): Promi
   }
 };
 
+/**
+ * Destino del stock inicial. Si la instalación todavía no tiene ningún
+ * almacén, crea el almacén por defecto "Almacén Central"; si ya existen,
+ * respeta el almacén elegido o el que `getDefaultWarehouse` determine.
+ */
+const resolveInitialWarehouse = async (
+  warehouseId: number | undefined,
+  transaction: Transaction,
+): Promise<Warehouse> => {
+  if (warehouseId !== undefined) {
+    const warehouse = await Warehouse.findByPk(warehouseId, {
+      transaction,
+      lock: Transaction.LOCK.UPDATE,
+    });
+    if (!warehouse || !warehouse.activo) {
+      throw ApiError.badRequest('El almacén seleccionado no existe o está inactivo');
+    }
+    return warehouse;
+  }
+
+  try {
+    return await getDefaultWarehouse(transaction);
+  } catch (error) {
+    const warehouseCount = await Warehouse.count({ transaction });
+    if (warehouseCount > 0) throw error;
+
+    return Warehouse.create(
+      {
+        codigo: 'CENTRAL',
+        nombre: 'Almacén Central',
+        direccion: 'Casa Matriz',
+        activo: true,
+      },
+      { transaction },
+    );
+  }
+};
+
 export const listCatalogItems = async (
   query: CatalogItemQueryInput,
 ): Promise<ListCatalogItemsResult> => {
@@ -150,6 +206,11 @@ export const listCatalogItems = async (
 
   if (query.subtipo !== undefined) {
     where.subtipo = query.subtipo;
+  }
+
+  if (query.subcategoria !== undefined) {
+    where.subcategoria = query.subcategoria;
+    if (query.division === undefined) where.division = 'ACC';
   }
 
   if (query.search) {
@@ -174,8 +235,39 @@ export const listCatalogItems = async (
     ],
   });
 
+  const balances = rows.length === 0
+    ? []
+    : await StockBalance.findAll({
+        where: {
+          catalogItemId: { [Op.in]: rows.map((item) => item.id) },
+          cantidad: { [Op.gt]: 0 },
+        },
+        include: [{ model: Warehouse, attributes: ['id', 'codigo', 'nombre'] }],
+        order: [
+          ['catalogItemId', 'ASC'],
+          ['warehouseId', 'ASC'],
+        ],
+      });
+  const stockByItem = new Map<number, CatalogStockByWarehouse[]>();
+  for (const balance of balances) {
+    const warehouse = balance.warehouse;
+    if (!warehouse) continue;
+    stockByItem.set(balance.catalogItemId, [
+      ...(stockByItem.get(balance.catalogItemId) ?? []),
+      {
+        warehouseId: warehouse.id,
+        codigo: warehouse.codigo,
+        nombre: warehouse.nombre,
+        cantidad: Number(balance.cantidad),
+      },
+    ]);
+  }
+
   return {
-    items: rows.map(toCatalogItemPublic),
+    items: rows.map((item) => ({
+      ...toCatalogItemPublic(item),
+      stockPorAlmacen: stockByItem.get(item.id) ?? [],
+    })),
     total: count,
     page: pagination.page,
     pageSize: pagination.limit,
@@ -192,52 +284,106 @@ export const getCatalogItemById = async (id: number): Promise<CatalogItemPublic>
   return toCatalogItemPublic(item);
 };
 
+const createCatalogItemRecord = async (
+  data: CreateCatalogItemInput,
+  actorId: number | undefined,
+  transaction: Transaction,
+): Promise<CatalogItem> => {
+  const codigo = normalizeCode(data.codigo) ?? null;
+  await assertCodeAvailable(codigo, undefined, transaction);
+  const initialStock = data.tipo === 'parte' ? data.stock : 0;
+  if (initialStock > 0 && !actorId) {
+    throw ApiError.forbidden('Se requiere un usuario para modificar stock');
+  }
+
+  const item = await CatalogItem.create(
+    {
+      tipo: data.tipo,
+      division: data.division,
+      subtipo: data.subtipo,
+      subcategoria: data.subcategoria ?? null,
+      codigo,
+      nombre: data.nombre,
+      descripcion: data.descripcion ?? null,
+      unidadMedida: data.unidadMedida,
+      precio: data.precio,
+      stock: 0,
+      stockMinimo: data.tipo === 'parte' ? data.stockMinimo : 0,
+      horasHombreEstandar: data.horasHombreEstandar ?? null,
+    },
+    { transaction },
+  );
+
+  if (initialStock > 0) {
+    const warehouse = await resolveInitialWarehouse(data.warehouseId, transaction);
+    await registerMovement(
+      {
+        catalogItemId: item.id,
+        warehouseId: warehouse.id,
+        tipo: 'ingreso',
+        cantidad: initialStock,
+        motivo: 'Stock inicial de catálogo',
+      },
+      actorId!,
+      { transaction },
+    );
+    await item.reload({ transaction });
+  }
+
+  return item;
+};
+
 export const createCatalogItem = async (
-  input: Omit<CreateCatalogItemInput, 'division' | 'subtipo'> &
-    Partial<Pick<CreateCatalogItemInput, 'division' | 'subtipo'>>,
+  input: Omit<CreateCatalogItemInput, 'division' | 'subtipo' | 'subcategoria'> &
+    Partial<Pick<CreateCatalogItemInput, 'division' | 'subtipo' | 'subcategoria'>>,
   userId?: number,
 ): Promise<CatalogItemPublic> => {
   const data = createCatalogItemSchema.parse(input);
-  const codigo = normalizeCode(data.codigo) ?? null;
+  const initialStock = data.tipo === 'parte' ? data.stock : 0;
   return sequelize.transaction(async (transaction) => {
-    await assertCodeAvailable(codigo, undefined, transaction);
-    const initialStock = data.tipo === 'parte' ? data.stock : 0;
     const actorId = initialStock > 0 ? await assertStockPermission(userId) : undefined;
-
-    const item = await CatalogItem.create(
-      {
-        tipo: data.tipo,
-        division: data.division,
-        subtipo: data.subtipo,
-        codigo,
-        nombre: data.nombre,
-        descripcion: data.descripcion ?? null,
-        unidadMedida: data.unidadMedida,
-        precio: data.precio,
-        stock: 0,
-        stockMinimo: data.tipo === 'parte' ? data.stockMinimo : 0,
-        horasHombreEstandar: data.horasHombreEstandar ?? null,
-      },
-      { transaction },
-    );
-    if (initialStock > 0) {
-      const warehouse = await getDefaultWarehouse(transaction);
-      await registerMovement(
-        {
-          catalogItemId: item.id,
-          warehouseId: warehouse.id,
-          tipo: 'ingreso',
-          cantidad: initialStock,
-          motivo: 'Stock inicial de catálogo',
-        },
-        actorId!,
-        { transaction },
-      );
-      await item.reload({ transaction });
-    }
-
+    const item = await createCatalogItemRecord(data, actorId, transaction);
     transaction.afterCommit(publishCatalogChange);
     return toCatalogItemPublic(item);
+  });
+};
+
+/**
+ * Alta masiva del escaneo de etiquetas/recibos. Todo el lote comparte el
+ * almacén destino y se confirma en una sola transacción: si una fila falla,
+ * no queda un catálogo parcialmente creado.
+ */
+export const createCatalogItemsBulk = async (
+  input: CreateCatalogItemsBulkInput,
+  userId?: number,
+): Promise<CatalogItemPublic[]> => {
+  const bulk = createCatalogItemsBulkSchema.parse(input);
+  const rows = bulk.items.map((item) =>
+    createCatalogItemSchema.parse({
+      division: 'ACC',
+      subtipo: item.aPedido ? 'a_pedido' : 'en_stock',
+      subcategoria: item.subcategoria ?? null,
+      codigo: item.codigo ?? null,
+      nombre: item.nombre,
+      descripcion: item.descripcion ?? null,
+      unidadMedida: item.unidadMedida,
+      precio: item.precio,
+      stock: item.aPedido ? 0 : item.cantidad,
+      stockMinimo: 0,
+      warehouseId: bulk.warehouseId,
+    }),
+  );
+
+  return sequelize.transaction(async (transaction) => {
+    const actorId = rows.some((row) => row.stock > 0)
+      ? await assertStockPermission(userId)
+      : undefined;
+    const items: CatalogItem[] = [];
+    for (const row of rows) {
+      items.push(await createCatalogItemRecord(row, actorId, transaction));
+    }
+    transaction.afterCommit(publishCatalogChange);
+    return items.map(toCatalogItemPublic);
   });
 };
 
@@ -254,8 +400,15 @@ export const updateCatalogItem = async (
     const classification = resolveCatalogClassification(data, {
       tipo: item.tipo, division: item.division, subtipo: item.subtipo,
     });
+    const nextSubcategoria: CatalogAccSubcategory | null =
+      classification.division === 'ACC'
+        ? data.subcategoria === undefined
+          ? item.subcategoria ?? null
+          : data.subcategoria
+        : null;
     const validated = createCatalogItemSchema.safeParse({
-      ...data, ...classification, nombre: data.nombre ?? item.nombre,
+      ...data, ...classification, subcategoria: nextSubcategoria,
+      nombre: data.nombre ?? item.nombre,
     });
     if (!validated.success) {
       throw ApiError.badRequest(validated.error.issues.map((issue) => issue.message).join('. '));
@@ -276,6 +429,7 @@ export const updateCatalogItem = async (
         | 'tipo'
         | 'division'
         | 'subtipo'
+        | 'subcategoria'
         | 'codigo'
         | 'nombre'
         | 'descripcion'
@@ -285,7 +439,7 @@ export const updateCatalogItem = async (
         | 'stockMinimo'
         | 'horasHombreEstandar'
       >
-    > = { ...classification };
+    > = { ...classification, subcategoria: nextSubcategoria };
 
     if (data.codigo !== undefined) {
       const codigo = normalizeCode(data.codigo) ?? null;

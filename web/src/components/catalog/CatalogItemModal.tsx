@@ -1,8 +1,11 @@
 import {
+  CATALOG_ACC_SUBCATEGORIES,
+  CATALOG_ACC_SUBCATEGORY_LABELS,
   createCatalogItemSchema,
   updateCatalogItemSchema,
   UNIT_MEASURES,
   UNIT_MEASURE_LABELS,
+  type CatalogAccSubcategory,
   type CatalogDivision,
   type CatalogSubtype,
   type CatalogType,
@@ -13,10 +16,12 @@ import {
   Settings2,
   Wrench,
   ShoppingBag,
+  Warehouse,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useCreateCatalogItemMutation, useUpdateCatalogItemMutation } from '../../hooks/useCatalog';
+import { useWarehouses } from '../../hooks/useWarehouses';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { getFieldErrors } from '../../lib/form-errors';
 import { formatClp } from '../../lib/formatters';
@@ -36,6 +41,7 @@ interface CatalogItemModalProps {
 interface CatalogFormState {
   division: CatalogDivision;
   subtipo: CatalogSubtype;
+  subcategoria: CatalogAccSubcategory | '';
   tipo: CatalogType;
   codigo: string;
   nombre: string;
@@ -75,6 +81,7 @@ const getInitialState = (
   return {
     division,
     subtipo,
+    subcategoria: division === 'ACC' ? item?.subcategoria ?? '' : '',
     tipo,
     codigo: item?.codigo ?? '',
     nombre: item?.nombre ?? '',
@@ -105,11 +112,25 @@ export const CatalogItemModal = ({
   );
   const [form, setForm] = useState<CatalogFormState>(() => getInitialState(item, defaultDivision));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [initialWarehouseId, setInitialWarehouseId] = useState('');
   const createMutation = useCreateCatalogItemMutation();
   const updateMutation = useUpdateCatalogItemMutation();
+  const warehousesQuery = useWarehouses(
+    { page: 1, pageSize: 100, soloActivos: true },
+    !item && canInitializeStock,
+  );
+  const warehouses = warehousesQuery.data?.items ?? [];
   const isEditing = Boolean(item);
   const activeMutation = isEditing ? updateMutation : createMutation;
   const pricePreview = Number(form.precio);
+
+  useEffect(() => {
+    if (initialWarehouseId || warehouses.length === 0) return;
+    const preferred =
+      warehouses.find((warehouse) => warehouse.codigo === 'CENTRAL') ?? warehouses[0];
+    setInitialWarehouseId(String(preferred.id));
+  }, [initialWarehouseId, warehouses]);
+
   const stockPermissionMissing =
     !item &&
     form.division === 'ACC' &&
@@ -153,6 +174,7 @@ export const CatalogItemModal = ({
         ...current,
         division: nextDivision,
         subtipo: nextSubtipo,
+        subcategoria: nextDivision === 'ACC' ? current.subcategoria : '',
         tipo: nextTipo,
         unidadMedida: nextUnidad,
         precio: nextPrecio,
@@ -194,6 +216,7 @@ export const CatalogItemModal = ({
     const payload = {
       division: form.division,
       subtipo: form.subtipo,
+      subcategoria: form.division === 'ACC' ? form.subcategoria || null : null,
       tipo: form.tipo,
       codigo: form.codigo,
       nombre: form.nombre,
@@ -202,7 +225,12 @@ export const CatalogItemModal = ({
       precio: form.precio,
       horasHombreEstandar: form.division === 'ACC' ? null : form.horasHombreEstandar,
       ...(!item && form.division === 'ACC' && form.subtipo === 'en_stock'
-        ? { stock: form.stock }
+        ? {
+            stock: form.stock,
+            ...(Number(form.stock) > 0 && initialWarehouseId
+              ? { warehouseId: Number(initialWarehouseId) }
+              : {}),
+          }
         : !item
           ? { stock: '0' }
           : {}),
@@ -324,36 +352,60 @@ export const CatalogItemModal = ({
         )}
 
         {form.division === 'ACC' && (
-          <div className="mb-4 grid gap-2 sm:grid-cols-2">
-            <button
-              type="button"
-              aria-label="En stock físico"
-              className={`flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold transition ${
-                form.subtipo === 'en_stock'
-                  ? 'border-amber-600 bg-amber-50 text-amber-900'
-                  : 'border-brand-line bg-white text-brand-muted hover:bg-amber-50/40'
-              }`}
-              onClick={() => selectSubtipo('en_stock')}
-              aria-pressed={form.subtipo === 'en_stock'}
-            >
-              <Package className="h-3.5 w-3.5" aria-hidden="true" />
-              En stock
-            </button>
-            <button
-              type="button"
-              aria-label="A pedido"
-              className={`flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold transition ${
-                form.subtipo === 'a_pedido'
-                  ? 'border-blue-600 bg-blue-50 text-blue-900'
-                  : 'border-brand-line bg-white text-brand-muted hover:bg-blue-50/40'
-              }`}
-              onClick={() => selectSubtipo('a_pedido')}
-              aria-pressed={form.subtipo === 'a_pedido'}
-            >
-              <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
-              A pedido
-            </button>
-          </div>
+          <>
+            <div className="mb-4 grid gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                aria-label="En stock físico"
+                className={`flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold transition ${
+                  form.subtipo === 'en_stock'
+                    ? 'border-amber-600 bg-amber-50 text-amber-900'
+                    : 'border-brand-line bg-white text-brand-muted hover:bg-amber-50/40'
+                }`}
+                onClick={() => selectSubtipo('en_stock')}
+                aria-pressed={form.subtipo === 'en_stock'}
+              >
+                <Package className="h-3.5 w-3.5" aria-hidden="true" />
+                En stock
+              </button>
+              <button
+                type="button"
+                aria-label="A pedido"
+                className={`flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold transition ${
+                  form.subtipo === 'a_pedido'
+                    ? 'border-blue-600 bg-blue-50 text-blue-900'
+                    : 'border-brand-line bg-white text-brand-muted hover:bg-blue-50/40'
+                }`}
+                onClick={() => selectSubtipo('a_pedido')}
+                aria-pressed={form.subtipo === 'a_pedido'}
+              >
+                <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+                A pedido
+              </button>
+            </div>
+
+            <label className="mb-4 block text-sm font-medium text-brand-ink">
+              Subcategoría ACC
+              <select
+                className={inputClassName}
+                value={form.subcategoria}
+                onChange={(event) =>
+                  setValue(
+                    'subcategoria',
+                    event.target.value as CatalogAccSubcategory | '',
+                  )
+                }
+                aria-label="Subcategoría ACC"
+              >
+                <option value="">Sin subcategoría</option>
+                {CATALOG_ACC_SUBCATEGORIES.map((subcategory) => (
+                  <option key={subcategory} value={subcategory}>
+                    {CATALOG_ACC_SUBCATEGORY_LABELS[subcategory]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
         )}
 
         {/* Grid de campos puramente contextual */}
@@ -491,6 +543,37 @@ export const CatalogItemModal = ({
                   </span>
                 )}
               </label>
+
+              {!isEditing && (
+                <label className="text-sm font-medium text-brand-ink sm:col-span-2">
+                  <span className="flex items-center gap-2">
+                    <Warehouse className="h-4 w-4 text-brand-muted" aria-hidden="true" />
+                    Almacén del stock inicial
+                  </span>
+                  <select
+                    className={`${inputClassName} mt-1`}
+                    value={initialWarehouseId}
+                    onChange={(event) => setInitialWarehouseId(event.target.value)}
+                    disabled={!canInitializeStock || warehouses.length === 0}
+                    aria-label="Almacén del stock inicial"
+                  >
+                    {warehouses.length === 0 && (
+                      <option value="">Almacén Central (automático)</option>
+                    )}
+                    {warehouses.map((warehouse) => (
+                      <option key={warehouse.id} value={warehouse.id}>
+                        {warehouse.codigo} · {warehouse.nombre}
+                      </option>
+                    ))}
+                  </select>
+                  {warehouses.length === 0 && (
+                    <small className="mt-1 block text-xs font-normal text-brand-muted">
+                      No hay almacenes activos. Si la instalación aún no tiene almacenes, se
+                      creará Almacén Central al guardar stock.
+                    </small>
+                  )}
+                </label>
+              )}
             </>
           )}
 

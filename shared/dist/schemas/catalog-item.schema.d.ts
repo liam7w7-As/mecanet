@@ -3,6 +3,7 @@ export declare const createCatalogItemSchema: z.ZodEffects<z.ZodEffects<z.ZodObj
     tipo: z.ZodOptional<z.ZodEnum<["parte", "estandar", "especifico"]>>;
     division: z.ZodOptional<z.ZodEnum<["DP", "ACC", "MEC"]>>;
     subtipo: z.ZodOptional<z.ZodEnum<["servicio_dp", "en_stock", "a_pedido", "estandar", "especifico"]>>;
+    subcategoria: z.ZodOptional<z.ZodNullable<z.ZodEnum<["actualizaciones", "insumos", "accesorios", "aros"]>>>;
     codigo: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodString, string | null, string>>>;
     nombre: z.ZodString;
     descripcion: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodString, string | null, string>>>;
@@ -11,6 +12,8 @@ export declare const createCatalogItemSchema: z.ZodEffects<z.ZodEffects<z.ZodObj
     stock: z.ZodDefault<z.ZodNumber>;
     stockMinimo: z.ZodDefault<z.ZodNumber>;
     horasHombreEstandar: z.ZodOptional<z.ZodEffects<z.ZodNullable<z.ZodNumber>, number | null, unknown>>;
+    /** Almacén que recibirá el stock inicial de un repuesto ACC en stock. */
+    warehouseId: z.ZodOptional<z.ZodNumber>;
 }, "strict", z.ZodTypeAny, {
     nombre: string;
     stock: number;
@@ -21,8 +24,10 @@ export declare const createCatalogItemSchema: z.ZodEffects<z.ZodEffects<z.ZodObj
     subtipo?: "estandar" | "especifico" | "servicio_dp" | "en_stock" | "a_pedido" | undefined;
     tipo?: "parte" | "estandar" | "especifico" | undefined;
     codigo?: string | null | undefined;
+    subcategoria?: "actualizaciones" | "insumos" | "accesorios" | "aros" | null | undefined;
     descripcion?: string | null | undefined;
     horasHombreEstandar?: number | null | undefined;
+    warehouseId?: number | undefined;
 }, {
     nombre: string;
     division?: "DP" | "ACC" | "MEC" | undefined;
@@ -31,10 +36,12 @@ export declare const createCatalogItemSchema: z.ZodEffects<z.ZodEffects<z.ZodObj
     codigo?: string | null | undefined;
     stock?: number | undefined;
     stockMinimo?: number | undefined;
+    subcategoria?: "actualizaciones" | "insumos" | "accesorios" | "aros" | null | undefined;
     descripcion?: string | null | undefined;
     unidadMedida?: "unidad" | "litro" | "mililitro" | "kilogramo" | "juego" | "servicio" | undefined;
     precio?: number | undefined;
     horasHombreEstandar?: unknown;
+    warehouseId?: number | undefined;
 }>, {
     nombre: string;
     stock: number;
@@ -45,8 +52,10 @@ export declare const createCatalogItemSchema: z.ZodEffects<z.ZodEffects<z.ZodObj
     subtipo?: "estandar" | "especifico" | "servicio_dp" | "en_stock" | "a_pedido" | undefined;
     tipo?: "parte" | "estandar" | "especifico" | undefined;
     codigo?: string | null | undefined;
+    subcategoria?: "actualizaciones" | "insumos" | "accesorios" | "aros" | null | undefined;
     descripcion?: string | null | undefined;
     horasHombreEstandar?: number | null | undefined;
+    warehouseId?: number | undefined;
 }, {
     nombre: string;
     division?: "DP" | "ACC" | "MEC" | undefined;
@@ -55,14 +64,17 @@ export declare const createCatalogItemSchema: z.ZodEffects<z.ZodEffects<z.ZodObj
     codigo?: string | null | undefined;
     stock?: number | undefined;
     stockMinimo?: number | undefined;
+    subcategoria?: "actualizaciones" | "insumos" | "accesorios" | "aros" | null | undefined;
     descripcion?: string | null | undefined;
     unidadMedida?: "unidad" | "litro" | "mililitro" | "kilogramo" | "juego" | "servicio" | undefined;
     precio?: number | undefined;
     horasHombreEstandar?: unknown;
+    warehouseId?: number | undefined;
 }>, {
     division: "DP" | "ACC" | "MEC";
     subtipo: "estandar" | "especifico" | "servicio_dp" | "en_stock" | "a_pedido";
     tipo: "parte" | "estandar" | "especifico";
+    subcategoria: "actualizaciones" | "insumos" | "accesorios" | "aros" | null;
     stock: number;
     nombre: string;
     stockMinimo: number;
@@ -71,6 +83,7 @@ export declare const createCatalogItemSchema: z.ZodEffects<z.ZodEffects<z.ZodObj
     codigo?: string | null | undefined;
     descripcion?: string | null | undefined;
     horasHombreEstandar?: number | null | undefined;
+    warehouseId?: number | undefined;
 }, {
     nombre: string;
     division?: "DP" | "ACC" | "MEC" | undefined;
@@ -79,15 +92,18 @@ export declare const createCatalogItemSchema: z.ZodEffects<z.ZodEffects<z.ZodObj
     codigo?: string | null | undefined;
     stock?: number | undefined;
     stockMinimo?: number | undefined;
+    subcategoria?: "actualizaciones" | "insumos" | "accesorios" | "aros" | null | undefined;
     descripcion?: string | null | undefined;
     unidadMedida?: "unidad" | "litro" | "mililitro" | "kilogramo" | "juego" | "servicio" | undefined;
     precio?: number | undefined;
     horasHombreEstandar?: unknown;
+    warehouseId?: number | undefined;
 }>;
 export declare const updateCatalogItemSchema: z.ZodEffects<z.ZodEffects<z.ZodObject<{
     tipo: z.ZodOptional<z.ZodEnum<["parte", "estandar", "especifico"]>>;
     division: z.ZodOptional<z.ZodEnum<["DP", "ACC", "MEC"]>>;
     subtipo: z.ZodOptional<z.ZodEnum<["servicio_dp", "en_stock", "a_pedido", "estandar", "especifico"]>>;
+    subcategoria: z.ZodOptional<z.ZodNullable<z.ZodEnum<["actualizaciones", "insumos", "accesorios", "aros"]>>>;
     codigo: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodString, string | null, string>>>;
     nombre: z.ZodOptional<z.ZodString>;
     descripcion: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodString, string | null, string>>>;
@@ -104,6 +120,7 @@ export declare const updateCatalogItemSchema: z.ZodEffects<z.ZodEffects<z.ZodObj
     codigo?: string | null | undefined;
     stock?: number | undefined;
     stockMinimo?: number | undefined;
+    subcategoria?: "actualizaciones" | "insumos" | "accesorios" | "aros" | null | undefined;
     descripcion?: string | null | undefined;
     unidadMedida?: "unidad" | "litro" | "mililitro" | "kilogramo" | "juego" | "servicio" | undefined;
     precio?: number | undefined;
@@ -116,6 +133,7 @@ export declare const updateCatalogItemSchema: z.ZodEffects<z.ZodEffects<z.ZodObj
     codigo?: string | null | undefined;
     stock?: number | undefined;
     stockMinimo?: number | undefined;
+    subcategoria?: "actualizaciones" | "insumos" | "accesorios" | "aros" | null | undefined;
     descripcion?: string | null | undefined;
     unidadMedida?: "unidad" | "litro" | "mililitro" | "kilogramo" | "juego" | "servicio" | undefined;
     precio?: number | undefined;
@@ -128,6 +146,7 @@ export declare const updateCatalogItemSchema: z.ZodEffects<z.ZodEffects<z.ZodObj
     codigo?: string | null | undefined;
     stock?: number | undefined;
     stockMinimo?: number | undefined;
+    subcategoria?: "actualizaciones" | "insumos" | "accesorios" | "aros" | null | undefined;
     descripcion?: string | null | undefined;
     unidadMedida?: "unidad" | "litro" | "mililitro" | "kilogramo" | "juego" | "servicio" | undefined;
     precio?: number | undefined;
@@ -140,6 +159,7 @@ export declare const updateCatalogItemSchema: z.ZodEffects<z.ZodEffects<z.ZodObj
     codigo?: string | null | undefined;
     stock?: number | undefined;
     stockMinimo?: number | undefined;
+    subcategoria?: "actualizaciones" | "insumos" | "accesorios" | "aros" | null | undefined;
     descripcion?: string | null | undefined;
     unidadMedida?: "unidad" | "litro" | "mililitro" | "kilogramo" | "juego" | "servicio" | undefined;
     precio?: number | undefined;
@@ -152,6 +172,7 @@ export declare const updateCatalogItemSchema: z.ZodEffects<z.ZodEffects<z.ZodObj
     codigo?: string | null | undefined;
     stock?: number | undefined;
     stockMinimo?: number | undefined;
+    subcategoria?: "actualizaciones" | "insumos" | "accesorios" | "aros" | null | undefined;
     descripcion?: string | null | undefined;
     unidadMedida?: "unidad" | "litro" | "mililitro" | "kilogramo" | "juego" | "servicio" | undefined;
     precio?: number | undefined;
@@ -164,6 +185,7 @@ export declare const updateCatalogItemSchema: z.ZodEffects<z.ZodEffects<z.ZodObj
     codigo?: string | null | undefined;
     stock?: number | undefined;
     stockMinimo?: number | undefined;
+    subcategoria?: "actualizaciones" | "insumos" | "accesorios" | "aros" | null | undefined;
     descripcion?: string | null | undefined;
     unidadMedida?: "unidad" | "litro" | "mililitro" | "kilogramo" | "juego" | "servicio" | undefined;
     precio?: number | undefined;
@@ -187,6 +209,7 @@ export declare const catalogItemQuerySchema: z.ZodObject<{
     tipo: z.ZodOptional<z.ZodEnum<["parte", "estandar", "especifico"]>>;
     division: z.ZodOptional<z.ZodEnum<["DP", "ACC", "MEC"]>>;
     subtipo: z.ZodOptional<z.ZodEnum<["servicio_dp", "en_stock", "a_pedido", "estandar", "especifico"]>>;
+    subcategoria: z.ZodOptional<z.ZodEnum<["actualizaciones", "insumos", "accesorios", "aros"]>>;
     soloConStock: z.ZodOptional<z.ZodEffects<z.ZodEnum<["true", "false"]>, boolean, "true" | "false">>;
 }, "strip", z.ZodTypeAny, {
     page: number;
@@ -195,6 +218,7 @@ export declare const catalogItemQuerySchema: z.ZodObject<{
     subtipo?: "estandar" | "especifico" | "servicio_dp" | "en_stock" | "a_pedido" | undefined;
     tipo?: "parte" | "estandar" | "especifico" | undefined;
     search?: string | undefined;
+    subcategoria?: "actualizaciones" | "insumos" | "accesorios" | "aros" | undefined;
     soloConStock?: boolean | undefined;
 }, {
     division?: "DP" | "ACC" | "MEC" | undefined;
@@ -203,6 +227,7 @@ export declare const catalogItemQuerySchema: z.ZodObject<{
     page?: number | undefined;
     pageSize?: number | undefined;
     search?: string | undefined;
+    subcategoria?: "actualizaciones" | "insumos" | "accesorios" | "aros" | undefined;
     soloConStock?: "true" | "false" | undefined;
 }>;
 export type CreateCatalogItemInput = z.infer<typeof createCatalogItemSchema>;

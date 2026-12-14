@@ -19,6 +19,7 @@ export interface UserPublic {
   email: string;
   roleId: number;
   activo: boolean;
+  rentalStaff?: boolean;
   createdAt: Date;
   updatedAt: Date;
   role: {
@@ -50,6 +51,7 @@ const toUserPublic = (user: User): UserPublic => {
     email: user.email,
     roleId: user.roleId,
     activo: user.activo,
+    rentalStaff: user.rentalStaff,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
     role: {
@@ -223,6 +225,7 @@ export const createUser = async (data: CreateUserInput): Promise<UserPublic> => 
     passwordHash,
     roleId: data.roleId,
     activo: true,
+    rentalStaff: data.rentalStaff ?? false,
   });
 
   return getUserById(user.id);
@@ -244,8 +247,9 @@ export const updateUser = async (
     }
 
     const updatePayload: Partial<
-      Pick<User, 'nombre' | 'username' | 'email' | 'roleId' | 'activo'>
+      Pick<User, 'nombre' | 'username' | 'email' | 'roleId' | 'activo' | 'rentalStaff'>
     > = {};
+    if (data.rentalStaff !== undefined) updatePayload.rentalStaff = data.rentalStaff;
 
     if (data.nombre !== undefined) {
       updatePayload.nombre = data.nombre;

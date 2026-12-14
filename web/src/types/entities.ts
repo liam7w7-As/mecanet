@@ -185,6 +185,7 @@ export interface CatalogStockByWarehouse {
 }
 
 export interface CatalogItem {
+  imagenPrincipal?: { id: string; nombre: string; url: string };
   id: number;
   tipo: 'parte' | 'estandar' | 'especifico';
   division?: import('@unithor/shared').CatalogDivision;
@@ -574,9 +575,12 @@ export interface Warehouse {
   activo: boolean;
   totalItems: number;
   totalUnidades: number;
+  bodegueroUserId?: number | null;
+  bodegueroNombre?: string | null;
 }
 
 export interface StockBalance {
+  imagenPrincipal?: { id: string; nombre: string; url: string };
   warehouseId: number;
   catalogItemId: number;
   cantidad: number;

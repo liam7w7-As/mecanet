@@ -1,7 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   fromRentalLocalTime, getRentalSurcharge, RENTAL_ACT_EXTRA_STATE_LABELS,
-  rentalActFieldsSchema, toRentalLocalTime,
+  RENTAL_ACT_INVENTORY, RENTAL_ACT_INVENTORY_LABELS, rentalActFieldsSchema, toRentalLocalTime,
 } from '@unithor/shared';
 import { Camera, ClipboardCheck, ImagePlus, Printer, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -13,6 +13,7 @@ import {
   rentalActSignatureUrl, saveRentalAct, saveRentalActSignature, uploadRentalActPhoto, useRentalAct,
 } from '../../hooks/useRentalActs';
 import { formatRentalDate } from '../../hooks/useRentals';
+import { api } from '../../lib/api';
 import { getApiErrorMessage, isApiConflict } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
 import { INSPECTION_PHOTO_ACCEPT } from '../../lib/inspection-photos';
@@ -44,6 +45,7 @@ interface Review {
 const labels: Record<FieldName, string> = {
   fecha: 'Fecha y hora', kilometraje: 'Kilometraje', combustible: 'Combustible', estadoGeneral: 'Estado general',
   observaciones: 'Observaciones', entregadoPor: 'Entregado por', recibidoPor: 'Recibido por', extras: 'Extras',
+  responsableId: 'Usuario responsable', inventario: 'Equipamiento del vehículo',
 };
 const fieldNames = Object.keys(labels) as FieldName[];
 const titleFor = (stage: RentalActStage) => stage === 'entrega' ? 'Acta de entrega' : 'Acta de devolución';
@@ -53,8 +55,9 @@ const extraStatesByStage: Record<RentalActStage, readonly RentalActExtra['estado
 };
 const serialize = (value: unknown) => JSON.stringify(value);
 const showValue = (value: RentalActFields[FieldName]): string => Array.isArray(value)
-  ? value.map((row) => `${row.nombre} × ${row.cantidad} · ${RENTAL_ACT_EXTRA_STATE_LABELS[row.estado]}${row.notas ? ` · ${row.notas}` : ''}`).join('\n') || '—'
-  : value === null || value === '' ? '—' : String(value);
+  ? value.map((row) => typeof row === 'string' ? RENTAL_ACT_INVENTORY_LABELS[row]
+    : `${row.nombre} × ${row.cantidad} · ${RENTAL_ACT_EXTRA_STATE_LABELS[row.estado]}${row.notas ? ` · ${row.notas}` : ''}`).join('\n') || '—'
+  : value === undefined || value === null || value === '' ? '—' : String(value);
 
 function PhotoPreview({ file, src, slot }: { file?: File; src: string; slot: number }) {
   const [localUrl, setLocalUrl] = useState('');
@@ -80,7 +83,7 @@ function PhotoPreview({ file, src, slot }: { file?: File; src: string; slot: num
 
 function ReadonlyFields({ campos }: { campos: RentalActFields }) {
   return <dl className="rental-act-readonly rental-act-grid">
-    {fieldNames.filter((key) => key !== 'extras').map((key) => <div key={key}>
+    {fieldNames.filter((key) => key !== 'extras' && key !== 'responsableId').map((key) => <div key={key}>
       <dt>{labels[key]}</dt><dd>{key === 'fecha' && campos.fecha ? formatRentalDate(campos.fecha) : showValue(campos[key])}</dd>
     </div>)}
     {campos.extras.length > 0 && <div><dt>Extras</dt><dd>{showValue(campos.extras)}</dd></div>}
@@ -90,14 +93,28 @@ function ReadonlyFields({ campos }: { campos: RentalActFields }) {
 function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, canExport }: Props & {
   detail: RentalActDetail; canWrite: boolean; canExport: boolean;
 }) {
+  const actor = useAuthStore((state) => state.user);
+  const staff = useQuery({
+    queryKey: ['rent-a-car', 'act-staff', actor?.id],
+    enabled: canWrite && detail.estado !== 'confirmada',
+    queryFn: async ({ signal }) => (await api.get<Array<{ id: number; nombre: string }>>('/rent-a-car/act-staff', { signal })).data,
+  });
+  const staffField = stage === 'entrega' ? 'entregadoPor' : 'recibidoPor';
   const alreadyRegistered = stage === 'entrega' ? Boolean(booking.entregadoAt || booking.devueltoAt || booking.estado === 'devuelto')
     : Boolean(booking.devueltoAt || booking.estado === 'devuelto');
   const [fields, setFields] = useState<RentalActFields>(() => ({
     ...detail.campos,
+    ...(canWrite && !alreadyRegistered && detail.estado !== 'confirmada' && detail.revision === 0 && actor
+      ? { [staffField]: actor.nombre, responsableId: actor.id } : {}),
     fecha: detail.estado === 'confirmada' || alreadyRegistered ? detail.campos.fecha : stage === 'devolucion'
       ? (detail.revision > 0 ? detail.campos.fecha : null) ?? new Date(Math.floor(Date.now() / 1000) * 1000).toISOString()
       : detail.campos.fecha,
   }));
+  const staffOptions = new Map((Array.isArray(staff.data) ? staff.data : []).map(({ id, nombre }) => [id, nombre]));
+  if (actor) staffOptions.set(actor.id, actor.nombre);
+  if (fields.responsableId && !staffOptions.has(fields.responsableId)) {
+    staffOptions.set(fields.responsableId, fields[staffField]);
+  }
   const [localTime, setLocalTime] = useState(() => fields.fecha ? toRentalLocalTime(new Date(fields.fecha)) : '');
   const [meta, setMeta] = useState(detail);
   const [signature, setSignature] = useState('');
@@ -141,7 +158,8 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
         ? 'La devolución debe ser posterior a la entrega del vehículo.' : '';
   const surcharge = stage === 'devolucion' && actual && !timeError && Number.isFinite(actual.getTime())
     ? getRentalSurcharge(new Date(booking.devolucionAt), actual, booking.detalle.precioDiario) : null;
-  const contentChanged = serialize(fields) !== serialize(meta.campos) || Object.keys(queue).length > 0 || omitted.length > 0;
+  const contentChanged = fieldNames.some((name) => serialize(fields[name]) !== serialize(meta.campos[name]))
+    || Object.keys(queue).length > 0 || omitted.length > 0;
   const savedSignature = !contentChanged && signerName.trim() === meta.firma?.nombre ? meta.firma : undefined;
   const dirty = !confirmed && (serialize(fields) !== baseline || Object.keys(queue).length > 0 || omitted.length > 0 || Boolean(signature));
 
@@ -241,12 +259,17 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
     let uploadedSlot: number | null = null;
     let result: RentalReservation | undefined;
     try {
-      setFields(draft);
-      const fingerprint = serialize({ campos: draft, slots });
+      setFields(parsed.data);
+      const fingerprint = serialize({ campos: parsed.data, slots });
       if (current.revision === 0 || lastSaved.current !== fingerprint) {
         current = accept(await saveRentalAct(booking.id, stage, { revision: current.revision, campos: parsed.data, expectedPhotoSlots: slots }));
-        lastSaved.current = fingerprint;
-        setBaseline(serialize(draft)); setOmitted([]);
+        const savedFields = { ...parsed.data };
+        if (savedFields.responsableId && savedFields.responsableId === current.campos.responsableId) {
+          savedFields[staffField] = current.campos[staffField];
+        }
+        setFields(savedFields);
+        lastSaved.current = serialize({ campos: savedFields, slots });
+        setBaseline(serialize(savedFields)); setOmitted([]);
       }
       setStatus('Borrador guardado.');
       for (const slot of slots) {
@@ -345,9 +368,34 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
           </label>
           <label className="rental-act-field">Estado general<textarea className={rentalInput} rows={3} maxLength={2000} value={fields.estadoGeneral} onChange={(event) => edit('estadoGeneral', event.target.value)} /></label>
           <label className="rental-act-field">Observaciones<textarea className={rentalInput} rows={3} maxLength={4000} value={fields.observaciones} onChange={(event) => edit('observaciones', event.target.value)} /></label>
-          <label className="rental-act-field">Entregado por<input className={rentalInput} maxLength={180} value={fields.entregadoPor} onChange={(event) => edit('entregadoPor', event.target.value)} /></label>
-          <label className="rental-act-field">Recibido por<input className={rentalInput} maxLength={180} value={fields.recibidoPor} onChange={(event) => edit('recibidoPor', event.target.value)} /></label>
+          {(['entregadoPor', 'recibidoPor'] as const).map((key) => <label className="rental-act-field" key={key}>{labels[key]}
+            {key === staffField ? <select className={rentalInput} value={fields.responsableId ?? ''} onChange={(event) => {
+              const id = Number(event.target.value);
+              const nombre = staffOptions.get(id);
+              if (nombre !== undefined) {
+                setSignature('');
+                setFields((current) => ({ ...current, responsableId: id, [key]: nombre }));
+              }
+            }}>
+              <option value="" disabled>{fields[key] || 'Selecciona un usuario'}</option>
+              {[...staffOptions].map(([id, nombre]) => <option value={id} key={id}>{nombre}</option>)}
+            </select> : <input className={rentalInput} maxLength={180} value={fields[key]} onChange={(event) => edit(key, event.target.value)} />}
+          </label>)}
         </div>
+        {staff.isError && <p role="status">No se pudo cargar el personal de Rent a Car. <button type="button" onClick={() => void staff.refetch()}>Reintentar</button></p>}
+        <fieldset className="rental-act-extras">
+          <legend>Equipamiento del vehículo</legend>
+          <div className="rental-act-grid">
+            {RENTAL_ACT_INVENTORY.map((item) => <label className="flex items-center gap-2" key={item}>
+              <input type="checkbox" checked={fields.inventario?.includes(item) ?? false} onChange={(event) => {
+                const present = new Set(fields.inventario);
+                if (event.target.checked) present.add(item); else present.delete(item);
+                edit('inventario', RENTAL_ACT_INVENTORY.filter((key) => present.has(key)));
+              }} />
+              {RENTAL_ACT_INVENTORY_LABELS[item]}
+            </label>)}
+          </div>
+        </fieldset>
         <section className="rental-act-extras" aria-label="Extras">
           <div className="rental-act-toolbar"><h3 className="font-bold">Extras</h3>
             {stage === 'entrega' && <button type="button" className="rental-act-button" disabled={fields.extras.length >= 60}

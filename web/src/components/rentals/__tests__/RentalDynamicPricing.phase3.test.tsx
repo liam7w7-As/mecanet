@@ -120,6 +120,43 @@ describe('Rent a Car · precios dinámicos fase 3', () => {
       expect.objectContaining({ horarioRetiro: 'fueraHorario', horarioDevolucion: 'feriado' })));
   });
 
+  it('permite cobrar entrega y devolución fuera de horario si el horario semanal no está definido', async () => {
+    const config = record();
+    const airport = config.configuration.lugares.find(({ id }) => id === 'aeropuerto')!;
+    airport.entregaFueraHorario = 17000;
+    airport.devolucionFueraHorario = 21000;
+    vi.mocked(api.get).mockResolvedValue(response(config));
+    mount(<ReservationForm vehicles={[vehicle]} onClose={vi.fn()} />);
+    fillReservation();
+    await screen.findByRole('option', { name: /Aeropuerto.*12.000/ });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: 'aeropuerto' } });
+    fireEvent.change(screen.getByLabelText('Lugar de devolución'), { target: { value: 'aeropuerto' } });
+    fireEvent.change(screen.getByLabelText('Horario de retiro'), { target: { value: 'fueraHorario' } });
+    fireEvent.change(screen.getByLabelText('Horario de devolución'), { target: { value: 'fueraHorario' } });
+    expect(screen.getByText('$138.000')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar reserva' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations',
+      expect.objectContaining({ horarioRetiro: 'fueraHorario', horarioDevolucion: 'fueraHorario' })));
+  });
+
+  it('selecciona un cliente de Rent a Car por correo sin vincularlo a un ID del directorio general', async () => {
+    const email = 'reserva_cliente@example.com';
+    vi.mocked(api.get).mockImplementation(async (url) => response(url === '/rent-a-car/clients' ? [{
+      id: 23, origen: 'rent_a_car', nombre: 'Cliente del arriendo', rut: '12.345.678-5', email, telefono: '+56 9 1111 2222',
+    }] : record()));
+    mount(<ReservationForm vehicles={[vehicle]} onClose={vi.fn()} />);
+    fillReservation();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar cliente' }), { target: { value: email } });
+    fireEvent.click(await screen.findByRole('button', { name: /Cliente del arriendo/ }));
+    expect(api.get).toHaveBeenCalledWith('/rent-a-car/clients',
+      expect.objectContaining({ params: { q: email, incluir: 'rent_a_car' } }));
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('Cliente del arriendo');
+    expect(screen.getByLabelText('Correo')).toHaveValue(email);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar reserva' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations',
+      expect.objectContaining({ clientId: null, nombre: 'Cliente del arriendo', email })));
+  });
+
   it('limpia entrega al cambiar de lugar y conserva dirección libre con cargo legado fijo', async () => {
     mount(<ReservationForm vehicles={[vehicle]} onClose={vi.fn()} />);
     fillReservation(); await screen.findByRole('checkbox', { name: /Silla infantil/ });

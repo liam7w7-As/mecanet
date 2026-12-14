@@ -16,7 +16,7 @@ export declare const workshopPerformanceQuerySchema: z.ZodEffects<z.ZodObject<{
 }, "strict", z.ZodTypeAny, {
     fechaDesde: string;
     fechaHasta: string;
-    groupBy: "month" | "day" | "week";
+    groupBy: "day" | "month" | "week";
     search?: string | undefined;
     estado?: "en_progreso" | "esperando_repuesto" | "finalizada" | "entregada" | "cancelada" | undefined;
     catalogItemId?: number | undefined;
@@ -36,11 +36,11 @@ export declare const workshopPerformanceQuerySchema: z.ZodEffects<z.ZodObject<{
     fechaHasta?: string | undefined;
     workOrderItemId?: number | undefined;
     workOrderId?: number | undefined;
-    groupBy?: "month" | "day" | "week" | undefined;
+    groupBy?: "day" | "month" | "week" | undefined;
 }>, {
     fechaDesde: string;
     fechaHasta: string;
-    groupBy: "month" | "day" | "week";
+    groupBy: "day" | "month" | "week";
     search?: string | undefined;
     estado?: "en_progreso" | "esperando_repuesto" | "finalizada" | "entregada" | "cancelada" | undefined;
     catalogItemId?: number | undefined;
@@ -60,7 +60,7 @@ export declare const workshopPerformanceQuerySchema: z.ZodEffects<z.ZodObject<{
     fechaHasta?: string | undefined;
     workOrderItemId?: number | undefined;
     workOrderId?: number | undefined;
-    groupBy?: "month" | "day" | "week" | undefined;
+    groupBy?: "day" | "month" | "week" | undefined;
 }>;
 export type WorkshopPerformanceFilters = z.infer<typeof workshopPerformanceQuerySchema>;
 export declare const WORKSHOP_DIFFERENCE_REASONS: readonly ["descuento", "garantia", "error", "cortesia", "retrabajo", "complejidad", "otro"];

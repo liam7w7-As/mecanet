@@ -107,32 +107,32 @@ export declare const inventoryReportQuerySchema: z.ZodEffects<z.ZodObject<{
     fechaHasta: string;
     tipo?: "ajuste" | "ingreso" | "salida" | "traslado_salida" | "traslado_ingreso" | "consumo_ot" | undefined;
     search?: string | undefined;
-    catalogItemId?: number | undefined;
     warehouseId?: number | undefined;
+    catalogItemId?: number | undefined;
 }, {
     tipo?: "ajuste" | "ingreso" | "salida" | "traslado_salida" | "traslado_ingreso" | "consumo_ot" | undefined;
     search?: string | undefined;
     stock?: "todos" | "con_stock" | "sin_stock" | "critico" | undefined;
+    warehouseId?: number | undefined;
     catalogItemId?: number | undefined;
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
-    warehouseId?: number | undefined;
 }>, {
     stock: "todos" | "con_stock" | "sin_stock" | "critico";
     fechaDesde: string;
     fechaHasta: string;
     tipo?: "ajuste" | "ingreso" | "salida" | "traslado_salida" | "traslado_ingreso" | "consumo_ot" | undefined;
     search?: string | undefined;
-    catalogItemId?: number | undefined;
     warehouseId?: number | undefined;
+    catalogItemId?: number | undefined;
 }, {
     tipo?: "ajuste" | "ingreso" | "salida" | "traslado_salida" | "traslado_ingreso" | "consumo_ot" | undefined;
     search?: string | undefined;
     stock?: "todos" | "con_stock" | "sin_stock" | "critico" | undefined;
+    warehouseId?: number | undefined;
     catalogItemId?: number | undefined;
     fechaDesde?: string | undefined;
     fechaHasta?: string | undefined;
-    warehouseId?: number | undefined;
 }>;
 export type InventoryReportFilters = z.infer<typeof inventoryReportQuerySchema>;
 export declare const catalogReportQuerySchema: z.ZodEffects<z.ZodObject<{

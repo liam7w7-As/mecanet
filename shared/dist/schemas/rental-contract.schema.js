@@ -21,14 +21,23 @@ const driverSchema = z.object({
     clase: text(24),
     vencimiento: z.union([z.string().date(), z.literal('')]),
 });
+export const DEFAULT_RENTAL_CONTRACT_CONDITIONS = 'El vehículo se entrega en el estado que consta en el acta de entrega. Solo podrán conducirlo las personas autorizadas en este contrato con licencia vigente. El arrendatario deberá respetar las normas de tránsito, informar sin demora cualquier incidente y devolver el vehículo en el lugar, fecha y hora acordados. La devolución y el estado del vehículo se registrarán en el acta correspondiente. La garantía se gestionará conforme a las condiciones pactadas en este contrato.';
+export const RENTAL_ADDITIONAL_LICENSE_TYPES = ['licencia_extra_1', 'licencia_extra_2', 'licencia_extra_3'];
 export const rentalContractFieldsSchema = z.object({
     nombre: text(180).min(1, 'Indica el nombre del arrendatario'),
+    nombreDocumentoIdentidad: text(180).optional(),
     rut: text(20),
     email: z.union([z.string().trim().email('Ingresa un correo válido').max(180), z.literal('')]),
     telefono: text(30),
     domicilio: text(220),
     conductor: driverSchema,
-    conductoresAdicionales: z.array(driverSchema.extend({ nombre: text(180).min(1, 'Indica el nombre del conductor adicional') })).max(3),
+    conductoresAdicionales: z.array(driverSchema.extend({
+        nombre: text(180).min(1, 'Indica el nombre del conductor adicional'),
+        documentoLicencia: z.enum(RENTAL_ADDITIONAL_LICENSE_TYPES).optional(),
+    })).max(3).refine((drivers) => {
+        const documents = drivers.flatMap(({ documentoLicencia }) => documentoLicencia ? [documentoLicencia] : []);
+        return new Set(documents).size === documents.length;
+    }, 'No asignes el mismo adjunto a dos conductores'),
     kilometrajeSalida: z.number().int().min(0).max(9_999_999).nullable(),
     combustibleSalida: text(24),
     montoGarantia: z.number().int().min(0).max(999_999_999).nullable(),
@@ -40,6 +49,8 @@ export const rentalContractFieldsSchema = z.object({
         .refine((value) => !/^\d{12,19}$/.test(value.replace(/[- ]/g, '')), 'Ingresa la referencia de autorización, no el número de tarjeta'),
     notas: text(2000),
     condiciones: text(16000),
+    documentosCliente: z.array(z.number().int().positive()).max(30)
+        .refine((ids) => new Set(ids).size === ids.length, 'No repitas documentos').optional(),
 }).strict();
 export const rentalContractWriteSchema = z.object({
     revision: z.number().int().nonnegative(),
@@ -57,6 +68,7 @@ export const RENTAL_DOCUMENT_TYPES = [
     'ci_frente', 'ci_reverso', 'licencia_frente', 'licencia_reverso',
     'contrato_firmado', 'manual', 'siniestro', 'advertencias',
     'tarjeta_credito', 'garantia_voucher',
+    'pasaporte', ...RENTAL_ADDITIONAL_LICENSE_TYPES,
 ];
 export const RENTAL_DOCUMENT_LABELS = {
     ci_frente: 'Cédula de identidad · Frente',
@@ -67,9 +79,13 @@ export const RENTAL_DOCUMENT_LABELS = {
     manual: 'Manual',
     siniestro: 'Procedimiento de siniestro',
     advertencias: 'Advertencias',
-    tarjeta_credito: 'Tarjeta de crédito', garantia_voucher: 'Voucher de garantía',
+    tarjeta_credito: 'Tarjeta de crédito o débito', garantia_voucher: 'Voucher de garantía',
+    pasaporte: 'Pasaporte',
+    licencia_extra_1: 'Licencia de conductor adicional · 1',
+    licencia_extra_2: 'Licencia de conductor adicional · 2',
+    licencia_extra_3: 'Licencia de conductor adicional · 3',
 };
-export const isPrivateRentalDocument = (type) => type === 'contrato_firmado' || type === 'tarjeta_credito' || type === 'garantia_voucher' || type.startsWith('ci_') || type.startsWith('licencia_');
+export const isPrivateRentalDocument = (type) => type === 'contrato_firmado' || type === 'tarjeta_credito' || type === 'garantia_voucher' || type === 'pasaporte' || type.startsWith('ci_') || type.startsWith('licencia_');
 export const rentalContractPaymentSchema = z.object({
     requestId: z.string().uuid(), monto: money.min(1), metodo: z.enum(['efectivo', 'transferencia', 'tarjeta']),
     referencia: text(100), notas: text(500),

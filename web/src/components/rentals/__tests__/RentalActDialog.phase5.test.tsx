@@ -76,6 +76,26 @@ function backend(initial = actDetail(), failureSlot?: number) {
 }
 
 describe('Actas · guardado y archivos', () => {
+  it.each(['entrega', 'devolucion'] as const)('guarda responsable y equipamiento por separado en %s', async (stage) => {
+    const initial = { ...actDetail(stage), revision: 0 };
+    const service = backend(initial);
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/act-staff')
+      ? [{ id: 91, nombre: 'Operadora de arriendos' }] : service.latest()));
+    const booking = { ...actBooking(), ...(stage === 'devolucion' ? { entregadoAt: '2026-12-08T12:00:00.000Z' } : {}) };
+    mountAct(<RentalActDialog booking={booking} stage={stage} onClose={vi.fn()} />);
+    const operator = stage === 'entrega' ? 'Entregado por' : 'Recibido por';
+    const selector = await screen.findByRole('combobox', { name: operator });
+    expect(selector).not.toHaveValue('');
+    await screen.findByRole('option', { name: 'Operadora de arriendos' });
+    fireEvent.change(selector, { target: { value: '91' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Botiquín' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SOAT / seguro obligatorio' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar preparación' }));
+    await waitFor(() => expect(service.latest().campos).toMatchObject({
+      responsableId: 91, [stage === 'entrega' ? 'entregadoPor' : 'recibidoPor']: 'Operadora de arriendos',
+      inventario: ['botiquin', 'soat'], extras: initial.campos.extras,
+    }));
+  });
   it('guarda manifiesto antes de subir, conserva texto y File tras fallo y reintenta sin duplicar fotos guardadas', async () => {
     const service = backend(actDetail(), 2);
     const onConfirmed = vi.fn();
@@ -198,7 +218,8 @@ describe('Actas · conflictos y protección de borradores', () => {
     const notes = await screen.findByLabelText('Observaciones');
     fireEvent.change(notes, { target: { value: 'Mi inspección' } }); choose([photoFile('pendiente.jpg')]);
     submitSigned(); await screen.findByRole('button', { name: 'Actualizar versión' });
-    expect(primary()).toBeDisabled(); expect(api.get).toHaveBeenCalledTimes(1);
+    expect(primary()).toBeDisabled();
+    expect(vi.mocked(api.get).mock.calls.filter(([url]) => url.endsWith('/acts/entrega'))).toHaveLength(1);
     vi.mocked(api.get).mockResolvedValue(response(remote));
     await act(async () => { await client.invalidateQueries({ queryKey: rentalActKey(14, 'entrega') }); });
     expect(screen.getByLabelText('Observaciones')).toBe(notes); expect(notes).toHaveValue('Mi inspección');

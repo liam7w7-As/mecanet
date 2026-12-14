@@ -174,6 +174,7 @@ describe('Draft contract writes and frozen pricing', () => {
 
 describe('Office guarantee retention and release', () => {
   it('retains a saved positive guarantee with card data without deposit approval or revenue writes', async () => {
+    contract!.campos.autorizacion = '';
     const result = await retainRentalContractGuarantee(7, 1, 9);
     expect(result).toMatchObject({ revision: 2, estado: 'borrador', garantia: { estado: 'retenida', monto: 300000 } });
     expect(contract).toMatchObject({ garantiaRetenidaPor: 9, garantiaRetenidaAt: expect.any(Date) });
@@ -183,11 +184,16 @@ describe('Office guarantee retention and release', () => {
 
   it.each([
     { montoGarantia: 0 }, { montoGarantia: null }, { titularTarjeta: '' }, { marcaTarjeta: '' }, { ultimosCuatro: '' },
-    { autorizacion: '' }, { autorizacion: '4111-1111-1111-1111' },
+    { nombreDocumentoIdentidad: 'Otra persona' },
   ])('requires persisted complete retention data: %j', async (patch) => {
     contract!.campos = { ...fields(), ...patch };
     await expect(retainRentalContractGuarantee(7, 1, 9)).rejects.toMatchObject({ statusCode: 422 });
     expect(contract!.update).not.toHaveBeenCalled();
+  });
+
+  it('matches the scanned holder regardless of accents, order and case', async () => {
+    contract!.campos = { ...fields(), nombreDocumentoIdentidad: 'Pérez, Ana', titularTarjeta: 'ANA PEREZ' };
+    await expect(retainRentalContractGuarantee(7, 1, 9)).resolves.toMatchObject({ garantia: { estado: 'retenida' } });
   });
 
   it('requires a saved draft and allows guarantee retention once for a convenio', async () => {

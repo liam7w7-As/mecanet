@@ -30,7 +30,7 @@ function record() {
   return value;
 }
 type Kind = 'reserva' | 'cotizacion' | 'directo';
-const submitName = (kind: Kind) => kind === 'reserva' ? 'Guardar reserva' : kind === 'cotizacion' ? 'Guardar cotización' : 'Crear contrato';
+const submitName = (kind: Kind) => kind === 'reserva' ? 'Guardar reserva' : kind === 'cotizacion' ? 'Guardar cotización' : 'Guardar como borrador';
 function open(kind: Kind, entry = vehicle, otherVehicles: RentalVehicle[] = []) {
   const vehicles = [entry, ...otherVehicles];
   return mount(kind === 'cotizacion' ? <RentalQuotationForm vehicles={vehicles} onClose={vi.fn()} />

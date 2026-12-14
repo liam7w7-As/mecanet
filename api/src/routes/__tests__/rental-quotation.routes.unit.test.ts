@@ -360,8 +360,10 @@ describe('Consultas SQL, exportaciones y PDF de cotizaciones', () => {
     expect(result.headers['content-disposition']).toMatch(/^inline/);
     expect(creation).toHaveBeenCalledWith(expect.objectContaining({ title: 'Cotización de arriendo', company: 'Empresa QA' }));
     const text = paragraphs.mock.calls.map(([value]) => value).join('\n');
-    const rows = JSON.stringify(tables.mock.calls);
-    expect(rows).toContain('Silla infantil (2 x'); expect(rows).toContain('Seguro');
+    expect(tables.mock.calls[0][1]).toEqual(expect.arrayContaining([
+      expect.objectContaining({ concept: 'Seguro' }),
+      { index: 3, concept: 'Silla infantil (2 unidades)', days: 2, dailyPrice: '$5.000', subtotal: '$10.000' },
+    ]));
     expect(JSON.stringify(totals.mock.calls)).toContain('105.000');
     expect(text).toContain('no bloquea'); expect(text).toContain('Finanzas confirme el depósito');
     expect(text).toContain('Observación extensa');

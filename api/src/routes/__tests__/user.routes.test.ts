@@ -175,6 +175,7 @@ describe('User Routes (E2E)', () => {
         email,
         password: TEST_PASSWORD,
         roleId: bodegueroRoleId,
+        rentalStaff: true,
       });
 
     expect(response.status).toBe(201);
@@ -186,6 +187,11 @@ describe('User Routes (E2E)', () => {
     const stored = await User.findOne({ where: { email } });
     expect(stored?.passwordHash).toMatch(/^\$2[aby]\$/);
     expect(stored?.passwordHash).not.toBe(TEST_PASSWORD);
+    expect(stored?.rentalStaff).toBe(true);
+    const staff = await request(app).get('/api/rent-a-car/act-staff').set('Cookie', authCookie(devCookies));
+    expect(staff.status).toBe(200);
+    expect(staff.body).toContainEqual({ id: stored!.id, nombre: 'Usuario Creado Fase' });
+    expect(staff.body).not.toContainEqual({ id: adminUserId, nombre: 'Admin Fase 22' });
   });
 
   it('responde 409 al crear usuario con email duplicado', async () => {

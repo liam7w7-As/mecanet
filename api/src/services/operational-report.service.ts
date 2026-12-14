@@ -1,8 +1,9 @@
 import { getQuotationGrossTotal, getWorkOrderStatusLabel } from '@unithor/shared';
 import ExcelJS from 'exceljs';
-import { col, Op, where as sequelizeWhere } from 'sequelize';
+import { col, literal, Op, where as sequelizeWhere } from 'sequelize';
 
 import { quotationWhere, salesScopeFromFilters, scopeSalesAssociations, workOrderWhere } from './sales-access.service.js';
+import { getWarehouseScope, warehouseCatalogItemIds } from './warehouse-access.service.js';
 import { CatalogItem } from '../models/CatalogItem.js';
 import { Client } from '../models/Client.js';
 import { Payment } from '../models/Payment.js';
@@ -56,6 +57,7 @@ type WorkOrderWhere = WhereOptions<InferAttributes<WorkOrder>> & {
   [Op.or]?: WhereOptions<InferAttributes<WorkOrder>>[];
 };
 type CatalogWhere = WhereOptions<InferAttributes<CatalogItem>> & {
+  [Op.and]?: WhereOptions<InferAttributes<CatalogItem>>[];
   [Op.or]?: WhereOptions<InferAttributes<CatalogItem>>[];
 };
 type ClientWhere = WhereOptions<InferAttributes<Client>> & {
@@ -953,12 +955,27 @@ const stockLabel = (cantidad: number, minimo: number): string => {
 
 const buildCatalogWhere = (
   filters: Pick<CatalogReportFilters, 'tipo' | 'stock' | 'search'>,
+  warehouseScope: number[] | null = null,
+  alias = 'CatalogItem',
 ): CatalogWhere => {
   const where: CatalogWhere = {};
   if (filters.tipo !== undefined) where.tipo = filters.tipo;
   if (filters.stock === 'con_stock') where.stock = { [Op.gt]: 0 };
   if (filters.stock === 'sin_stock') where.stock = 0;
   if (filters.stock === 'critico') where.stock = { [Op.lte]: 5 };
+  if (warehouseScope !== null) {
+    // Only server-resolved assignments form the scope, including zero balances.
+    const ids = warehouseScope.filter((id) => Number.isSafeInteger(id) && id > 0).join(',') || 'NULL';
+    const stock = scopedCatalogStock(ids, alias);
+    delete where.stock;
+    where.id = { [Op.in]: warehouseCatalogItemIds(warehouseScope) };
+    const stockCondition = filters.stock === 'con_stock' ? { [Op.gt]: 0 }
+      : filters.stock === 'sin_stock' ? { [Op.eq]: 0 }
+        : filters.stock === 'critico' ? { [Op.lte]: 5 } : undefined;
+    if (stockCondition) {
+      where[Op.and] = [sequelizeWhere(stock, stockCondition)];
+    }
+  }
   if (filters.search) {
     const like = `%${filters.search}%`;
     where[Op.or] = [
@@ -969,6 +986,10 @@ const buildCatalogWhere = (
   }
   return where;
 };
+
+const scopedCatalogStock = (ids: string, alias: string) => literal(
+  `(SELECT COALESCE(SUM(scoped_balance.cantidad), 0) FROM stock_balances AS scoped_balance WHERE scoped_balance.catalog_item_id = \`${alias}\`.\`id\` AND scoped_balance.warehouse_id IN (${ids}))`,
+);
 
 const inventorySubtitle = (filters: InventoryReportFilters): string =>
   [
@@ -997,25 +1018,33 @@ const fleetSubtitle = (filters: FleetReportFilters): string =>
     filters.search ? `Búsqueda: ${filters.search}` : null,
   ].filter((value): value is string => Boolean(value)).join(' | ');
 
-const getInventoryData = async (filters: InventoryReportFilters) => {
+const getInventoryData = async (filters: InventoryReportFilters, actorUserId?: number) => {
+  const scope = await getWarehouseScope(actorUserId);
+  if (filters.warehouseId !== undefined && scope !== null && !scope.includes(filters.warehouseId)) {
+    throw ApiError.forbidden('No tienes acceso a este almacén');
+  }
+  if (scope?.length === 0) return { warehouses: [], warehouseOptions: [], balances: [], movements: [] };
   const catalogWhere = buildCatalogWhere({
     tipo: 'parte',
     stock: 'todos',
     search: filters.search,
   });
   const balanceWhere: WhereOptions<InferAttributes<StockBalance>> = {};
+  if (scope !== null) balanceWhere.warehouseId = { [Op.in]: scope };
   if (filters.warehouseId !== undefined) balanceWhere.warehouseId = filters.warehouseId;
   if (filters.catalogItemId !== undefined) balanceWhere.catalogItemId = filters.catalogItemId;
 
   const movementWhere: WhereOptions<InferAttributes<StockMovement>> = {
     fecha: { [Op.between]: [startOfDayUtc(filters.fechaDesde), endOfDayUtc(filters.fechaHasta)] },
   };
+  if (scope !== null) movementWhere.warehouseId = { [Op.in]: scope };
   if (filters.warehouseId !== undefined) movementWhere.warehouseId = filters.warehouseId;
   if (filters.catalogItemId !== undefined) movementWhere.catalogItemId = filters.catalogItemId;
   if (filters.tipo !== undefined) movementWhere.tipo = filters.tipo;
 
   const [warehouseOptions, balances, movements] = await Promise.all([
     Warehouse.findAll({
+      where: scope === null ? {} : { id: { [Op.in]: scope } },
       order: [['nombre', 'ASC']],
     }),
     StockBalance.findAll({
@@ -1025,7 +1054,7 @@ const getInventoryData = async (filters: InventoryReportFilters) => {
         {
           model: CatalogItem,
           as: 'catalogItem',
-          attributes: ['id', 'codigo', 'nombre', 'precio', 'stockMinimo', 'stock'],
+          attributes: ['id', 'codigo', 'nombre', 'precio', 'stockMinimo'],
           where: catalogWhere,
           required: true,
         },
@@ -1076,8 +1105,8 @@ const getInventoryData = async (filters: InventoryReportFilters) => {
   return { warehouses, warehouseOptions, balances: filteredBalances, movements: filteredMovements };
 };
 
-export async function generateInventoryReportExcel(filters: InventoryReportFilters): Promise<Buffer> {
-  const { warehouses, balances, movements } = await getInventoryData(filters);
+export async function generateInventoryReportExcel(filters: InventoryReportFilters, actorUserId?: number): Promise<Buffer> {
+  const { warehouses, balances, movements } = await getInventoryData(filters, actorUserId);
   const workbook = setupWorkbook();
   const subtitle = inventorySubtitle(filters);
 
@@ -1176,8 +1205,8 @@ export async function generateInventoryReportExcel(filters: InventoryReportFilte
   return serializeWorkbook(workbook);
 }
 
-export async function generateInventoryReportPdf(filters: InventoryReportFilters): Promise<Uint8Array> {
-  const { warehouses, balances, movements } = await getInventoryData(filters);
+export async function generateInventoryReportPdf(filters: InventoryReportFilters, actorUserId?: number): Promise<Uint8Array> {
+  const { warehouses, balances, movements } = await getInventoryData(filters, actorUserId);
   const totalUnits = balances.reduce((sum, balance) => sum + Number(balance.cantidad), 0);
   const critical = balances.filter((balance) => {
     const quantity = Number(balance.cantidad);
@@ -1238,12 +1267,21 @@ export async function generateInventoryReportPdf(filters: InventoryReportFilters
   return doc.finalize();
 }
 
-const getCatalogUsageData = async (filters: CatalogReportFilters & SalesReportScope) => {
-  const catalogWhere = buildCatalogWhere(filters);
-  const filterCatalogLines = Boolean(filters.tipo || filters.search || filters.stock !== 'todos');
+const getCatalogUsageData = async (filters: CatalogReportFilters & SalesReportScope, actorUserId?: number) => {
+  const scope = await getWarehouseScope(actorUserId);
+  if (scope?.length === 0) return { items: [], quotedItems: [], workItems: [] };
+  const catalogWhere = buildCatalogWhere(filters, scope);
+  const lineCatalogWhere = buildCatalogWhere(filters, scope, 'catalogItem');
+  const filterCatalogLines = scope !== null || Boolean(filters.tipo || filters.search || filters.stock !== 'todos');
   const [items, quotedItems, workItems] = await Promise.all([
     CatalogItem.findAll({
       where: catalogWhere,
+      ...(scope === null ? {} : {
+        attributes: {
+          exclude: ['stock'],
+          include: [[scopedCatalogStock(scope.filter((id) => Number.isSafeInteger(id) && id > 0).join(',') || 'NULL', 'CatalogItem'), 'stock'] as [ReturnType<typeof literal>, string]],
+        },
+      }),
       order: [['nombre', 'ASC']],
     }),
     QuotationItem.findAll({
@@ -1262,7 +1300,7 @@ const getCatalogUsageData = async (filters: CatalogReportFilters & SalesReportSc
           model: CatalogItem,
           as: 'catalogItem',
           attributes: ['id', 'codigo', 'nombre', 'tipo'],
-          where: catalogWhere,
+          where: lineCatalogWhere,
           required: filterCatalogLines,
         },
       ],
@@ -1284,7 +1322,7 @@ const getCatalogUsageData = async (filters: CatalogReportFilters & SalesReportSc
           model: CatalogItem,
           as: 'catalogItem',
           attributes: ['id', 'codigo', 'nombre', 'tipo'],
-          where: catalogWhere,
+          where: lineCatalogWhere,
           required: filterCatalogLines,
         },
       ],
@@ -1335,8 +1373,8 @@ const summarizeUsage = (
   return summary;
 };
 
-export async function generateCatalogReportExcel(filters: CatalogReportFilters & SalesReportScope): Promise<Buffer> {
-  const { items, quotedItems, workItems } = await getCatalogUsageData(filters);
+export async function generateCatalogReportExcel(filters: CatalogReportFilters & SalesReportScope, actorUserId?: number): Promise<Buffer> {
+  const { items, quotedItems, workItems } = await getCatalogUsageData(filters, actorUserId);
   const usage = summarizeUsage(items, quotedItems, workItems);
   const workbook = setupWorkbook();
   const subtitle = catalogSubtitle(filters);
@@ -1351,7 +1389,7 @@ export async function generateCatalogReportExcel(filters: CatalogReportFilters &
       { header: 'Nombre', key: 'name', width: 38 },
       { header: 'Tipo', key: 'type', width: 16 },
       { header: 'Precio', key: 'price', width: 16, currency: true },
-      { header: 'Stock global', key: 'stock', width: 14 },
+      { header: 'Stock accesible', key: 'stock', width: 18 },
       { header: 'Stock mínimo', key: 'minimum', width: 14 },
       { header: 'Estado stock', key: 'stockStatus', width: 16 },
       { header: 'Ofrecido COT', key: 'quotedQuantity', width: 14 },
@@ -1433,8 +1471,8 @@ export async function generateCatalogReportExcel(filters: CatalogReportFilters &
   return serializeWorkbook(workbook);
 }
 
-export async function generateCatalogReportPdf(filters: CatalogReportFilters & SalesReportScope): Promise<Uint8Array> {
-  const { items, quotedItems, workItems } = await getCatalogUsageData(filters);
+export async function generateCatalogReportPdf(filters: CatalogReportFilters & SalesReportScope, actorUserId?: number): Promise<Uint8Array> {
+  const { items, quotedItems, workItems } = await getCatalogUsageData(filters, actorUserId);
   const usage = summarizeUsage(items, quotedItems, workItems);
   const critical = items.filter((item) => item.tipo === 'parte' && Number(item.stock) <= Math.max(5, Number(item.stockMinimo))).length;
   const rankedItems = [...items]
@@ -1904,13 +1942,13 @@ interface InventoryBalancePreview {
 }
 
 /** Preview DTOs are explicit: Sequelize associations and private fields never leave here. */
-export async function getInventoryReportPreview(filters: InventoryReportFilters): Promise<{
+export async function getInventoryReportPreview(filters: InventoryReportFilters, actorUserId?: number): Promise<{
   items: StockMovementPublic[];
   total: number;
   balances: { items: InventoryBalancePreview[]; total: number };
   warehouses: Array<{ id: number; codigo: string; nombre: string; activo: boolean }>;
 }> {
-  const { warehouseOptions, balances, movements } = await getInventoryData(filters);
+  const { warehouseOptions, balances, movements } = await getInventoryData(filters, actorUserId);
   return {
     warehouses: warehouseOptions.map((warehouse) => ({
       id: warehouse.id, codigo: warehouse.codigo, nombre: warehouse.nombre, activo: warehouse.activo,
@@ -1947,8 +1985,8 @@ export async function getInventoryReportPreview(filters: InventoryReportFilters)
   };
 }
 
-export async function getCatalogReportPreview(filters: CatalogReportFilters & SalesReportScope): Promise<{ items: CatalogItemPublic[]; total: number }> {
-  const { items } = await getCatalogUsageData(filters);
+export async function getCatalogReportPreview(filters: CatalogReportFilters & SalesReportScope, actorUserId?: number): Promise<{ items: CatalogItemPublic[]; total: number }> {
+  const { items } = await getCatalogUsageData(filters, actorUserId);
   return {
     total: items.length,
     items: items.slice(0, PREVIEW_LIMIT).map((item) => ({

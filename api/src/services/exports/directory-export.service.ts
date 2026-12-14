@@ -25,6 +25,7 @@ import { getRolePermissions, listAllPermissions, listAllRoles } from '../permiss
 import { listRentalVehicleCategories } from '../rental-category.service.js';
 import { listUsers } from '../user.service.js';
 import { listVehicles } from '../vehicle.service.js';
+import { getWarehouseScope } from '../warehouse-access.service.js';
 import {
   getWarehouseBalances,
   listMovements,
@@ -247,7 +248,8 @@ export const buildDirectoryExport: ExportBuilder = async (target, query, actor) 
 
     case 'catalog': {
       const parsed = catalogItemQuerySchema.parse(exportQuery(query));
-      const items = await collectExportPages((page) => listCatalogItems({ ...parsed, page }));
+      const scope = await getWarehouseScope(actor.id);
+      const items = await collectExportPages((page) => listCatalogItems({ ...parsed, page }, actor.id));
       const columns = importColumns(CATALOG_IMPORT_COLUMNS, [
         'id',
         'tipo',
@@ -259,7 +261,7 @@ export const buildDirectoryExport: ExportBuilder = async (target, query, actor) 
       ]);
       columns.push({
         key: 'stockGlobal',
-        header: 'Stock global (consulta)',
+        header: scope === null ? 'Stock global (consulta)' : 'Stock de almacenes asignados (consulta)',
         kind: 'number',
         width: 24,
       });
@@ -283,8 +285,8 @@ export const buildDirectoryExport: ExportBuilder = async (target, query, actor) 
         })),
         parsed,
         [
-          'Exportación consolidada: Stock se deja vacío para reimportar metadatos sin modificar saldos de almacenes. Stock global (consulta) muestra la suma global y no se importa.',
-          'Rellena Stock únicamente si deseas establecer intencionalmente el saldo final del almacén seleccionado al importar; nunca copies el stock global a un único almacén.',
+          'Stock se deja vacío para reimportar metadatos sin modificar saldos de almacenes. La columna de consulta muestra la suma de los almacenes accesibles y no se importa.',
+          'Rellena Stock únicamente si deseas establecer intencionalmente el saldo final del almacén seleccionado al importar; nunca copies la suma de varios almacenes a un único almacén.',
         ],
       );
     }
@@ -367,7 +369,7 @@ export const buildDirectoryExport: ExportBuilder = async (target, query, actor) 
 
     case 'warehouses': {
       const parsed = warehouseQuerySchema.parse(exportQuery(query));
-      const items = await collectExportPages((page) => listWarehouses({ ...parsed, page }));
+      const items = await collectExportPages((page) => listWarehouses({ ...parsed, page }, actor.id));
       return dataset(
         'Almacenes',
         [
@@ -394,7 +396,7 @@ export const buildDirectoryExport: ExportBuilder = async (target, query, actor) 
 
     case 'stock-balances': {
       const parsed = balanceQuerySchema.parse(query);
-      const balances = await getWarehouseBalances(parsed.warehouseId);
+      const balances = await getWarehouseBalances(parsed.warehouseId, actor.id);
       // Mirror WarehousesPage's client-side search before its 20-row pagination.
       const term = parsed.search?.toLowerCase() ?? '';
       const items = await collectUnpaged(
@@ -433,7 +435,7 @@ export const buildDirectoryExport: ExportBuilder = async (target, query, actor) 
 
     case 'stock-movements': {
       const parsed = stockMovementQuerySchema.parse(exportQuery(query));
-      const items = await collectExportPages((page) => listMovements({ ...parsed, page }));
+      const items = await collectExportPages((page) => listMovements({ ...parsed, page }, actor.id));
       return dataset(
         'Movimientos de stock',
         [

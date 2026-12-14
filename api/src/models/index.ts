@@ -1,6 +1,7 @@
 import { CashClosure } from './CashClosure.js';
 import { CashMovement } from './CashMovement.js';
 import { CatalogItem } from './CatalogItem.js';
+import { CatalogProductImage } from './CatalogProductImage.js';
 import { Client } from './Client.js';
 import { CompanySettings } from './CompanySettings.js';
 import { CustomerEmail } from './CustomerEmail.js';
@@ -22,6 +23,7 @@ import { RentalAct, RentalActPhoto } from './RentalAct.js';
 import { rentalAgreementModels } from './RentalAgreement.js';
 import { RentalAgreementBillingPayment, RentalAgreementBillingPeriod } from './RentalAgreementBilling.js';
 import { RentalConfiguration } from './RentalConfiguration.js';
+import { RentalCategoryImage } from './RentalCategoryImage.js';
 import { RentalContract, RentalDocument } from './RentalContract.js';
 import { RentalContractChargeEntry, RentalContractEvent, RentalContractPaymentEntry } from './RentalContractFinance.js';
 import { RentalQuotation } from './RentalQuotation.js';
@@ -101,6 +103,7 @@ export const models = [
   RentalContractPaymentEntry,
   RentalDocument,
   RentalConfiguration,
+  RentalCategoryImage,
   RentalResource,
   RentalQuotation,
   RentalCustomer,
@@ -108,6 +111,7 @@ export const models = [
   FleetDocument,
   FleetDocumentVersion,
   CatalogItem,
+  CatalogProductImage,
   CashClosure,
   CashMovement,
   Warehouse,
@@ -142,10 +146,12 @@ export function initModels(sequelize: Sequelize): void {
 }
 
 export {
+  CatalogProductImage,
   RentalAct,
   RentalActPhoto,
   RentalQuotation,
   RentalConfiguration,
+  RentalCategoryImage,
   RentalResource,
   UfRate,
   DpConfiguration,

@@ -10,6 +10,7 @@ import { rentalInput } from './rental-style';
 import RentalDateRangeField from './RentalDateRangeField';
 import { matchesRentalCategory, RentalCategorySelect } from './RentalFiltersPanel';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
+import RentalLocationScheduleSelect, { RENTAL_SCHEDULE_LABELS } from './RentalLocationScheduleSelect';
 import { useRentalConfiguration, useRentalUf } from '../../hooks/useRentalConfiguration';
 import { createReservation, useRentalClientSearch, useRentalMutation, useRentalVehicles } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
@@ -19,7 +20,7 @@ import CurrencyInput from '../common/CurrencyInput';
 import FormDialog from '../common/FormDialog';
 import { SearchableSelect } from '../common/SearchableSelect';
 
-import type { CreateRentalReservation, RentalExtraSelection, RentalFee, RentalVehicle } from '@unithor/shared';
+import type { CreateRentalReservation, RentalExtraSelection, RentalFee, RentalLocationSchedule, RentalVehicle } from '@unithor/shared';
 import type { FormEvent } from 'react';
 
 import './rental-dialog.css';
@@ -30,7 +31,6 @@ const labelVehicle = (vehicle: RentalVehicle) => [vehicle.marca, vehicle.modelo]
 const plateKey = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const defaultContact = { clientId: null as number | null, nombre: '', rut: '', email: '', telefono: '' };
 const defaultConfiguration = createDefaultRentalConfiguration();
-const scheduleLabels = { normal: 'Horario normal', fueraHorario: 'Fuera de horario', feriado: 'Feriado' };
 const durationOptions = [[1, '1 día'], [7, '1 semana'], [30, '30 días']] as const;
 
 export default function ReservationForm({ vehicles, onClose, submitHandler, onCreated,
@@ -56,6 +56,9 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
   const [fees, setFees] = useState<RentalFee[]>([]);
   const [extras, setExtras] = useState<RentalExtraSelection[]>([]);
   const [places, setPlaces] = useState({ lugarRetiroId: '', lugarDevolucionId: '' });
+  const [manualSchedules, setManualSchedules] = useState<Record<keyof typeof places, RentalLocationSchedule>>({
+    lugarRetiroId: 'normal', lugarDevolucionId: 'normal',
+  });
   const [contact, setContact] = useState(defaultContact);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
@@ -90,7 +93,7 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
   }, [configurationQuery.data]);
   const insurances = configuration.seguros;
   const hasInsurances = insurances.length > 0;
-  const clients = useRentalClientSearch(search);
+  const clients = useRentalClientSearch(search, true);
   const vehicle = currentVehicles.find(({ id }) => String(id) === vehicleId);
   const tariff = vehicle?.tarifa ? { ...vehicle.tarifa,
     categoriaRentacar: vehicle.categoriaRentacar === undefined ? vehicle.tarifa.categoriaRentacar : vehicle.categoriaRentacar,
@@ -99,10 +102,11 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
   const start = fromRentalLocalTime(trip.retiro);
   const end = fromRentalLocalTime(trip.devolucion);
   const days = start && end ? getRentalDays(start, end) : 0;
-  const schedules = {
-    lugarRetiroId: start ? getRentalBusinessSchedule(configuration.horario, start) : 'normal' as const,
-    lugarDevolucionId: end ? getRentalBusinessSchedule(configuration.horario, end) : 'normal' as const,
-  };
+  const hours = configuration.horario;
+  const schedules = hours ? {
+    lugarRetiroId: start ? getRentalBusinessSchedule(hours, start) : 'normal' as const,
+    lugarDevolucionId: end ? getRentalBusinessSchedule(hours, end) : 'normal' as const,
+  } : manualSchedules;
   const price = priceOverride ?? (tariff ? String(getRentalDailyPrice(tariff, days || 1)) : '');
   const effectiveSeguroId = seguroId ?? tariff?.seguroIncluidoId ?? null;
   const visibleConcepts = configuration.conceptos.filter((concept) => !hasInsurances || concept.categoria !== 'seguro' && concept.id !== 'seguro');
@@ -250,17 +254,21 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
           <h3 className="font-bold text-brand-primaryInk">Cliente</h3>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-brand-muted" aria-hidden="true" />
-            <input type="search" aria-label="Buscar cliente por nombre o RUT" placeholder="Buscar cliente por nombre o RUT"
+             <input type="search" aria-label="Buscar cliente" placeholder="Nombre, RUT, correo, teléfono o dirección"
               className={`${rentalInput} pl-9`} value={search} onChange={(event) => setSearch(event.target.value)} maxLength={100} />
             {search.trim().length >= 2 && (
               <div className="mt-1 max-h-36 overflow-y-auto rounded-xl border border-brand-line bg-white">
                 {clients.data?.map((client) => (
-                  <button type="button" key={client.id} className="block w-full px-3 py-2 text-left text-sm text-brand-primaryInk hover:bg-brand-pale"
-                    onClick={() => {
-                      setContact({ clientId: client.id, nombre: client.nombre, rut: client.rut ?? '', email: client.email ?? '', telefono: client.telefono ?? '' });
+                   <button type="button" key={`${client.origen ?? 'general'}-${client.id}`} className="block w-full px-3 py-2 text-left text-sm text-brand-primaryInk hover:bg-brand-pale"
+                     onClick={() => {
+                       setContact({ clientId: client.origen === 'rent_a_car' ? null : client.id,
+                         nombre: client.nombre, rut: client.rut ?? '', email: client.email ?? '', telefono: client.telefono ?? '' });
                       setSearch('');
                       setDirty(true);
-                    }}>{client.nombre}{client.rut ? ` · ${client.rut}` : ''}</button>
+                     }}>
+                     <span className="block font-semibold">{client.nombre}{client.origen === 'rent_a_car' ? ' · Rent a Car' : ''}</span>
+                     <span className="block break-words text-xs text-brand-muted">{[client.rut, client.email, client.telefono].filter(Boolean).join(' · ')}</span>
+                   </button>
                 ))}
                 {!clients.data?.length && <p className="p-2 text-sm text-brand-muted">
                   {clients.isError ? 'No se pudo buscar. Puedes ingresar los datos.' : clients.isFetching ? 'Buscando…' : 'Sin coincidencias'}
@@ -303,7 +311,9 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
                     {configuration.lugares.filter((place) => place.activo).map((place) => <option key={place.id} value={place.id}>{place.nombre} · {formatClp(getRentalLocationPrice(place, fee, schedules[idKey]))}</option>)}
                     {places[idKey] && !configuration.lugares.some((place) => place.id === places[idKey] && place.activo) && <option value={places[idKey]}>Lugar no disponible</option>}
                   </select></label>
-                  <p className="rental-quote-muted" aria-live="polite">{scheduleLabels[schedules[idKey]]}</p>
+                   {hours ? <p className="rental-quote-muted" aria-live="polite">{RENTAL_SCHEDULE_LABELS[schedules[idKey]]}</p>
+                     : places[idKey] && <RentalLocationScheduleSelect title={label} value={schedules[idKey]}
+                       onChange={(value) => { setManualSchedules((current) => ({ ...current, [idKey]: value })); setDirty(true); }} />}
                   {!places[idKey] && <label className={`${field} col-span-full`}>Dirección de {label}<input required maxLength={180} className={rentalInput} value={trip[nameKey]}
                     onChange={(event) => setTrip({ ...trip, [nameKey]: event.target.value })} /></label>}
                 </div>

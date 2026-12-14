@@ -1,6 +1,7 @@
 import { Transaction } from 'sequelize';
 
 import { getRentalContract, initialRentalContractFields } from './rental-contract.service.js';
+import { validateRentalResourceSelection } from './rental-resource.service.js';
 import { createRentalBookingInTransaction, resolveRentalBookingDetails } from './rental.service.js';
 import { sequelize } from '../config/database.js';
 import { FleetVehicle } from '../models/FleetVehicle.js';
@@ -37,13 +38,14 @@ export async function createDirectRentalContract(input: CreateDirectRentalContra
         throw ApiError.unprocessable('Indica la mensualidad pactada.');
       }
     } else if (input.agreementClientId) throw ApiError.unprocessable('La empresa seleccionada pertenece a un convenio.');
-    const detalle = { ...await resolveRentalBookingDetails(arriendo, transaction, vehicle, input.tipo !== 'convenio'), origen: 'contrato_directo' as const };
+    const detalle = { ...await resolveRentalBookingDetails(arriendo, transaction, vehicle, input.tipo !== 'convenio', true), origen: 'contrato_directo' as const };
     const created = input.tipo === 'convenio'
       ? await createRentalBookingInTransaction(arriendo, actor, transaction, detalle, { enviarCorreo: false, agreementClientId: input.agreementClientId })
       : await createRentalBookingInTransaction(arriendo, actor, transaction, detalle);
     const booking = await RentalBooking.findByPk(created.id, { transaction });
     if (!booking) throw ApiError.internal('No se pudo preparar el contrato');
     const fields = input.campos ?? await initialRentalContractFields(booking, transaction);
+    await validateRentalResourceSelection(fields.documentosCliente, transaction);
     const campos = input.tipo === 'convenio' && input.tarifaMensual
       ? { ...fields, tarifaMensual: input.tarifaMensual } : fields;
     await RentalContract.create({ reservationId: booking.id, campos, tipo: input.tipo ?? 'normal', estado: 'borrador',

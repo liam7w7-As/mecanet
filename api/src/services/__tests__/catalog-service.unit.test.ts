@@ -19,13 +19,19 @@ vi.mock('../../models/CatalogItem.js', () => ({ CatalogItem: {
   create: mocks.create,
 } }));
 vi.mock('../../models/StockBalance.js', () => ({
-  StockBalance: { findOne: mocks.balance, findAll: mocks.balances },
+  StockBalance: { findOne: mocks.balance, findAll: mocks.balances, findOrCreate: async () => [{ cantidad: 0 }, true] },
 }));
 vi.mock('../../models/Warehouse.js', () => ({ Warehouse: {
   findByPk: mocks.warehouseByPk, count: mocks.warehouseCount, create: mocks.warehouseCreate,
 } }));
 vi.mock('../permission.service.js', () => ({ hasPermission: async () => true }));
+vi.mock('../warehouse-access.service.js', () => ({
+  getWarehouseScope: async () => null,
+  assertCatalogWarehouseAccess: async () => undefined,
+  assertWarehouseAccess: async () => undefined,
+}));
 vi.mock('../catalog-events.service.js', () => ({ publishCatalogChange: mocks.notify }));
+vi.mock('../catalog-product-image.service.js', () => ({ catalogProductMainImages: async () => new Map() }));
 vi.mock('../warehouse.service.js', () => ({
   getDefaultWarehouse: mocks.defaultWarehouse, registerMovement: mocks.movement,
 }));

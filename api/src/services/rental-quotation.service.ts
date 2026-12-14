@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
-import { normalizeRut, RENTAL_QUOTATION_STATE_LABELS, RENTAL_TIMEZONE, toRentalLocalTime } from '@unithor/shared';
+import { RENTAL_QUOTATION_STATE_LABELS, RENTAL_TIMEZONE, toRentalLocalTime } from '@unithor/shared';
 import { Op, Transaction, UniqueConstraintError } from 'sequelize';
 
 import { generateListExportExcel } from './exports/export-renderer.service.js';
 import { EXPORT_MAX_ROWS } from './exports/export-utils.js';
-import { createRentalBookingInTransaction, rentalCategoryConditions, rentalCode, resolveRentalBookingDetails, serializeRentalBooking } from './rental.service.js';
+import { rentalCategoryImageSnapshot } from './rental-category-image.service.js';
+import { createRentalBookingInTransaction, findRentalCustomers, rentalCategoryConditions, rentalCode, resolveRentalBookingDetails, serializeRentalBooking } from './rental.service.js';
 import { getCivilDayRange } from './workshop-personnel.service.js';
 import { sequelize } from '../config/database.js';
 import { RentalBooking } from '../models/Rental.js';
@@ -73,13 +74,7 @@ export const getRentalQuotation = async (id: number): Promise<RentalQuotationDto
 const rentalCustomerFields = ({ id, nombre, rut, email, telefono }: RentalCustomer) => ({ id, nombre, rut, email, telefono });
 
 export async function searchRentalQuotationClients(search: string) {
-  const q = search.trim().replace(/[%_\\]/g, '');
-  if (q.length < 2) return [];
-  const rut = normalizeRut(q);
-  return (await RentalCustomer.findAll({
-    where: { [Op.or]: [{ nombre: { [Op.like]: `%${q}%` } }, ...(rut ? [{ rut: { [Op.like]: `%${rut}%` } }] : [])] },
-    order: [['nombre', 'ASC'], ['id', 'ASC']], limit: 20,
-  })).map(rentalCustomerFields);
+  return (await findRentalCustomers(search)).map(rentalCustomerFields);
 }
 
 export async function createRentalQuotationClient(input: CreateRentalQuotationClient) {
@@ -96,6 +91,7 @@ async function prepareQuotation(input: CreateRentalQuotation, transaction: Trans
   if (input.rentalClientId && !customer) throw ApiError.notFound('El cliente de Rent a Car ya no está disponible.');
   const contact = customer ? { ...input, nombre: customer.nombre, rut: customer.rut ?? '' } : input;
   const detalle = await resolveRentalBookingDetails(contact, transaction, undefined, true, true);
+  detalle.imagenesReferenciales = await rentalCategoryImageSnapshot(detalle.categoriaRentacar, transaction);
   const prepared = { ...contact, horarioRetiro: detalle.horarioRetiro, horarioDevolucion: detalle.horarioDevolucion };
   return { input: prepared, detalle };
 }
@@ -134,6 +130,10 @@ export const updateRentalQuotation = (id: number, { revision, input }: UpdateRen
     assertRevision(quote, revision); assertEditable(quote);
     if (quote.requestId !== input.requestId) throw ApiError.conflict('La identidad de la solicitud no puede cambiar');
     const prepared = await prepareQuotation(input, transaction);
+    if (quote.fleetVehicleId === input.fleetVehicleId && quote.detalle.categoriaRentacar === prepared.detalle.categoriaRentacar
+      && quote.detalle.imagenesReferenciales !== undefined) {
+      prepared.detalle.imagenesReferenciales = structuredClone(quote.detalle.imagenesReferenciales);
+    }
     await quote.update({ ...prepared, fleetVehicleId: input.fleetVehicleId, clientId: input.clientId, revision: revision + 1 }, { transaction });
     return serialize(quote, null);
   });

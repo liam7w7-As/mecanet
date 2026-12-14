@@ -1,5 +1,5 @@
 import { RENTAL_CONTRACT_STATE_LABELS } from '@unithor/shared';
-import { FileCheck2, FolderOpen, Printer } from 'lucide-react';
+import { FileCheck2, FolderOpen, PenLine, Printer } from 'lucide-react';
 
 import { RentalPagination, RentalStatusBadge } from './RentalListControls';
 import { rentalContractPdfUrl, useRentalContractDirectory } from '../../hooks/useRentalContracts';
@@ -11,7 +11,7 @@ import { useAuthStore } from '../../stores/auth.store';
 import type { RentalListFilters } from './RentalFiltersPanel';
 import type { ContractDirectoryFilters, ContractState } from '../../hooks/useRentalContracts';
 
-export type RentalContractTab = 'contrato' | 'documentos' | 'entrega' | 'devolucion';
+export type RentalContractTab = 'contrato' | 'documentos' | 'entrega' | 'devolucion' | 'firma';
 const contractColors: Record<ContractState, string> = {
   borrador: 'bg-slate-100 text-slate-700', activo: 'bg-emerald-100 text-emerald-800',
   devuelto_por_cobrar: 'bg-amber-100 text-amber-900', finalizado: 'bg-blue-100 text-blue-800', anulado: 'bg-red-100 text-red-800',
@@ -27,6 +27,7 @@ export default function RentalContractDirectory({ tab, search, page, onPage, onO
 }) {
   const user = useAuthStore((state) => state.user);
   const canExport = Boolean(user && hasUserPermission(user, 'rent_a_car', 'export'));
+  const canSign = Boolean(user && hasUserPermission(user, 'rent_a_car', 'update'));
   const documents = tab === 'documentos';
   const query = useRentalContractDirectory(documents, search, page, filters);
   if (query.isError) return <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl bg-white p-4 text-sm">
@@ -60,6 +61,10 @@ export default function RentalContractDirectory({ tab, search, page, onPage, onO
                 {documents ? <FolderOpen aria-hidden="true" /> : <FileCheck2 aria-hidden="true" />}
                 {documents ? 'Ver documentos' : 'Abrir contrato'}
               </button>
+              {!documents && canSign && (booking.contratoEstado ?? 'borrador') === 'borrador' &&
+                <button type="button" className="insights-secondary" onClick={() => onOpen(booking.id, 'firma')}>
+                  <PenLine aria-hidden="true" /> Poner firma
+                </button>}
               {canExport && <a className="insights-secondary" href={rentalContractPdfUrl(booking.id)} target="_blank"
                 rel="noopener noreferrer" aria-label={`Imprimir contrato de ${booking.codigo}`}>
                 <Printer aria-hidden="true" /> Imprimir

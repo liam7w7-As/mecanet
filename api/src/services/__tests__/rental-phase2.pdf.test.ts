@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { PDFDocument, PDFPage } from 'pdf-lib';
+import sharp from 'sharp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { phase2ContractFields, phase2Detail, phase2Input } from './rental-phase2.fixtures.js';
@@ -25,6 +26,10 @@ vi.mock('../../models/Rental.js', () => ({ RentalBooking: { findByPk: db.booking
 vi.mock('../../models/RentalContract.js', () => ({ RentalContract: { findByPk: db.contract } }));
 vi.mock('../../models/RentalAct.js', () => ({ RentalAct: { findOne: db.actRecord } }));
 vi.mock('../rental-act.service.js', () => ({ getRentalAct: db.act, getRentalActSnapshot: db.actSnapshot, readRentalActPhoto: vi.fn() }));
+vi.mock('../rental-category-image.service.js', () => ({ readRentalQuotationReferenceImages: async () => Promise.all([
+  sharp({ create: { width: 480, height: 160, channels: 3, background: '#1e3b6c' } }).jpeg().toBuffer(),
+  sharp({ create: { width: 160, height: 480, channels: 3, background: '#b3e4d8' } }).jpeg().toBuffer(),
+]) }));
 
 const drawText = vi.spyOn(PDFPage.prototype, 'drawText');
 let booking: RentalBooking;
@@ -88,6 +93,23 @@ const preview = async (name: string, content: Buffer) => {
 };
 
 describe('Rental PDFs use saved category and coverage snapshots', () => {
+  it('includes horizontal and vertical reference images without cropping, while keeping prices and plate privacy', async () => {
+    quote.detalle.imagenesReferenciales = ['horizontal', 'vertical'].map((id) => ({ id, categoryId: 'sedan', nombre: id, url: `/api/rent-a-car/category-images/${id}/file` }));
+    const drawImage = vi.spyOn(PDFPage.prototype, 'drawImage');
+    const result = await render('cotizacion');
+    expect(text()).toContain('IMÁGENES REFERENCIALES');
+    expect(text()).toContain('TOTAL CON IVA');
+    expect(text()).not.toContain(quote.detalle.patente);
+    const images = drawImage.mock.calls.map(([image, options]) => ({ image, options })).filter(({ image }) => image.width === 480 || image.height === 480);
+    expect(images).toHaveLength(2);
+    for (const { image, options } of images) {
+      expect(options!.width! / options!.height!).toBeCloseTo(image.width / image.height);
+      expect(options!.y!).toBeGreaterThan(62);
+    }
+    await preview('reference-images-cotizacion', result.content);
+    drawImage.mockRestore();
+  });
+
   it.each(kinds)('%s renders saved names, amount, charge mode, coverage and deductible exactly once', async (kind) => {
     const result = await render(kind);
     expect(result.content.subarray(0, 5).toString()).toBe('%PDF-');
@@ -137,6 +159,30 @@ describe('Rental PDFs use saved category and coverage snapshots', () => {
     expect(text()).toContain('TOTAL CON IVA');
     expect(text()).toContain('$24.510');
     expect(text()).toContain('$153.510');
+  });
+
+  it('numbers each charge once, separates daily prices and aligns net, tax and total with subtotals', async () => {
+    quote.detalle = {
+      ...quote.detalle, dias: 4, precioDiario: 95000, total: 562000, seguro: undefined,
+      horarioRetiro: 'fueraHorario', horarioDevolucion: 'fueraHorario',
+      cargos: { entrega: 12000, devolucion: 18000 }, cargoNombres: {}, cargosDetalle: [],
+      adicionales: [
+        { conceptoId: 'silla', nombre: 'Silla de bebé', categoria: 'extra', cobro: 'diario', cantidad: 1, precioUnitario: 15000, total: 60000 },
+        { conceptoId: 'caja', nombre: 'Caja invierno', categoria: 'extra', cobro: 'diario', cantidad: 2, precioUnitario: 11500, total: 92000 },
+      ],
+    };
+    const result = await render('cotizacion');
+    expect(text()).toContain('N.º Concepto Días Precio por día Subtotal 1 Arriendo del vehículo 4 $95.000 $380.000');
+    expect(text()).not.toContain('Tarifa cada 24 h');
+    expect(text()).not.toContain(`N° ARRIENDO: ${quote.codigo}`);
+    expect(text()).toMatch(/2 Entrega.*fuera de horario - - \$12\.000 3 Devolución.*fuera de horario - - \$18\.000/);
+    expect(text()).toContain('4 Silla de bebé 4 $15.000 $60.000 5 Caja invierno (2 unidades) 4 $23.000 $92.000');
+    const rightEdges = ['$380.000', '$562.000', '$106.780', '$668.780'].map((amount) => {
+      const [, options] = drawText.mock.calls.find(([value]) => value === amount)!;
+      return options!.x! + options!.font!.widthOfTextAtSize(amount, options!.size!);
+    });
+    for (const edge of rightEdges) expect(edge).toBeCloseTo(rightEdges[0]);
+    await preview('cotizacion-precios', result.content);
   });
 
   it('uses the saved booking when previewing an unconfirmed act and never reads current configuration', async () => {

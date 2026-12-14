@@ -1,8 +1,9 @@
-import { isPrivateRentalDocument, RENTAL_DOCUMENT_LABELS } from '@unithor/shared';
+import { RENTAL_ADDITIONAL_LICENSE_TYPES, RENTAL_DOCUMENT_LABELS } from '@unithor/shared';
 import { Camera, Eye, FilePlus2, LoaderCircle, Paperclip, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import RentalCardCapture from './RentalCardCapture';
+import { rentalResourceFileUrl, useRentalResources } from '../../hooks/useRentalConfiguration';
 import { rentalContractPdfUrl, rentalDocumentUrl } from '../../hooks/useRentalContracts';
 import { formatBytes, INSPECTION_PHOTO_ACCEPT } from '../../lib/inspection-photos';
 
@@ -13,10 +14,10 @@ const button = 'inline-flex min-h-10 items-center gap-1.5 rounded-xl border bord
 const publicTypes = ['manual', 'siniestro', 'advertencias'] as const satisfies readonly RentalDocumentType[];
 const privateTypes = [
   'contrato_firmado', 'ci_frente', 'ci_reverso', 'licencia_frente', 'licencia_reverso',
-  'tarjeta_credito', 'garantia_voucher',
+  'tarjeta_credito', 'garantia_voucher', 'pasaporte', ...RENTAL_ADDITIONAL_LICENSE_TYPES,
 ] as const satisfies readonly RentalDocumentType[];
 
-function FilePicker({ type, existing, file, disabled, onPick }: {
+export function RentalDocumentPicker({ type, existing, file, disabled, onPick }: {
   type: RentalDocumentType; existing: boolean; file?: File; disabled: boolean; onPick: (file: File) => void;
 }) {
   const camera = useRef<HTMLInputElement>(null);
@@ -42,7 +43,7 @@ function FilePicker({ type, existing, file, disabled, onPick }: {
   );
 }
 
-function Preview({ file }: { file: File }) {
+export function RentalDocumentPreview({ file }: { file: File }) {
   const [preview, setPreview] = useState('');
   useEffect(() => {
     if (!file.type.startsWith('image/') || typeof URL.createObjectURL !== 'function') return;
@@ -54,17 +55,30 @@ function Preview({ file }: { file: File }) {
     <img src={preview} alt="Vista previa de la foto" className="max-h-36 w-full rounded-lg bg-white object-contain" /> : null;
 }
 
-export default function RentalDocumentsEditor({ detail, canEdit, canExport, pending, files, errors, onPick, onClear, onUpload }: {
+export default function RentalDocumentsEditor({ detail, canEdit, canExport, pending, files, errors, onPick, onClear, onUpload,
+  canReadPrivate = canEdit, canEditType = () => canEdit, selected, onSelect }: {
   detail: RentalContractDetail; canEdit: boolean; canExport: boolean; pending: RentalDocumentType | null;
   files: Partial<Record<RentalDocumentType, File>>;
   errors: Partial<Record<RentalDocumentType, string>>;
   onPick: (type: RentalDocumentType, file: File) => void;
   onClear: (type: RentalDocumentType) => void;
   onUpload: (type: RentalDocumentType) => void;
+  canReadPrivate?: boolean;
+  canEditType?: (type: RentalDocumentType) => boolean;
+  selected?: number[];
+  onSelect?: (ids: number[]) => void;
 }) {
+  const resources = useRentalResources(true);
+  const active = (resources.data?.items ?? []).filter(({ activo }) => activo);
+  const selectedIds = selected ?? active.filter(({ envios }) => envios.includes('entrega')).map(({ id }) => id);
   const sections = [
-    { title: 'Documentos del arriendo', types: publicTypes },
-    ...(canEdit ? [{ title: 'Documentos privados del arrendatario', types: privateTypes }] : []),
+    { title: 'Adjuntos anteriores del arriendo', types: publicTypes.filter((type) => detail.documentos.some(({ tipo }) => tipo === type)), private: false },
+    ...(canReadPrivate ? [{
+      title: 'Documentos privados del arrendatario',
+      types: privateTypes.filter((type) => detail.documentos.some(({ tipo }) => tipo === type) || canEdit
+        && (!type.startsWith('licencia_extra_') || detail.campos.conductoresAdicionales.some(({ documentoLicencia }) => documentoLicencia === type))),
+      private: true,
+    }] : []),
   ];
   return (
     <div className="grid gap-4">
@@ -74,37 +88,70 @@ export default function RentalDocumentsEditor({ detail, canEdit, canExport, pend
         </a>}
         {canEdit && <span className="text-xs text-brand-muted">PDF, JPG, PNG o WebP · Hasta {detail.maxFileSizeMb} MB</span>}
       </div>
-      {sections.map(({ title, types }) => (
+      <section className="grid gap-2">
+        <h3 className="font-bold text-brand-primaryInk">Documentos del arriendo</h3>
+        <p className="text-sm">Se adjuntarán al correo de entrega junto con el contrato firmado.</p>
+        {resources.isError && <p role="alert">No se pudo cargar la biblioteca. <button type="button" onClick={() => void resources.refetch()}>Reintentar</button></p>}
+        {resources.isSuccess && !active.length && <p>No hay documentos activos en la biblioteca de Rent a Car.</p>}
+        {onSelect && active.some(({ id }) => !selectedIds.includes(id)) && <label className="grid gap-1 text-sm">
+          Añadir documento para el cliente
+          <select value="" className="min-h-10 rounded-lg border border-brand-line px-2" disabled={pending !== null || selectedIds.length >= 30}
+            onChange={(event) => {
+              const id = Number(event.target.value);
+              if (id > 0) onSelect([...selectedIds, id]);
+            }}>
+            <option value="">Selecciona un documento de la biblioteca</option>
+            {active.filter(({ id }) => !selectedIds.includes(id)).map(({ id, nombre }) => <option value={id} key={id}>{nombre}</option>)}
+          </select>
+        </label>}
+        <ul className="grid gap-1">
+          {selectedIds.map((id) => {
+            const item = active.find((resource) => resource.id === id);
+            return <li key={id} className="flex flex-wrap items-center gap-2 text-sm">
+              {item ? <a href={rentalResourceFileUrl(id)} target="_blank" rel="noreferrer" className="underline">{item.nombre}</a>
+                : resources.isSuccess ? <span>Documento {id} no disponible</span> : null}
+              {onSelect && <button type="button" className={button} disabled={pending !== null}
+                onClick={() => onSelect(selectedIds.filter((value) => value !== id))}>Quitar {item?.nombre ?? `documento ${id}`}</button>}
+            </li>;
+          })}
+        </ul>
+      </section>
+      {sections.filter(({ types }) => types.length > 0).map(({ title, types, private: isPrivate }) => (
         <section key={title} className="grid min-w-0 gap-2">
           <h3 className="font-bold text-brand-primaryInk">{title}</h3>
           <ul className="grid gap-2 sm:grid-cols-2">
-            {types.filter((type) => canEdit || !isPrivateRentalDocument(type)).map((type) => {
+            {types.map((type) => {
               const saved = detail.documentos.find((doc) => doc.tipo === type);
               const file = files[type];
+              const editable = isPrivate && canEditType(type);
+              const driver = detail.campos.conductoresAdicionales.find(({ documentoLicencia }) => documentoLicencia === type);
               return (
                 <li key={type} className="grid min-w-0 content-start gap-2 rounded-xl border border-brand-line p-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-brand-primaryInk">{RENTAL_DOCUMENT_LABELS[type]}</p>
+                       <p className="text-sm font-semibold text-brand-primaryInk">{RENTAL_DOCUMENT_LABELS[type]}</p>
+                      {driver && <p className="text-xs">{driver.nombre}</p>}
                       <p className="text-xs text-brand-muted">{saved ? formatBytes(saved.sizeBytes) : 'Sin adjunto'}</p>
                     </div>
-                    {saved && (canEdit || !isPrivateRentalDocument(type)) && <a className={button} href={rentalDocumentUrl(detail.reserva.id, type)}
+                    {saved && <a className={button} href={rentalDocumentUrl(detail.reserva.id, type)}
                       target="_blank" rel="noopener noreferrer" aria-label={`Ver ${RENTAL_DOCUMENT_LABELS[type]}`}>
                       <Eye className="h-4 w-4" aria-hidden="true" /> Ver
                     </a>}
                   </div>
-                  {canEdit && (type === 'tarjeta_credito' ? (
+                  {saved?.mimeType.startsWith('image/') && !file && <img className="h-24 max-w-full rounded-lg object-contain object-left"
+                    loading="lazy" src={rentalDocumentUrl(detail.reserva.id, type)} alt={`Vista previa · ${RENTAL_DOCUMENT_LABELS[type]}`} />}
+                  {editable && (!saved || file) && (type === 'tarjeta_credito' ? (
                     <RentalCardCapture key={detail.reserva.id} maxFileSizeMb={detail.maxFileSizeMb} disabled={pending !== null}
                       onStart={() => onClear('tarjeta_credito')}
                       onPick={(next) => onPick('tarjeta_credito', next)} />
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
-                      <FilePicker type={type} existing={Boolean(saved)} file={file} disabled={pending !== null}
+                      <RentalDocumentPicker type={type} existing={Boolean(saved)} file={file} disabled={pending !== null}
                         onPick={(next) => onPick(type, next)} />
                     </div>
                   ))}
-                  {canEdit && file && <div className="grid gap-2 rounded-lg bg-brand-pale p-2">
-                    <Preview key={file.name + file.lastModified} file={file} />
+                  {editable && file && <div className="grid gap-2 rounded-lg bg-brand-pale p-2">
+                    <RentalDocumentPreview key={file.name + file.lastModified} file={file} />
                     <span className="truncate text-xs text-brand-primaryInk">{file.name}</span>
                     <div className="flex flex-wrap gap-2">
                       <button type="button" className={button} disabled={pending !== null} onClick={() => onUpload(type)}>

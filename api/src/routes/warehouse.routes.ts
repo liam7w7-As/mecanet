@@ -20,6 +20,7 @@ import {
   getWarehouseBalancesHandler,
   getWarehouseRequestsHandler,
   getWarehousesHandler,
+  getWarehouseResponsiblesHandler,
   updateWarehouseHandler,
 } from '../controllers/warehouse.controller.js';
 import { authenticate } from '../middlewares/authenticate.js';
@@ -33,6 +34,7 @@ const idParamSchema = z.object({
 });
 
 warehouseRouter.use(authenticate);
+warehouseRouter.get('/responsibles', authorize('almacen', 'read'), getWarehouseResponsiblesHandler);
 
 warehouseRouter.get(
   '/',

@@ -11,14 +11,14 @@ export declare const purchaseItemSchema: z.ZodObject<{
     precioUnitario: number;
     descripcion: string;
     afectaStock: boolean;
-    catalogItemId?: number | null | undefined;
     warehouseId?: number | null | undefined;
+    catalogItemId?: number | null | undefined;
 }, {
     cantidad: number;
     precioUnitario: number;
     descripcion: string;
-    catalogItemId?: number | null | undefined;
     warehouseId?: number | null | undefined;
+    catalogItemId?: number | null | undefined;
     afectaStock?: boolean | "0" | "1" | "true" | "false" | undefined;
 }>;
 export declare const createPurchaseSchema: z.ZodEffects<z.ZodObject<{
@@ -50,14 +50,14 @@ export declare const createPurchaseSchema: z.ZodEffects<z.ZodObject<{
         precioUnitario: number;
         descripcion: string;
         afectaStock: boolean;
-        catalogItemId?: number | null | undefined;
         warehouseId?: number | null | undefined;
+        catalogItemId?: number | null | undefined;
     }, {
         cantidad: number;
         precioUnitario: number;
         descripcion: string;
-        catalogItemId?: number | null | undefined;
         warehouseId?: number | null | undefined;
+        catalogItemId?: number | null | undefined;
         afectaStock?: boolean | "0" | "1" | "true" | "false" | undefined;
     }>, "many">;
 }, "strip", z.ZodTypeAny, {
@@ -66,8 +66,8 @@ export declare const createPurchaseSchema: z.ZodEffects<z.ZodObject<{
         precioUnitario: number;
         descripcion: string;
         afectaStock: boolean;
-        catalogItemId?: number | null | undefined;
         warehouseId?: number | null | undefined;
+        catalogItemId?: number | null | undefined;
     }[];
     fechaEmision: string;
     formaPago: "contado" | "credito";
@@ -78,11 +78,11 @@ export declare const createPurchaseSchema: z.ZodEffects<z.ZodObject<{
     montoComprobante: number;
     numeroOperacion: string;
     banco: string;
+    proveedorNombre?: string | null | undefined;
     observaciones?: string | null | undefined;
     vehicleId?: number | null | undefined;
     workOrderId?: number | null | undefined;
     proveedorId?: number | null | undefined;
-    proveedorNombre?: string | null | undefined;
     origenVehiculo?: "taller" | "flota" | null | undefined;
     fleetVehicleId?: number | null | undefined;
 }, {
@@ -90,8 +90,8 @@ export declare const createPurchaseSchema: z.ZodEffects<z.ZodObject<{
         cantidad: number;
         precioUnitario: number;
         descripcion: string;
-        catalogItemId?: number | null | undefined;
         warehouseId?: number | null | undefined;
+        catalogItemId?: number | null | undefined;
         afectaStock?: boolean | "0" | "1" | "true" | "false" | undefined;
     }[];
     fechaEmision: string;
@@ -100,12 +100,12 @@ export declare const createPurchaseSchema: z.ZodEffects<z.ZodObject<{
     montoComprobante: number;
     numeroOperacion: string;
     banco: string;
+    proveedorNombre?: string | null | undefined;
     observaciones?: string | null | undefined;
     vehicleId?: number | null | undefined;
     workOrderId?: number | null | undefined;
     formaPago?: "contado" | "credito" | undefined;
     proveedorId?: number | null | undefined;
-    proveedorNombre?: string | null | undefined;
     origenVehiculo?: "taller" | "flota" | null | undefined;
     fleetVehicleId?: number | null | undefined;
     conIva?: boolean | "0" | "1" | "true" | "false" | undefined;
@@ -116,8 +116,8 @@ export declare const createPurchaseSchema: z.ZodEffects<z.ZodObject<{
         precioUnitario: number;
         descripcion: string;
         afectaStock: boolean;
-        catalogItemId?: number | null | undefined;
         warehouseId?: number | null | undefined;
+        catalogItemId?: number | null | undefined;
     }[];
     fechaEmision: string;
     formaPago: "contado" | "credito";
@@ -128,11 +128,11 @@ export declare const createPurchaseSchema: z.ZodEffects<z.ZodObject<{
     montoComprobante: number;
     numeroOperacion: string;
     banco: string;
+    proveedorNombre?: string | null | undefined;
     observaciones?: string | null | undefined;
     vehicleId?: number | null | undefined;
     workOrderId?: number | null | undefined;
     proveedorId?: number | null | undefined;
-    proveedorNombre?: string | null | undefined;
     origenVehiculo?: "taller" | "flota" | null | undefined;
     fleetVehicleId?: number | null | undefined;
 }, {
@@ -140,8 +140,8 @@ export declare const createPurchaseSchema: z.ZodEffects<z.ZodObject<{
         cantidad: number;
         precioUnitario: number;
         descripcion: string;
-        catalogItemId?: number | null | undefined;
         warehouseId?: number | null | undefined;
+        catalogItemId?: number | null | undefined;
         afectaStock?: boolean | "0" | "1" | "true" | "false" | undefined;
     }[];
     fechaEmision: string;
@@ -150,12 +150,12 @@ export declare const createPurchaseSchema: z.ZodEffects<z.ZodObject<{
     montoComprobante: number;
     numeroOperacion: string;
     banco: string;
+    proveedorNombre?: string | null | undefined;
     observaciones?: string | null | undefined;
     vehicleId?: number | null | undefined;
     workOrderId?: number | null | undefined;
     formaPago?: "contado" | "credito" | undefined;
     proveedorId?: number | null | undefined;
-    proveedorNombre?: string | null | undefined;
     origenVehiculo?: "taller" | "flota" | null | undefined;
     fleetVehicleId?: number | null | undefined;
     conIva?: boolean | "0" | "1" | "true" | "false" | undefined;

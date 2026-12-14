@@ -264,24 +264,29 @@ describe('Actas Rent a Car — integración SQL serial', () => {
     expect(await RentalAct.count({ where: { reservationId: booking.id } })).toBe(0);
   });
 
-  it('procesa el correo de entrega con reserva+acta con fotos+recurso público, sin CI/licencia/contrato privado', async () => {
+  it('envía el contrato firmado, el acta y solo los recursos seleccionados, sin los adjuntos privados', async () => {
     const booking = await create(); const image = await photo(true);
-    for (const tipo of ['ci_frente', 'licencia_frente', 'contrato_firmado']) {
+    for (const tipo of ['ci_frente', 'licencia_frente', 'licencia_extra_1', 'pasaporte', 'contrato_firmado']) {
       const response = await as(request(app).put(`${reservationPath(booking.id)}/documents/${tipo}`)).field('revision', '0').attach('file', image, 'privado.png');
       expect(response.status).toBe(200);
     }
-    await readyContract(booking.id);
     const resourcePdf = await PDFDocument.create(); resourcePdf.addPage().drawText('Guia publica QA'); const resourceBytes = Buffer.from(await resourcePdf.save());
     const resource = await as(request(app).post(`${rentals}/resources`))
-      .field('metadata', JSON.stringify({ nombre: 'Guía pública QA', categoria: 'manual', envios: ['entrega'], activo: true }))
+      .field('metadata', JSON.stringify({ nombre: 'Guía pública QA', categoria: 'manual', envios: [], activo: true }))
       .attach('file', resourceBytes, { filename: 'guia-publica.pdf', contentType: 'application/pdf' });
     expect(resource.status).toBe(201); resources.push(Number(resource.body.id));
+    const automatic = await as(request(app).post(`${rentals}/resources`))
+      .field('metadata', JSON.stringify({ nombre: 'Guía automática no seleccionada', categoria: 'manual', envios: ['entrega'], activo: true }))
+      .attach('file', resourceBytes, { filename: 'guia-automatica.pdf', contentType: 'application/pdf' });
+    expect(automatic.status).toBe(201); resources.push(Number(automatic.body.id));
+    await readyContract(booking.id, { documentosCliente: [Number(resource.body.id)] });
     let act = (await save(await read(booking.id), { expectedPhotoSlots: [1, 2, 3] })).body as RentalActDetail;
     for (const slot of [1, 2, 3]) act = (await upload(act, slot, await photo(slot !== 2))).body;
     act = await signAct(act);
     expect((await confirm(act)).status).toBe(200); const sealed = await read(booking.id);
     const deliveryEmail = await CustomerEmail.findOne({ where: { dedupeKey: `rental:entrega:${booking.id}` } });
     expect(deliveryEmail).not.toBeNull(); expect(deliveryEmail!.payload.rentalAct).toEqual({ stage: 'entrega', revision: sealed.revision });
+    expect(deliveryEmail!.payload.rentalSignedContract).toBe(true);
     // Creation jobs were disabled. Only this delivery job is eligible for the mocked SMTP worker.
     await deliveryEmail!.update({ status: 'pending', nextAttemptAt: new Date() }); env.MAIL_ENABLED = true; env.MAIL_FROM_ADDRESS = 'qa@example.com';
     expect(await processCustomerEmailQueue(10)).toBe(1); expect(smtp.send).toHaveBeenCalledOnce();
@@ -291,7 +296,7 @@ describe('Actas Rent a Car — integración SQL serial', () => {
     expect(actAttachment.content.length).toBeLessThanOrEqual(2 * 1024 * 1024);
     const parsed = await PDFDocument.load(actAttachment.content); expect(parsed.getPageCount()).toBeGreaterThanOrEqual(2); expect(imageCount(parsed)).toBeGreaterThanOrEqual(3);
     expect(mail.attachments[2].filename).toBe('guia-publica.pdf'); expect(mail.attachments[2].content).toEqual(resourceBytes);
-    expect(mail.attachments.map(({ filename }) => filename).join(' ')).not.toMatch(/ci_frente|licencia|contrato_firmado|privado/);
+    expect(mail.attachments.map(({ filename }) => filename).join(' ')).not.toMatch(/ci_frente|licencia|pasaporte|contrato_firmado|privado|guia-automatica/);
     for (const document of await RentalDocument.findAll({ where: { reservationId: booking.id } })) {
       const privateBytes = await readStoredFile(document.storageKey, 'Documento QA');
       expect(mail.attachments.some(({ content }) => content.equals(privateBytes))).toBe(false);

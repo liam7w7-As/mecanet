@@ -38,12 +38,13 @@ export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelPr
   const [errors, setErrors] = useState<string[]>([]);
   const [confirmReload, setConfirmReload] = useState(false);
   const [reloading, setReloading] = useState(false);
+  const [imagesBusy, setImagesBusy] = useState(false);
   const [message, setMessage] = useState('');
   const submitting = useRef(false);
   const record = draft ?? query.data;
   const hasInsuranceCatalog = Boolean(record?.configuration.seguros?.length);
   const conflict = isApiConflict(save.error);
-  const busy = save.isPending || reloading;
+  const busy = save.isPending || reloading || imagesBusy;
   useEffect(() => {
     if (onClose || (!draft && !busy)) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
@@ -97,7 +98,7 @@ export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelPr
       {!canRead ? <p role="alert" className="rental-config-alert">No tienes permiso para consultar esta configuración.</p> : <>
         <div className="rental-config-tabs" role="tablist" aria-label="Configuración Rent a Car">
           {tabs.map(([id, title]) => <button type="button" role="tab" key={id} id={`rental-config-tab-${id}`}
-            aria-selected={tab === id} aria-controls={`rental-config-panel-${id}`} onClick={() => setTab(id)}>{title}</button>)}
+            aria-selected={tab === id} aria-controls={`rental-config-panel-${id}`} disabled={imagesBusy} onClick={() => setTab(id)}>{title}</button>)}
         </div>
         <div className="rental-config-scroll">
           {!canEdit && <p role="status" className="rental-config-muted">Solo lectura</p>}
@@ -115,7 +116,8 @@ export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelPr
                 <p>{getApiErrorMessage(query.error, 'No se pudo cargar la configuración.')}</p>
                 <button type="button" className="rental-config-button" onClick={() => void query.refetch()}>Reintentar</button></div>}
             </div> : tab === 'categorias' ? <RentalCategoriesEditor configuration={record.configuration}
-              edit={edit} disabled={!canEdit || busy} onDiscard={draft ? () => setConfirmReload(true) : undefined} />
+              savedCategoryIds={query.data?.configuration.categorias.map((category) => category.id) ?? []} onBusyChange={setImagesBusy}
+              edit={edit} disabled={!canEdit || save.isPending || reloading} onDiscard={draft ? () => setConfirmReload(true) : undefined} />
               : tab === 'horario' ? <fieldset disabled={!canEdit || busy}>
                 <RentalBusinessHoursEditor value={record.configuration.horario}
                   onChange={(value) => edit((configuration) => { configuration.horario = value; })} />

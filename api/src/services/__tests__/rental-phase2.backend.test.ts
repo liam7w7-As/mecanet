@@ -16,6 +16,7 @@ const db = vi.hoisted(() => ({
   quoteOne: vi.fn(), quoteCreate: vi.fn(), quoteFind: vi.fn(), quoteAll: vi.fn(),
   clientFind: vi.fn(), configuration: vi.fn(), enqueue: vi.fn(), excel: vi.fn(), contractCreate: vi.fn(), contractFind: vi.fn(),
   getContract: vi.fn(), initialContract: vi.fn(), contractEventCreate: vi.fn(),
+  categoryImages: vi.fn(),
 }));
 vi.mock('../../config/database.js', () => ({ sequelize: { transaction: db.transaction, literal: (value: string) => value } }));
 vi.mock('../../models/FleetVehicle.js', () => ({ FleetVehicle: { findByPk: db.vehicleFind, findAll: db.vehicleAll } }));
@@ -24,6 +25,7 @@ vi.mock('../../models/Rental.js', () => ({
   RentalBooking: { findByPk: db.bookingFind, findOne: db.bookingOne, findAll: db.bookingAll, create: db.bookingCreate },
 }));
 vi.mock('../../models/RentalQuotation.js', () => ({ RentalQuotation: { findByPk: db.quoteFind, findOne: db.quoteOne, findAll: db.quoteAll, create: db.quoteCreate } }));
+vi.mock('../../models/RentalCategoryImage.js', () => ({ RentalCategoryImage: { findAll: db.categoryImages } }));
 vi.mock('../../models/RentalContract.js', () => ({ RentalContract: { findByPk: db.contractFind, create: db.contractCreate } }));
 vi.mock('../../models/RentalContractFinance.js', () => ({ RentalContractEvent: { create: db.contractEventCreate } }));
 vi.mock('../../models/Client.js', () => ({ Client: { findByPk: db.clientFind } }));
@@ -32,7 +34,7 @@ vi.mock('../rental-contract.service.js', () => ({ getRentalContract: db.getContr
 vi.mock('../customer-email-queue.service.js', () => ({ enqueueCustomerEmail: db.enqueue }));
 vi.mock('../exports/export-renderer.service.js', () => ({ generateListExportExcel: db.excel }));
 vi.mock('../file-storage.service.js', () => ({ readStoredFile: vi.fn() }));
-vi.mock('../rental-resource.service.js', () => ({ snapshotRentalResources: vi.fn() }));
+vi.mock('../rental-resource.service.js', () => ({ snapshotRentalResources: vi.fn(), validateRentalResourceSelection: vi.fn() }));
 vi.mock('../workshop-personnel.service.js', () => ({ getCivilDayRange: vi.fn() }));
 
 const tx = { LOCK: { UPDATE: 'UPDATE', SHARE: 'SHARE' } } as Transaction;
@@ -63,6 +65,7 @@ beforeEach(() => {
   db.vehicleFind.mockResolvedValue(vehicle()); db.vehicleAll.mockResolvedValue([vehicle()]);
   db.tariffFind.mockResolvedValue(null); db.tariffAll.mockResolvedValue([]); db.bookingOne.mockResolvedValue(null);
   db.clientFind.mockResolvedValue({ id: 1 }); db.quoteOne.mockResolvedValue(null);
+  db.categoryImages.mockResolvedValue([]);
   db.bookingCreate.mockImplementation(async (data) => {
     savedBooking = { ...data, id: 73, createdAt: new Date(), entregadoAt: null, devueltoAt: null, canceladoAt: null } as RentalBooking;
     return savedBooking;

@@ -6,7 +6,9 @@ import {
 import { Op, Transaction } from 'sequelize';
 
 import { publishCatalogChange } from './catalog-events.service.js';
+import { catalogProductMainImages } from './catalog-product-image.service.js';
 import { hasPermission } from './permission.service.js';
+import { assertCatalogWarehouseAccess, assertWarehouseAccess, getScopedCatalogStocks, getWarehouseScope, warehouseCatalogItemIds } from './warehouse-access.service.js';
 import { getDefaultWarehouse, registerMovement } from './warehouse.service.js';
 import { sequelize } from '../config/database.js';
 import { CatalogItem } from '../models/CatalogItem.js';
@@ -15,6 +17,7 @@ import { Warehouse } from '../models/Warehouse.js';
 import { ApiError } from '../utils/ApiError.js';
 import { getPagination } from '../utils/paginate.js';
 
+import type { CatalogProductMainImage } from './catalog-product-image.service.js';
 import type {
   CatalogAccSubcategory,
   CatalogDivision,
@@ -51,6 +54,7 @@ export interface CatalogItemPublic {
   horasHombreEstandar: number | null;
   /** Presente en el listado; permite mostrar existencias por almacén. */
   stockPorAlmacen?: CatalogStockByWarehouse[];
+  imagenPrincipal?: CatalogProductMainImage;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -192,9 +196,12 @@ const resolveInitialWarehouse = async (
 
 export const listCatalogItems = async (
   query: CatalogItemQueryInput,
+  userId?: number,
 ): Promise<ListCatalogItemsResult> => {
   const pagination = getPagination(query);
   const where: CatalogItemWhere = {};
+  const scope = await getWarehouseScope(userId);
+  if (scope !== null) where.id = { [Op.in]: warehouseCatalogItemIds(scope, query.soloConStock === true) };
 
   if (query.tipo !== undefined) {
     where.tipo = query.tipo;
@@ -222,7 +229,7 @@ export const listCatalogItems = async (
     if (query.tipo === undefined) {
       where.tipo = 'parte';
     }
-    where.stock = { [Op.gt]: 0 };
+    if (scope === null) where.stock = { [Op.gt]: 0 };
   }
 
   const { rows, count } = await CatalogItem.findAndCountAll({
@@ -241,6 +248,7 @@ export const listCatalogItems = async (
         where: {
           catalogItemId: { [Op.in]: rows.map((item) => item.id) },
           cantidad: { [Op.gt]: 0 },
+          ...(scope !== null && { warehouseId: { [Op.in]: scope } }),
         },
         include: [{ model: Warehouse, attributes: ['id', 'codigo', 'nombre'] }],
         order: [
@@ -249,6 +257,7 @@ export const listCatalogItems = async (
         ],
       });
   const stockByItem = new Map<number, CatalogStockByWarehouse[]>();
+  const mainImages = await catalogProductMainImages(rows.filter((item) => item.tipo === 'parte').map((item) => item.id));
   for (const balance of balances) {
     const warehouse = balance.warehouse;
     if (!warehouse) continue;
@@ -266,7 +275,9 @@ export const listCatalogItems = async (
   return {
     items: rows.map((item) => ({
       ...toCatalogItemPublic(item),
+      ...(scope !== null && { stock: (stockByItem.get(item.id) ?? []).reduce((sum, balance) => sum + balance.cantidad, 0) }),
       stockPorAlmacen: stockByItem.get(item.id) ?? [],
+      ...(mainImages.has(item.id) && { imagenPrincipal: mainImages.get(item.id) }),
     })),
     total: count,
     page: pagination.page,
@@ -275,13 +286,18 @@ export const listCatalogItems = async (
   };
 };
 
-export const getCatalogItemById = async (id: number): Promise<CatalogItemPublic> => {
+export const getCatalogItemById = async (id: number, userId?: number): Promise<CatalogItemPublic> => {
+  if (userId !== undefined) await assertCatalogWarehouseAccess(id, userId);
   const item = await CatalogItem.findByPk(id);
   if (!item) {
     throw ApiError.notFound('Item de catálogo no encontrado');
   }
 
-  return toCatalogItemPublic(item);
+  const result = toCatalogItemPublic(item);
+  if (item.tipo === 'parte') result.imagenPrincipal = (await catalogProductMainImages([id])).get(id);
+  const scope = await getWarehouseScope(userId);
+  if (scope !== null) result.stock = (await getScopedCatalogStocks([id], scope)).get(id) ?? 0;
+  return result;
 };
 
 const createCatalogItemRecord = async (
@@ -314,8 +330,17 @@ const createCatalogItemRecord = async (
     { transaction },
   );
 
+  const scope = await getWarehouseScope(actorId, transaction);
+  let initialWarehouse: Warehouse | undefined;
+  if (data.tipo === 'parte' && (initialStock > 0 || data.warehouseId !== undefined || scope !== null)) {
+    if (scope !== null && !scope.length) throw ApiError.forbidden('Necesitas un almacén asignado para registrar productos.');
+    const targetId = data.warehouseId ?? (scope !== null ? scope[0] : undefined);
+    if (targetId !== undefined && actorId !== undefined) await assertWarehouseAccess(targetId, actorId, transaction);
+    initialWarehouse = await resolveInitialWarehouse(targetId, transaction);
+    if (initialStock === 0) await StockBalance.findOrCreate({ where: { warehouseId: initialWarehouse.id, catalogItemId: item.id }, defaults: { warehouseId: initialWarehouse.id, catalogItemId: item.id, cantidad: 0 }, transaction });
+  }
   if (initialStock > 0) {
-    const warehouse = await resolveInitialWarehouse(data.warehouseId, transaction);
+    const warehouse = initialWarehouse!;
     await registerMovement(
       {
         catalogItemId: item.id,
@@ -341,7 +366,9 @@ export const createCatalogItem = async (
   const data = createCatalogItemSchema.parse(input);
   const initialStock = data.tipo === 'parte' ? data.stock : 0;
   return sequelize.transaction(async (transaction) => {
-    const actorId = initialStock > 0 ? await assertStockPermission(userId) : undefined;
+    const scope = await getWarehouseScope(userId, transaction);
+    if (scope !== null && data.tipo !== 'parte') throw ApiError.forbidden('Desde almacén solo puedes registrar productos.');
+    const actorId = initialStock > 0 ? await assertStockPermission(userId) : userId;
     const item = await createCatalogItemRecord(data, actorId, transaction);
     transaction.afterCommit(publishCatalogChange);
     return toCatalogItemPublic(item);
@@ -377,7 +404,7 @@ export const createCatalogItemsBulk = async (
   return sequelize.transaction(async (transaction) => {
     const actorId = rows.some((row) => row.stock > 0)
       ? await assertStockPermission(userId)
-      : undefined;
+      : userId;
     const items: CatalogItem[] = [];
     for (const row of rows) {
       items.push(await createCatalogItemRecord(row, actorId, transaction));
@@ -390,7 +417,9 @@ export const createCatalogItemsBulk = async (
 export const updateCatalogItem = async (
   id: number,
   data: UpdateCatalogItemInput,
+  userId?: number,
 ): Promise<CatalogItemPublic> => {
+  if (userId !== undefined) await assertCatalogWarehouseAccess(id, userId);
   return sequelize.transaction(async (transaction) => {
     const item = await CatalogItem.findByPk(id, { transaction, lock: Transaction.LOCK.UPDATE });
     if (!item) {
@@ -414,11 +443,14 @@ export const updateCatalogItem = async (
       throw ApiError.badRequest(validated.error.issues.map((issue) => issue.message).join('. '));
     }
     const nextType = classification.tipo;
+    const scope = await getWarehouseScope(userId, transaction);
+    if (scope !== null && nextType !== 'parte') throw ApiError.forbidden('Desde almacén solo puedes editar productos.');
     if (item.tipo === 'parte' && nextType !== 'parte') await assertNoStock(item, transaction);
     if (item.subtipo !== 'a_pedido' && classification.subtipo === 'a_pedido') {
       await assertNoStock(item, transaction);
     }
-    if (nextType === 'parte' && data.stock !== undefined && data.stock !== Number(item.stock)) {
+    const visibleStock = scope === null ? Number(item.stock) : (await getScopedCatalogStocks([id], scope, transaction)).get(id) ?? 0;
+    if (nextType === 'parte' && data.stock !== undefined && data.stock !== visibleStock) {
       throw ApiError.badRequest(
         'Modifica el stock mediante movimientos de almacén, no desde el catálogo',
       );
@@ -480,7 +512,9 @@ export const updateCatalogItem = async (
 
     await item.update(updatePayload, { transaction });
     transaction.afterCommit(publishCatalogChange);
-    return toCatalogItemPublic(item);
+    const result = toCatalogItemPublic(item);
+    if (scope !== null) result.stock = visibleStock;
+    return result;
   });
 };
 
@@ -490,6 +524,7 @@ export const adjustStock = async (
   motivo?: string,
   userId?: number,
 ): Promise<StockAdjustmentResult> => {
+  if (await getWarehouseScope(userId) !== null) throw ApiError.forbidden('Registra el ajuste desde tu almacén para indicar dónde se aplica.');
   return sequelize.transaction(async (transaction) => {
     const item = await CatalogItem.findByPk(id, {
       transaction,
@@ -554,7 +589,8 @@ export const adjustStock = async (
   });
 };
 
-export const deleteCatalogItem = async (id: number): Promise<void> => {
+export const deleteCatalogItem = async (id: number, userId?: number): Promise<void> => {
+  if (userId !== undefined) await assertCatalogWarehouseAccess(id, userId);
   await sequelize.transaction(async (transaction) => {
     const item = await CatalogItem.findByPk(id, { transaction, lock: Transaction.LOCK.UPDATE });
     if (!item) {

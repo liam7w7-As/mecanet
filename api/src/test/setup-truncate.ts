@@ -59,6 +59,10 @@ import { up as ensureRentalAgreementBilling } from '../database/migrations/087-r
 import { up as ensureRentalAgreementClients } from '../database/migrations/088-rental-agreement-clients.js';
 import { up as ensureRentalCustomers } from '../database/migrations/090-rental-customers.js';
 import { up as ensureCatalogAccSubcategories } from '../database/migrations/091-catalog-acc-subcategories.js';
+import { up as ensureCatalogProductImages } from '../database/migrations/094-catalog-product-images.js';
+import { up as ensureRentalCategoryImages } from '../database/migrations/092-rental-category-images.js';
+import { up as ensureWarehouseResponsible } from '../database/migrations/093-warehouse-responsible.js';
+import { up as ensureRentalStaff } from '../database/migrations/095-rental-staff.js';
 
 /**
  * Vacia las tablas transaccionales antes de cada archivo de test.
@@ -76,6 +80,8 @@ import { up as ensureCatalogAccSubcategories } from '../database/migrations/091-
  * suite en rojo sin cambiar una linea de codigo.
  */
 const TRANSIENT = [
+  'catalog_product_images',
+  'rental_category_images',
   'work_order_dp_stages',
   'workshop_commercial_reviews',
   'workshop_alert_settings',
@@ -183,6 +189,10 @@ beforeAll(async () => {
   await ensureRentalContracts(sequelize.getQueryInterface());
   await ensureRentalReturns(sequelize.getQueryInterface());
   await ensureRentalConfiguration(sequelize.getQueryInterface());
+  await ensureRentalCategoryImages(sequelize.getQueryInterface());
+  await ensureWarehouseResponsible(sequelize.getQueryInterface());
+  await ensureCatalogProductImages(sequelize.getQueryInterface());
+  await ensureRentalStaff(sequelize.getQueryInterface());
   await ensureRentalCategories(sequelize.getQueryInterface());
   await ensureRentalCategoryPricing(sequelize.getQueryInterface());
   await ensureRentalContractLifecycle(sequelize.getQueryInterface());

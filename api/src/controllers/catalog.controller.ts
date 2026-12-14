@@ -94,22 +94,25 @@ export const getCatalogEventsHandler = asyncHandler(
 );
 
 export const getCatalogItemsHandler = asyncHandler(
-  async (_req: Request, res: Response): Promise<void> => {
+  async (req: Request, res: Response): Promise<void> => {
     const query = res.locals.validatedQuery as CatalogItemQueryInput;
-    const result = await catalogService.listCatalogItems(query);
+    const result = await catalogService.listCatalogItems(query, req.user!.id);
     res.status(200).json(result);
   },
 );
 
 export const getCatalogItemByIdHandler = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const item = await catalogService.getCatalogItemById(getParamId(req));
+    const item = await catalogService.getCatalogItemById(getParamId(req), req.user!.id);
     res.status(200).json({ item });
   },
 );
 
 export const createCatalogItemHandler = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
+    if ((req.body as CreateCatalogItemInput).tipo !== 'parte' && !await hasPermission(req.user!.id, 'taller', 'create') && !await hasPermission(req.user!.id, 'admin', 'create')) {
+      throw ApiError.forbidden('Tu permiso de almacén solo permite registrar productos.');
+    }
     const item = await catalogService.createCatalogItem(
       req.body as CreateCatalogItemInput,
       req.user?.id,
@@ -140,6 +143,7 @@ export const updateCatalogItemHandler = asyncHandler(
     const item = await catalogService.updateCatalogItem(
       getParamId(req),
       req.body as UpdateCatalogItemInput,
+      req.user!.id,
     );
     res.status(200).json({ item });
   },
@@ -160,7 +164,7 @@ export const adjustStockHandler = asyncHandler(
 
 export const deleteCatalogItemHandler = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    await catalogService.deleteCatalogItem(getParamId(req));
+    await catalogService.deleteCatalogItem(getParamId(req), req.user!.id);
     res.status(204).send();
   },
 );

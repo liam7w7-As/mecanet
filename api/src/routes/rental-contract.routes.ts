@@ -1,5 +1,5 @@
 import {
-  isPrivateRentalDocument, RENTAL_DOCUMENT_TYPES, rentalContractWriteSchema, rentalIdentityScanInputSchema, rentalReservationQuerySchema, rentalSignatureInputSchema,
+  isPrivateRentalDocument, RENTAL_DOCUMENT_TYPES, rentalContractWriteSchema, rentalGuaranteeScanInputSchema, rentalIdentityScanInputSchema, rentalReservationQuerySchema, rentalSignatureInputSchema,
 } from '@unithor/shared';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -14,7 +14,7 @@ import {
   getRentalContract, readRentalContractSignature, readRentalDocument, releaseRentalContractGuarantee,
   retainRentalContractGuarantee, saveRentalContract, saveRentalDocument, signRentalContract,
 } from '../services/rental-contract.service.js';
-import { rentalIdentityScannerConfigured, scanRentalIdentity } from '../services/rental-identity-scan.service.js';
+import { rentalIdentityScannerConfigured, scanRentalGuarantee, scanRentalIdentity } from '../services/rental-identity-scan.service.js';
 import { getRentalBooking, listRentalBookings } from '../services/rental.service.js';
 import { ApiError } from '../utils/ApiError.js';
 
@@ -28,6 +28,14 @@ const guaranteeRelease = contractRevision.extend({ referencia: z.string().trim()
 
 // Mounted under the authenticated Rent a Car router.
 export const rentalContractRouter = Router();
+rentalContractRouter.get('/contracts/identity/scanner', authorize('rent_a_car', 'create'), (_req, res) => {
+  res.set('Cache-Control', 'private, no-store').json({ configured: rentalIdentityScannerConfigured(), maxFileSizeMb: env.MAX_FLEET_DOCUMENT_SIZE_MB });
+});
+rentalContractRouter.post('/contracts/identity/scan', authorize('rent_a_car', 'create'),
+  fleetDocumentUpload, validate({ body: rentalIdentityScanInputSchema }), async (req, res) => {
+    const { tipo } = rentalIdentityScanInputSchema.parse(req.body);
+    res.set('Cache-Control', 'private, no-store').json(await scanRentalIdentity(req.file, tipo, req.user!.id));
+  });
 rentalContractRouter.get('/reservations/:id/identity/scanner', authorize('rent_a_car', 'update'), validate({ params }), async (req, res) => {
   await getRentalBooking(Number(req.params.id));
   res.set('Cache-Control', 'private, no-store').json({ configured: rentalIdentityScannerConfigured(), maxFileSizeMb: env.MAX_FLEET_DOCUMENT_SIZE_MB });
@@ -42,6 +50,12 @@ rentalContractRouter.post('/reservations/:id/identity/scan', authorize('rent_a_c
 rentalContractRouter.get('/documents', validate({ query: rentalReservationQuerySchema }), async (_req, res) => {
   res.json(await listRentalBookings(res.locals.validatedQuery as RentalReservationQuery, true));
 });
+rentalContractRouter.post('/reservations/:id/guarantee/scan', authorize('rent_a_car', 'update'), validate({ params }),
+  fleetDocumentUpload, validate({ body: rentalGuaranteeScanInputSchema }), async (req, res) => {
+    await getRentalBooking(Number(req.params.id));
+    const { tipo } = rentalGuaranteeScanInputSchema.parse(req.body);
+    res.set('Cache-Control', 'private, no-store').json(await scanRentalGuarantee(req.file, tipo, req.user!.id));
+  });
 rentalContractRouter.get('/reservations/:id/contract', validate({ params }), async (req, res) => {
   const privateDocuments = await hasPermission(req.user!.id, 'rent_a_car', 'update');
   res.set('Cache-Control', 'private, no-store').json(await getRentalContract(Number(req.params.id), privateDocuments));

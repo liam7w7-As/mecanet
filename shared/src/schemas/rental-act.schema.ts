@@ -1,9 +1,19 @@
 import { z } from 'zod';
 
 import { rentalSignatureInputSchema } from './rental-contract.schema.js';
+import { VEHICLE_INVENTORY_ITEMS } from '../constants/work-order-inspection.js';
 
 const text = (max: number) => z.string().trim().max(max);
 export const RENTAL_ACT_STAGES = ['entrega', 'devolucion'] as const;
+export const RENTAL_ACT_INVENTORY = [...VEHICLE_INVENTORY_ITEMS, 'soat'] as const;
+export const RENTAL_ACT_INVENTORY_LABELS: Record<(typeof RENTAL_ACT_INVENTORY)[number], string> = {
+  botiquin: 'Botiquín', chaleco_reflectante: 'Chaleco reflectante', extintor: 'Extintor',
+  triangulo: 'Triángulo', control_remoto: 'Control remoto', manual: 'Manual', radio: 'Radio',
+  usb: 'USB', rueda_repuesto: 'Rueda de repuesto', llave_ruedas: 'Llave de ruedas', gata: 'Gata',
+  herramientas: 'Herramientas', perno_seguridad: 'Perno de seguridad', enganche: 'Enganche',
+  antena: 'Antena', tapa_combustible: 'Tapa de combustible', tapas_ruedas: 'Tapas de ruedas',
+  limpiaparabrisas: 'Limpiaparabrisas', soat: 'SOAT / seguro obligatorio',
+};
 export type RentalActStage = typeof RENTAL_ACT_STAGES[number];
 export const RENTAL_ACT_EXTRA_STATES = ['entregado', 'devuelto', 'faltante', 'observado'] as const;
 export const RENTAL_ACT_EXTRA_STATE_LABELS = {
@@ -19,6 +29,9 @@ export const rentalActFieldsSchema = z.object({
   kilometraje: z.number().int().min(0).max(9_999_999).nullable(),
   combustible: text(24), estadoGeneral: text(2000), observaciones: text(4000),
   entregadoPor: text(180), recibidoPor: text(180),
+  responsableId: z.number().int().positive().optional(),
+  inventario: z.array(z.enum(RENTAL_ACT_INVENTORY)).max(RENTAL_ACT_INVENTORY.length)
+    .refine((items) => new Set(items).size === items.length, 'No repitas artículos del vehículo').optional(),
   extras: z.array(rentalActExtraSchema).max(60).refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length, 'No repitas los extras'),
 }).strict();
 export const rentalActWriteSchema = z.object({

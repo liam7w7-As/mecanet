@@ -34,6 +34,16 @@ const rentalActAttachments = async (email: CustomerEmail, reservationId: number)
   const { buildRentalActPdf } = await import('./rental-act-pdf.service.js');
   return [await buildRentalActPdf(reservationId, reference.stage)];
 };
+const rentalContractAttachments = async (email: CustomerEmail, reservationId: number) => {
+  if (!email.payload.rentalSignedContract) return [];
+  const { getRentalContract } = await import('./rental-contract.service.js');
+  const { buildRentalContractPdf } = await import('./rental-contract-pdf.service.js');
+  const detail = await getRentalContract(reservationId, false);
+  if (!detail.signedSnapshot || !detail.firma) {
+    throw Object.assign(new Error('Rental contract is not signed'), { code: 'RENTAL_CONTRACT_NOT_SIGNED' });
+  }
+  return [await buildRentalContractPdf(detail)];
+};
 const getTransport = () => {
   transport ??= nodemailer.createTransport({
     host: env.SMTP_HOST,
@@ -163,8 +173,9 @@ export const processCustomerEmailQueue = async (maxJobs = 10): Promise<number> =
       if (!email.recipient)
         throw Object.assign(new Error('Missing recipient'), { code: 'MISSING_RECIPIENT' });
       const attachments = rental ? [
-        await buildRentalPdf(rental, email.payload.rentalState ?? 'pendiente'),
-          ...await rentalActAttachments(email, rental.id),
+        ...(email.payload.rentalSignedContract ? await rentalContractAttachments(email, rental.id)
+          : [await buildRentalPdf(rental, email.payload.rentalState ?? 'pendiente')]),
+        ...await rentalActAttachments(email, rental.id),
         ...await loadRentalResourceAttachments(email.payload.rentalResources ?? []),
       ] :
         email.category === 'document' ? await loadCustomerDocumentAttachments(email) : [];

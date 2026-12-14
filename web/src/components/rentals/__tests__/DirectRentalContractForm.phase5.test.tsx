@@ -30,7 +30,7 @@ describe('Contrato directo · formulario', () => {
     fireEvent.click(await screen.findByRole('checkbox', { name: /Silla infantil/ }));
     fireEvent.change(screen.getByLabelText('Cantidad de Silla infantil'), { target: { value: '2' } });
     fireEvent.change(screen.getByLabelText('Lugar de devolución configurado'), { target: { value: 'aeropuerto' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Crear contrato' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar como borrador' }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(detail));
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.post).toHaveBeenCalledWith('/rent-a-car/contracts/direct', { tipo: 'normal', arriendo: expect.objectContaining({
@@ -53,7 +53,7 @@ describe('Contrato directo · formulario', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar cliente por nombre o RUT' }), { target: { value: 'Empresa' } });
     fireEvent.click(await screen.findByRole('button', { name: /Empresa QA/ }));
     fireEvent.change(screen.getByLabelText('Mensualidad pactada'), { target: { value: '295000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Crear contrato' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar como borrador' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/contracts/direct', {
       tipo: 'convenio', agreementClientId: 40, tarifaMensual: 295000,
       arriendo: expect.objectContaining({ clientId: null, nombre: 'Empresa QA', email: 'empresa@example.test' }),
@@ -68,7 +68,7 @@ describe('Contrato directo · formulario', () => {
     mount(<DirectRentalContractForm vehicles={[vehicle]} onClose={onClose} onCreated={onCreated} />);
     fillDirectForm();
     fireEvent.click(await screen.findByRole('checkbox', { name: /Silla infantil/ }));
-    const submit = screen.getByRole('button', { name: 'Crear contrato' }); fireEvent.click(submit);
+    const submit = screen.getByRole('button', { name: 'Guardar como borrador' }); fireEvent.click(submit);
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Nombre completo')).toHaveValue('Cliente directo');
     expect(screen.getByLabelText('RUT / documento')).toHaveValue('Documento 123');
@@ -92,14 +92,14 @@ describe('Contrato directo · formulario', () => {
     }));
     mount(<DirectRentalContractForm vehicles={[vehicle]} onClose={vi.fn()} onCreated={vi.fn()} />);
     fillDirectForm(); await screen.findByRole('checkbox', { name: /Silla infantil/ });
-    fireEvent.click(screen.getByRole('button', { name: 'Crear contrato' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar como borrador' }));
     const refresh = await screen.findByRole('button', { name: 'Actualizar servicios y total' });
-    expect(screen.getByRole('button', { name: 'Crear contrato' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Guardar como borrador' })).toBeDisabled();
     vi.mocked(api.get).mockResolvedValue(response({ ...record(), revision: 8 }));
     fireEvent.click(refresh);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Crear contrato' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar como borrador' })).toBeEnabled());
     expect(screen.getByLabelText('Precio por 24 horas')).toHaveValue('47.000');
-    fireEvent.click(screen.getByRole('button', { name: 'Crear contrato' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar como borrador' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     expect(api.post).toHaveBeenLastCalledWith('/rent-a-car/contracts/direct', { tipo: 'normal', arriendo: expect.objectContaining({ configurationRevision: 8, precioDiario: 47000 }) });
   });
@@ -110,7 +110,7 @@ describe('Contrato directo · formulario', () => {
     const onClose = vi.fn();
     mount(<DirectRentalContractForm vehicles={[vehicle]} onClose={onClose} onCreated={vi.fn()} />);
     fillDirectForm(); await screen.findByRole('checkbox', { name: /Silla infantil/ });
-    const submit = screen.getByRole('button', { name: 'Crear contrato' }); const form = submit.closest('form')!;
+    const submit = screen.getByRole('button', { name: 'Guardar como borrador' }); const form = submit.closest('form')!;
     fireEvent.submit(form); fireEvent.submit(form);
     await waitFor(() => expect(submit).toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));

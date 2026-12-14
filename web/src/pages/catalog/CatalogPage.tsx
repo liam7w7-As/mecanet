@@ -27,6 +27,7 @@ import CatalogScanModal from '../../components/catalog/CatalogScanModal';
 import DpCatalogExplorer from '../../components/catalog/DpCatalogExplorer';
 import DpCatalogPanel from '../../components/catalog/DpCatalogPanel';
 import StockAdjustmentModal from '../../components/catalog/StockAdjustmentModal';
+import { CatalogProductThumbnail } from '../../components/catalog/CatalogProductGallery';
 import ImportModal from '../../components/common/ImportModal';
 import ListExportButtons from '../../components/common/ListExportButtons';
 import Pagination from '../../components/common/Pagination';
@@ -233,7 +234,7 @@ export const CatalogPage = () => {
   );
   const canViewInventory = Boolean(user && hasUserPermission(user, 'almacen', 'read'));
   const canAdjustStock =
-    canViewInventory && Boolean(user && hasUserPermission(user, 'almacen', 'create'));
+    canViewInventory && Boolean(user && user.role !== 'bodeguero' && hasUserPermission(user, 'almacen', 'create'));
 
   useEffect(() => {
     setPage(1);
@@ -585,7 +586,7 @@ export const CatalogPage = () => {
                       onClick={() => setDetailItem(item)}
                       aria-label={'Ver detalle de ' + item.nombre}
                     >
-                      <TypeIcon aria-hidden="true" />
+                      {isACC && item.imagenPrincipal ? <CatalogProductThumbnail image={item.imagenPrincipal} /> : <TypeIcon aria-hidden="true" />}
                       <span>
                         <strong>{item.nombre}</strong>
                         <small>{item.codigo ?? 'SIN CÓDIGO'}</small>

@@ -172,7 +172,7 @@ describe('Rent a Car · categorías configurables', () => {
     expect(screen.getByRole('button', { name: 'Guardar configuración' })).toBeDisabled();
     expect(screen.getByText('Otra persona actualizó la configuración.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cargar versión actual' }));
-    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.get).mock.calls.filter(([url]) => url === '/rent-a-car/configuration')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Seguir editando' }));
     expect(screen.getByLabelText('Nombre de la categoría 1')).toHaveValue('Conservar categoría');
     fireEvent.click(screen.getByRole('tab', { name: 'Conceptos y extras' }));

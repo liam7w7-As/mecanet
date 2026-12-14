@@ -1,5 +1,7 @@
 import { z } from 'zod';
 export declare const RENTAL_ACT_STAGES: readonly ["entrega", "devolucion"];
+export declare const RENTAL_ACT_INVENTORY: readonly ["botiquin", "chaleco_reflectante", "extintor", "triangulo", "control_remoto", "manual", "radio", "usb", "rueda_repuesto", "llave_ruedas", "gata", "herramientas", "perno_seguridad", "enganche", "antena", "tapa_combustible", "tapas_ruedas", "limpiaparabrisas", "soat"];
+export declare const RENTAL_ACT_INVENTORY_LABELS: Record<(typeof RENTAL_ACT_INVENTORY)[number], string>;
 export type RentalActStage = typeof RENTAL_ACT_STAGES[number];
 export declare const RENTAL_ACT_EXTRA_STATES: readonly ["entregado", "devuelto", "faltante", "observado"];
 export declare const RENTAL_ACT_EXTRA_STATE_LABELS: {
@@ -35,6 +37,8 @@ export declare const rentalActFieldsSchema: z.ZodObject<{
     observaciones: z.ZodString;
     entregadoPor: z.ZodString;
     recibidoPor: z.ZodString;
+    responsableId: z.ZodOptional<z.ZodNumber>;
+    inventario: z.ZodOptional<z.ZodEffects<z.ZodArray<z.ZodEnum<["botiquin", "chaleco_reflectante", "extintor", "triangulo", "control_remoto", "manual", "radio", "usb", "rueda_repuesto", "llave_ruedas", "gata", "herramientas", "perno_seguridad", "enganche", "antena", "tapa_combustible", "tapas_ruedas", "limpiaparabrisas", "soat"]>, "many">, ("botiquin" | "chaleco_reflectante" | "extintor" | "triangulo" | "control_remoto" | "manual" | "radio" | "usb" | "rueda_repuesto" | "llave_ruedas" | "gata" | "herramientas" | "perno_seguridad" | "enganche" | "antena" | "tapa_combustible" | "tapas_ruedas" | "limpiaparabrisas" | "soat")[], ("botiquin" | "chaleco_reflectante" | "extintor" | "triangulo" | "control_remoto" | "manual" | "radio" | "usb" | "rueda_repuesto" | "llave_ruedas" | "gata" | "herramientas" | "perno_seguridad" | "enganche" | "antena" | "tapa_combustible" | "tapas_ruedas" | "limpiaparabrisas" | "soat")[]>>;
     extras: z.ZodEffects<z.ZodArray<z.ZodObject<{
         id: z.ZodString;
         nombre: z.ZodString;
@@ -81,6 +85,8 @@ export declare const rentalActFieldsSchema: z.ZodObject<{
     estadoGeneral: string;
     entregadoPor: string;
     recibidoPor: string;
+    inventario?: ("botiquin" | "chaleco_reflectante" | "extintor" | "triangulo" | "control_remoto" | "manual" | "radio" | "usb" | "rueda_repuesto" | "llave_ruedas" | "gata" | "herramientas" | "perno_seguridad" | "enganche" | "antena" | "tapa_combustible" | "tapas_ruedas" | "limpiaparabrisas" | "soat")[] | undefined;
+    responsableId?: number | undefined;
 }, {
     kilometraje: number | null;
     combustible: string;
@@ -96,6 +102,8 @@ export declare const rentalActFieldsSchema: z.ZodObject<{
     estadoGeneral: string;
     entregadoPor: string;
     recibidoPor: string;
+    inventario?: ("botiquin" | "chaleco_reflectante" | "extintor" | "triangulo" | "control_remoto" | "manual" | "radio" | "usb" | "rueda_repuesto" | "llave_ruedas" | "gata" | "herramientas" | "perno_seguridad" | "enganche" | "antena" | "tapa_combustible" | "tapas_ruedas" | "limpiaparabrisas" | "soat")[] | undefined;
+    responsableId?: number | undefined;
 }>;
 export declare const rentalActWriteSchema: z.ZodObject<{
     revision: z.ZodNumber;
@@ -107,6 +115,8 @@ export declare const rentalActWriteSchema: z.ZodObject<{
         observaciones: z.ZodString;
         entregadoPor: z.ZodString;
         recibidoPor: z.ZodString;
+        responsableId: z.ZodOptional<z.ZodNumber>;
+        inventario: z.ZodOptional<z.ZodEffects<z.ZodArray<z.ZodEnum<["botiquin", "chaleco_reflectante", "extintor", "triangulo", "control_remoto", "manual", "radio", "usb", "rueda_repuesto", "llave_ruedas", "gata", "herramientas", "perno_seguridad", "enganche", "antena", "tapa_combustible", "tapas_ruedas", "limpiaparabrisas", "soat"]>, "many">, ("botiquin" | "chaleco_reflectante" | "extintor" | "triangulo" | "control_remoto" | "manual" | "radio" | "usb" | "rueda_repuesto" | "llave_ruedas" | "gata" | "herramientas" | "perno_seguridad" | "enganche" | "antena" | "tapa_combustible" | "tapas_ruedas" | "limpiaparabrisas" | "soat")[], ("botiquin" | "chaleco_reflectante" | "extintor" | "triangulo" | "control_remoto" | "manual" | "radio" | "usb" | "rueda_repuesto" | "llave_ruedas" | "gata" | "herramientas" | "perno_seguridad" | "enganche" | "antena" | "tapa_combustible" | "tapas_ruedas" | "limpiaparabrisas" | "soat")[]>>;
         extras: z.ZodEffects<z.ZodArray<z.ZodObject<{
             id: z.ZodString;
             nombre: z.ZodString;
@@ -153,6 +163,8 @@ export declare const rentalActWriteSchema: z.ZodObject<{
         estadoGeneral: string;
         entregadoPor: string;
         recibidoPor: string;
+        inventario?: ("botiquin" | "chaleco_reflectante" | "extintor" | "triangulo" | "control_remoto" | "manual" | "radio" | "usb" | "rueda_repuesto" | "llave_ruedas" | "gata" | "herramientas" | "perno_seguridad" | "enganche" | "antena" | "tapa_combustible" | "tapas_ruedas" | "limpiaparabrisas" | "soat")[] | undefined;
+        responsableId?: number | undefined;
     }, {
         kilometraje: number | null;
         combustible: string;
@@ -168,6 +180,8 @@ export declare const rentalActWriteSchema: z.ZodObject<{
         estadoGeneral: string;
         entregadoPor: string;
         recibidoPor: string;
+        inventario?: ("botiquin" | "chaleco_reflectante" | "extintor" | "triangulo" | "control_remoto" | "manual" | "radio" | "usb" | "rueda_repuesto" | "llave_ruedas" | "gata" | "herramientas" | "perno_seguridad" | "enganche" | "antena" | "tapa_combustible" | "tapas_ruedas" | "limpiaparabrisas" | "soat")[] | undefined;
+        responsableId?: number | undefined;
     }>;
     expectedPhotoSlots: z.ZodEffects<z.ZodArray<z.ZodNumber, "many">, number[], number[]>;
 }, "strict", z.ZodTypeAny, {
@@ -187,6 +201,8 @@ export declare const rentalActWriteSchema: z.ZodObject<{
         estadoGeneral: string;
         entregadoPor: string;
         recibidoPor: string;
+        inventario?: ("botiquin" | "chaleco_reflectante" | "extintor" | "triangulo" | "control_remoto" | "manual" | "radio" | "usb" | "rueda_repuesto" | "llave_ruedas" | "gata" | "herramientas" | "perno_seguridad" | "enganche" | "antena" | "tapa_combustible" | "tapas_ruedas" | "limpiaparabrisas" | "soat")[] | undefined;
+        responsableId?: number | undefined;
     };
     expectedPhotoSlots: number[];
 }, {
@@ -206,6 +222,8 @@ export declare const rentalActWriteSchema: z.ZodObject<{
         estadoGeneral: string;
         entregadoPor: string;
         recibidoPor: string;
+        inventario?: ("botiquin" | "chaleco_reflectante" | "extintor" | "triangulo" | "control_remoto" | "manual" | "radio" | "usb" | "rueda_repuesto" | "llave_ruedas" | "gata" | "herramientas" | "perno_seguridad" | "enganche" | "antena" | "tapa_combustible" | "tapas_ruedas" | "limpiaparabrisas" | "soat")[] | undefined;
+        responsableId?: number | undefined;
     };
     expectedPhotoSlots: number[];
 }>;

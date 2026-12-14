@@ -37,6 +37,10 @@ import { up as ensureRentalAgreementClients } from './migrations/088-rental-agre
 import { up as ensureRentalCustomers } from './migrations/090-rental-customers.js';
 import { up as ensureRentalUf } from './migrations/089-rental-uf-and-reference-tariffs.js';
 import { up as ensureCatalogAccSubcategories } from './migrations/091-catalog-acc-subcategories.js';
+import { up as ensureCatalogProductImages } from './migrations/094-catalog-product-images.js';
+import { up as ensureRentalCategoryImages } from './migrations/092-rental-category-images.js';
+import { up as ensureWarehouseResponsible } from './migrations/093-warehouse-responsible.js';
+import { up as ensureRentalStaff } from './migrations/095-rental-staff.js';
 import { sequelize } from '../config/database.js';
 import { env } from '../config/env.js';
 import { CatalogItem } from '../models/CatalogItem.js';
@@ -212,7 +216,11 @@ async function ensureSchemaUpToDate(): Promise<void> {
   await ensureQuotationPhotos(qi);
   await ensureQuotationOrigin(qi);
   await ensureCatalogAccSubcategories(qi);
+  await ensureCatalogProductImages(qi);
   await ensureRentalConfiguration(qi);
+  await ensureRentalCategoryImages(qi);
+  await ensureWarehouseResponsible(qi);
+  await ensureRentalStaff(qi);
   await ensureRentalCategories(qi);
   await ensureRentalCategoryPricing(qi);
   await ensureRentalUf(qi);

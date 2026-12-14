@@ -36,7 +36,7 @@ const state = vi.hoisted(() => ({
 // Nothing in this harness initializes Sequelize or reads .env.test.
 vi.mock('../../config/database.js', () => ({ sequelize: { transaction: state.transaction } }));
 vi.mock('../../config/env.js', () => ({ env: {
-  NODE_ENV: 'test', LOG_LEVEL: 'silent', MAX_FLEET_DOCUMENT_SIZE_MB: 10,
+  NODE_ENV: 'test', LOG_LEVEL: 'silent', MAX_FLEET_DOCUMENT_SIZE_MB: 10, MAX_INSPECTION_PHOTO_SIZE_MB: 8,
   JWT_ACCESS_SECRET: 'isolated-rental-test-secret-minimum-32-characters', JWT_ACCESS_EXPIRES: '15m',
 } }));
 vi.mock('../../models/RentalConfiguration.js', () => ({ RentalConfiguration: { findByPk: state.configFind } }));
@@ -123,6 +123,9 @@ describe('RentACar configuration and resource HTTP contract (isolated)', () => {
   const endpoints = [
     ['get', '/configuration'], ['put', '/configuration'], ['get', '/resources'],
     ['post', '/resources'], ['put', '/resources/1'], ['post', '/resources/samples'], ['get', '/resources/1/file'],
+    ['get', '/category-images'], ['post', '/categories/sedan/images'],
+    ['delete', '/categories/sedan/images/28a03683-6067-45a9-bf31-f04914db0110'],
+    ['get', '/category-images/28a03683-6067-45a9-bf31-f04914db0110/file'],
   ] as const;
   it.each(endpoints)('rejects anonymous %s %s with 401', async (method, path) => {
     expect((await request(app)[method](`/rentals${path}`)).status).toBe(401);

@@ -182,6 +182,7 @@ export type RentalBookingDetails = Pick<CreateRentalReservation,
   tarifaNombre?: string | null;
   categoriaRentacar?: string | null;
   categoriaRentacarNombre?: string | null;
+  imagenesReferenciales?: RentalCategoryReferenceImage[];
   seguro?: import('./rental-configuration.schema.js').RentalInsuranceSnapshot;
   renta?: import('../utils/rental-duration.js').RentalRentBreakdown;
   uf?: import('../utils/rental-duration.js').RentalUfSnapshot;
@@ -195,6 +196,13 @@ export type RentalBookingDetails = Pick<CreateRentalReservation,
   origen?: 'reserva' | 'contrato_directo';
   tarifaMensual?: number;
 };
+
+export interface RentalCategoryReferenceImage {
+  id: string;
+  categoryId: string;
+  nombre: string;
+  url: string;
+}
 
 export interface RentalReservation {
   id: number;

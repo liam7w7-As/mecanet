@@ -9,8 +9,14 @@ import RentalDocumentsEditor from '../RentalDocumentsEditor';
 
 import type { RentalContractDetail, RentalDocumentType } from '@unithor/shared';
 
+vi.mock('../../../hooks/useRentalConfiguration', () => ({
+  useRentalResources: () => ({
+    data: { items: [{ id: 2, activo: true, nombre: 'Manual de viaje', envios: [] }] }, isSuccess: true,
+  }),
+  rentalResourceFileUrl: (id: number) => `/api/rent-a-car/resources/${id}/file`,
+}));
 const callbacks = () => ({ onPick: vi.fn(), onClear: vi.fn(), onUpload: vi.fn() });
-const privateTypes: RentalDocumentType[] = ['tarjeta_credito', 'garantia_voucher', 'contrato_firmado', 'ci_frente', 'ci_reverso', 'licencia_frente', 'licencia_reverso'];
+const privateTypes: RentalDocumentType[] = ['tarjeta_credito', 'garantia_voucher', 'contrato_firmado', 'ci_frente', 'ci_reverso', 'licencia_frente', 'licencia_reverso', 'pasaporte', 'licencia_extra_1'];
 const savedDetail = (): RentalContractDetail => ({
   ...detail,
   documentos: [...privateTypes, 'manual' as const].map((tipo) => ({
@@ -45,6 +51,16 @@ describe('Documentos · permisos privados y adjunto enmascarado', () => {
     });
     expect(within(section).queryByText('Manual')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: /PAN|CVV/ })).not.toBeInTheDocument();
+  });
+
+  it('selecciona documentos de la biblioteca sin habilitar una carga general', () => {
+    const onSelect = vi.fn();
+    render(<RentalDocumentsEditor detail={detail} canEdit canExport={false} pending={null} files={{}} errors={{}}
+      selected={[]} onSelect={onSelect} {...callbacks()} />);
+    const section = screen.getByRole('heading', { name: 'Documentos del arriendo' }).closest('section')!;
+    fireEvent.change(within(section).getByRole('combobox'), { target: { value: '2' } });
+    expect(onSelect).toHaveBeenCalledWith([2]);
+    expect(within(section).queryByText('Tomar foto')).not.toBeInTheDocument();
   });
 
   it.each(['application/pdf', 'image/png'])('mantiene el voucher como adjunto genérico %s', (mime) => {

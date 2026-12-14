@@ -1,7 +1,10 @@
 import { describeRentalBlocks, formatRentalUfAmount, RENTAL_FEES, RENTAL_FEE_LABELS } from '@unithor/shared';
 
+import RentalReferenceImages from './RentalReferenceImages';
 import { formatRentalDate } from '../../hooks/useRentals';
 import { formatClp } from '../../lib/formatters';
+import { hasUserPermission } from '../../lib/permissions';
+import { useAuthStore } from '../../stores/auth.store';
 
 import type { RentalBookingDetails, RentalFee, RentalQuotation } from '@unithor/shared';
 
@@ -44,6 +47,9 @@ export function RentalQuotationBudget({ detail, title = 'Presupuesto', modes }: 
 
 export function RentalQuotationSummary({ quote }: { quote: RentalQuotation }) {
   const detail = quote.detalle;
+  const actor = useAuthStore((state) => state.user);
+  const canRead = Boolean(actor && hasUserPermission(actor, 'rent_a_car', 'read'));
+  const referenceImages = detail.imagenesReferenciales ?? [];
   return <div className="rental-quote-summary">
     <dl className="rental-quote-facts">
       <div><dt>Vehículo</dt><dd>{detail.patente} · {detail.vehiculo}</dd>
@@ -55,6 +61,7 @@ export function RentalQuotationSummary({ quote }: { quote: RentalQuotation }) {
       <div><dt>Retiro · Hora de Chile</dt><dd>{formatRentalDate(quote.input.retiroAt)}</dd><dd>{detail.lugarRetiro}</dd></div>
       <div><dt>Devolución · Hora de Chile</dt><dd>{formatRentalDate(quote.input.devolucionAt)}</dd><dd>{detail.lugarDevolucion}</dd></div>
     </dl>
+    {canRead && <RentalReferenceImages images={referenceImages} />}
     <RentalQuotationBudget detail={detail} title="Presupuesto guardado" />
     {detail.notas && <p className="rental-quote-notes">{detail.notas}</p>}
   </div>;

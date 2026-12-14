@@ -32,7 +32,7 @@ import type { RequestHandler } from 'express';
 
 const params = z.object({ id: z.coerce.number().int().positive() });
 const transitionParams = params.extend({ action: z.enum(['cancelar', 'entregar']) });
-const lookupQuery = z.object({ q: z.string().trim().min(2).max(100) });
+const lookupQuery = z.object({ q: z.string().trim().min(2).max(100), incluir: z.literal('rent_a_car').optional() });
 const tariffBody = z.union([rentalVehicleRateAssignmentSchema, rentalTariffSchema]);
 const receiptUpload = multer({
   storage: multer.memoryStorage(),
@@ -94,8 +94,8 @@ rentalRouter.get('/vehicles/:id/photo', validate({ params }), async (req, res) =
   }).send(photo.bytes);
 });
 rentalRouter.get('/clients', authorize('rent_a_car', 'create'), validate({ query: lookupQuery }), async (_req, res) => {
-  const { q } = res.locals.validatedQuery as z.infer<typeof lookupQuery>;
-  res.json(await findRentalClients(q));
+  const { q, incluir } = res.locals.validatedQuery as z.infer<typeof lookupQuery>;
+  res.set('Cache-Control', 'private, no-store').json(await findRentalClients(q, incluir === 'rent_a_car'));
 });
 rentalRouter.put('/tariffs/:id', authorize('rent_a_car', 'update'), validate({ params, body: tariffBody }),
   async (req, res) => {

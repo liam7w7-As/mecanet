@@ -139,6 +139,7 @@ describe('WarehousesPage', () => {
       isLoading: false,
     });
     vi.mocked(api.get).mockImplementation((url) => {
+      if (url === '/warehouses/responsibles') return Promise.resolve({ data: { users: [{ id: 8, nombre: 'Bodeguero Uno' }] } } as AxiosResponse);
       if (url === '/warehouses') {
         return Promise.resolve({
           data: {
@@ -173,6 +174,25 @@ describe('WarehousesPage', () => {
       }
       return Promise.reject(new Error(`GET inesperado: ${url}`));
     });
+  });
+
+  it('permite asignar un bodeguero desde el almacén sin cambiar sus existencias', async () => {
+    vi.mocked(api.patch).mockResolvedValue({ data: { warehouse: { ...warehouse, bodegueroUserId: 8, bodegueroNombre: 'Bodeguero Uno' } } });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar CENTRAL' }));
+    const dialog = screen.getByRole('dialog');
+    await within(dialog).findByRole('option', { name: 'Bodeguero Uno' });
+    fireEvent.change(within(dialog).getByLabelText('Bodeguero responsable'), { target: { value: '8' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/warehouses/1', expect.objectContaining({ bodegueroUserId: 8 })));
+  });
+
+  it('no ofrece cambiar el responsable al bodeguero', async () => {
+    useAuthStore.setState({ user: { id: 8, nombre: 'Bodeguero Uno', email: 'bodega@test.local', role: 'bodeguero' } });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar CENTRAL' }));
+    expect(screen.queryByLabelText('Bodeguero responsable')).not.toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalledWith('/warehouses/responsibles');
   });
 
   it('muestra almacenes, saldos y kardex', async () => {
@@ -647,6 +667,7 @@ describe('WarehousesPage', () => {
       nombre: 'Bodega Norte',
       direccion: null,
       activo: true,
+      bodegueroUserId: null,
     });
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Nuevo almacén' })).not.toBeInTheDocument(),

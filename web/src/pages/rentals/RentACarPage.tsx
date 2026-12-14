@@ -29,6 +29,7 @@ import { useAuthStore } from '../../stores/auth.store';
 
 import type { RentalAction } from '../../components/rentals/RentalActionDialog';
 import type { RentalContractTab } from '../../components/rentals/RentalContractDirectory';
+import type { RentalIdentityCapture } from '../../components/rentals/RentalIdentityScanner';
 import type { RentalReservation } from '@unithor/shared';
 
 const columns = ['Reserva', 'Vehículo', 'Cliente', 'Retiro y devolución', 'Total', 'Estado', 'Acciones'];
@@ -65,7 +66,7 @@ export default function RentACarPage() {
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState<'reserva' | 'contrato' | null>(null);
   const [action, setAction] = useState<{ booking: RentalReservation; action: RentalAction } | null>(null);
-  const [contract, setContract] = useState<{ id: number; tab: RentalContractTab } | null>(null);
+  const [contract, setContract] = useState<{ id: number; tab: RentalContractTab; capture?: RentalIdentityCapture } | null>(null);
   const [simulation, setSimulation] = useState<RentalReservation | null>(null);
   const { q = '', ...directoryFilters } = filters;
   const calendar = tab === 'calendario';
@@ -218,10 +219,10 @@ export default function RentACarPage() {
       {creating === 'reserva' && canCreate && !vehicles.isPending && !vehicles.isError &&
         <ReservationForm vehicles={vehicles.data ?? []} onClose={() => setCreating(null)} />}
       {creating === 'contrato' && canRead && canCreate && canUpdate && !vehicles.isPending && !vehicles.isError &&
-        <DirectRentalContractForm vehicles={vehicles.data ?? []} onClose={() => setCreating(null)} onCreated={(detail) => {
+        <DirectRentalContractForm vehicles={vehicles.data ?? []} onClose={() => setCreating(null)} onCreated={(detail, capture) => {
           queryClient.setQueryData(rentalContractKey(detail.reserva.id), detail);
           setCreating(null);
-          setContract({ id: detail.reserva.id, tab: 'contrato' });
+          setContract({ id: detail.reserva.id, tab: 'contrato', capture });
         }} />}
       {creating && vehicles.isPending && <p role="status" className="text-sm text-brand-muted">Cargando patentes…</p>}
       {creating && vehicles.isError && (

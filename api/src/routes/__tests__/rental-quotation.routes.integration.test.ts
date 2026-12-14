@@ -16,6 +16,7 @@ import { CustomerEmail } from '../../models/CustomerEmail.js';
 import { FleetVehicle } from '../../models/FleetVehicle.js';
 import { RefreshToken } from '../../models/RefreshToken.js';
 import { RentalBooking, RentalVehicleTariff } from '../../models/Rental.js';
+import { RentalCategoryImage } from '../../models/RentalCategoryImage.js';
 import { RentalConfiguration } from '../../models/RentalConfiguration.js';
 import { RentalCustomer } from '../../models/RentalCustomer.js';
 import { RentalQuotation } from '../../models/RentalQuotation.js';
@@ -86,6 +87,9 @@ describe('Cotizaciones Rent a Car — integración SQL serial', () => {
     env.MAIL_ENABLED = originalMail.enabled; env.MAIL_FROM_ADDRESS = originalMail.from;
     // FK order is intentional: quotations reference bookings, clients, fleet and creators.
     await RentalQuotation.destroy({ where: { createdBy: users } });
+    const references = await RentalCategoryImage.findAll({ where: { createdBy: users } });
+    files.push(...references.map((image) => image.storageKey));
+    await RentalCategoryImage.destroy({ where: { createdBy: users } });
     await CustomerEmail.destroy({ where: { kind: 'rental_reservation', requestedBy: users } });
     await RentalBooking.destroy({ where: { createdBy: users } });
     await RentalVehicleTariff.destroy({ where: { fleetVehicleId: vehicles } });
@@ -96,20 +100,85 @@ describe('Cotizaciones Rent a Car — integración SQL serial', () => {
     for (const key of files) await removeStoredFile(key, false);
   });
 
+  it('uploads category references atomically, retries safely and preserves the saved PDF after removing an image', async () => {
+    await FleetVehicle.update({ categoriaRentacar: 'sedan' }, { where: { id: vehicleId } });
+    const image1 = await sharp({ create: { width: 260, height: 120, channels: 3, background: '#123b71' } }).png().toBuffer();
+    const image2 = await sharp({ create: { width: 90, height: 220, channels: 3, background: '#b3e4d8' } }).jpeg().toBuffer();
+    const imageBase = '/api/rent-a-car';
+    const send = (requestId: string, second = image2) => as(request(app).post(`${imageBase}/categories/sedan/images`))
+      .field('requestId', requestId)
+      .attach('files', image1, { filename: 'referencia-horizontal.png', contentType: 'image/png' })
+      .attach('files', second, { filename: 'referencia-vertical.jpg', contentType: 'image/jpeg' });
+    const invalid = await send(randomUUID(), Buffer.from('not an image'));
+    expect(invalid.status).toBe(400);
+    expect(await RentalCategoryImage.count()).toBe(0);
+    const batch = randomUUID();
+    const upload = await send(batch);
+    expect(upload.status, JSON.stringify(upload.body)).toBe(201);
+    expect(upload.body).toMatchObject({ maxImages: 6, items: [
+      { categoryId: 'sedan', nombre: 'referencia-horizontal.png' }, { categoryId: 'sedan', nombre: 'referencia-vertical.jpg' },
+    ] });
+    expect(JSON.stringify(upload.body)).not.toContain('storageKey');
+    const repeat = await send(batch);
+    expect(repeat.status).toBe(201); expect(repeat.body.items).toEqual(upload.body.items);
+    expect(await RentalCategoryImage.count()).toBe(2);
+    expect((await request(app).get(`${imageBase}/category-images`)).status).toBe(401);
+    expect((await as(request(app).get(`${imageBase}/category-images`), 'vendedor')).status).toBe(403);
+    expect((await as(request(app).delete(`${imageBase}/categories/sedan/images/${upload.body.items[0].id}`), 'vendedor')).status).toBe(403);
+    expect((await as(request(app).get(upload.body.items[0].url))).headers['content-type']).toContain('image/webp');
+    const available = await as(request(app).get(`${imageBase}/vehicles`));
+    expect(available.status).toBe(200);
+    const liveTariffRevision = available.body.find((vehicle: { id: number }) => vehicle.id === vehicleId).tariffRevision;
+    const created = await create(payload({ tariffRevision: liveTariffRevision }));
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const quote = created.body as RentalQuotationDto;
+    expect(quote.detalle.imagenesReferenciales).toEqual(upload.body.items);
+    expect((await send(randomUUID())).status).toBe(201);
+    expect((await send(randomUUID())).status).toBe(201);
+    expect((await send(randomUUID())).status).toBe(409);
+    expect(await RentalCategoryImage.count({ where: { categoryId: 'sedan', archivedAt: null } })).toBe(6);
+    const removed = await as(request(app).delete(`${imageBase}/categories/sedan/images/${upload.body.items[0].id}`));
+    expect(removed.status).toBe(200); expect(removed.body.items).toHaveLength(5);
+    expect((await get(`/${quote.id}`)).body.detalle.imagenesReferenciales).toHaveLength(2);
+    const edited = await edit(quote, { ...quote.input, notas: 'Observación editada sin reemplazar imágenes' });
+    expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+    expect(edited.body.detalle.imagenesReferenciales).toEqual(quote.detalle.imagenesReferenciales);
+    const pdf = await get(`/${quote.id}/pdf`);
+    expect(pdf.status, JSON.stringify(pdf.body)).toBe(200);
+    const document = await PDFDocument.load(pdf.body);
+    const imageObjects = document.context.enumerateIndirectObjects().filter(([, value]) => value.toString().includes('/Subtype /Image'));
+    expect(imageObjects.length).toBeGreaterThanOrEqual(2);
+    expect((await as(request(app).get(upload.body.items[0].url))).status).toBe(200);
+    expect((await send(batch)).status).toBe(409);
+    files.push(...(await RentalCategoryImage.findAll({ where: { createdBy: users } })).map((image) => image.storageKey));
+    await RentalCategoryImage.destroy({ where: { createdBy: users } });
+  });
+
   it('registers and finds a private rental customer and derives charges from the schedule', async () => {
     const name = `Cliente exclusivo ${tag}`;
+    const email = `exclusivo_${tag}@example.com`;
+    const phone = '+56 9 1234-5678';
     const customer = await as(request(app).post(`${base}/clients`)).send({
-      nombre: name, rut: '', email: 'exclusivo@example.com', telefono: '912345678',
+      nombre: name, rut: '', email, telefono: phone,
     });
     expect(customer.status, JSON.stringify(customer.body)).toBe(201);
     rentalCustomers.push(customer.body.id);
     expect(await Client.findOne({ where: { nombre: name } })).toBeNull();
     expect((await get(`/clients?q=${tag}`)).body).toEqual([expect.objectContaining({ id: customer.body.id, nombre: name })]);
+    const lookup = '/api/rent-a-car/clients';
+    for (const q of [email, '912345678']) {
+      const results = await as(request(app).get(lookup)).query({ q, incluir: 'rent_a_car' });
+      expect(results.status, JSON.stringify(results.body)).toBe(200);
+      expect(results.body).toContainEqual({ id: customer.body.id, nombre: name, email, rut: null, telefono: phone, origen: 'rent_a_car' });
+      expect((await as(request(app).get(`${base}/clients`)).query({ q })).body)
+        .toContainEqual(expect.objectContaining({ id: customer.body.id, nombre: name }));
+    }
     const input = payload({ rentalClientId: customer.body.id, lugarRetiroId: 'central', lugarDevolucionId: 'central',
       horarioRetiro: 'normal', horarioDevolucion: 'normal', cargos: [] });
     const configuration = createDefaultRentalConfiguration();
     configuration.horario = { dias: {}, feriados: [toRentalLocalTime(new Date(input.devolucionAt)).slice(0, 10)] };
     configuration.lugares[0].entregaFueraHorario = 12000;
+    configuration.lugares[0].devolucionFueraHorario = 15000;
     configuration.lugares[0].devolucionFeriado = 18000;
     await RentalConfiguration.update({ configuration }, { where: { id: 1 } });
     const response = await create(input);
@@ -118,6 +187,16 @@ describe('Cotizaciones Rent a Car — integración SQL serial', () => {
       clientId: null,
       input: { rentalClientId: customer.body.id, horarioRetiro: 'fueraHorario', horarioDevolucion: 'feriado' },
       detalle: { nombre: name, cargos: { entrega: 12000, devolucion: 18000 }, total: 120000 },
+    });
+    configuration.horario.feriados = [];
+    await RentalConfiguration.update({ configuration }, { where: { id: 1 } });
+    const reservation = await as(request(app).post('/api/rent-a-car/reservations')).send({
+      ...payload({ lugarRetiroId: 'central', lugarDevolucionId: 'central', cargos: [] }), nombre: name, email, telefono: phone,
+    });
+    expect(reservation.status, JSON.stringify(reservation.body)).toBe(201);
+    expect(reservation.body.detalle).toMatchObject({
+      horarioRetiro: 'fueraHorario', horarioDevolucion: 'fueraHorario',
+      cargos: { entrega: 12000, devolucion: 15000 }, total: 117000,
     });
   });
 

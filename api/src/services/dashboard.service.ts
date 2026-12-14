@@ -5,10 +5,11 @@ import {
   QUOTATION_TAX_RATE,
   toFleetDateOnly,
 } from '@unithor/shared';
-import { Op, col, fn, literal } from 'sequelize';
+import { Op, col, fn, literal, where as sequelizeWhere } from 'sequelize';
 
 import { hasPermission } from './permission.service.js';
 import { getSalesScope, quotationWhere, workOrderWhere } from './sales-access.service.js';
+import { getWarehouseScope, warehouseCatalogItemIds } from './warehouse-access.service.js';
 import { getAssignedOrderIds } from './work-order-team-access.js';
 import { CatalogItem } from '../models/CatalogItem.js';
 import { Client } from '../models/Client.js';
@@ -30,6 +31,7 @@ import type {
   QuotationStatus,
   Role as RoleName,
 } from '@unithor/shared';
+import type { InferAttributes, WhereOptions } from 'sequelize';
 
 const pendingQuotationStatuses: QuotationStatus[] = ['por_pagar', 'parcial', 'por_verificar'];
 
@@ -53,19 +55,31 @@ export const getDashboardSummary = async (userId: number): Promise<DashboardSumm
   const pendingQuotationWhere = {
     estadoPago: { [Op.in]: pendingQuotationStatuses },
   };
-  // Crítico: bajo el mínimo configurado, o (sin mínimo) entre 0 y 5.
-  const criticalStockWhere = {
-    tipo: 'parte' as const,
-    [Op.or]: [
-      { stockMinimo: { [Op.gt]: 0 }, stock: { [Op.lte]: col('stock_minimo') } },
-      { stockMinimo: 0, stock: { [Op.between]: [0, 5] } },
-    ],
-  };
   const user = await User.findByPk(userId, {
     attributes: ['id'],
     include: [{ model: Role, as: 'role', attributes: ['nombre'] }],
   });
   const role: RoleName = user?.role?.nombre ?? 'mecanico';
+  const warehouseScope = await getWarehouseScope(userId);
+  // Warehouse IDs come exclusively from the authenticated user's assignments.
+  const warehouseIds = warehouseScope?.filter((id) => Number.isSafeInteger(id) && id > 0).join(',') || 'NULL';
+  const scopedItemIds = warehouseCatalogItemIds(warehouseScope ?? []);
+  const stock = warehouseScope === null ? col('CatalogItem.stock') : literal(
+    `(SELECT COALESCE(SUM(scoped_balance.cantidad), 0) FROM stock_balances AS scoped_balance WHERE scoped_balance.catalog_item_id = \`CatalogItem\`.\`id\` AND scoped_balance.warehouse_id IN (${warehouseIds}))`,
+  );
+  // Filter and order by the same accessible stock that is returned in the DTO.
+  const criticalStockWhere: WhereOptions<InferAttributes<CatalogItem>> = {
+    tipo: 'parte',
+    ...(warehouseScope === null ? {} : { id: { [Op.in]: scopedItemIds } }),
+    [Op.or]: [
+      { stockMinimo: { [Op.gt]: 0 }, [Op.and]: [sequelizeWhere(stock, { [Op.lte]: col('CatalogItem.stock_minimo') })] },
+      { stockMinimo: 0, [Op.and]: [sequelizeWhere(stock, { [Op.between]: [0, 5] })] },
+    ],
+  };
+  const warehouseRequestScope: WhereOptions<InferAttributes<WorkOrderRequest>> = warehouseScope === null ? {} : {
+    catalogItemId: { [Op.in]: scopedItemIds },
+    [Op.or]: [{ deliveredWarehouseId: null }, { deliveredWarehouseId: { [Op.in]: warehouseScope } }],
+  };
   const salesScope = role === 'vendedor' ? await getSalesScope(userId) : undefined;
   const quotationScope = quotationWhere(salesScope) ?? {};
   Object.assign(pendingQuotationWhere, quotationScope);
@@ -135,9 +149,9 @@ export const getDashboardSummary = async (userId: number): Promise<DashboardSumm
     }),
     CatalogItem.findAll({
       where: criticalStockWhere,
-      attributes: ['id', 'codigo', 'nombre', 'stock', 'stockMinimo', 'updatedAt'],
+      attributes: ['id', 'codigo', 'nombre', [stock, 'stock'], 'stockMinimo', 'updatedAt'],
       order: [
-        ['stock', 'ASC'],
+        [stock, 'ASC'],
         ['nombre', 'ASC'],
       ],
       limit: 5,
@@ -151,7 +165,7 @@ export const getDashboardSummary = async (userId: number): Promise<DashboardSumm
     }),
     canReviewWorkshop
       ? WorkOrderRequest.findAndCountAll({
-          where: { estado: 'pendiente' },
+          where: { ...warehouseRequestScope, estado: 'pendiente' },
           include: [
             {
               model: WorkOrder,
@@ -170,7 +184,10 @@ export const getDashboardSummary = async (userId: number): Promise<DashboardSumm
       : Promise.resolve({ count: 0, rows: [] as WorkOrderRequest[] }),
     canDeliverWarehouse
       ? WorkOrderRequest.findAndCountAll({
-          where: { tipo: 'repuesto', estado: 'aprobada' },
+          where: {
+            ...warehouseRequestScope,
+            tipo: 'repuesto', estado: 'aprobada',
+          },
           include: [
             {
               model: WorkOrder,

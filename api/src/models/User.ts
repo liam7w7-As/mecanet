@@ -79,6 +79,9 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
   declare salesAccessAll: CreationOptional<boolean>;
 
+  @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
+  declare rentalStaff: CreationOptional<boolean>;
+
   @Column({
     type: DataType.JSON,
     allowNull: true,

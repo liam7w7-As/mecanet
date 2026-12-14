@@ -10,6 +10,7 @@ import { env } from '../config/env.js';
 import { RentalBooking } from '../models/Rental.js';
 import { RentalAct, RentalActPhoto } from '../models/RentalAct.js';
 import { RentalContract } from '../models/RentalContract.js';
+import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 
 import type { RentalActDetail, RentalActExtra, RentalActFields, RentalActSignatureInput, RentalActSnapshot, RentalActStage, RentalActWrite } from '@unithor/shared';
@@ -257,6 +258,16 @@ export const saveRentalAct = async (id: number, stage: RentalActStage, input: Re
     const current = await findAct(id, stage, transaction);
     assertEditable(booking, stage, current);
     if ((current?.revision ?? 0) !== data.revision) throw revisionError();
+    const staffField = stage === 'entrega' ? 'entregadoPor' : 'recibidoPor';
+    if (data.campos.responsableId && data.campos.responsableId !== current?.campos.responsableId) {
+      const staff = await User.findByPk(data.campos.responsableId, { transaction, lock: transaction.LOCK.SHARE });
+      if (!staff?.activo || (!staff.rentalStaff && staff.id !== actor)) {
+        throw ApiError.badRequest('Selecciona un usuario activo de Rent a Car para el acta.');
+      }
+      data.campos[staffField] = staff.nombre;
+    } else if (data.campos.responsableId && current) {
+      data.campos[staffField] = current.campos[staffField];
+    }
     await validateFields(booking, stage, data.campos, transaction);
     const photos = await photosFor(id, stage, transaction);
     const removed = photos.filter(({ slot }) => !data.expectedPhotoSlots.includes(slot));

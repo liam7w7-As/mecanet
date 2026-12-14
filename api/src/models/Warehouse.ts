@@ -1,5 +1,6 @@
 import {
   AutoIncrement,
+  BelongsTo,
   Column,
   DataType,
   HasMany,
@@ -10,6 +11,7 @@ import {
 
 import { StockBalance } from './StockBalance.js';
 import { StockMovement } from './StockMovement.js';
+import { User } from './User.js';
 
 import type { CreationOptional, InferAttributes, InferCreationAttributes } from 'sequelize';
 
@@ -37,6 +39,12 @@ export class Warehouse extends Model<InferAttributes<Warehouse>, InferCreationAt
 
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: true })
   declare activo: CreationOptional<boolean>;
+
+  @Column({ type: DataType.INTEGER, allowNull: true, references: { model: 'users', key: 'id' }, onDelete: 'SET NULL', onUpdate: 'CASCADE' })
+  declare bodegueroUserId: CreationOptional<number | null>;
+
+  @BelongsTo(() => User, 'bodegueroUserId')
+  declare bodeguero?: User;
 
   @HasMany(() => StockBalance)
   declare balances?: StockBalance[];

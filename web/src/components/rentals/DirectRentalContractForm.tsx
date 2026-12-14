@@ -1,6 +1,6 @@
 import {
-  calculateRentalCharges, calculateRentalRent, createDefaultRentalConfiguration, createRentalReservationSchema, fromRentalLocalTime, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES,
-  toRentalLocalTime,
+  calculateRentalCharges, calculateRentalRent, createDefaultRentalConfiguration, createRentalReservationSchema, fromRentalLocalTime, getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES,
+  DEFAULT_RENTAL_CONTRACT_CONDITIONS, rentalPersonNameMismatch, toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
 import { CalendarPlus, Search } from 'lucide-react';
@@ -9,11 +9,12 @@ import { useRef, useState } from 'react';
 import { rentalInput } from './rental-style';
 import RentalDateTimeField from './RentalDateTimeField';
 import { matchesRentalCategory, RentalCategorySelect } from './RentalFiltersPanel';
+import RentalIdentityScanner, { rentalIdentityAttachment } from './RentalIdentityScanner';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
-import RentalLocationScheduleSelect from './RentalLocationScheduleSelect';
+import RentalLocationScheduleSelect, { RENTAL_SCHEDULE_LABELS } from './RentalLocationScheduleSelect';
 import { useRentalAgreementCompanies } from '../../hooks/useRentalAgreements';
 import { useRentalConfiguration, useRentalUf } from '../../hooks/useRentalConfiguration';
-import { createDirectRentalContract } from '../../hooks/useRentalContracts';
+import { createDirectRentalContract, uploadRentalDocument } from '../../hooks/useRentalContracts';
 import { useRentalClientSearch, useRentalMutation, useRentalVehicles } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
@@ -24,6 +25,7 @@ import CurrencyInput from '../common/CurrencyInput';
 import FormDialog from '../common/FormDialog';
 import { SearchableSelect } from '../common/SearchableSelect';
 
+import type { RentalIdentityCapture } from './RentalIdentityScanner';
 import type { CreateRentalReservation, RentalContractDetail, RentalExtraSelection, RentalFee, RentalLocationSchedule, RentalVehicle } from '@unithor/shared';
 import type { FormEvent } from 'react';
 
@@ -36,9 +38,9 @@ const defaultContact = { clientId: null as number | null, nombre: '', rut: '', e
 const defaultConfiguration = createDefaultRentalConfiguration();
 
 function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
-  vehicles: RentalVehicle[]; onClose: () => void; onCreated: (detail: RentalContractDetail) => void;
+  vehicles: RentalVehicle[]; onClose: () => void; onCreated: (detail: RentalContractDetail, capture?: RentalIdentityCapture, scannedName?: string) => void;
 }) {
-  const title = 'Nuevo contrato'; const submitLabel = 'Crear contrato';
+  const title = 'Nuevo contrato'; const submitLabel = 'Guardar como borrador';
   const successMessage = 'Contrato creado'; const errorMessage = 'No se pudo crear el contrato.';
   const subject = 'contrato';
   const [requestId] = useState(() => crypto.randomUUID());
@@ -49,8 +51,15 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   const [fees, setFees] = useState<RentalFee[]>([]);
   const [extras, setExtras] = useState<RentalExtraSelection[]>([]);
   const [places, setPlaces] = useState({ lugarRetiroId: '', lugarDevolucionId: '' });
-  const [schedules, setSchedules] = useState<Record<keyof typeof places, RentalLocationSchedule>>({ lugarRetiroId: 'normal', lugarDevolucionId: 'normal' });
+  const [manualSchedules, setManualSchedules] = useState<Record<keyof typeof places, RentalLocationSchedule>>({ lugarRetiroId: 'normal', lugarDevolucionId: 'normal' });
   const [contact, setContact] = useState(defaultContact);
+  const [document, setDocument] = useState({
+    domicilio: '', conductor: { nombre: '', licencia: '', clase: '', vencimiento: '' },
+  });
+  const [capture, setCapture] = useState<RentalIdentityCapture>();
+  const [scannedName, setScannedName] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [contractType, setContractType] = useState<'normal' | 'convenio'>('normal');
   const [monthlyPrice, setMonthlyPrice] = useState('');
   const isAgreement = contractType === 'convenio';
@@ -72,6 +81,13 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
     return createDirectRentalContract({
       tipo: contractType, ...(isAgreement ? { tarifaMensual: Number(monthlyPrice), agreementClientId: contact.clientId ?? undefined } : {}),
       arriendo: { ...input, clientId: isAgreement ? null : input.clientId, ...(tariffRevision ? { tariffRevision } : {}) },
+      ...(scannedName || document.conductor.nombre ? { campos: {
+        nombre: input.nombre, rut: input.rut, email: input.email, telefono: input.telefono, ...document,
+        ...(scannedName ? { nombreDocumentoIdentidad: scannedName } : {}),
+        conductoresAdicionales: [], kilometrajeSalida: null, combustibleSalida: '',
+        montoGarantia: null, ultimosCuatro: '', autorizacion: '', notas: input.notas,
+        condiciones: DEFAULT_RENTAL_CONTRACT_CONDITIONS,
+      } } : {}),
     });
   });
   const configurationQuery = useRentalConfiguration();
@@ -91,6 +107,11 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   } : undefined;
   const start = fromRentalLocalTime(trip.retiro);
   const end = fromRentalLocalTime(trip.devolucion);
+  const hours = configuration.horario;
+  const schedules = hours ? {
+    lugarRetiroId: start ? getRentalBusinessSchedule(hours, start) : 'normal' as const,
+    lugarDevolucionId: end ? getRentalBusinessSchedule(hours, end) : 'normal' as const,
+  } : manualSchedules;
   const days = start && end ? getRentalDays(start, end) : 0;
   const price = priceOverride ?? (tariff ? String(getRentalDailyPrice(tariff, days || 1)) : '');
   const effectiveSeguroId = seguroId ?? tariff?.seguroIncluidoId ?? null;
@@ -140,7 +161,7 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   };
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (submitting.current) return;
+    if (submitting.current || scanning) return;
     setError('');
     if (isAgreement && (!contact.clientId || Number(monthlyPrice) <= 0)) {
       setError('Selecciona una empresa de convenio aprobada e indica la mensualidad.'); return;
@@ -167,9 +188,19 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
     }
     try {
       submitting.current = true;
+      setSaving(true);
       const created = await mutation.mutateAsync(data.data);
+      let pendingCapture = capture;
+      if (capture) {
+        try {
+          const type = rentalIdentityAttachment(capture);
+          const existing = created.documentos.find(({ tipo }) => tipo === type);
+          if (!existing) created.documentos.push(await uploadRentalDocument(created.reserva.id, type, 0, capture.file));
+          pendingCapture = undefined;
+        } catch { /* The contract already exists; carry the file to its workspace for retry. */ }
+      }
       notifySuccess(successMessage);
-      onCreated(created);
+      if (pendingCapture) onCreated(created, pendingCapture); else onCreated(created);
     } catch (cause) {
       const code = axios.isAxiosError<{ error?: { code?: string } }>(cause) ? cause.response?.data?.error?.code : undefined;
       if (code === 'RENTAL_CONFIGURATION_CHANGED') setConfigurationChanged(true);
@@ -178,14 +209,28 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
       setError(getApiErrorMessage(cause, errorMessage));
     } finally {
       submitting.current = false;
+      setSaving(false);
     }
   };
   return (
     <FormDialog id="rental-create" title={title} code="Rent a Car" headerVariant="brand" className="rental-dialog"
-      headerIcon={<CalendarPlus aria-hidden="true" />} dirty={dirty} pending={mutation.isPending} scrollBody
+      headerIcon={<CalendarPlus aria-hidden="true" />} dirty={dirty} pending={saving || scanning} scrollBody
       onClose={onClose} onSubmit={submit} submitLabel={submitLabel}
       submitDisabled={!tariff || !configurationQuery.data?.revision || configurationQuery.isError || configurationQuery.isFetching || vehiclesQuery.isFetching || vehiclesQuery.isError || configurationChanged || tariffChanged || Boolean(chargeError)}>
       <div className="grid gap-5 p-4 sm:p-6" onChange={() => setDirty(true)}>
+        <RentalIdentityScanner key={contractType} fields={{ ...contact, ...document }} disabled={saving}
+          documentTypes={isAgreement ? ['licencia'] : ['ci', 'pasaporte']} conductorOnly={isAgreement} attachByDefault
+          onBusyChange={setScanning} onDirtyChange={(changed) => { if (changed) setDirty(true); }}
+          onApply={(next, photo, reading) => {
+            setContact((current) => ({ ...current, nombre: next.nombre, rut: next.rut }));
+            setDocument({ domicilio: next.domicilio, conductor: next.conductor });
+            if (photo) setCapture(photo);
+            if (reading?.nombre && !isAgreement) setScannedName(reading.nombre);
+            setDirty(true);
+          }} />
+        {rentalPersonNameMismatch(scannedName, contact.nombre) && <p role="alert" className="text-amber-900">
+          El arrendatario seleccionado no coincide con el nombre del documento escaneado.
+        </p>}
         {error && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800" role="alert">{error}</p>}
         {configurationChanged && <button type="button" className="justify-self-start text-sm font-semibold text-brand-primaryInk underline"
           disabled={configurationQuery.isFetching} onClick={async () => {
@@ -217,7 +262,9 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
         {needsUf && ufQuery.isError && <button type="button" onClick={() => void ufQuery.refetch()}>Reintentar consulta UF</button>}
         <label className={field}>Tipo de contrato<select className={rentalInput} value={contractType} onChange={(event) => {
           setContractType(event.target.value === 'convenio' ? 'convenio' : 'normal'); setDirty(true);
-          setContact(defaultContact); setSearch('');
+           setContact(defaultContact); setSearch('');
+          setCapture(undefined); setScannedName('');
+          setDocument({ domicilio: '', conductor: { nombre: '', licencia: '', clase: '', vencimiento: '' } });
         }}>
           <option value="normal">Normal</option><option value="convenio">Convenio</option>
         </select></label>
@@ -300,8 +347,9 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
                    {configuration.lugares.filter((place) => place.activo).map((place) => <option key={place.id} value={place.id}>{place.nombre} · {formatClp(getRentalLocationPrice(place, fee, schedules[idKey]))}</option>)}
                   {places[idKey] && !configuration.lugares.some((place) => place.id === places[idKey] && place.activo) && <option value={places[idKey]}>Lugar no disponible</option>}
                  </select></label>
-                {places[idKey] && <RentalLocationScheduleSelect title={title} value={schedules[idKey]}
-                  onChange={(value) => setSchedules((current) => ({ ...current, [idKey]: value }))} />}
+                 {places[idKey] && (hours ? <p className="text-xs text-brand-muted" aria-live="polite">{RENTAL_SCHEDULE_LABELS[schedules[idKey]]}</p>
+                   : <RentalLocationScheduleSelect title={title} value={schedules[idKey]}
+                      onChange={(value) => setManualSchedules((current) => ({ ...current, [idKey]: value }))} />)}
                 {!places[idKey] && <label className={field}>{title}<input required maxLength={180} className={rentalInput} value={trip[nameKey]}
                   onChange={(event) => setTripField(nameKey, event.target.value)} /></label>}
               </div>
@@ -371,7 +419,7 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
 }
 
 export default function DirectRentalContractForm(props: {
-  vehicles: RentalVehicle[]; onClose: () => void; onCreated: (detail: RentalContractDetail) => void;
+  vehicles: RentalVehicle[]; onClose: () => void; onCreated: (detail: RentalContractDetail, capture?: RentalIdentityCapture, scannedName?: string) => void;
 }) {
   const user = useAuthStore((state) => state.user);
   if (!user || !(['read', 'create', 'update'] as const).every((action) => hasUserPermission(user, 'rent_a_car', action))) return null;

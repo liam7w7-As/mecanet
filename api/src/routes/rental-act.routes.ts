@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { env } from '../config/env.js';
 import { authorize } from '../middlewares/authorize.js';
 import { validate } from '../middlewares/validate.js';
+import { User } from '../models/User.js';
 import { buildRentalActPdf } from '../services/rental-act-pdf.service.js';
 import {
   deleteRentalActPhoto, getRentalAct, readRentalActPhoto, readRentalActSignature,
@@ -41,6 +42,14 @@ const photoUpload: RequestHandler = (req, res, next) => {
 
 // Authentication and rent_a_car:read are inherited from rentalRouter.
 export const rentalActRouter = Router();
+rentalActRouter.get('/act-staff', authorize('rent_a_car', 'update'), async (_req, res) => {
+  const staff = await User.findAll({
+    where: { activo: true, rentalStaff: true },
+    attributes: ['id', 'nombre'],
+    order: [['nombre', 'ASC'], ['id', 'ASC']],
+  });
+  res.set('Cache-Control', 'private, no-store').json(staff.map(({ id, nombre }) => ({ id, nombre })));
+});
 const base = '/reservations/:id/acts/:stage';
 rentalActRouter.get(base, validate({ params }), async (req, res) => {
   const { id, stage } = params.parse(req.params);

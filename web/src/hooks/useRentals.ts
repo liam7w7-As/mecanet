@@ -19,6 +19,7 @@ interface ReservationPage {
 
 interface RentalClient {
   id: number;
+  origen?: 'rent_a_car';
   nombre: string;
   rut: string | null;
   email: string | null;
@@ -54,11 +55,13 @@ export const useRentalVehicles = (enabled = true) => useQuery({
   enabled,
 });
 
-export const useRentalClientSearch = (search: string) => {
+export const useRentalClientSearch = (search: string, includeRentalCustomers = false) => {
   const q = useDebouncedValue(search.trim(), 250);
   return useQuery({
-    queryKey: [...key, 'clients', q],
-    queryFn: async () => (await api.get<RentalClient[]>(rentalPath + '/clients', { params: { q } })).data,
+    queryKey: [...key, 'clients', q, includeRentalCustomers],
+    queryFn: async ({ signal }) => (await api.get<RentalClient[]>(rentalPath + '/clients', {
+      params: { q, ...(includeRentalCustomers ? { incluir: 'rent_a_car' } : {}) }, signal,
+    })).data,
     enabled: q.length >= 2,
   });
 };

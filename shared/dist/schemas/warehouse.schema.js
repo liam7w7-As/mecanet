@@ -14,12 +14,14 @@ export const createWarehouseSchema = z.object({
     nombre: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres').max(120),
     direccion: optionalText(255),
     activo: z.boolean().optional().default(true),
+    bodegueroUserId: z.number().int().positive().nullable().optional(),
 });
 export const updateWarehouseSchema = z
     .object({
     nombre: z.string().trim().min(2).max(120).optional(),
     direccion: optionalText(255),
     activo: z.boolean().optional(),
+    bodegueroUserId: z.number().int().positive().nullable().optional(),
 })
     .refine((data) => Object.keys(data).length > 0, {
     message: 'Debe enviar al menos un campo para actualizar',

@@ -1,6 +1,8 @@
 import { Op, Transaction } from 'sequelize';
 
+import { catalogProductMainImages } from './catalog-product-image.service.js';
 import { getSalesScope } from './sales-access.service.js';
+import { assertCatalogWarehouseAccess, assertWarehouseAccess, assertWarehouseAssignment, getScopedCatalogStocks, getWarehouseScope, warehouseCatalogItemIds } from './warehouse-access.service.js';
 import { withWorkshopTransaction } from './workshop-transaction.js';
 import { sequelize } from '../config/database.js';
 import { CatalogItem } from '../models/CatalogItem.js';
@@ -44,6 +46,8 @@ export interface WarehousePublic {
   activo: boolean;
   totalItems: number;
   totalUnidades: number;
+  bodegueroUserId: number | null;
+  bodegueroNombre: string | null;
 }
 
 export interface ListWarehousesResult {
@@ -55,6 +59,7 @@ export interface ListWarehousesResult {
 }
 
 export interface StockBalancePublic {
+  imagenPrincipal?: { id: string; nombre: string; url: string };
   warehouseId: number;
   catalogItemId: number;
   cantidad: number;
@@ -138,6 +143,8 @@ const toWarehousePublic = (
   activo: warehouse.activo,
   totalItems: totals?.totalItems ?? 0,
   totalUnidades: totals?.totalUnidades ?? 0,
+  bodegueroUserId: warehouse.bodegueroUserId ?? null,
+  bodegueroNombre: warehouse.bodeguero?.nombre ?? null,
 });
 
 const toMovementPublic = (movement: StockMovement): StockMovementPublic => ({
@@ -249,6 +256,7 @@ export const consumeForWorkOrder = async (
   if (!warehouse || !warehouse.activo) {
     throw ApiError.badRequest('El almacén seleccionado no existe o está inactivo');
   }
+  await assertWarehouseAccess(warehouse.id, args.userId, transaction);
   const balance = await getOrCreateBalance(warehouse.id, catalogItem.id, transaction);
   if (balance.cantidad < args.cantidad) {
     throw ApiError.badRequest(
@@ -324,9 +332,12 @@ export const restoreForWorkOrder = async (
 
 export const listWarehouses = async (
   query: WarehouseQueryInput,
+  userId?: number,
 ): Promise<ListWarehousesResult> => {
   const pagination = getPagination(query);
   const where: WarehouseWhere = {};
+  const access = await getWarehouseScope(userId);
+  if (access !== null) where.id = { [Op.in]: access };
 
   if (query.soloActivos === true) {
     where.activo = true;
@@ -338,6 +349,7 @@ export const listWarehouses = async (
 
   const { rows, count } = await Warehouse.findAndCountAll({
     where,
+    include: [{ model: User, as: 'bodeguero', attributes: ['id', 'nombre'], required: false }],
     limit: pagination.limit,
     offset: pagination.offset,
     order: [['nombre', 'ASC']],
@@ -364,28 +376,37 @@ export const listWarehouses = async (
   };
 };
 
-export const createWarehouse = async (data: CreateWarehouseInput): Promise<WarehousePublic> => {
+export const createWarehouse = async (data: CreateWarehouseInput, userId?: number): Promise<WarehousePublic> => {
+  const access = await getWarehouseScope(userId);
+  if (access === null) await assertWarehouseAssignment(userId, data.bodegueroUserId);
+  else if (data.bodegueroUserId !== undefined) await assertWarehouseAssignment(userId, data.bodegueroUserId);
   const existing = await Warehouse.findOne({ where: { codigo: data.codigo } });
   if (existing) {
     throw ApiError.conflict('Ya existe un almacén con ese código');
   }
-  const warehouse = await Warehouse.create({ ...data });
+  const warehouse = await Warehouse.create({ ...data, ...(access !== null && { bodegueroUserId: userId }) });
+  await warehouse.reload({ include: [{ model: User, as: 'bodeguero', attributes: ['id', 'nombre'] }] });
   return toWarehousePublic(warehouse);
 };
 
 export const updateWarehouse = async (
   id: number,
   data: UpdateWarehouseInput,
+  userId?: number,
 ): Promise<WarehousePublic> => {
+  if (userId !== undefined) await assertWarehouseAccess(id, userId);
+  await assertWarehouseAssignment(userId, data.bodegueroUserId);
   const warehouse = await Warehouse.findByPk(id);
   if (!warehouse) {
     throw ApiError.notFound('Almacén no encontrado');
   }
   await warehouse.update({ ...data });
+  await warehouse.reload({ include: [{ model: User, as: 'bodeguero', attributes: ['id', 'nombre'] }] });
   return toWarehousePublic(warehouse);
 };
 
-export const getWarehouseBalances = async (warehouseId: number): Promise<StockBalancePublic[]> => {
+export const getWarehouseBalances = async (warehouseId: number, userId?: number): Promise<StockBalancePublic[]> => {
+  if (userId !== undefined) await assertWarehouseAccess(warehouseId, userId);
   const warehouse = await Warehouse.findByPk(warehouseId);
   if (!warehouse) {
     throw ApiError.notFound('Almacén no encontrado');
@@ -395,6 +416,7 @@ export const getWarehouseBalances = async (warehouseId: number): Promise<StockBa
     include: [{ model: CatalogItem, attributes: ['codigo', 'nombre', 'precio', 'stockMinimo'] }],
     order: [[{ model: CatalogItem, as: 'catalogItem' }, 'nombre', 'ASC']],
   });
+  const mainImages = await catalogProductMainImages(balances.map((balance) => balance.catalogItemId));
   return balances.map((balance) => {
     const minimo = Number(balance.catalogItem?.stockMinimo ?? 0);
     return {
@@ -406,6 +428,7 @@ export const getWarehouseBalances = async (warehouseId: number): Promise<StockBa
       precio: Number(balance.catalogItem?.precio ?? 0),
       stockMinimo: minimo,
       bajoMinimo: balance.cantidad <= minimo,
+      ...(mainImages.has(balance.catalogItemId) && { imagenPrincipal: mainImages.get(balance.catalogItemId) }),
     };
   });
 };
@@ -423,6 +446,7 @@ export const registerMovement = async (
   options: RegisterMovementOptions = {},
 ): Promise<StockMovementPublic> => {
   const run = async (transaction: Transaction): Promise<StockMovementPublic> => {
+    await assertWarehouseAccess(data.warehouseId, userId, transaction);
     const catalogItem = await CatalogItem.findByPk(data.catalogItemId, {
       transaction,
       lock: Transaction.LOCK.UPDATE,
@@ -518,6 +542,8 @@ export const registerTransfer = async (
   data: CreateStockTransferInput,
   userId: number,
 ): Promise<StockTransferResult> => {
+  await assertWarehouseAccess(data.originWarehouseId, userId);
+  await assertWarehouseAccess(data.destinationWarehouseId, userId);
   const cantidad = Number(data.cantidad);
   if (!Number.isSafeInteger(cantidad) || cantidad <= 0) {
     throw ApiError.badRequest('La cantidad del traslado debe ser un entero positivo');
@@ -634,9 +660,15 @@ export const registerTransfer = async (
 
 export const listMovements = async (
   query: StockMovementQueryInput,
+  userId?: number,
 ): Promise<ListStockMovementsResult> => {
   const pagination = getPagination(query);
   const where: WhereOptions<InferAttributes<StockMovement>> = {};
+  const access = await getWarehouseScope(userId);
+  if (access !== null) {
+    if (query.warehouseId !== undefined && !access.includes(query.warehouseId)) throw ApiError.forbidden('No tienes asignado este almacén.');
+    where.warehouseId = { [Op.in]: access };
+  }
 
   if (query.catalogItemId !== undefined) where.catalogItemId = query.catalogItemId;
   if (query.warehouseId !== undefined) where.warehouseId = query.warehouseId;
@@ -774,6 +806,11 @@ export const listWorkOrderRequests = async (
     [Op.or]?: WhereOptions<InferAttributes<WorkOrderRequest>>[];
   };
   const where: RequestWhere = { tipo: 'repuesto', estado: query.estado };
+  const warehouseScope = await getWarehouseScope(userId);
+  if (warehouseScope !== null) {
+    where.catalogItemId = { [Op.in]: warehouseCatalogItemIds(warehouseScope) };
+    if (query.estado === 'entregada') where.deliveredWarehouseId = { [Op.in]: warehouseScope };
+  }
   const scope = await getSalesScope(userId);
   if (scope) {
     const visibility: Array<Record<string, unknown>> = [
@@ -806,8 +843,14 @@ export const listWorkOrderRequests = async (
     order: [['reviewedAt', 'ASC'], ['id', 'ASC']],
   });
 
+  const visibleStocks = warehouseScope === null ? null : await getScopedCatalogStocks(rows.flatMap((row) => row.catalogItemId === null ? [] : [row.catalogItemId]), warehouseScope);
+
   return {
-    items: rows.map(toWarehouseRequestPublic),
+    items: rows.map((row) => {
+      const result = toWarehouseRequestPublic(row);
+      if (visibleStocks) result.catalogItem.stock = visibleStocks.get(result.catalogItemId) ?? 0;
+      return result;
+    }),
     total: count,
     page: pagination.page,
     pageSize: pagination.limit,
@@ -883,6 +926,7 @@ export const deliverWorkOrderRequest = async (
     if (item.expressPurchaseId == null && data.warehouseId === undefined) {
       throw ApiError.badRequest('Selecciona el almacén de salida para un repuesto de inventario');
     }
+    await assertCatalogWarehouseAccess(request.catalogItemId, userId, transaction);
     const consumption = item.expressPurchaseId != null ? null : await consumeForWorkOrder(
       {
         catalogItemId: request.catalogItemId,

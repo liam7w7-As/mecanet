@@ -22,6 +22,7 @@ import {
   useDeliverWarehouseRequestMutation,
   useUpdateWarehouseMutation,
   useWarehouseBalances,
+  useWarehouseResponsibles,
 } from '../../hooks/useWarehouses';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { hasUserPermission } from '../../lib/permissions';
@@ -155,7 +156,7 @@ function PartPicker({
                 <span>
                   <strong>{part.nombre}</strong>
                   <small>
-                    {part.codigo ?? 'Sin código'} · Stock global {part.stock}
+                    {part.codigo ?? 'Sin código'} · Stock {part.stock}
                   </small>
                 </span>
               </button>
@@ -210,11 +211,15 @@ export function WarehouseFormModal({
   onClose: () => void;
 }) {
   const canSave = useCanWriteInventory(warehouse ? 'update' : 'create');
+  const user = useAuthStore((state) => state.user);
+  const canAssign = Boolean(canSave && user && ['admin', 'desarrollador'].includes(user.role));
+  const responsibles = useWarehouseResponsibles(canAssign);
   const initial = {
     codigo: warehouse?.codigo ?? '',
     nombre: warehouse?.nombre ?? '',
     direccion: warehouse?.direccion ?? '',
     activo: warehouse?.activo ?? true,
+    bodegueroUserId: warehouse?.bodegueroUserId ?? null,
   };
   const [form, setForm] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -251,6 +256,7 @@ export function WarehouseFormModal({
             nombre: form.nombre,
             direccion: form.direccion,
             activo: form.activo,
+            ...(canAssign && { bodegueroUserId: form.bodegueroUserId }),
           });
           if (!result.success) {
             setError(result.error.issues[0]?.message ?? 'Revise los datos.');
@@ -258,7 +264,8 @@ export function WarehouseFormModal({
           }
           updateMutation.mutate({ id: warehouse.id, data: result.data }, callbacks);
         } else {
-          const result = createWarehouseSchema.safeParse(form);
+          const { bodegueroUserId, ...warehouseData } = form;
+          const result = createWarehouseSchema.safeParse({ ...warehouseData, ...(canAssign && { bodegueroUserId }) });
           if (!result.success) {
             setError(result.error.issues[0]?.message ?? 'Revise los datos.');
             return;
@@ -268,6 +275,16 @@ export function WarehouseFormModal({
       }}
     >
       <fieldset className="inventory-form-fields min-w-0" disabled={!canSave}>
+        {canAssign && <label>Bodeguero responsable
+          <select className={inputClass} value={form.bodegueroUserId ?? ''} disabled={responsibles.isPending || responsibles.isError || pending}
+            onChange={(event) => setForm({ ...form, bodegueroUserId: event.target.value ? Number(event.target.value) : null })}>
+            <option value="">Sin asignar</option>
+            {(responsibles.data ?? []).map((person) => <option key={person.id} value={person.id}>{person.nombre}</option>)}
+            {form.bodegueroUserId !== null && !(responsibles.data ?? []).some((person) => person.id === form.bodegueroUserId)
+              && <option value={form.bodegueroUserId}>{warehouse?.bodegueroNombre ?? 'Bodeguero asignado'}</option>}
+          </select>
+          {responsibles.isError && <span role="alert">No se pudieron cargar los bodegueros. <button type="button" onClick={() => void responsibles.refetch()}>Reintentar</button></span>}
+        </label>}
         {!canSave && <p role="status">Tu permiso actual no permite guardar cambios en el almacén.</p>}
         <div className="inventory-form-grid">
           <label>

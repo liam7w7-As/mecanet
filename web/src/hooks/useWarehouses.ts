@@ -22,6 +22,7 @@ import type {
 
 export const warehouseKeys = {
   all: ['warehouses'] as const,
+  responsibles: ['warehouses', 'responsibles'] as const,
   lists: () => [...warehouseKeys.all, 'list'] as const,
   list: (params: WarehouseQueryParams) => [...warehouseKeys.lists(), params] as const,
   balances: (id: number) => [...warehouseKeys.all, 'balances', id] as const,
@@ -31,6 +32,12 @@ export const warehouseKeys = {
   requests: (params: WarehouseRequestQueryParams) =>
     [...warehouseKeys.all, 'requests', params] as const,
 };
+
+export const useWarehouseResponsibles = (enabled: boolean) => useQuery({
+  queryKey: warehouseKeys.responsibles,
+  queryFn: async () => (await api.get<{ users: Array<{ id: number; nombre: string }> }>('/warehouses/responsibles')).data.users,
+  enabled, staleTime: 30_000, retry: false,
+});
 
 export interface WarehouseQueryParams {
   page?: number;

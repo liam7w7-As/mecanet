@@ -2,11 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 
 import { api } from '../lib/api';
 
-import type { RentalIdentityDocumentType, RentalIdentityScanResult } from '@unithor/shared';
+import type { RentalGuaranteeScanResult, RentalGuaranteeScanType, RentalIdentityDocumentType, RentalIdentityScanResult } from '@unithor/shared';
 
-const identityPath = (id: number) => `/rent-a-car/reservations/${id}/identity`;
+const identityPath = (id?: number) => id === undefined
+  ? '/rent-a-car/contracts/identity' : `/rent-a-car/reservations/${id}/identity`;
 
-export const scanRentalIdentity = async (id: number, file: File, tipo: RentalIdentityDocumentType, signal?: AbortSignal) => {
+export const scanRentalIdentity = async (id: number | undefined, file: File, tipo: RentalIdentityDocumentType, signal?: AbortSignal) => {
   const data = new FormData();
   data.append('file', file);
   data.append('tipo', tipo);
@@ -15,9 +16,17 @@ export const scanRentalIdentity = async (id: number, file: File, tipo: RentalIde
   })).data;
 };
 
-export const useRentalIdentityScan = (id: number) => useQuery({
+export const useRentalIdentityScan = (id?: number) => useQuery({
   queryKey: ['rent-a-car', 'identity-scanner', id],
   queryFn: async () => (await api.get<{ configured: boolean; maxFileSizeMb: number }>(`${identityPath(id)}/scanner`)).data,
   retry: false,
   refetchOnWindowFocus: false,
 });
+
+export async function scanRentalGuarantee(id: number, file: File, tipo: RentalGuaranteeScanType, signal: AbortSignal) {
+  const data = new FormData();
+  data.append('file', file);
+  data.append('tipo', tipo);
+  data.append('masked', '1');
+  return (await api.post<RentalGuaranteeScanResult>(`/rent-a-car/reservations/${id}/guarantee/scan`, data, { signal, timeout: 50_000 })).data;
+}

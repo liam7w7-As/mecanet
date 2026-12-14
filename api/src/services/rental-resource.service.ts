@@ -82,6 +82,18 @@ export async function listRentalResources(): Promise<RentalResourceList> {
   return { items: rows.map(toRecord), maxFileSizeMb: env.MAX_FLEET_DOCUMENT_SIZE_MB };
 }
 
+export async function validateRentalResourceSelection(ids: readonly number[] | undefined, transaction: Transaction): Promise<void> {
+  if (!ids?.length) return;
+  const rows = await RentalResource.findAll({
+    where: { id: [...ids], activo: true }, attributes: ['id', 'sizeBytes'],
+    transaction, lock: Transaction.LOCK.SHARE,
+  });
+  if (rows.length !== ids.length) throw ApiError.badRequest('Revisa los adjuntos: uno o más documentos ya no están activos.');
+  if (rows.reduce((total, row) => total + row.sizeBytes, 0) > MAX_STAGE_BYTES) {
+    throw ApiError.badRequest('Selecciona hasta 16 MiB de documentos para dejar espacio al contrato y acta de entrega.');
+  }
+}
+
 export async function createRentalResource(input: RentalResourceInput, file: Express.Multer.File, userId: number): Promise<ResourceRecord> {
   const metadata = rentalResourceInputSchema.parse(input);
   if (!file) throw ApiError.badRequest('Adjunta un archivo en el campo file');
@@ -141,12 +153,12 @@ export async function readRentalResourceFile(id: number): Promise<{ bytes: Buffe
 }
 
 /** Reference immutable objects in the SAME transaction that enqueues the email. */
-export async function snapshotRentalResources(trigger: RentalResourceTrigger, transaction: Transaction): Promise<RentalResourceAttachment[]> {
+export async function snapshotRentalResources(trigger: RentalResourceTrigger, transaction: Transaction, selectedIds?: readonly number[]): Promise<RentalResourceAttachment[]> {
   if (!RENTAL_RESOURCE_TRIGGERS.some((value) => value === trigger)) throw ApiError.badRequest('Momento de envío inválido');
   const rows = await RentalResource.findAll({
     where: { activo: true }, order: [['id', 'ASC']], transaction, lock: Transaction.LOCK.SHARE,
   });
-  return rows.filter((row) => row.envios.includes(trigger)).map((row) => ({
+  return rows.filter((row) => selectedIds ? selectedIds.includes(row.id) : row.envios.includes(trigger)).map((row) => ({
     storageKey: row.storageKey, filename: row.filename, mimeType: row.mimeType,
   }));
 }

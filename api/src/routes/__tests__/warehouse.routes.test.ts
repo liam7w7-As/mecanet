@@ -145,7 +145,7 @@ describe('Warehouse Routes (E2E)', () => {
       .post('/api/warehouses')
       .set('Cookie', authCookie(cookies))
       .set('X-CSRF-Token', cookies.csrfToken)
-      .send({ codigo: `${TEST_CODE_PREFIX}BOD-01`, nombre: `Bodega ${TEST_NAME_MARKER}` });
+      .send({ codigo: `${TEST_CODE_PREFIX}BOD-01`, nombre: `Bodega ${TEST_NAME_MARKER}`, bodegueroUserId });
 
     expect(created.status).toBe(201);
     expect(created.body.warehouse.codigo).toBe(`${TEST_CODE_PREFIX}BOD-01`);

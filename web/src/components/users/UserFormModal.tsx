@@ -29,6 +29,7 @@ export const UserFormModal = ({ user, roles, onClose }: UserFormModalProps) => {
   const initial = {
     nombre: user?.nombre ?? '', username: user?.username ?? '', email: user?.email ?? '',
     roleId: String(user?.roleId ?? defaultRole?.id ?? ''),
+    rentalStaff: user?.rentalStaff ?? false,
   };
   const [form, setForm] = useState(initial);
   const [password, setPassword] = useState('');
@@ -38,7 +39,7 @@ export const UserFormModal = ({ user, roles, onClose }: UserFormModalProps) => {
     .some((field) => form[field] !== initial[field]);
   const selectedRole = roles.find((role) => String(role.id) === form.roleId);
 
-  const setField = (field: keyof typeof form, value: string): void => {
+  const setField = <K extends keyof typeof form>(field: K, value: (typeof form)[K]): void => {
     setForm((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: '' }));
   };
@@ -95,6 +96,11 @@ export const UserFormModal = ({ user, roles, onClose }: UserFormModalProps) => {
         <input id="account-email" type="email" value={form.email} onChange={(event) => setField('email', event.target.value)}
           autoComplete="email" autoCapitalize="none" maxLength={254} aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? 'account-email-error' : undefined} />
         {errors.email && <span id="account-email-error" className="administration-field-error">{errors.email}</span>}
+      </label>
+      <label className="administration-wide">
+        <span><input type="checkbox" checked={form.rentalStaff}
+          onChange={(event) => setField('rentalStaff', event.target.checked)} /> Usuario para Rent a Car</span>
+        <small>Permite seleccionarlo como responsable en las actas de arriendo. Su acceso depende de sus permisos.</small>
       </label>
       {!user && <div className="administration-wide administration-password-field"><label htmlFor="account-password">Contraseña temporal</label>
         <span className="administration-password">

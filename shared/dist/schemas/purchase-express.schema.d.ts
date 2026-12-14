@@ -725,11 +725,11 @@ export declare const expressScanResultSchema: z.ZodObject<{
         costoUnitario: number | null;
     }[];
     fechaEmision: string | null;
-    proveedorNombre: string | null;
-    folio: string | null;
     documento: "recibo" | "etiqueta" | "desconocido";
-    incluyeIva: boolean | null;
+    proveedorNombre: string | null;
     advertencias: string[];
+    folio: string | null;
+    incluyeIva: boolean | null;
     totalComprobante?: number | null | undefined;
 }, {
     items: {
@@ -739,11 +739,11 @@ export declare const expressScanResultSchema: z.ZodObject<{
         costoUnitario: number | null;
     }[];
     fechaEmision: string | null;
-    proveedorNombre: string | null;
-    folio: string | null;
     documento: "recibo" | "etiqueta" | "desconocido";
-    incluyeIva: boolean | null;
+    proveedorNombre: string | null;
     advertencias: string[];
+    folio: string | null;
+    incluyeIva: boolean | null;
     totalComprobante?: number | null | undefined;
 }>;
 export type CreateExpressPurchaseInput = z.infer<typeof createExpressPurchaseSchema>;

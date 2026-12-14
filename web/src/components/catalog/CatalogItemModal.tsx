@@ -18,9 +18,11 @@ import {
   ShoppingBag,
   Warehouse,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+import { CatalogProductGalleryEditor } from './CatalogProductGallery';
 import { useCreateCatalogItemMutation, useUpdateCatalogItemMutation } from '../../hooks/useCatalog';
+import { useCatalogProductGalleryDraft } from '../../hooks/useCatalogProductImages';
 import { useWarehouses } from '../../hooks/useWarehouses';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { getFieldErrors } from '../../lib/form-errors';
@@ -35,6 +37,7 @@ import type { CatalogItem } from '../../types/entities';
 interface CatalogItemModalProps {
   item?: CatalogItem | null;
   defaultDivision?: 'ACC' | 'MEC';
+  defaultWarehouseId?: number;
   onClose: () => void;
 }
 
@@ -100,19 +103,25 @@ const getInitialState = (
 export const CatalogItemModal = ({
   item,
   defaultDivision = 'MEC',
+  defaultWarehouseId,
   onClose,
 }: CatalogItemModalProps) => {
   const user = useAuthStore((state) => state.user);
+  const [form, setForm] = useState<CatalogFormState>(() => getInitialState(item, defaultDivision));
   const action = item ? 'update' : 'create';
   const canSave = Boolean(
-    user && (hasUserPermission(user, 'taller', action) || hasUserPermission(user, 'admin', action)),
+    user && (hasUserPermission(user, 'taller', action) || hasUserPermission(user, 'admin', action) ||
+      (!item && form.division === 'ACC' && hasUserPermission(user, 'almacen', 'read') && hasUserPermission(user, 'almacen', 'create'))),
   );
   const canInitializeStock = Boolean(
     user && hasUserPermission(user, 'almacen', 'read') && hasUserPermission(user, 'almacen', 'create'),
   );
-  const [form, setForm] = useState<CatalogFormState>(() => getInitialState(item, defaultDivision));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [initialWarehouseId, setInitialWarehouseId] = useState('');
+  const [initialWarehouseId, setInitialWarehouseId] = useState(defaultWarehouseId ? String(defaultWarehouseId) : '');
+  const [savedProductId, setSavedProductId] = useState<number | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const submitting = useRef(false);
+  const gallery = useCatalogProductGalleryDraft(item?.id ?? null, form.division === 'ACC');
   const createMutation = useCreateCatalogItemMutation();
   const updateMutation = useUpdateCatalogItemMutation();
   const warehousesQuery = useWarehouses(
@@ -127,9 +136,10 @@ export const CatalogItemModal = ({
   useEffect(() => {
     if (initialWarehouseId || warehouses.length === 0) return;
     const preferred =
+      warehouses.find((warehouse) => warehouse.id === defaultWarehouseId) ??
       warehouses.find((warehouse) => warehouse.codigo === 'CENTRAL') ?? warehouses[0];
     setInitialWarehouseId(String(preferred.id));
-  }, [initialWarehouseId, warehouses]);
+  }, [defaultWarehouseId, initialWarehouseId, warehouses]);
 
   const stockPermissionMissing =
     !item &&
@@ -208,7 +218,12 @@ export const CatalogItemModal = ({
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    if (!canSave || stockPermissionMissing || activeMutation.isPending) return;
+    if (!canSave || stockPermissionMissing || submitting.current) return;
+    if (savedProductId !== null) {
+      submitting.current = true; setIsSaving(true);
+      void gallery.save(savedProductId).then(onClose).catch(() => {}).finally(() => { submitting.current = false; setIsSaving(false); });
+      return;
+    }
     createMutation.reset();
     updateMutation.reset();
     setFieldErrors({});
@@ -227,7 +242,7 @@ export const CatalogItemModal = ({
       ...(!item && form.division === 'ACC' && form.subtipo === 'en_stock'
         ? {
             stock: form.stock,
-            ...(Number(form.stock) > 0 && initialWarehouseId
+            ...(initialWarehouseId && canInitializeStock
               ? { warehouseId: Number(initialWarehouseId) }
               : {}),
           }
@@ -244,7 +259,12 @@ export const CatalogItemModal = ({
         setFieldErrors(getFieldErrors(result.error.issues));
         return;
       }
-      updateMutation.mutate({ id: item.id, data: result.data }, { onSuccess: onClose });
+      submitting.current = true; setIsSaving(true);
+      void updateMutation.mutateAsync({ id: item.id, data: result.data }).then(async (saved) => {
+        setSavedProductId(saved.id);
+        if (form.division === 'ACC') await gallery.save(saved.id);
+        onClose();
+      }).catch(() => {}).finally(() => { submitting.current = false; setIsSaving(false); });
       return;
     }
 
@@ -253,10 +273,15 @@ export const CatalogItemModal = ({
       setFieldErrors(getFieldErrors(result.error.issues));
       return;
     }
-    createMutation.mutate(result.data, { onSuccess: onClose });
+    submitting.current = true; setIsSaving(true);
+    void createMutation.mutateAsync(result.data).then(async (saved) => {
+      setSavedProductId(saved.id);
+      if (form.division === 'ACC') await gallery.save(saved.id);
+      onClose();
+    }).catch(() => {}).finally(() => { submitting.current = false; setIsSaving(false); });
   };
 
-  const dirty = JSON.stringify(form) !== JSON.stringify(getInitialState(item, defaultDivision));
+  const dirty = savedProductId !== null || gallery.dirty || JSON.stringify(form) !== JSON.stringify(getInitialState(item, defaultDivision));
   const isPartStock = form.division === 'ACC' && form.subtipo === 'en_stock';
 
   return (
@@ -265,16 +290,19 @@ export const CatalogItemModal = ({
       title={isEditing ? 'Editar item' : 'Nuevo item de catálogo'}
       code="Catálogo"
       context={form.division === 'ACC' ? 'Repuestos y Accesorios' : form.division === 'DP' ? 'Registro D&P' : 'Mecánica General'}
-      submitLabel={isEditing ? 'Guardar cambios' : 'Crear item'}
+      submitLabel={savedProductId !== null ? 'Reintentar imágenes' : isEditing ? 'Guardar cambios' : 'Crear item'}
       dirty={dirty}
-      pending={activeMutation.isPending}
+      pending={isSaving}
+      pendingText={gallery.progress !== null ? 'Guardando imágenes…' : 'Guardando cambios…'}
+      statusText={savedProductId !== null ? 'Producto guardado. Imágenes pendientes.' : undefined}
       submitDisabled={!canSave || stockPermissionMissing}
       onClose={onClose}
       onSubmit={handleSubmit}
       headerVariant="plain"
+      scrollBody
       className="inventory-form reference-form-dialog catalog-form-dialog"
     >
-      <fieldset disabled={!canSave} className="inventory-form-fields catalog-editor-fields min-w-0">
+      <fieldset disabled={!canSave || savedProductId !== null} className="inventory-form-fields catalog-editor-fields min-w-0">
         {!canSave && (
           <p role="status">
             Solo lectura en catálogo.
@@ -309,6 +337,7 @@ export const CatalogItemModal = ({
                   : 'border-brand-line bg-white text-brand-muted hover:border-brand-primary/40'
               }`}
               onClick={() => selectDivision('MEC')}
+              disabled={Boolean(!item && user && !hasUserPermission(user, 'taller', 'create') && !hasUserPermission(user, 'admin', 'create'))}
               aria-pressed={form.division === 'MEC'}
             >
               <Wrench className="h-4 w-4" aria-hidden="true" />
@@ -598,6 +627,7 @@ export const CatalogItemModal = ({
           </div>
         )}
       </fieldset>
+      {form.division === 'ACC' && canSave && <CatalogProductGalleryEditor gallery={gallery} />}
     </FormDialog>
   );
 };

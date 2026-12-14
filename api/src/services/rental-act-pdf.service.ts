@@ -1,4 +1,4 @@
-import { formatRentalUfAmount, RENTAL_ACT_EXTRA_STATE_LABELS } from '@unithor/shared';
+import { formatRentalUfAmount, RENTAL_ACT_EXTRA_STATE_LABELS, RENTAL_ACT_INVENTORY_LABELS } from '@unithor/shared';
 import sharp from 'sharp';
 
 import { getRentalAct, getRentalActSnapshot, readRentalActPhoto } from './rental-act.service.js';
@@ -114,6 +114,10 @@ const details = (pdf: ActDocument, act: RentalActPdfDetail, snapshot: RentalActP
     for (const [label, value] of rentalInsurancePdfDetails(detail.seguro)) {
       pdf.paragraph(clean(`${label}: ${value}`));
     }
+  }
+  if (act.campos.inventario) {
+    pdf.section('Equipamiento del vehículo');
+    pdf.paragraph(act.campos.inventario.map((item) => RENTAL_ACT_INVENTORY_LABELS[item]).join(', ') || 'Sin artículos marcados.');
   }
   if (act.campos.extras.length) {
     pdf.section('Extras');

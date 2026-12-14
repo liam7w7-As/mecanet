@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import {
   calculateRentalCharges, calculateRentalRent, findRentalRateCard, getDaysInRentalMonth, getRentalDailyPrice, getRentalDays, getRentalLocationPrice,
-  getRentalBusinessSchedule, getRentalSurcharge, RENTAL_NO_SHOW_MS, RENTAL_STATE_LABELS, RENTAL_TIMEZONE,
+  getRentalBusinessSchedule, getRentalSurcharge, normalizeRut, RENTAL_NO_SHOW_MS, RENTAL_STATE_LABELS, RENTAL_TIMEZONE,
   resolveRentalTariff, rentalNeedsUf, rentalRateCardApplies, rentalTariffSchema, rentalVehicleRateAssignmentSchema, toRentalLocalTime,
 } from '@unithor/shared';
 import { Op, QueryTypes, Transaction } from 'sequelize';
@@ -24,6 +24,7 @@ import { FleetVehicle } from '../models/FleetVehicle.js';
 import { RentalBooking, RentalVehicleTariff } from '../models/Rental.js';
 import { RentalContract } from '../models/RentalContract.js';
 import { RentalContractEvent } from '../models/RentalContractFinance.js';
+import { RentalCustomer } from '../models/RentalCustomer.js';
 import { ApiError } from '../utils/ApiError.js';
 
 import type {
@@ -379,15 +380,45 @@ export const getRentalVehiclePhoto = async (id: number): Promise<{ bytes: Buffer
   return { bytes: await readStoredFile(vehicle.fotoStorageKey, 'Foto de vehículo no encontrada'), mimeType: 'image/webp' };
 };
 
-export const findRentalClients = async (search: string) => {
-  const q = search.replace(/[%_\\]/g, '').trim();
+const clientLookupFields = ['id', 'nombre', 'rut', 'email', 'telefono'] as const;
+const likeClientText = (q: string) => ({ [Op.like]: `%${q.replace(/[\\%_]/g, '\\$&')}%` });
+
+function clientLookupConditions(q: string) {
+  const conditions = ['nombre', 'rut', 'email', 'telefono'].map((field) => sequelize.where(sequelize.col(field), likeClientText(q)));
+  if (/^[\d.kK -]+$/.test(q)) {
+    const rut = normalizeRut(q);
+    if (rut.length >= 2) conditions.push(sequelize.where(sequelize.fn('REGEXP_REPLACE', sequelize.col('rut'), '[^0-9kK]', ''), likeClientText(rut)));
+  }
+  if (/^[+\d(). -]+$/.test(q)) {
+    const phone = q.replace(/\D/g, '');
+    if (phone.length >= 2) conditions.push(sequelize.where(sequelize.fn('REGEXP_REPLACE', sequelize.col('telefono'), '[^0-9]', ''), likeClientText(phone)));
+  }
+  return conditions;
+}
+
+export const findRentalCustomers = async (search: string, limit = 20) => {
+  const q = search.trim();
   if (q.length < 2) return [];
-  return Client.findAll({
-    where: { [Op.or]: [{ nombre: { [Op.like]: `%${q}%` } }, { rut: { [Op.like]: `%${q}%` } }] },
-    attributes: ['id', 'nombre', 'rut', 'email', 'telefono'],
-    order: [['nombre', 'ASC']],
+  return RentalCustomer.findAll({
+    where: { [Op.or]: clientLookupConditions(q) },
+    attributes: [...clientLookupFields], order: [['nombre', 'ASC'], ['id', 'ASC']], limit,
+  });
+};
+
+export const findRentalClients = async (search: string, includeRentalCustomers = false) => {
+  const q = search.trim();
+  if (q.length < 2) return [];
+  const general = Client.findAll({
+    where: { [Op.or]: [...clientLookupConditions(q), ...['direccion', 'comuna', 'region']
+      .map((field) => sequelize.where(sequelize.col(field), likeClientText(q)))] },
+    attributes: [...clientLookupFields], order: [['nombre', 'ASC'], ['id', 'ASC']],
     limit: 12,
   });
+  if (!includeRentalCustomers) return general;
+  const [customers, clients] = await Promise.all([findRentalCustomers(q, 12), general]);
+  return [...customers.map(({ id, nombre, rut, email, telefono }) => ({
+    id, nombre, rut, email, telefono, origen: 'rent_a_car' as const,
+  })), ...clients];
 };
 
 export const setRentalTariff = (id: number, input: RentalTariff | RentalVehicleRateAssignment) =>
@@ -790,15 +821,22 @@ async function enqueueRentalStageEmail(
   booking: RentalBooking, stage: 'confirmacion' | 'entrega', actor: number | null, transaction: Transaction,
   rentalAct?: { stage: RentalActStage; revision: number },
 ): Promise<void> {
-  const resources = await snapshotRentalResources(stage, transaction);
+  const contract = stage === 'entrega' ? await RentalContract.findByPk(booking.id, { transaction }) : null;
+  const signed = contract?.signedSnapshot;
+  const resources = await snapshotRentalResources(stage, transaction, signed?.campos.documentosCliente);
   await enqueueCustomerEmail({
     kind: 'rental_reservation', entityId: booking.id, userId: actor,
     dedupeKey: `rental:${stage}:${booking.id}`,
     subject: `${stage === 'confirmacion' ? 'Depósito confirmado' : 'Arriendo iniciado'} ${rentalCode(booking)} | UNITHOR`,
-    target: { recipient: booking.detalle.email, name: booking.detalle.nombre, code: rentalCode(booking) },
+    target: {
+      recipient: signed ? signed.campos.email : booking.detalle.email,
+      name: signed ? signed.campos.nombre : booking.detalle.nombre,
+      code: rentalCode(booking),
+    },
     payload: {
       rentalStage: stage, rentalState: rentalState(booking), rentalResources: resources,
       ...(rentalAct ? { rentalAct } : {}),
+      ...(signed ? { rentalSignedContract: true } : {}),
       message: stage === 'confirmacion'
         ? 'Confirmamos la recepción de su depósito. Adjuntamos el estado de su reserva y la documentación para preparar el retiro. Para consultas o coordinación, puede responder a este correo.'
         : 'El vehículo fue entregado y su arriendo ya está en curso. Adjuntamos la documentación para su viaje. Para consultas o asistencia, puede responder a este correo.',

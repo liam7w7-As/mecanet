@@ -2,6 +2,10 @@ import { rentalInput } from './rental-style';
 
 import type { RentalLocationSchedule } from '@unithor/shared';
 
+export const RENTAL_SCHEDULE_LABELS: Record<RentalLocationSchedule, string> = {
+  normal: 'Horario normal', fueraHorario: 'Fuera de horario', feriado: 'Feriado',
+};
+
 export default function RentalLocationScheduleSelect({ title, value, onChange }: {
   title: string;
   value: RentalLocationSchedule;
@@ -11,8 +15,8 @@ export default function RentalLocationScheduleSelect({ title, value, onChange }:
     <select aria-label={`Horario de ${title.toLocaleLowerCase('es')}`} className={rentalInput} value={value}
       onChange={(event) => onChange(event.target.value as RentalLocationSchedule)}>
       <option value="normal">Normal</option>
-      <option value="fueraHorario">Fuera de horario</option>
-      <option value="feriado">Feriado</option>
+      <option value="fueraHorario">{RENTAL_SCHEDULE_LABELS.fueraHorario}</option>
+      <option value="feriado">{RENTAL_SCHEDULE_LABELS.feriado}</option>
     </select>
   </label>;
 }

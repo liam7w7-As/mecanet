@@ -2,6 +2,7 @@ import { rentalResourceInputSchema, updateRentalConfigurationSchema } from '@uni
 import { Router } from 'express';
 import { z } from 'zod';
 
+import { rentalCategoryImageRouter } from './rental-category-image.routes.js';
 import { authorize } from '../middlewares/authorize.js';
 import { fleetDocumentUpload } from '../middlewares/fleet-document-upload.js';
 import { validate } from '../middlewares/validate.js';
@@ -27,6 +28,7 @@ const updateFields = createFields.extend({ revision: z.coerce.number().int().pos
 
 // Main mounts this under authenticate + authorize('rent_a_car', 'read').
 export const rentalConfigurationRouter = Router();
+rentalConfigurationRouter.use(rentalCategoryImageRouter);
 rentalConfigurationRouter.get('/uf', async (_req, res) => {
   res.set('Cache-Control', 'private, no-store').json(await getRentalUf());
 });

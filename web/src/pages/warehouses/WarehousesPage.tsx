@@ -18,6 +18,8 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
+import { CatalogItemModal } from '../../components/catalog/CatalogItemModal';
+import { CatalogProductThumbnail } from '../../components/catalog/CatalogProductGallery';
 import ListExportButtons from '../../components/common/ListExportButtons';
 import Pagination from '../../components/common/Pagination';
 import {
@@ -26,6 +28,7 @@ import {
   WarehouseDeliveryModal,
   WarehouseFormModal,
 } from '../../components/warehouses/InventoryDialogs';
+import WarehouseProductModal from '../../components/warehouses/WarehouseProductModal';
 import {
   useStockMovements,
   useWarehouseBalances,
@@ -75,6 +78,8 @@ export const WarehousesPage = () => {
   const requestedTab = searchParams.get('tab');
   const dispatchRef = useRef<HTMLDetailsElement>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [newProduct, setNewProduct] = useState(false);
+  const [viewProductId, setViewProductId] = useState<number | null>(null);
   const [balanceSearch, setBalanceSearch] = useState('');
   const [balancePage, setBalancePage] = useState(1);
   const [movementPart, setMovementPart] = useState<StockBalance | null>(null);
@@ -125,10 +130,8 @@ export const WarehousesPage = () => {
   const selected = warehouses.find((warehouse) => warehouse.id === selectedId) ?? null;
 
   useEffect(() => {
-    if (selectedId === null && warehouses.length > 0) {
-      setSelectedId(warehouses[0].id);
-    }
-  }, [warehouses, selectedId]);
+    if (warehousesQuery.isSuccess && !warehouses.some((warehouse) => warehouse.id === selectedId)) setSelectedId(warehouses[0]?.id ?? null);
+  }, [warehouses, selectedId, warehousesQuery.isSuccess]);
   useEffect(() => setMovementPage(1), [selectedId, fechaDesde, fechaHasta]);
 
   useEffect(() => setBalancePage(1), [selectedId, balanceSearch]);
@@ -218,7 +221,7 @@ export const WarehousesPage = () => {
         ) : warehouses.length === 0 ? (
           <div className="flex min-h-40 flex-col items-center justify-center rounded-xl border border-dashed border-brand-line bg-white px-4 text-center">
             <WarehouseIcon className="h-10 w-10 text-brand-muted/40" aria-hidden="true" />
-            <p className="mt-3 font-semibold text-brand-ink">Sin almacenes registrados</p>
+            <p className="mt-3 font-semibold text-brand-ink">{user?.role === 'bodeguero' ? 'No tienes un almacén asignado' : 'Sin almacenes registrados'}</p>
           </div>
         ) : (
           <div className="inventory-warehouse-selector">
@@ -279,8 +282,11 @@ export const WarehousesPage = () => {
                 {selected.direccion || 'Sin dirección registrada'}
               </span>
               {!selected.activo && <span className="inventory-inactive">Inactivo</span>}
+              {selected.bodegueroNombre && <span className="inventory-address">Responsable: {selected.bodegueroNombre}</span>}
             </div>
             <div className="inventory-heading-actions">
+              {canCreate && <button className="inventory-secondary" type="button" disabled={!selected.activo}
+                onClick={() => setNewProduct(true)}><Plus aria-hidden="true" />Añadir producto</button>}
               <ListExportButtons target="stock-balances" filters={balanceFilters}
                 disabled={balancesQuery.isPending || balancesQuery.isError} />
             {canUpdate && (
@@ -332,13 +338,13 @@ export const WarehousesPage = () => {
                       .map((balance) => (
                         <tr key={balance.catalogItemId}>
                           <td data-label="Producto">
-                            <div className="inventory-product">
-                              <Package aria-hidden="true" />
+                            <button type="button" className="inventory-product text-left" aria-label={`Ver producto ${balance.nombre}`} onClick={() => setViewProductId(balance.catalogItemId)}>
+                              {balance.imagenPrincipal ? <CatalogProductThumbnail image={balance.imagenPrincipal} /> : <Package aria-hidden="true" />}
                               <span>
                                 <strong>{balance.nombre}</strong>
                                 <small>{balance.codigo ?? 'Sin código'}</small>
                               </span>
-                            </div>
+                            </button>
                           </td>
                           <td data-label="Stock">
                             <span
@@ -752,6 +758,8 @@ export const WarehousesPage = () => {
           }}
         />
       )}
+      {newProduct && selected && <CatalogItemModal defaultDivision="ACC" defaultWarehouseId={selected.id} onClose={() => setNewProduct(false)} />}
+      {viewProductId !== null && selected && <WarehouseProductModal id={viewProductId} warehouseId={selected.id} onClose={() => setViewProductId(null)} />}
       {showMovementModal && selected !== null && (
         <StockMovementModal
           warehouse={selected}

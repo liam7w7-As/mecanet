@@ -1,9 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import {
   calculateRentalCharges, calculateRentalRent, createRentalQuotationSchema, describeRentalBlocks, formatRentalUfAmount, fromRentalLocalTime,
   getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, normalizeRentalCategoryName, rentalNeedsUf, RENTAL_FEES, toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
-import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, CalendarDays, CarFront, Check, FileText, Minus, PackagePlus, Plus, Search, UserRound, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
@@ -15,11 +15,13 @@ import RentalInsuranceSelect from './RentalInsuranceSelect';
 import RentalLocationScheduleSelect from './RentalLocationScheduleSelect';
 import RentalQuotationClientDialog, { rentalQuotationClientsKey, rentalQuotationClientsPath } from './RentalQuotationClientDialog';
 import { RentalQuotationBudget } from './RentalQuotationSummary';
+import RentalReferenceImages from './RentalReferenceImages';
+import { useRentalCategoryImages } from '../../hooks/useRentalCategoryImages';
 import { useRentalConfiguration, useRentalUf, useUpdateRentalConfiguration } from '../../hooks/useRentalConfiguration';
 import { useCreateRentalQuotation, useUpdateRentalQuotation } from '../../hooks/useRentalQuotations';
 import { useRentalClientSearch, useRentalVehicles } from '../../hooks/useRentals';
-import { getApiErrorMessage } from '../../lib/api-error';
 import { api } from '../../lib/api';
+import { getApiErrorMessage } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
 import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
@@ -147,6 +149,22 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
     categoriaRentacar: vehicle.categoriaRentacar === undefined ? vehicle.tarifa.categoriaRentacar : vehicle.categoriaRentacar,
     categoriaRentacarNombre: vehicle.categoriaRentacar === null ? null : vehicle.categoriaRentacarNombre ?? vehicle.tarifa.categoriaRentacarNombre,
   } : undefined;
+  const referenceCategoryId = vehicle
+    ? (vehicle.categoriaRentacar === undefined ? vehicle.tarifa?.categoriaRentacar : vehicle.categoriaRentacar)
+    : vehicleFilters.categoria;
+  const frozenImages = sourceQuote && vehicleId === sourceQuote.fleetVehicleId && referenceCategoryId === sourceQuote.detalle.categoriaRentacar
+    ? sourceQuote.detalle.imagenesReferenciales : undefined;
+  const canReadImages = Boolean(user && hasUserPermission(user, 'rent_a_car', 'read'));
+  const categoryImages = useRentalCategoryImages(frozenImages === undefined && canReadImages);
+  const referenceImages = frozenImages ?? (categoryImages.data?.items ?? []).filter((image) => image.categoryId === referenceCategoryId);
+  const referenceGallery = canReadImages && (referenceCategoryId || frozenImages !== undefined) ? <>
+    {frozenImages === undefined && categoryImages.isPending && <p role="status" className="rental-quote-muted">Cargando imágenes referenciales…</p>}
+    {frozenImages === undefined && categoryImages.isError && <div role="alert" className="rental-quote-error">
+      <span>No se pudieron cargar las imágenes referenciales. </span>
+      <button type="button" className="font-semibold underline" onClick={() => void categoryImages.refetch()}>Reintentar imágenes</button>
+    </div>}
+    <RentalReferenceImages images={referenceImages} />
+  </> : null;
   const start = fromRentalLocalTime(trip.retiro);
   const end = fromRentalLocalTime(trip.devolucion);
   const hours = configuration?.horario;
@@ -416,6 +434,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
             </article>)}
           </div>
           {!visibleVehicles.length && !vehiclesQuery.isFetching && !vehiclesQuery.isError && <p role="status" className="rental-quote-muted">Sin vehículos activos con tarifa para estos filtros.</p>}
+          {layout === 'dialog' && referenceGallery}
         </section>
           <section className="rental-quote-section" id="rental-quote-viaje" data-quote-section="viaje" data-active={step === 'viaje'} tabIndex={-1} aria-labelledby="rental-quote-trip-heading">
             <div className="rental-quote-section-title">
@@ -640,6 +659,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
               })}
             </AnimatePresence>
           </section>
+         {layout === 'page' && referenceGallery}
          {budget && !chargeError ? <details className="rental-quote-breakdown">
            <summary>Desglose del presupuesto</summary>
            <RentalQuotationBudget detail={budget} title={quote ? 'Total actual al guardar' : 'Presupuesto'} modes={modes} />

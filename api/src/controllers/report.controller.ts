@@ -37,6 +37,11 @@ import type {
 } from '@unithor/shared';
 import type { Request, Response } from 'express';
 
+const getWarehouseReportActorId = (req: Request): number => {
+  if (!req.user) throw ApiError.unauthorized();
+  return req.user.id;
+};
+
 /** Filtros de alcance que un vendedor aporta a cualquier reporte. */
 const getSalesReportScope = async (req: Request) => {
   if (!req.user) return {};
@@ -59,8 +64,8 @@ const getMechanicWorkshopReport = async (req: Request, filters: WorkshopReportFi
   return format === 'excel' ? generateListExportExcel(dataset) : generateListExportPdf(dataset);
 };
 
-export const getInventoryReportPreviewHandler = asyncHandler(async (_req, res): Promise<void> => {
-  const result = await getInventoryReportPreview(res.locals.validatedQuery as InventoryReportFilters);
+export const getInventoryReportPreviewHandler = asyncHandler(async (req, res): Promise<void> => {
+  const result = await getInventoryReportPreview(res.locals.validatedQuery as InventoryReportFilters, getWarehouseReportActorId(req));
   res.setHeader('Cache-Control', 'private, no-store');
   res.status(200).json(result);
 });
@@ -69,7 +74,7 @@ export const getCatalogReportPreviewHandler = asyncHandler(async (req, res): Pro
   const result = await getCatalogReportPreview({
     ...(res.locals.validatedQuery as CatalogReportFilters),
     ...await getSalesReportScope(req),
-  });
+  }, getWarehouseReportActorId(req));
   res.setHeader('Cache-Control', 'private, no-store');
   res.status(200).json(result);
 });
@@ -168,9 +173,9 @@ export const getWorkshopReportPdfHandler = asyncHandler(
 );
 
 export const getInventoryReportExcelHandler = asyncHandler(
-  async (_req: Request, res: Response): Promise<void> => {
+  async (req: Request, res: Response): Promise<void> => {
     const filters = res.locals.validatedQuery as InventoryReportFilters;
-    const reportBuffer = await generateInventoryReportExcel(filters);
+    const reportBuffer = await generateInventoryReportExcel(filters, getWarehouseReportActorId(req));
 
     res.setHeader(
       'Content-Type',
@@ -186,9 +191,9 @@ export const getInventoryReportExcelHandler = asyncHandler(
 );
 
 export const getInventoryReportPdfHandler = asyncHandler(
-  async (_req: Request, res: Response): Promise<void> => {
+  async (req: Request, res: Response): Promise<void> => {
     const filters = res.locals.validatedQuery as InventoryReportFilters;
-    const pdfBytes = await generateInventoryReportPdf(filters);
+    const pdfBytes = await generateInventoryReportPdf(filters, getWarehouseReportActorId(req));
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
@@ -206,7 +211,7 @@ export const getCatalogReportExcelHandler = asyncHandler(
       ...(res.locals.validatedQuery as CatalogReportFilters),
       ...await getSalesReportScope(req),
     };
-    const reportBuffer = await generateCatalogReportExcel(filters);
+    const reportBuffer = await generateCatalogReportExcel(filters, getWarehouseReportActorId(req));
 
     res.setHeader(
       'Content-Type',
@@ -227,7 +232,7 @@ export const getCatalogReportPdfHandler = asyncHandler(
       ...(res.locals.validatedQuery as CatalogReportFilters),
       ...await getSalesReportScope(req),
     };
-    const pdfBytes = await generateCatalogReportPdf(filters);
+    const pdfBytes = await generateCatalogReportPdf(filters, getWarehouseReportActorId(req));
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(

@@ -1,0 +1,3 @@
+.reception-edit-overlay:has(> .catalog-image-preview-dialog) {
+  z-index: 200;
+}

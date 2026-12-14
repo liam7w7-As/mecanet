@@ -6,18 +6,21 @@ export declare const createUserSchema: z.ZodObject<{
     email: z.ZodString;
     password: z.ZodString;
     roleId: z.ZodNumber;
+    rentalStaff: z.ZodOptional<z.ZodBoolean>;
 }, "strip", z.ZodTypeAny, {
     nombre: string;
     password: string;
     email: string;
     roleId: number;
     username: string;
+    rentalStaff?: boolean | undefined;
 }, {
     nombre: string;
     password: string;
     email: string;
     roleId: number;
     username: string;
+    rentalStaff?: boolean | undefined;
 }>;
 export declare const updateUserSchema: z.ZodEffects<z.ZodObject<{
     nombre: z.ZodOptional<z.ZodString>;
@@ -25,29 +28,34 @@ export declare const updateUserSchema: z.ZodEffects<z.ZodObject<{
     email: z.ZodOptional<z.ZodString>;
     roleId: z.ZodOptional<z.ZodNumber>;
     activo: z.ZodOptional<z.ZodBoolean>;
+    rentalStaff: z.ZodOptional<z.ZodBoolean>;
 }, "strip", z.ZodTypeAny, {
     nombre?: string | undefined;
     email?: string | undefined;
     roleId?: number | undefined;
     username?: string | undefined;
+    rentalStaff?: boolean | undefined;
     activo?: boolean | undefined;
 }, {
     nombre?: string | undefined;
     email?: string | undefined;
     roleId?: number | undefined;
     username?: string | undefined;
+    rentalStaff?: boolean | undefined;
     activo?: boolean | undefined;
 }>, {
     nombre?: string | undefined;
     email?: string | undefined;
     roleId?: number | undefined;
     username?: string | undefined;
+    rentalStaff?: boolean | undefined;
     activo?: boolean | undefined;
 }, {
     nombre?: string | undefined;
     email?: string | undefined;
     roleId?: number | undefined;
     username?: string | undefined;
+    rentalStaff?: boolean | undefined;
     activo?: boolean | undefined;
 }>;
 export declare const userQuerySchema: z.ZodObject<{

@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
-import { isPrivateRentalDocument, RENTAL_FEES, rentalContractWriteSchema, rentalSignatureInputSchema } from '@unithor/shared';
+import { DEFAULT_RENTAL_CONTRACT_CONDITIONS, isPrivateRentalDocument, RENTAL_FEES, rentalContractWriteSchema, rentalPersonNameMismatch, rentalSignatureInputSchema } from '@unithor/shared';
 import sharp from 'sharp';
 
 import { readStoredFile, removeStoredFile, storeFile } from './file-storage.service.js';
 import { detectDocumentFile } from './fleet-document.service.js';
 import { getRentalContractBalance } from './rental-contract-finance.service.js';
 import { assertRentalContractMutable, getRentalContractState } from './rental-contract-lifecycle.service.js';
+import { validateRentalResourceSelection } from './rental-resource.service.js';
 import { hashRentalSignedSnapshot, prepareRentalSignature } from './rental-signature.service.js';
 import { assertAvailability, getRentalBooking, resolveRentalBookingDetails, serializeRentalBooking } from './rental.service.js';
 import { sequelize } from '../config/database.js';
@@ -63,7 +64,7 @@ export const initialRentalContractFields = async (booking: RentalBooking, transa
     nombre, rut, email, telefono, domicilio: client?.direccion?.slice(0, 220) ?? '',
     conductor: { nombre: booking.agreementClientId ? '' : nombre, licencia: '', clase: '', vencimiento: '' }, conductoresAdicionales: [],
     kilometrajeSalida: null, combustibleSalida: '', montoGarantia: null, ultimosCuatro: '',
-    titularTarjeta: '', marcaTarjeta: '', bancoTarjeta: '', autorizacion: '', notas, condiciones: '',
+    titularTarjeta: '', marcaTarjeta: '', bancoTarjeta: '', autorizacion: '', notas, condiciones: DEFAULT_RENTAL_CONTRACT_CONDITIONS,
   };
 };
 
@@ -197,6 +198,7 @@ export const saveRentalContract = async (id: number, rawInput: RentalContractWri
     const current = await lockContract(id, input.revision, transaction);
     await assertRentalContractMutable(booking, transaction);
     assertRetainedGuaranteeUnchanged(current, input.campos);
+    await validateRentalResourceSelection(input.campos.documentosCliente, transaction);
     const tipo = input.tipo ?? current?.tipo ?? 'normal';
     if (Boolean(booking.agreementClientId) !== (tipo === 'convenio') || (tipo === 'convenio' && input.arriendo?.clientId)) {
       throw ApiError.conflict('El tipo de contrato debe corresponder al registro de cliente con el que se creó.', 'RENTAL_AGREEMENT_APPROVAL_REQUIRED');
@@ -217,6 +219,12 @@ export const saveRentalContract = async (id: number, rawInput: RentalContractWri
   });
 };
 
+const assertGuaranteeHolderMatchesIdentity = (fields: RentalContractFields): void => {
+  if (rentalPersonNameMismatch(fields.nombreDocumentoIdentidad ?? '', fields.titularTarjeta ?? '')) {
+    throw ApiError.unprocessable('El titular de la tarjeta no coincide con el documento de identidad revisado.');
+  }
+};
+
 export const retainRentalContractGuarantee = async (id: number, revision: number, actor: number) => {
   return sequelize.transaction(async (transaction) => {
     const booking = await lockReservation(id, transaction);
@@ -226,10 +234,10 @@ export const retainRentalContractGuarantee = async (id: number, revision: number
     if (contract.garantiaEstado === 'retenida' || contract.garantiaEstado === 'liberada') throw ApiError.conflict('La garantía ya fue procesada.');
     const fields = contract.campos;
     if (!Number.isSafeInteger(fields.montoGarantia) || (fields.montoGarantia ?? 0) <= 0 || !fields.titularTarjeta?.trim()
-      || !fields.marcaTarjeta?.trim() || !/^\d{4}$/.test(fields.ultimosCuatro) || !fields.autorizacion.trim()
-      || !/^[-A-Za-z0-9 ]{1,40}$/.test(fields.autorizacion) || /^\d{12,19}$/.test(fields.autorizacion.replace(/[- ]/g, ''))) {
-      throw ApiError.unprocessable('Completa el monto, titular, marca, últimos cuatro dígitos y autorización del terminal para retener la garantía.');
+      || !fields.marcaTarjeta?.trim() || !/^\d{4}$/.test(fields.ultimosCuatro)) {
+      throw ApiError.unprocessable('Completa el monto, titular, marca y últimos cuatro dígitos para retener la garantía.');
     }
+    assertGuaranteeHolderMatchesIdentity(fields);
     await contract.update({ garantiaEstado: 'retenida', garantiaRetenidaAt: new Date(), garantiaRetenidaPor: actor,
       revision: revision + 1, updatedBy: actor }, { transaction });
     await audit(id, 'guarantee_retained', actor, { revision: contract.revision, monto: fields.montoGarantia }, transaction);
@@ -280,6 +288,7 @@ export const signRentalContract = async (id: number, rawInput: RentalSignatureIn
       await assertRentalContractMutable(booking, transaction);
       if (!contract || contract.revision < 1) throw ApiError.conflict('Guarda el borrador antes de firmar.');
       if (contract.garantiaEstado !== 'retenida') throw ApiError.conflict('Confirma la retención de la garantía antes de firmar.', 'RENTAL_CONTRACT_GUARANTEE_REQUIRED');
+      assertGuaranteeHolderMatchesIdentity(contract.campos);
       const signedAt = new Date();
       if (!vehicle || vehicle.estadoOperativo !== 'disponible') throw ApiError.conflict('El vehículo no está habilitado en Flota.');
       await assertAvailability(vehicle.id, booking.retiroAt, booking.devolucionAt, signedAt, transaction, id);

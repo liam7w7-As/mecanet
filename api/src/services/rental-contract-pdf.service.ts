@@ -111,7 +111,7 @@ export const buildRentalContractPdf = async (detail: RentalContractDetail) => {
     ['Marca de la tarjeta', campos.marcaTarjeta ?? '-'],
     ['Banco', campos.bancoTarjeta ?? '-'],
     ['Tarjeta', lastFour(campos.ultimosCuatro) ? `terminada en ${lastFour(campos.ultimosCuatro)}` : '-'],
-    ['Autorización', authorization(campos.autorizacion) || '-'],
+    ...(authorization(campos.autorizacion) ? [['Autorización', authorization(campos.autorizacion)] as [string, string]] : []),
     ...(agreement ? [] : [['Depósito', depositoConfirmadoAt && deposito ? currency.format(deposito.monto) : 'Pendiente'] as [string, string]]),
   ]);
   if (agreement && campos.tarifaMensual) pdf.totals([

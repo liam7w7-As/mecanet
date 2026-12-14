@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { DEFAULT_RENTAL_CONTRACT_CONDITIONS } from '@unithor/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mount, record, response, vehicle } from './phase3-fixtures';
@@ -22,17 +23,42 @@ const signature = 'data:image/png;base64,' + 'A'.repeat(120);
 let server: RentalContractDetail;
 const draft = (): RentalContractDetail => ({ ...detail, estado: 'borrador', tipo: 'normal',
   garantia: { estado: 'pendiente', retenidaAt: null, liberadaAt: null, monto: 100000 },
-  campos: { ...detail.campos, montoGarantia: 100000, titularTarjeta: 'Cliente directo', marcaTarjeta: 'Visa', bancoTarjeta: 'Banco', ultimosCuatro: '1234', autorizacion: 'AUTH-1' },
+  campos: { ...detail.campos, condiciones: DEFAULT_RENTAL_CONTRACT_CONDITIONS, montoGarantia: 100000,
+    titularTarjeta: 'Cliente directo', marcaTarjeta: 'Visa', bancoTarjeta: 'Banco', ultimosCuatro: '1234', autorizacion: '' },
   balance: { total: 110000, pagado: 0, saldo: 110000, depositoAplicado: 0, pagos: [], cargos: [] },
 });
 beforeEach(() => {
   vi.resetAllMocks(); signInDirect(); server = draft();
   vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/configuration') ? record() : url.endsWith('/vehicles') ? [vehicle]
-    : url.endsWith('/identity/scanner') ? { configured: false, maxFileSizeMb: 8 } : server));
+    : url.endsWith('/identity/scanner') ? { configured: false, maxFileSizeMb: 8 } : url.endsWith('/resources') ? { items: [] } : server));
 });
 const open = () => mount(<RentalContractDialog id={14} tab="contrato" canEdit onClose={vi.fn()} />);
 
 describe('Ciclo del contrato en la UI', () => {
+  it('revisa el voucher enmascarado, avisa datos distintos y rellena la garantía con aprobación', async () => {
+    server = { ...draft(), campos: { ...draft().campos, nombreDocumentoIdentidad: 'Cliente directo' } };
+    vi.mocked(api.post).mockResolvedValue(response({
+      documento: 'voucher', titularTarjeta: 'Otra persona', marcaTarjeta: 'Visa',
+      bancoTarjeta: 'Banco', ultimosCuatro: '2345', montoGarantia: 150000,
+    }));
+    open();
+    const voucher = await screen.findByLabelText('Archivo · Voucher de garantía');
+    fireEvent.change(voucher, { target: { files: [new File(['voucher'], 'voucher.jpg', { type: 'image/jpeg' })] } });
+    const read = screen.getByRole('button', { name: 'Leer voucher con IA' });
+    expect(read).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Confirmo que el voucher/ }));
+    fireEvent.click(read);
+    await screen.findByText('El titular leído no coincide con el del documento de identidad.');
+    expect(screen.getByLabelText('Monto de la garantía')).toHaveValue('100.000');
+    const [url, payload] = vi.mocked(api.post).mock.calls[0];
+    expect(url).toBe('/rent-a-car/reservations/14/guarantee/scan');
+    expect((payload as FormData).get('masked')).toBe('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar datos revisados' }));
+    expect(screen.getByLabelText('Monto de la garantía')).toHaveValue('150.000');
+    expect(screen.getByLabelText('Últimos cuatro dígitos de la tarjeta')).toHaveValue('2345');
+    expect(screen.getByRole('checkbox', { name: 'Marcar garantía retenida' })).toBeDisabled();
+  });
+
   it('guardar datos de tarjeta no retiene garantía; retener y firmar fusionan respuestas parciales con revisión vigente', async () => {
     vi.mocked(api.put).mockImplementation(async (_url, raw) => {
       const input = raw as RentalContractWrite;
@@ -51,12 +77,13 @@ describe('Ciclo del contrato en la UI', () => {
     const { client } = open();
     await screen.findByLabelText('Titular de la tarjeta');
     fireEvent.change(screen.getByLabelText('Banco de la tarjeta'), { target: { value: 'Banco corregido' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar contrato' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Marcar garantía retenida' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar como borrador' }));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Marcar garantía retenida' })).toBeEnabled());
     expect(api.post).not.toHaveBeenCalled();
     expect(screen.getByText('Pendiente de retención')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Marcar garantía retenida' }));
-    await screen.findByText('Retenida', { exact: false });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Marcar garantía retenida' }));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Marcar garantía retenida' })).toBeChecked());
+    fireEvent.click(screen.getByRole('button', { name: 'Firma' }));
     await waitFor(() => expect(screen.getByLabelText('Nombre de quien firma')).toBeEnabled());
     expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations/14/contract/guarantee/retain', { revision: 2 });
     fireEvent.change(screen.getByLabelText('Nombre de quien firma'), { target: { value: 'Firmante' } });
@@ -66,16 +93,17 @@ describe('Ciclo del contrato en la UI', () => {
     await screen.findByText('Contrato firmado');
     expect(api.post).toHaveBeenLastCalledWith('/rent-a-car/reservations/14/contract/sign', { revision: 3, nombre: 'Firmante', firma: signature });
     expect(client.getQueryData<RentalContractDetail>(rentalContractKey(14))).toMatchObject({ reserva: { id: 14 }, documentos: [], revision: 4, estado: 'activo', balance: { saldo: 110000 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Contrato' }));
     expect(screen.getByLabelText('Nombre')).toBeDisabled();
     expect(screen.getByLabelText('Precio por 24 horas')).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Guardar contrato' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Guardar como borrador' })).not.toBeInTheDocument();
   });
 
   it('preserva firma y nombre al fallar; bloquea cierre y doble envío mientras firma', async () => {
     server = { ...draft(), garantia: { ...draft().garantia!, estado: 'retenida' } };
     let reject!: (error: Error) => void;
     vi.mocked(api.post).mockImplementation(() => new Promise<AxiosResponse>((_resolve, fail) => { reject = fail; }));
-    open(); await screen.findByLabelText('Nombre de quien firma');
+    open(); fireEvent.click(await screen.findByRole('button', { name: 'Firma' }));
     fireEvent.change(screen.getByLabelText('Nombre de quien firma'), { target: { value: 'Firmante' } });
     fireEvent.change(screen.getByLabelText('Firma del arrendatario'), { target: { value: signature } });
     const button = screen.getByRole('button', { name: 'Firmar contrato' }); fireEvent.click(button); fireEvent.click(button);
@@ -85,7 +113,7 @@ describe('Ciclo del contrato en la UI', () => {
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Firma del arrendatario')).toHaveValue(signature);
     expect(screen.getByLabelText('Nombre de quien firma')).toHaveValue('Firmante');
-    fireEvent.click(screen.getByRole('button', { name: 'Documentos' })); fireEvent.click(screen.getByRole('button', { name: 'Contrato' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Documentos' })); fireEvent.click(screen.getByRole('button', { name: 'Firma' }));
     expect(screen.getByLabelText('Firma del arrendatario')).toHaveValue(signature);
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(screen.getByRole('alertdialog', { name: 'Descartar edición' })).toBeInTheDocument();
@@ -93,9 +121,9 @@ describe('Ciclo del contrato en la UI', () => {
 
   it('una lectura atrasada no reemplaza la retención parcial de una revisión posterior', async () => {
     vi.mocked(api.post).mockResolvedValue(response({ revision: 2, estado: 'borrador', garantia: { ...server.garantia!, estado: 'retenida' } }));
-    const { client } = open(); await screen.findByRole('button', { name: 'Marcar garantía retenida' });
-    fireEvent.click(screen.getByRole('button', { name: 'Marcar garantía retenida' }));
-    await waitFor(() => expect(screen.getByLabelText('Nombre de quien firma')).toBeEnabled());
+    const { client } = open(); await screen.findByRole('checkbox', { name: 'Marcar garantía retenida' });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Marcar garantía retenida' }));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Marcar garantía retenida' })).toBeChecked());
     await waitFor(() => expect(vi.mocked(api.get).mock.calls.filter(([url]) => url.endsWith('/contract')).length).toBe(2));
     expect(client.getQueryData<RentalContractDetail>(rentalContractKey(14))).toMatchObject({ revision: 2, garantia: { estado: 'retenida' }, reserva: { id: 14 }, maxFileSizeMb: 8 });
   });
@@ -112,14 +140,14 @@ describe('Ciclo del contrato en la UI', () => {
     fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-08T09:00' } });
     fireEvent.change(screen.getByLabelText('Precio por 24 horas'), { target: { value: '52000' } });
     fireEvent.change(screen.getByLabelText('Precio unitario · Silla infantil'), { target: { value: '4200' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar contrato' })); await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar como borrador' })); await screen.findByRole('alert');
     const first = vi.mocked(api.put).mock.calls[0][1] as RentalContractWrite;
     expect(first).toMatchObject({ revision: 1, arriendo: { requestId, devolucionAt: '2026-12-08T12:00:00.000Z', precioDiario: 52000 },
       precios: { precioDiario: 52000, lineas: [{ id: 'silla', precioUnitario: 4200, incluido: true }] } });
     fireEvent.click(screen.getByRole('button', { name: 'Documentos' })); fireEvent.click(screen.getByRole('button', { name: 'Contrato' }));
     expect(screen.getByLabelText('Precio unitario · Silla infantil')).toHaveValue('4.200');
     expect(screen.getByLabelText('Fecha y hora de devolución')).toHaveValue('2026-12-08T09:00');
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar contrato' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar como borrador' }));
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(2));
     expect(vi.mocked(api.put).mock.calls[1][1]).toEqual(first);
   });
@@ -136,7 +164,7 @@ describe('Ciclo del contrato en la UI', () => {
     server = { ...draft(), estado };
     open(); await screen.findByLabelText('Nombre');
     expect(screen.getByLabelText('Nombre')).toBeDisabled();
-    expect(screen.queryByRole('button', { name: /Firmar contrato|Guardar contrato|Agregar cargo|Registrar pago|Finalizar contrato/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Firmar contrato|Guardar como borrador|Agregar cargo|Registrar pago|Finalizar contrato/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Entrega' }));
     expect(screen.queryByRole('button', { name: 'Preparar acta de entrega' })).not.toBeInTheDocument();
   });

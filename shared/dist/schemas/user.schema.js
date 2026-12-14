@@ -16,6 +16,7 @@ export const createUserSchema = z.object({
         .min(8, 'La contraseña debe tener al menos 8 caracteres')
         .max(100, 'La contraseña no puede exceder 100 caracteres'),
     roleId: z.coerce.number().int().positive('ID de rol inválido'),
+    rentalStaff: z.boolean().optional(),
 });
 export const updateUserSchema = z
     .object({
@@ -24,6 +25,7 @@ export const updateUserSchema = z
     email: z.string().email('Email inválido').toLowerCase().trim().optional(),
     roleId: z.coerce.number().int().positive('ID de rol inválido').optional(),
     activo: z.boolean().optional(),
+    rentalStaff: z.boolean().optional(),
 })
     .refine((data) => Object.keys(data).length > 0, {
     message: 'Debe enviar al menos un campo para actualizar',

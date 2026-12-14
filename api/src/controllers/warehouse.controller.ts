@@ -1,3 +1,4 @@
+import { listWarehouseResponsibles } from '../services/warehouse-access.service.js';
 import * as warehouseService from '../services/warehouse.service.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -25,16 +26,16 @@ const getCurrentUserId = (req: Request): number => {
 };
 
 export const getWarehousesHandler = asyncHandler(
-  async (_req: Request, res: Response): Promise<void> => {
+  async (req: Request, res: Response): Promise<void> => {
     const query = res.locals.validatedQuery as WarehouseQueryInput;
-    const result = await warehouseService.listWarehouses(query);
+    const result = await warehouseService.listWarehouses(query, getCurrentUserId(req));
     res.status(200).json(result);
   },
 );
 
 export const createWarehouseHandler = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const warehouse = await warehouseService.createWarehouse(req.body as CreateWarehouseInput);
+    const warehouse = await warehouseService.createWarehouse(req.body as CreateWarehouseInput, getCurrentUserId(req));
     res.status(201).json({ warehouse });
   },
 );
@@ -44,6 +45,7 @@ export const updateWarehouseHandler = asyncHandler(
     const warehouse = await warehouseService.updateWarehouse(
       getParamId(req),
       req.body as UpdateWarehouseInput,
+      getCurrentUserId(req),
     );
     res.status(200).json({ warehouse });
   },
@@ -51,7 +53,7 @@ export const updateWarehouseHandler = asyncHandler(
 
 export const getWarehouseBalancesHandler = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {
-    const balances = await warehouseService.getWarehouseBalances(getParamId(req));
+    const balances = await warehouseService.getWarehouseBalances(getParamId(req), getCurrentUserId(req));
     res.status(200).json({ balances });
   },
 );
@@ -77,12 +79,16 @@ export const createStockTransferHandler = asyncHandler(
 );
 
 export const getStockMovementsHandler = asyncHandler(
-  async (_req: Request, res: Response): Promise<void> => {
+  async (req: Request, res: Response): Promise<void> => {
     const query = res.locals.validatedQuery as StockMovementQueryInput;
-    const result = await warehouseService.listMovements(query);
+    const result = await warehouseService.listMovements(query, getCurrentUserId(req));
     res.status(200).json(result);
   },
 );
+
+export const getWarehouseResponsiblesHandler = asyncHandler(async (req: Request, res: Response) => {
+  res.set('Cache-Control', 'private, no-store').json({ users: await listWarehouseResponsibles(getCurrentUserId(req)) });
+});
 
 export const getWarehouseRequestsHandler = asyncHandler(
   async (req: Request, res: Response): Promise<void> => {

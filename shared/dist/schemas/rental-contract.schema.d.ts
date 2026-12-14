@@ -63,8 +63,11 @@ export declare const rentalContractPricesSchema: z.ZodObject<{
     precioDiario?: number | undefined;
 }>;
 export type RentalContractPrices = z.infer<typeof rentalContractPricesSchema>;
+export declare const DEFAULT_RENTAL_CONTRACT_CONDITIONS = "El veh\u00EDculo se entrega en el estado que consta en el acta de entrega. Solo podr\u00E1n conducirlo las personas autorizadas en este contrato con licencia vigente. El arrendatario deber\u00E1 respetar las normas de tr\u00E1nsito, informar sin demora cualquier incidente y devolver el veh\u00EDculo en el lugar, fecha y hora acordados. La devoluci\u00F3n y el estado del veh\u00EDculo se registrar\u00E1n en el acta correspondiente. La garant\u00EDa se gestionar\u00E1 conforme a las condiciones pactadas en este contrato.";
+export declare const RENTAL_ADDITIONAL_LICENSE_TYPES: readonly ["licencia_extra_1", "licencia_extra_2", "licencia_extra_3"];
 export declare const rentalContractFieldsSchema: z.ZodObject<{
     nombre: z.ZodString;
+    nombreDocumentoIdentidad: z.ZodOptional<z.ZodString>;
     rut: z.ZodString;
     email: z.ZodUnion<[z.ZodString, z.ZodLiteral<"">]>;
     telefono: z.ZodString;
@@ -85,23 +88,38 @@ export declare const rentalContractFieldsSchema: z.ZodObject<{
         licencia: string;
         clase: string;
     }>;
-    conductoresAdicionales: z.ZodArray<z.ZodObject<{
+    conductoresAdicionales: z.ZodEffects<z.ZodArray<z.ZodObject<{
         licencia: z.ZodString;
         clase: z.ZodString;
         vencimiento: z.ZodUnion<[z.ZodString, z.ZodLiteral<"">]>;
     } & {
         nombre: z.ZodString;
+        documentoLicencia: z.ZodOptional<z.ZodEnum<["licencia_extra_1", "licencia_extra_2", "licencia_extra_3"]>>;
     }, "strip", z.ZodTypeAny, {
         nombre: string;
         vencimiento: string;
         licencia: string;
         clase: string;
+        documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
     }, {
         nombre: string;
         vencimiento: string;
         licencia: string;
         clase: string;
-    }>, "many">;
+        documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
+    }>, "many">, {
+        nombre: string;
+        vencimiento: string;
+        licencia: string;
+        clase: string;
+        documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
+    }[], {
+        nombre: string;
+        vencimiento: string;
+        licencia: string;
+        clase: string;
+        documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
+    }[]>;
     kilometrajeSalida: z.ZodNullable<z.ZodNumber>;
     combustibleSalida: z.ZodString;
     montoGarantia: z.ZodNullable<z.ZodNumber>;
@@ -113,6 +131,7 @@ export declare const rentalContractFieldsSchema: z.ZodObject<{
     autorizacion: z.ZodEffects<z.ZodString, string, string>;
     notas: z.ZodString;
     condiciones: z.ZodString;
+    documentosCliente: z.ZodOptional<z.ZodEffects<z.ZodArray<z.ZodNumber, "many">, number[], number[]>>;
 }, "strict", z.ZodTypeAny, {
     nombre: string;
     email: string;
@@ -132,16 +151,19 @@ export declare const rentalContractFieldsSchema: z.ZodObject<{
         vencimiento: string;
         licencia: string;
         clase: string;
+        documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
     }[];
     combustibleSalida: string;
     montoGarantia: number | null;
     ultimosCuatro: string;
     autorizacion: string;
     condiciones: string;
+    nombreDocumentoIdentidad?: string | undefined;
     tarifaMensual?: number | null | undefined;
     titularTarjeta?: string | undefined;
     marcaTarjeta?: string | undefined;
     bancoTarjeta?: string | undefined;
+    documentosCliente?: number[] | undefined;
 }, {
     nombre: string;
     email: string;
@@ -161,21 +183,25 @@ export declare const rentalContractFieldsSchema: z.ZodObject<{
         vencimiento: string;
         licencia: string;
         clase: string;
+        documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
     }[];
     combustibleSalida: string;
     montoGarantia: number | null;
     ultimosCuatro: string;
     autorizacion: string;
     condiciones: string;
+    nombreDocumentoIdentidad?: string | undefined;
     tarifaMensual?: number | null | undefined;
     titularTarjeta?: string | undefined;
     marcaTarjeta?: string | undefined;
     bancoTarjeta?: string | undefined;
+    documentosCliente?: number[] | undefined;
 }>;
 export declare const rentalContractWriteSchema: z.ZodObject<{
     revision: z.ZodNumber;
     campos: z.ZodObject<{
         nombre: z.ZodString;
+        nombreDocumentoIdentidad: z.ZodOptional<z.ZodString>;
         rut: z.ZodString;
         email: z.ZodUnion<[z.ZodString, z.ZodLiteral<"">]>;
         telefono: z.ZodString;
@@ -196,23 +222,38 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
             licencia: string;
             clase: string;
         }>;
-        conductoresAdicionales: z.ZodArray<z.ZodObject<{
+        conductoresAdicionales: z.ZodEffects<z.ZodArray<z.ZodObject<{
             licencia: z.ZodString;
             clase: z.ZodString;
             vencimiento: z.ZodUnion<[z.ZodString, z.ZodLiteral<"">]>;
         } & {
             nombre: z.ZodString;
+            documentoLicencia: z.ZodOptional<z.ZodEnum<["licencia_extra_1", "licencia_extra_2", "licencia_extra_3"]>>;
         }, "strip", z.ZodTypeAny, {
             nombre: string;
             vencimiento: string;
             licencia: string;
             clase: string;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
         }, {
             nombre: string;
             vencimiento: string;
             licencia: string;
             clase: string;
-        }>, "many">;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
+        }>, "many">, {
+            nombre: string;
+            vencimiento: string;
+            licencia: string;
+            clase: string;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
+        }[], {
+            nombre: string;
+            vencimiento: string;
+            licencia: string;
+            clase: string;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
+        }[]>;
         kilometrajeSalida: z.ZodNullable<z.ZodNumber>;
         combustibleSalida: z.ZodString;
         montoGarantia: z.ZodNullable<z.ZodNumber>;
@@ -224,6 +265,7 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         autorizacion: z.ZodEffects<z.ZodString, string, string>;
         notas: z.ZodString;
         condiciones: z.ZodString;
+        documentosCliente: z.ZodOptional<z.ZodEffects<z.ZodArray<z.ZodNumber, "many">, number[], number[]>>;
     }, "strict", z.ZodTypeAny, {
         nombre: string;
         email: string;
@@ -243,16 +285,19 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
             vencimiento: string;
             licencia: string;
             clase: string;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
         }[];
         combustibleSalida: string;
         montoGarantia: number | null;
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        nombreDocumentoIdentidad?: string | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
+        documentosCliente?: number[] | undefined;
     }, {
         nombre: string;
         email: string;
@@ -272,16 +317,19 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
             vencimiento: string;
             licencia: string;
             clase: string;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
         }[];
         combustibleSalida: string;
         montoGarantia: number | null;
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        nombreDocumentoIdentidad?: string | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
+        documentosCliente?: number[] | undefined;
     }>;
     tipo: z.ZodOptional<z.ZodEnum<["normal", "convenio"]>>;
     arriendo: z.ZodOptional<z.ZodEffects<z.ZodObject<{
@@ -491,16 +539,19 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
             vencimiento: string;
             licencia: string;
             clase: string;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
         }[];
         combustibleSalida: string;
         montoGarantia: number | null;
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        nombreDocumentoIdentidad?: string | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
+        documentosCliente?: number[] | undefined;
     };
     tipo?: "normal" | "convenio" | undefined;
     arriendo?: {
@@ -560,16 +611,19 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
             vencimiento: string;
             licencia: string;
             clase: string;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
         }[];
         combustibleSalida: string;
         montoGarantia: number | null;
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        nombreDocumentoIdentidad?: string | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
+        documentosCliente?: number[] | undefined;
     };
     tipo?: "normal" | "convenio" | undefined;
     arriendo?: {
@@ -760,6 +814,7 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
     }>;
     campos: z.ZodOptional<z.ZodObject<{
         nombre: z.ZodString;
+        nombreDocumentoIdentidad: z.ZodOptional<z.ZodString>;
         rut: z.ZodString;
         email: z.ZodUnion<[z.ZodString, z.ZodLiteral<"">]>;
         telefono: z.ZodString;
@@ -780,23 +835,38 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
             licencia: string;
             clase: string;
         }>;
-        conductoresAdicionales: z.ZodArray<z.ZodObject<{
+        conductoresAdicionales: z.ZodEffects<z.ZodArray<z.ZodObject<{
             licencia: z.ZodString;
             clase: z.ZodString;
             vencimiento: z.ZodUnion<[z.ZodString, z.ZodLiteral<"">]>;
         } & {
             nombre: z.ZodString;
+            documentoLicencia: z.ZodOptional<z.ZodEnum<["licencia_extra_1", "licencia_extra_2", "licencia_extra_3"]>>;
         }, "strip", z.ZodTypeAny, {
             nombre: string;
             vencimiento: string;
             licencia: string;
             clase: string;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
         }, {
             nombre: string;
             vencimiento: string;
             licencia: string;
             clase: string;
-        }>, "many">;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
+        }>, "many">, {
+            nombre: string;
+            vencimiento: string;
+            licencia: string;
+            clase: string;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
+        }[], {
+            nombre: string;
+            vencimiento: string;
+            licencia: string;
+            clase: string;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
+        }[]>;
         kilometrajeSalida: z.ZodNullable<z.ZodNumber>;
         combustibleSalida: z.ZodString;
         montoGarantia: z.ZodNullable<z.ZodNumber>;
@@ -808,6 +878,7 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         autorizacion: z.ZodEffects<z.ZodString, string, string>;
         notas: z.ZodString;
         condiciones: z.ZodString;
+        documentosCliente: z.ZodOptional<z.ZodEffects<z.ZodArray<z.ZodNumber, "many">, number[], number[]>>;
     }, "strict", z.ZodTypeAny, {
         nombre: string;
         email: string;
@@ -827,16 +898,19 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
             vencimiento: string;
             licencia: string;
             clase: string;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
         }[];
         combustibleSalida: string;
         montoGarantia: number | null;
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        nombreDocumentoIdentidad?: string | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
+        documentosCliente?: number[] | undefined;
     }, {
         nombre: string;
         email: string;
@@ -856,16 +930,19 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
             vencimiento: string;
             licencia: string;
             clase: string;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
         }[];
         combustibleSalida: string;
         montoGarantia: number | null;
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        nombreDocumentoIdentidad?: string | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
+        documentosCliente?: number[] | undefined;
     }>>;
     tipo: z.ZodOptional<z.ZodEnum<["normal", "convenio"]>>;
     tarifaMensual: z.ZodOptional<z.ZodNumber>;
@@ -920,16 +997,19 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
             vencimiento: string;
             licencia: string;
             clase: string;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
         }[];
         combustibleSalida: string;
         montoGarantia: number | null;
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        nombreDocumentoIdentidad?: string | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
+        documentosCliente?: number[] | undefined;
     } | undefined;
     agreementClientId?: number | undefined;
 }, {
@@ -982,21 +1062,24 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
             vencimiento: string;
             licencia: string;
             clase: string;
+            documentoLicencia?: "licencia_extra_1" | "licencia_extra_2" | "licencia_extra_3" | undefined;
         }[];
         combustibleSalida: string;
         montoGarantia: number | null;
         ultimosCuatro: string;
         autorizacion: string;
         condiciones: string;
+        nombreDocumentoIdentidad?: string | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
         bancoTarjeta?: string | undefined;
+        documentosCliente?: number[] | undefined;
     } | undefined;
     agreementClientId?: number | undefined;
 }>;
 export type CreateDirectRentalContract = z.infer<typeof createDirectRentalContractSchema>;
-export declare const RENTAL_DOCUMENT_TYPES: readonly ["ci_frente", "ci_reverso", "licencia_frente", "licencia_reverso", "contrato_firmado", "manual", "siniestro", "advertencias", "tarjeta_credito", "garantia_voucher"];
+export declare const RENTAL_DOCUMENT_TYPES: readonly ["ci_frente", "ci_reverso", "licencia_frente", "licencia_reverso", "contrato_firmado", "manual", "siniestro", "advertencias", "tarjeta_credito", "garantia_voucher", "pasaporte", "licencia_extra_1", "licencia_extra_2", "licencia_extra_3"];
 export type RentalDocumentType = (typeof RENTAL_DOCUMENT_TYPES)[number];
 export declare const RENTAL_DOCUMENT_LABELS: Record<RentalDocumentType, string>;
 export declare const isPrivateRentalDocument: (type: RentalDocumentType) => boolean;

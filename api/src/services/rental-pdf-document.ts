@@ -41,7 +41,7 @@ export interface RentalPdfOptions {
   /** Código del documento (p. ej. CTR-2026-0073). */
   documentCode: string;
   /** Número de arriendo al que pertenece el documento. */
-  rentalCode: string;
+  rentalCode?: string;
   /** Cliente al que se emite el documento. */
   clientName: string;
   /** Momento de emisión (ISO). */
@@ -141,7 +141,7 @@ export class RentalPdfDocument {
     const logo = options.logo ? await pdf.embedPng(options.logo) : null;
     pdf.setTitle(rentalPdfClean(`${options.title} | ${options.documentCode}`));
     pdf.setAuthor(rentalPdfClean(options.legalName || options.company));
-    pdf.setSubject(rentalPdfClean(`Arriendo ${options.rentalCode} | Cliente ${options.clientName}`));
+    pdf.setSubject(rentalPdfClean(`${options.rentalCode ? `Arriendo ${options.rentalCode}` : options.documentCode} | Cliente ${options.clientName}`));
     pdf.setCreationDate(new Date(options.emittedAt instanceof Date ? options.emittedAt.getTime() : options.emittedAt));
     const document = new this(pdf, regular, bold, options, logo);
     document.newPage();
@@ -193,9 +193,11 @@ export class RentalPdfDocument {
     const code = rentalPdfClean(options.documentCode);
     this.text(code, right - this.bold.widthOfTextAtSize(code, 11), rightY, { size: 11, font: this.bold, color: rentalPdfPrimary });
     rightY -= 13;
-    const rental = `N° ARRIENDO: ${rentalPdfClean(options.rentalCode)}`;
-    this.text(rental, right - this.regular.widthOfTextAtSize(rental, 7.5), rightY, { size: 7.5, color: rentalPdfMuted });
-    rightY -= 10;
+    if (options.rentalCode) {
+      const rental = `N° ARRIENDO: ${rentalPdfClean(options.rentalCode)}`;
+      this.text(rental, right - this.regular.widthOfTextAtSize(rental, 7.5), rightY, { size: 7.5, color: rentalPdfMuted });
+      rightY -= 10;
+    }
     const client = `CLIENTE: ${rentalPdfClean(options.clientName)}`;
     const clientFit = this.fit(client, this.bold, 9, rightWidth);
     this.text(clientFit, right - this.bold.widthOfTextAtSize(clientFit, 9), rightY, { size: 9, font: this.bold, color: rentalPdfInk });
@@ -253,6 +255,30 @@ export class RentalPdfDocument {
   }
 
   protected ensure(space: number): void { if (this.y - space < 62) this.newPage(); }
+
+  /** Fit reference photographs without cropping; every row stays clear of the page footer. */
+  async referenceImages(images: readonly Uint8Array[]): Promise<this> {
+    if (!images.length) return this;
+    const columns = Math.min(images.length, 3);
+    const gap = 10;
+    const width = (rentalPdfContentWidth - gap * (columns - 1)) / columns;
+    const height = columns < 3 ? 115 : 95;
+    const embedded = await Promise.all(images.map((bytes) => this.pdf.embedJpg(bytes)));
+    this.ensure(height + 48);
+    this.section('Imágenes referenciales');
+    for (let start = 0; start < embedded.length; start += columns) {
+      this.ensure(height + 14);
+      for (const [index, image] of embedded.slice(start, start + columns).entries()) {
+        const x = rentalPdfMargin + index * (width + gap);
+        this.page.drawRectangle({ x, y: this.y - height, width, height, borderColor: rentalPdfLine, borderWidth: 0.5 });
+        const size = image.scaleToFit(width - 12, height - 12);
+        this.page.drawImage(image, { x: x + (width - size.width) / 2, y: this.y - height + (height - size.height) / 2, ...size });
+      }
+      this.y -= height + gap;
+    }
+    this.y -= 4;
+    return this;
+  }
 
   /** Título de sección en mayúsculas con filete, al estilo de las OT. */
   section(title: string): this {
@@ -372,7 +398,7 @@ export class RentalPdfDocument {
             : xOf(index) + 6;
         this.text(value, x, y - 7, { size: 7.6, font: this.bold, color: rgb(1, 1, 1) });
       });
-      this.y -= headerHeight + 2;
+      this.y -= headerHeight + 4;
     };
 
     this.ensure(headerHeight + rowHeight * 2 + 12);
@@ -411,15 +437,17 @@ export class RentalPdfDocument {
   }
 
   /** Totales alineados a la derecha con filete navy, como en la cotización. */
-  totals(rows: Array<[string, string]>, total?: [string, string]): this {
+  totals(rows: Array<[string, string]>, total?: [string, string], rightInset = 0): this {
     const width = 250;
     const x = rentalPdfWidth - rentalPdfMargin - width;
+    const right = x + width - rightInset;
+    this.ensure(rows.length * 13 + (total ? 26 : 14));
     const start = this.y;
     rows.forEach(([label, value], index) => {
       const y = start - index * 13;
       this.text(rentalPdfClean(label), x, y, { size: 8.5, color: rentalPdfMuted });
-      this.text(this.fit(rentalPdfClean(value), this.bold, 8.5, width - 120), x + width - 100, y,
-        { size: 8.5, font: this.bold, color: rentalPdfInk });
+      const amount = this.fit(rentalPdfClean(value), this.bold, 8.5, width - 120);
+      this.text(amount, right - this.bold.widthOfTextAtSize(amount, 8.5), y, { size: 8.5, font: this.bold, color: rentalPdfInk });
     });
     let y = start - rows.length * 13 - 6;
     if (total) {
@@ -429,7 +457,7 @@ export class RentalPdfDocument {
       y -= 8;
       this.text(rentalPdfClean(total[0]).toUpperCase(), x, y, { size: 10, font: this.bold, color: rentalPdfPrimary });
       const value = this.fit(rentalPdfClean(total[1]), this.bold, 11, width - 120);
-      this.text(value, x + width - this.bold.widthOfTextAtSize(value, 11), y, { size: 11, font: this.bold, color: rentalPdfPrimary });
+      this.text(value, right - this.bold.widthOfTextAtSize(value, 11), y, { size: 11, font: this.bold, color: rentalPdfPrimary });
       y -= 8;
     }
     this.y = y - 8;
@@ -483,7 +511,8 @@ export class RentalPdfDocument {
         start: { x: rentalPdfMargin, y: 45 }, end: { x: rentalPdfWidth - rentalPdfMargin, y: 45 },
         color: rentalPdfLine, thickness: 0.5,
       });
-      const footer = wrap(`${note} | Arriendo ${rentalPdfClean(this.options.rentalCode)}`, this.regular, 7, rentalPdfContentWidth - 90)[0];
+      const label = this.options.rentalCode ? `${note} | Arriendo ${rentalPdfClean(this.options.rentalCode)}` : note;
+      const footer = wrap(label, this.regular, 7, rentalPdfContentWidth - 90)[0];
       page.drawText(footer, { x: rentalPdfMargin, y: 31, font: this.regular, size: 7, color: rentalPdfMuted });
       const counter = `Página ${index + 1} de ${this.pages.length}`;
       page.drawText(counter, {

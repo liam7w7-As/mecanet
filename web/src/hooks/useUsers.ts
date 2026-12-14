@@ -15,6 +15,7 @@ import type {
 } from '@unithor/shared';
 
 export interface AdminUser {
+  rentalStaff?: boolean;
   id: number;
   nombre: string;
   username: string;

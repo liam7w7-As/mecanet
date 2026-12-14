@@ -2,7 +2,7 @@ import sharp from 'sharp';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { env } from '../../config/env.js';
-import { rentalIdentityScannerConfigured, scanRentalIdentity } from '../rental-identity-scan.service.js';
+import { rentalIdentityScannerConfigured, scanRentalGuarantee, scanRentalIdentity } from '../rental-identity-scan.service.js';
 
 const original = env.OPENAI_API_KEY;
 let file: Express.Multer.File;
@@ -31,6 +31,21 @@ describe('Lectura de CI/licencia Rent a Car', () => {
     const license = { ...identity, documento: 'licencia', licencia: 'LIC-QA', clase: 'B', vencimiento: '2028-12-31' };
     vi.mocked(fetch).mockResolvedValue(success(license));
     expect(await scanRentalIdentity(file, 'licencia', actor)).toEqual(license);
+  });
+  it('lee el número de pasaporte sin asignar fechas ni datos de licencia', async () => {
+    vi.mocked(fetch).mockResolvedValue(success({ ...identity, documento: 'pasaporte', rut: 'AA998877', vencimiento: '2030-01-01' }));
+    expect(await scanRentalIdentity(file, 'pasaporte', actor)).toMatchObject({
+      documento: 'pasaporte', rut: 'AA998877', vencimiento: null, licencia: null,
+    });
+  });
+  it('lee monto y últimos cuatro del voucher, sin devolver secuencias de tarjeta en el nombre', async () => {
+    vi.mocked(fetch).mockResolvedValue(success({
+      documento: 'voucher', titularTarjeta: 'Ana 4111 1111 1111 1111', marcaTarjeta: 'Visa',
+      bancoTarjeta: 'Banco', ultimosCuatro: '1234', montoGarantia: 150000,
+    }));
+    expect(await scanRentalGuarantee(file, 'voucher', actor)).toMatchObject({
+      titularTarjeta: null, ultimosCuatro: '1234', montoGarantia: 150000,
+    });
   });
   it('no permite que una CI aporte una fecha de nacimiento o vencimiento como vencimiento de licencia', async () => {
     vi.mocked(fetch).mockResolvedValue(success({ ...identity, licencia: 'inventada', clase: 'B', vencimiento: '2028-12-31' }));

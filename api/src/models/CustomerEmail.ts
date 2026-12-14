@@ -22,6 +22,7 @@ export interface CustomerEmailPayload {
   rentalStage?: 'confirmacion' | 'entrega';
   rentalState?: RentalState;
   rentalResources?: RentalResourceAttachment[];
+  rentalSignedContract?: boolean;
   documentTemplate?: string;
   documentRevision?: string;
   documents?: CustomerEmailDocument[];

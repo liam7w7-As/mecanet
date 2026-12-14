@@ -15,6 +15,7 @@ import { motion } from 'motion/react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { CatalogProductGallery } from './CatalogProductGallery';
 import { useModalOverlay } from '../../hooks/useModalOverlay';
 import { useCatalogItemInventory, useStockMovements } from '../../hooks/useWarehouses';
 import { formatClp, formatDateTime } from '../../lib/formatters';
@@ -165,6 +166,7 @@ export const CatalogItemDetailModal = ({
         <div className="reference-dialog-body inventory-profile-body">
           {activeTab === 'summary' && (
             <div className="space-y-5">
+              {isACC && <CatalogProductGallery catalogItemId={item.id} />}
               <dl className="inventory-profile-facts">
                 <div>
                   <dt>Código</dt>

@@ -1,26 +1,26 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { fromRentalLocalTime, isPrivateRentalDocument, RENTAL_DOCUMENT_LABELS, RENTAL_FEES, rentalContractWriteSchema, rentalSignatureInputSchema } from '@unithor/shared';
-import { Camera, FileText, FolderOpen, KeyRound, Paperclip, Printer, RotateCcw } from 'lucide-react';
+import { DEFAULT_RENTAL_CONTRACT_CONDITIONS, fromRentalLocalTime, RENTAL_ADDITIONAL_LICENSE_TYPES, RENTAL_FEES, rentalContractWriteSchema, rentalPersonNameMismatch, rentalSignatureInputSchema } from '@unithor/shared';
+import { FileText, FolderOpen, KeyRound, PenLine, Printer, RotateCcw } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 
 import ContractCommercialEditor, { contractCommercialLines, contractPriceWrite, contractRentalDraft } from './ContractCommercialEditor';
 import ContractSettlementPanel from './ContractSettlementPanel';
 import { rentalInput } from './rental-style';
 import RentalActDialog from './RentalActDialog';
-import RentalCardCapture from './RentalCardCapture';
 import { RentalContractStatusBadge } from './RentalContractDirectory';
 import RentalDocumentsEditor from './RentalDocumentsEditor';
-import RentalIdentityScanner from './RentalIdentityScanner';
+import RentalGuaranteeEvidence from './RentalGuaranteeEvidence';
+import RentalIdentityScanner, { rentalIdentityAttachment } from './RentalIdentityScanner';
 import { RentalSignaturePad } from './RentalSignaturePad';
 import { rentalActPdfUrl, useRentalAct } from '../../hooks/useRentalActs';
 import { useRentalConfiguration } from '../../hooks/useRentalConfiguration';
 import {
-  getRentalContract, rentalContractKey, rentalContractPdfUrl, rentalDocumentUrl, retainRentalContractGuarantee, saveRentalContract, signRentalContract, uploadRentalDocument, useRentalContract,
+  getRentalContract, rentalContractKey, rentalContractPdfUrl, retainRentalContractGuarantee, saveRentalContract, signRentalContract, uploadRentalDocument, useRentalContract,
 } from '../../hooks/useRentalContracts';
 import { formatRentalDate, useRentalVehicles } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
-import { formatBytes, INSPECTION_PHOTO_ACCEPT } from '../../lib/inspection-photos';
+import { INSPECTION_PHOTO_ACCEPT } from '../../lib/inspection-photos';
 import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
 import { notifySuccess } from '../../stores/toast.store';
@@ -29,21 +29,21 @@ import FormDialog from '../common/FormDialog';
 
 import type { ContractCommercialDraft } from './ContractCommercialEditor';
 import type { RentalContractTab } from './RentalContractDirectory';
+import type { RentalIdentityCapture } from './RentalIdentityScanner';
 import type { ContractActionResult } from '../../hooks/useRentalContracts';
 import type { RentalActStage, RentalContractDetail, RentalContractFields, RentalDocumentType, RentalReservation } from '@unithor/shared';
-import type { ChangeEvent, FormEvent } from 'react';
+import type { FormEvent } from 'react';
 
 import './rental-contract.css';
 import './rental-dialog.css';
 
 const field = 'grid min-w-0 gap-1 text-sm font-semibold text-brand-primaryInk';
 const button = 'inline-flex min-h-10 items-center gap-2 rounded-xl border border-brand-line bg-white px-3 text-xs font-semibold text-brand-primaryInk hover:bg-brand-pale disabled:opacity-50';
-const fuelLevels = ['', 'Vacío', '1/4', '1/2', '3/4', 'Lleno'];
 const financialDocuments: readonly RentalDocumentType[] = ['contrato_firmado', 'tarjeta_credito', 'garantia_voucher'];
 type Driver = RentalContractFields['conductor'];
 const titles: Record<RentalContractTab, string> = {
   contrato: 'Contrato de arriendo', documentos: 'Documentos del arriendo',
-  entrega: 'Acta de entrega', devolucion: 'Acta de devolución',
+  entrega: 'Acta de entrega', devolucion: 'Acta de devolución', firma: 'Firma del contrato',
 };
 
 function ActPdfLink({ id, stage, label }: { id: number; stage: RentalActStage; label: string }) {
@@ -85,75 +85,16 @@ function DriverFields({ driver, onChange }: { driver: Driver; onChange: (driver:
   </div>;
 }
 
-function ActiveDocumentPicker({ type, existing, pending, onPick }: {
-  type: RentalDocumentType; existing: boolean; pending: boolean; onPick: (file: File) => void;
-}) {
-  const camera = useRef<HTMLInputElement>(null); const gallery = useRef<HTMLInputElement>(null);
-  const change = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]; event.target.value = '';
-    if (file && !pending) onPick(file);
-  };
-  return <>
-    <input ref={camera} type="file" hidden disabled={pending} accept={INSPECTION_PHOTO_ACCEPT} capture="environment"
-      aria-label={`Cámara · ${RENTAL_DOCUMENT_LABELS[type]}`} onChange={change} />
-    <input ref={gallery} type="file" hidden disabled={pending} accept={`application/pdf,${INSPECTION_PHOTO_ACCEPT}`}
-      aria-label={`Archivo · ${RENTAL_DOCUMENT_LABELS[type]}`} onChange={change} />
-    <button type="button" className={button} disabled={pending} onClick={() => camera.current?.click()}><Camera className="h-4 w-4" aria-hidden="true" /> Tomar foto</button>
-    <button type="button" className={button} disabled={pending} onClick={() => gallery.current?.click()}><Paperclip className="h-4 w-4" aria-hidden="true" /> {existing ? 'Elegir otro archivo' : 'Elegir archivo'}</button>
-  </>;
-}
-
-function ActiveContractDocuments({ detail, files, errors, pending, canExport, onPick, onClear, onUpload }: {
-  detail: RentalContractDetail; files: Partial<Record<RentalDocumentType, File>>; errors: Partial<Record<RentalDocumentType, string>>;
-  pending: RentalDocumentType | null; canExport: boolean;
-  onPick: (type: RentalDocumentType, file: File) => void; onClear: (type: RentalDocumentType) => void; onUpload: (type: RentalDocumentType) => void;
-}) {
-  const groups: { title: string; types: RentalDocumentType[] }[] = [
-    { title: 'Documentos del arriendo', types: ['manual', 'siniestro', 'advertencias'] },
-    { title: 'Documentos privados del arrendatario', types: ['contrato_firmado', 'ci_frente', 'ci_reverso', 'licencia_frente', 'licencia_reverso', 'tarjeta_credito', 'garantia_voucher'] },
-  ];
-  return <div className="grid gap-4">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      {canExport && <a className={button} href={rentalContractPdfUrl(detail.reserva.id)} target="_blank" rel="noopener noreferrer">Ver contrato PDF</a>}
-      <span className="text-xs text-brand-muted">PDF, JPG, PNG o WebP · Hasta {detail.maxFileSizeMb} MB</span>
-    </div>
-    {groups.map(({ title, types }) => <section key={title} className="grid min-w-0 gap-2">
-      <h3 className="font-bold text-brand-primaryInk">{title}</h3>
-      <ul className="grid gap-2 sm:grid-cols-2">{types.map((type) => {
-        const saved = detail.documentos.find(({ tipo }) => tipo === type);
-        const locked = Boolean(saved && financialDocuments.includes(type));
-        const file = files[type];
-        return <li key={type} className="grid min-w-0 content-start gap-2 rounded-xl border border-brand-line p-3">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div><p className="text-sm font-semibold text-brand-primaryInk">{RENTAL_DOCUMENT_LABELS[type]}</p>
-              <p className="text-xs text-brand-muted">{saved ? formatBytes(saved.sizeBytes) : 'Sin adjunto'}</p></div>
-            {saved && <a className={button} href={rentalDocumentUrl(detail.reserva.id, type)} target="_blank" rel="noopener noreferrer"
-              aria-label={`Ver ${RENTAL_DOCUMENT_LABELS[type]}`}>Ver</a>}
-          </div>
-          {!locked && (type === 'tarjeta_credito' ? <RentalCardCapture maxFileSizeMb={detail.maxFileSizeMb} disabled={pending !== null}
-            onStart={() => onClear(type)} onPick={(next) => onPick(type, next)} /> : <div className="flex flex-wrap gap-1.5">
-            <ActiveDocumentPicker type={type} existing={Boolean(saved || file)} pending={pending !== null} onPick={(next) => onPick(type, next)} />
-          </div>)}
-          {file && !locked && <div className="grid gap-2 rounded-lg bg-brand-pale p-2">
-            <span className="truncate text-xs text-brand-primaryInk">{file.name}</span>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className={button} disabled={pending !== null} onClick={() => onUpload(type)}>{pending === type ? 'Subiendo…' : saved ? 'Reemplazar adjunto' : 'Adjuntar'}</button>
-              <button type="button" className={button} disabled={pending !== null} onClick={() => onClear(type)}>Quitar selección</button>
-            </div>
-          </div>}
-          {errors[type] && <p role="alert" className="text-xs font-semibold text-red-800">{errors[type]}</p>}
-        </li>;
-      })}</ul>
-    </section>)}
-  </div>;
-}
-
-function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
+function ContractWorkspace({ detail, initialTab, canEdit, onClose, capture }: {
   detail: RentalContractDetail; initialTab: RentalContractTab; canEdit: boolean; onClose: () => void;
+  capture?: RentalIdentityCapture;
 }) {
   const [tab, setTab] = useState(initialTab);
   const [actStage, setActStage] = useState<RentalActStage | null>(null);
-  const [fields, setFields] = useState(detail.signedSnapshot?.campos ?? detail.campos);
+  const [fields, setFields] = useState(() => ({
+    ...(detail.signedSnapshot?.campos ?? detail.campos),
+    ...(!detail.firma && !detail.campos.condiciones ? { condiciones: DEFAULT_RENTAL_CONTRACT_CONDITIONS } : {}),
+  }));
   const [rental, setRental] = useState(() => contractRentalDraft(detail.signedSnapshot?.reserva ?? detail.reserva));
   const [commercial, setCommercial] = useState<ContractCommercialDraft>({ lineas: {} });
   const [base, setBase] = useState(() => ({ revision: detail.revision, campos: detail.signedSnapshot?.campos ?? detail.campos,
@@ -163,7 +104,8 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
   const [signer, setSigner] = useState('');
   const [settlementDirty, setSettlementDirty] = useState(false);
   const [operation, setOperation] = useState('');
-  const [files, setFiles] = useState<Partial<Record<RentalDocumentType, File>>>({});
+  const [files, setFiles] = useState<Partial<Record<RentalDocumentType, File>>>(() => capture
+    ? { [rentalIdentityAttachment(capture)]: capture.file } : {});
   const [fileErrors, setFileErrors] = useState<Partial<Record<RentalDocumentType, string>>>({});
   const [uploading, setUploading] = useState<RentalDocumentType | null>(null);
   const [saving, setSaving] = useState(false);
@@ -193,6 +135,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
   const availableVehicles = Array.isArray(vehicles.data) ? vehicles.data : [];
   const stage = tab === 'entrega' || tab === 'devolucion' ? tab : null;
   const confirmedAt = stage === 'entrega' ? reserva.entregadoAt : reserva.devueltoAt;
+  const canSaveDraft = draftEditable && (tab === 'contrato' || tab === 'documentos');
   const canPrepareAct = !['finalizado', 'anulado'].includes(contractState) && (stage === 'entrega'
     ? (draftEditable || operational) && !reserva.entregadoAt
     : operational && Boolean(reserva.entregadoAt) && !reserva.devueltoAt);
@@ -203,6 +146,9 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
   const edit = <K extends keyof RentalContractFields>(key: K, value: RentalContractFields[K]) => {
     setFields((current) => ({ ...current, [key]: value }));
   };
+  const freeLicenseType = RENTAL_ADDITIONAL_LICENSE_TYPES.find((candidate) =>
+    !fields.conductoresAdicionales.some(({ documentoLicencia }) => documentoLicencia === candidate)
+    && !detail.documentos.some(({ tipo }) => tipo === candidate) && !files[candidate]);
 
   const refreshDetail = () => {
     void getRentalContract(reserva.id).then((next) => {
@@ -251,6 +197,15 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
     setFiles((current) => ({ ...current, [type]: undefined }));
   };
 
+  const persistDocument = async (type: RentalDocumentType, file: File) => {
+    const version = detail.documentos.find((doc) => doc.tipo === type)?.revision ?? 0;
+    const document = await uploadRentalDocument(reserva.id, type, version, file);
+    queryClient.setQueryData<RentalContractDetail>(inputKey, (current) => current && ({
+      ...current, documentos: [...current.documentos.filter(({ tipo }) => tipo !== type), document],
+    }));
+    clear(type);
+  };
+
   const upload = async (type: RentalDocumentType) => {
     const file = files[type];
     if (!file || !canManageDocument(type) || busy.current || identityPending.current) return;
@@ -258,12 +213,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
     setUploading(type);
     setFileError(type, '');
     try {
-      const version = detail.documentos.find((doc) => doc.tipo === type)?.revision ?? 0;
-      const document = await uploadRentalDocument(reserva.id, type, version, file);
-      queryClient.setQueryData<RentalContractDetail>(inputKey, (current) => current && ({
-        ...current, documentos: [...current.documentos.filter(({ tipo }) => tipo !== type), document],
-      }));
-      clear(type);
+      await persistDocument(type, file);
       notifySuccess('Documento adjuntado.');
     } catch (cause) {
       setFileError(type, getApiErrorMessage(cause, 'No se pudo adjuntar. Puedes reintentar con el mismo archivo.'));
@@ -275,7 +225,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!draftEditable || tab !== 'contrato' || busy.current || identityPending.current) return;
+    if (!canSaveDraft || busy.current || identityPending.current) return;
     let prices;
     try {
       prices = contractPriceWrite(rentalDirty ? {
@@ -327,10 +277,19 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
       setBase({ revision: saved.revision, campos: saved.campos, rental: nextRental });
       setFields(saved.campos);
       setRental(nextRental); setCommercial({ lineas: {} });
+      let attachmentsFailed = false;
+      for (const [type, file] of Object.entries(files) as Array<[RentalDocumentType, File | undefined]>) {
+        if (!file || !canManageDocument(type)) continue;
+        try { await persistDocument(type, file); } catch (cause) {
+          attachmentsFailed = true;
+          setFileError(type, getApiErrorMessage(cause, 'No se pudo adjuntar. Puedes reintentar con el mismo archivo.'));
+        }
+      }
       refreshDetail();
       void queryClient.invalidateQueries({ queryKey: ['rent-a-car'], predicate: (query) => query.queryKey[1] !== 'contract' });
       if (pdf && !pdf.closed) pdf.location.href = rentalContractPdfUrl(reserva.id);
-      notifySuccess(wantsPrint && !pdf ? 'Contrato guardado. Pulsa Imprimir PDF para abrirlo.' : 'Contrato guardado.');
+      if (attachmentsFailed) setError('El borrador se guardó. Reintenta los adjuntos pendientes en Documentos.');
+      else notifySuccess(wantsPrint && !pdf ? 'Borrador guardado. Pulsa Imprimir PDF para abrirlo.' : 'Borrador guardado para firmar después.');
     } catch (cause) {
       pdf?.close();
       setError(getApiErrorMessage(cause, 'No se pudo guardar el contrato.'));
@@ -345,12 +304,13 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
       code={reserva.codigo} context={reserva.detalle.patente} headerVariant="brand" headerIcon={<FileText aria-hidden="true" />}
       className="rental-dialog rental-contract-dialog" dirty={canEdit && (contractDirty || identityDirty || settlementDirty || Boolean(signature || signer) || Object.values(files).some(Boolean))}
       pending={saving || uploading !== null || actStage !== null || identityBusy || Boolean(operation)} onClose={() => { if (!identityPending.current) onClose(); }} onSubmit={submit} scrollBody
-      pendingText={operation || (identityBusy ? 'Leyendo documento…' : actStage ? 'Acta abierta…' : uploading ? 'Subiendo documento…' : undefined)} submitLabel="Guardar contrato"
-      hideSubmit={!draftEditable || tab !== 'contrato'} submitDisabled={!draftEditable || tab !== 'contrato'}>
+       pendingText={operation || (identityBusy ? 'Leyendo documento…' : actStage ? 'Acta abierta…' : uploading ? 'Subiendo documento…' : undefined)} submitLabel="Guardar como borrador"
+       hideSubmit={!canSaveDraft} submitDisabled={!canSaveDraft}>
       <div className="grid gap-4 p-4 sm:p-6">
         <div role="group" aria-label="Ficha del arriendo" className="flex flex-wrap gap-2">
           {([{ value: 'contrato', label: 'Contrato', icon: FileText }, { value: 'documentos', label: 'Documentos', icon: FolderOpen },
-            { value: 'entrega', label: 'Entrega', icon: KeyRound }, { value: 'devolucion', label: 'Devolución', icon: RotateCcw }] as const)
+             { value: 'entrega', label: 'Entrega', icon: KeyRound }, { value: 'devolucion', label: 'Devolución', icon: RotateCcw },
+             ...(draftEditable || detail.firma ? [{ value: 'firma', label: 'Firma', icon: PenLine } as const] : [])] as const)
             .map(({ value, label, icon: Icon }) => (
               <button type="button" key={value} aria-pressed={tab === value} disabled={identityBusy} onClick={() => { if (!identityPending.current) setTab(value); }}
                 className={`${button} aria-pressed:bg-brand-primary aria-pressed:text-white`}><Icon className="h-4 w-4" aria-hidden="true" /> {label}</button>
@@ -361,30 +321,31 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
           <span>{detail.tipo === 'convenio' ? 'Convenio' : 'Normal'}</span>
         </div>
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+        {draftEditable && rentalPersonNameMismatch(reserva.detalle.nombre, fields.nombreDocumentoIdentidad ?? '') &&
+          <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            El nombre del documento revisado difiere del que figura en la reserva. Verifica la identidad antes de firmar.
+          </p>}
         {draftEditable && <div hidden={tab !== 'contrato'}>
           <RentalIdentityScanner reservationId={reserva.id} disabled={saving || uploading !== null || actStage !== null}
-            fields={fields} conductorOnly={isAgreement} onBusyChange={identityBusyChange} onDirtyChange={setIdentityDirty}
-            onApply={(next, capture) => {
-              setFields((current) => ({ ...current, ...next }));
-              if (capture) {
-                const type = capture.tipo === 'ci' ? 'ci_frente' : 'licencia_frente';
-                if (!files[type] && !detail.documentos.some((doc) => doc.tipo === type)) pick(type, capture.file);
-                else setError('Los datos se aplicaron. La foto no reemplazó el documento existente; puedes adjuntarla manualmente en Documentos.');
+             fields={fields} conductorOnly={isAgreement} documentTypes={isAgreement ? ['licencia'] : ['ci', 'pasaporte', 'licencia']}
+             expectedName={isAgreement ? undefined : reserva.detalle.nombre}
+             expectedDocument={isAgreement ? undefined : reserva.detalle.rut} attachByDefault
+             onBusyChange={identityBusyChange} onDirtyChange={setIdentityDirty}
+             onApply={(next, capture, reading) => {
+               setFields((current) => ({ ...current, ...next, ...(reading?.documento !== 'licencia' && reading?.nombre
+                 ? { nombreDocumentoIdentidad: reading.nombre } : {}) }));
+               if (capture) {
+                 pick(rentalIdentityAttachment(capture), capture.file);
               }
             }} />
         </div>}
         {tab === 'documentos' ? (
           <>
             <ActPdfLinks booking={reserva} canExport={canExport} />
-            {contractState === 'activo' && canManageDocuments ? <ActiveContractDocuments detail={detail} canExport={canExport} files={files} pending={uploading} errors={fileErrors}
-              onPick={pick} onClear={clear} onUpload={(type) => { void upload(type); }} /> : <RentalDocumentsEditor detail={detail} canEdit={draftEditable} canExport={canExport} files={files} pending={uploading} errors={fileErrors}
-              onPick={pick} onClear={clear} onUpload={(type) => { void upload(type); }} />}
-            {!canManageDocuments && canEdit && <section className="grid gap-2">
-              <h3 className="font-bold text-brand-primaryInk">Documentos privados del arrendatario</h3>
-              <ul className="grid gap-2 sm:grid-cols-2">{detail.documentos.filter(({ tipo }) => isPrivateRentalDocument(tipo)).map(({ tipo }) => <li key={tipo}>
-                <a className={button} href={rentalDocumentUrl(reserva.id, tipo)} target="_blank" rel="noopener noreferrer">Ver {RENTAL_DOCUMENT_LABELS[tipo]}</a>
-              </li>)}</ul>
-            </section>}
+             <RentalDocumentsEditor detail={{ ...detail, campos: fields }} canEdit={canManageDocuments} canReadPrivate={canEdit}
+               canEditType={canManageDocument} canExport={canExport} files={files} pending={uploading} errors={fileErrors}
+               selected={fields.documentosCliente} onSelect={draftEditable ? (ids) => edit('documentosCliente', ids) : undefined}
+               onPick={pick} onClear={clear} onUpload={(type) => { void upload(type); }} />
           </>
         ) : stage ? (
           <section className="grid gap-3 rounded-2xl border border-brand-line p-4 text-sm text-brand-primaryInk">
@@ -397,7 +358,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
               : ['finalizado', 'anulado'].includes(contractState) ? 'El contrato está cerrado.' : 'Primero confirma el acta de entrega.'}</p>}
             <ActPdfLinks booking={reserva} canExport={canExport} />
           </section>
-        ) : (
+         ) : tab === 'contrato' ? (
           <>
             <section aria-label="Datos de la reserva" className="grid gap-2 rounded-2xl bg-brand-pale p-4 text-brand-primaryInk">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -438,33 +399,45 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
               <section className="grid gap-2 border-t border-brand-line pt-3">
                 <h3 className="font-bold text-brand-primaryInk">Conductores</h3>
                 <DriverFields driver={fields.conductor} onChange={(value) => edit('conductor', value)} />
-                {fields.conductoresAdicionales.map((driver, index) => <div key={index} className="grid gap-2 rounded-xl bg-brand-pale p-3">
+                 {fields.conductoresAdicionales.map((driver, index) => <div key={driver.documentoLicencia ?? `legacy-${index}`} className="grid gap-2 rounded-xl bg-brand-pale p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-brand-primaryInk">
                     <span>Conductor adicional {index + 1}</span>
-                    {draftEditable && <button type="button" className={button}
-                      onClick={() => edit('conductoresAdicionales', fields.conductoresAdicionales.filter((_driver, i) => i !== index))}>Quitar</button>}
-                  </div>
+                     {draftEditable && <button type="button" className={button} disabled={identityBusy}
+                       onClick={() => {
+                         if (driver.documentoLicencia) clear(driver.documentoLicencia);
+                         edit('conductoresAdicionales', fields.conductoresAdicionales.filter((_driver, i) => i !== index));
+                       }}>Quitar</button>}
+                   </div>
+                   {draftEditable && <details>
+                     <summary className="cursor-pointer text-sm font-semibold">Escanear licencia del conductor {index + 1}</summary>
+                     <RentalIdentityScanner reservationId={reserva.id} disabled={saving || uploading !== null || identityBusy}
+                       fields={{ ...fields, conductor: driver }} documentTypes={['licencia']} conductorOnly attachByDefault
+                       onBusyChange={identityBusyChange} onApply={(next, photo) => {
+                         const type = driver.documentoLicencia ?? freeLicenseType;
+                         if (photo && !type) {
+                           setError('No hay otro espacio para adjuntar licencias. Revisa los adjuntos privados antes de continuar.');
+                           return;
+                         }
+                         if (photo && type) pick(type, photo.file);
+                         edit('conductoresAdicionales', fields.conductoresAdicionales.map((item, i) =>
+                           i === index ? { ...item, ...next.conductor, ...(photo && type ? { documentoLicencia: type } : {}) } : item));
+                       }} />
+                   </details>}
                   <DriverFields driver={driver} onChange={(value) => edit('conductoresAdicionales', fields.conductoresAdicionales.map((item, i) => i === index ? value : item))} />
                 </div>)}
                 {draftEditable && fields.conductoresAdicionales.length < 3 && (
-                  <button type="button" className={`${button} justify-self-start`}
-                    onClick={() => edit('conductoresAdicionales', [...fields.conductoresAdicionales, { nombre: '', licencia: '', clase: '', vencimiento: '' }])}>
+                   <button type="button" className={`${button} justify-self-start`} disabled={identityBusy}
+                     onClick={() => edit('conductoresAdicionales', [...fields.conductoresAdicionales, {
+                       nombre: '', licencia: '', clase: '', vencimiento: '',
+                       ...(freeLicenseType ? { documentoLicencia: freeLicenseType } : {}),
+                     }])}>
                     Agregar conductor
                   </button>
                 )}
               </section>
-              <section className="grid gap-2 border-t border-brand-line pt-3">
-                <h3 className="font-bold text-brand-primaryInk">Entrega y garantía</h3>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <label className={field}>Kilometraje de salida<input type="number" min={0} max={9_999_999}
-                    className={rentalInput} value={fields.kilometrajeSalida ?? ''}
-                    onChange={(event) => edit('kilometrajeSalida', event.target.value === '' ? null : event.target.valueAsNumber)} /></label>
-                  <label className={field}>Combustible de salida<select className={rentalInput} value={fields.combustibleSalida}
-                    onChange={(event) => edit('combustibleSalida', event.target.value)}>
-                    {fuelLevels.map((level) => <option key={level} value={level}>{level || 'Seleccionar nivel'}</option>)}
-                  </select></label>
-                </div>
-                <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2" disabled={detail.garantia?.estado === 'retenida' || detail.garantia?.estado === 'liberada'}>
+               <section className="grid gap-2 border-t border-brand-line pt-3">
+                 <h3 className="font-bold text-brand-primaryInk">Entrega y garantía</h3>
+                 <fieldset className="grid min-w-0 grid-cols-2 gap-2 lg:grid-cols-3" disabled={detail.garantia?.estado === 'retenida' || detail.garantia?.estado === 'liberada'}>
                   <label className={field} htmlFor="rental-contract-guarantee">Monto de la garantía
                     <CurrencyInput id="rental-contract-guarantee" className={rentalInput} value={String(fields.montoGarantia ?? '')}
                       onChange={(value) => edit('montoGarantia', value === '' ? null : Number(value.slice(0, 9)))} />
@@ -476,9 +449,31 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
                   <label className={field}>Últimos cuatro dígitos de la tarjeta<input inputMode="numeric" maxLength={4}
                     autoComplete="off" className={rentalInput} value={fields.ultimosCuatro}
                     onChange={(event) => edit('ultimosCuatro', event.target.value.replace(/\D/g, '').slice(0, 4))} /></label>
-                  <label className={field}>Referencia de autorización<input maxLength={40} autoComplete="off"
-                    className={rentalInput} value={fields.autorizacion} onChange={(event) => edit('autorizacion', event.target.value)} /></label>
-                </fieldset>
+                 </fieldset>
+                 {draftEditable && <RentalGuaranteeEvidence detail={detail} files={files} fields={fields}
+                   expectedName={fields.nombreDocumentoIdentidad || (isAgreement ? fields.conductor.nombre : fields.nombre)}
+                   disabled={saving || uploading !== null || Boolean(operation) || identityBusy}
+                   onBusy={identityBusyChange} onPick={pick} onApply={(values) => {
+                     if (detail.garantia?.estado === 'retenida' || detail.garantia?.estado === 'liberada') {
+                       setError('La garantía ya fue procesada; sus datos registrados no se pueden modificar.');
+                       return;
+                     }
+                     setFields((current) => ({ ...current, ...values }));
+                   }} />}
+                 {(fileErrors.garantia_voucher || fileErrors.tarjeta_credito) && <p role="alert" className="text-sm text-red-800">
+                   {fileErrors.garantia_voucher || fileErrors.tarjeta_credito}
+                 </p>}
+                 {draftEditable && <label className="flex items-center gap-2 text-sm font-semibold text-brand-primaryInk">
+                   <input type="checkbox" checked={detail.garantia?.estado === 'retenida' || detail.garantia?.estado === 'liberada'}
+                     disabled={(detail.garantia?.estado ?? 'pendiente') !== 'pendiente' || contractDirty || identityDirty || identityBusy
+                       || Boolean(files.garantia_voucher || files.tarjeta_credito) || base.revision < 1 || saving || Boolean(operation)}
+                     onChange={(event) => {
+                       if (event.target.checked) void perform('Registrando garantía retenida…', () => retainRentalContractGuarantee(reserva.id, base.revision));
+                     }} />
+                   Marcar garantía retenida
+                 </label>}
+                 {draftEditable && (contractDirty || files.garantia_voucher || files.tarjeta_credito) &&
+                   <p className="text-xs text-brand-muted">Guarda el borrador y la evidencia pendiente antes de marcar la garantía retenida.</p>}
               </section>
               <section className="grid gap-2 border-t border-brand-line pt-3">
                 <label className={field}>Observaciones<textarea rows={2} maxLength={2000} className={`${rentalInput} h-auto py-2`}
@@ -498,25 +493,28 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
                 {detail.garantia?.estado === 'liberada' ? detail.garantia.liberadaAt && ` · ${formatRentalDate(detail.garantia.liberadaAt)}`
                   : detail.garantia?.retenidaAt && ` · ${formatRentalDate(detail.garantia.retenidaAt)}`}
                 {detail.garantia?.referenciaLiberacion && ` · ${detail.garantia.referenciaLiberacion}`}</p>
-              {draftEditable && (detail.garantia?.estado ?? 'pendiente') === 'pendiente' && <button type="button" className={`${button} justify-self-start`}
-                disabled={contractDirty || identityDirty || base.revision < 1 || Boolean(operation)} title={contractDirty ? 'Guarda el contrato antes de retener la garantía' : undefined}
-                onClick={() => { void perform('Reteniendo garantía…', () => retainRentalContractGuarantee(reserva.id, base.revision)); }}>Marcar garantía retenida</button>}
             </section>
-            {detail.firma && <section aria-label="Firma del contrato" className="grid gap-2 border-t border-brand-line pt-3 text-sm text-brand-primaryInk">
+               {detail.firma && <section aria-label="Firma del contrato" className="grid gap-2 border-t border-brand-line pt-3 text-sm text-brand-primaryInk">
               <h3 className="font-bold">Contrato firmado</h3>
               <p>{detail.firma.nombre} · {formatRentalDate(detail.firma.signedAt)}</p>
               {detail.firma.url && <a className={`${button} justify-self-start`} href={detail.firma.url} target="_blank" rel="noopener noreferrer">Ver firma</a>}
             </section>}
           </>
-        )}
-        {draftEditable && <section hidden={tab !== 'contrato'} aria-label="Firma del contrato" className="grid gap-3 border-t border-brand-line pt-3">
+         ) : detail.firma && <section aria-label="Firma del contrato" className="grid gap-2 text-sm text-brand-primaryInk">
+           <h3 className="font-bold">Contrato firmado</h3>
+           <p>{detail.firma.nombre} · {formatRentalDate(detail.firma.signedAt)}</p>
+           {detail.firma.url && <a className={`${button} justify-self-start`} href={detail.firma.url} target="_blank" rel="noopener noreferrer">Ver firma</a>}
+         </section>}
+         {draftEditable && <section hidden={tab !== 'firma'} aria-label="Firma del contrato" className="grid gap-3 border-t border-brand-line pt-3">
           <h3 className="font-bold text-brand-primaryInk">Firma</h3>
-          {isAgreement && !detail.convenioAprobado && <p role="status" className="text-sm text-amber-800">La empresa requiere aprobación de Finanzas y Administración.</p>}
+           {isAgreement && !detail.convenioAprobado && <p role="status" className="text-sm text-amber-800">La empresa requiere aprobación de Finanzas y Administración.</p>}
+           {(contractDirty || base.revision < 1 || Object.values(files).some(Boolean)) && <p role="status">Guarda el borrador y los adjuntos antes de firmar.</p>}
+           {detail.garantia?.estado !== 'retenida' && <p role="status">Marca la garantía como retenida desde la pestaña Contrato.</p>}
           <label className={field}>Nombre de quien firma<input maxLength={180} className={rentalInput} value={signer}
             onChange={(event) => setSigner(event.target.value)} /></label>
           <RentalSignaturePad value={signature} onChange={setSignature} disabled={Boolean(operation) || saving || identityBusy || uploading !== null || actStage !== null} label="Firma del arrendatario" />
           <button type="button" className="insights-primary justify-self-start disabled:opacity-50"
-            disabled={contractDirty || identityDirty || Object.values(files).some(Boolean) || !signature || !signer.trim()
+             disabled={contractDirty || base.revision < 1 || identityDirty || Object.values(files).some(Boolean) || !signature || !signer.trim()
               || detail.garantia?.estado !== 'retenida' || (isAgreement && (!detail.convenioAprobado || !fields.tarifaMensual))}
             title={contractDirty ? 'Guarda los cambios antes de firmar' : undefined} onClick={async () => {
               const data = rentalSignatureInputSchema.safeParse({ revision: base.revision, nombre: signer, firma: signature });
@@ -538,8 +536,9 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose }: {
   </>;
 }
 
-export default function RentalContractDialog({ id, tab, canEdit, onClose }: {
+export default function RentalContractDialog({ id, tab, canEdit, onClose, capture }: {
   id: number; tab: RentalContractTab; canEdit: boolean; onClose: () => void;
+  capture?: RentalIdentityCapture;
 }) {
   const query = useRentalContract(id);
   if (!query.data) return (
@@ -554,5 +553,6 @@ export default function RentalContractDialog({ id, tab, canEdit, onClose }: {
       </div>
     </FormDialog>
   );
-  return <ContractWorkspace key={id} detail={query.data} initialTab={tab} canEdit={canEdit} onClose={onClose} />;
+  return <ContractWorkspace key={id} detail={query.data} initialTab={tab} canEdit={canEdit} onClose={onClose}
+    capture={capture} />;
 }

@@ -9,6 +9,7 @@ import {
 import { Router } from 'express';
 import { z } from 'zod';
 
+import { catalogProductImageRouter } from './catalog-product-image.routes.js';
 import { dpCatalogRouter } from './dp-configuration.routes.js';
 import {
   adjustStockHandler,
@@ -68,6 +69,7 @@ const authorizeAny = (
 };
 
 catalogRouter.use(authenticate);
+catalogRouter.use(catalogProductImageRouter);
 catalogRouter.use('/dp', authorizeAny([
   { modulo: 'taller', accion: 'read' },
   { modulo: 'comercial', accion: 'read' },
@@ -99,6 +101,7 @@ catalogRouter.post(
   authorizeAny([
     { modulo: 'taller', accion: 'create' },
     { modulo: 'admin', accion: 'create' },
+    { modulo: 'almacen', accion: 'create' },
   ]),
   validate({ body: createCatalogItemSchema }),
   createCatalogItemHandler,

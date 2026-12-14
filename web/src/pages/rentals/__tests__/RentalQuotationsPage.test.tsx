@@ -168,7 +168,7 @@ describe('página de cotizaciones Rent a Car', () => {
     mountRoutes();
     fireEvent.click(await screen.findByRole('link', { name: 'Editar · COT-RAC-26-18' }));
     expect(await screen.findByRole('heading', { name: 'Editar cotización' })).toBeInTheDocument();
-    await screen.findByRole('checkbox', { name: /Silla infantil/ });
+    await screen.findByLabelText('Cantidad de Silla infantil');
     fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Edición protegida' } });
     expect(screen.queryByLabelText('Precio por 24 horas')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cliente' }));

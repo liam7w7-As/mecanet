@@ -47,6 +47,7 @@ import { up as ensureRentalContractLifecycle } from './database/migrations/085-r
 import { up as ensureRentalAgreements } from './database/migrations/086-rental-agreements.js';
 import { up as ensureRentalAgreementBilling } from './database/migrations/087-rental-agreement-billing.js';
 import { up as ensureRentalAgreementClients } from './database/migrations/088-rental-agreement-clients.js';
+import { up as ensureRentalCustomers } from './database/migrations/090-rental-customers.js';
 import { up as ensureRentalUf } from './database/migrations/089-rental-uf-and-reference-tariffs.js';
 import { csrfProtection } from './middlewares/csrf-protection.js';
 import { errorHandler } from './middlewares/error-handler.js';
@@ -249,6 +250,7 @@ if (env.NODE_ENV !== 'test') {
       await ensureRentalAgreements(sequelize.getQueryInterface());
       await ensureRentalAgreementBilling(sequelize.getQueryInterface());
       await ensureRentalAgreementClients(sequelize.getQueryInterface());
+      await ensureRentalCustomers(sequelize.getQueryInterface());
       await ensureRentalUf(sequelize.getQueryInterface());
       try {
         await sequelize.sync({ alter: true });

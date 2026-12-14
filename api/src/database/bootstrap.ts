@@ -34,6 +34,7 @@ import { up as ensureRentalContractLifecycle } from './migrations/085-rental-con
 import { up as ensureRentalAgreements } from './migrations/086-rental-agreements.js';
 import { up as ensureRentalAgreementBilling } from './migrations/087-rental-agreement-billing.js';
 import { up as ensureRentalAgreementClients } from './migrations/088-rental-agreement-clients.js';
+import { up as ensureRentalCustomers } from './migrations/090-rental-customers.js';
 import { up as ensureRentalUf } from './migrations/089-rental-uf-and-reference-tariffs.js';
 import { sequelize } from '../config/database.js';
 import { env } from '../config/env.js';
@@ -352,6 +353,7 @@ export async function ensureDatabaseBootstrapped(): Promise<void> {
     await ensureRentalAgreements(sequelize.getQueryInterface());
     await ensureRentalAgreementBilling(sequelize.getQueryInterface());
     await ensureRentalAgreementClients(sequelize.getQueryInterface());
+    await ensureRentalCustomers(sequelize.getQueryInterface());
 
     // 4. Usuario Administrador Inicial
     const userCount = await User.count();

@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import type { CreateRentalReservation, RentalBookingDetails } from './rental.schema.js';
+import type { RentalBookingDetails } from './rental.schema.js';
 export declare const RENTAL_QUOTATION_STATES: readonly ["cotizada", "reservada", "cancelada"];
 export type RentalQuotationState = typeof RENTAL_QUOTATION_STATES[number];
 export declare const RENTAL_QUOTATION_STATE_LABELS: Record<RentalQuotationState, string>;
-export declare const createRentalQuotationSchema: z.ZodEffects<z.ZodObject<{
+export declare const createRentalQuotationSchema: z.ZodEffects<z.ZodIntersection<z.ZodEffects<z.ZodObject<{
     requestId: z.ZodString;
     fleetVehicleId: z.ZodNumber;
     clientId: z.ZodNullable<z.ZodNumber>;
@@ -150,11 +150,99 @@ export declare const createRentalQuotationSchema: z.ZodEffects<z.ZodObject<{
     horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
     horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
     fechaUfPresupuesto?: string | undefined;
+}>, z.ZodObject<{
+    rentalClientId: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+}, "strip", z.ZodTypeAny, {
+    rentalClientId?: number | null | undefined;
+}, {
+    rentalClientId?: number | null | undefined;
+}>>, {
+    nombre: string;
+    email: string;
+    rut: string;
+    telefono: string;
+    notas: string;
+    clientId: number | null;
+    fleetVehicleId: number;
+    requestId: string;
+    precioDiario: number;
+    retiroAt: string;
+    devolucionAt: string;
+    lugarRetiro: string;
+    lugarDevolucion: string;
+    cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
+    configurationRevision?: number | undefined;
+    seguroId?: string | null | undefined;
+    extras?: {
+        cantidad: number;
+        conceptoId: string;
+    }[] | undefined;
+    tariffRevision?: string | undefined;
+    lugarRetiroId?: string | null | undefined;
+    lugarDevolucionId?: string | null | undefined;
+    horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+    horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+    fechaUfPresupuesto?: string | undefined;
+} & {
+    rentalClientId?: number | null | undefined;
+}, {
+    nombre: string;
+    email: string;
+    rut: string;
+    telefono: string;
+    notas: string;
+    clientId: number | null;
+    fleetVehicleId: number;
+    requestId: string;
+    precioDiario: number;
+    retiroAt: string;
+    devolucionAt: string;
+    lugarRetiro: string;
+    lugarDevolucion: string;
+    cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
+    configurationRevision?: number | undefined;
+    seguroId?: string | null | undefined;
+    extras?: {
+        cantidad: number;
+        conceptoId: string;
+    }[] | undefined;
+    tariffRevision?: string | undefined;
+    lugarRetiroId?: string | null | undefined;
+    lugarDevolucionId?: string | null | undefined;
+    horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+    horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+    fechaUfPresupuesto?: string | undefined;
+} & {
+    rentalClientId?: number | null | undefined;
 }>;
-export type CreateRentalQuotation = CreateRentalReservation;
+export type CreateRentalQuotation = z.infer<typeof createRentalQuotationSchema>;
+export declare const createRentalQuotationClientSchema: z.ZodObject<{
+    nombre: z.ZodString;
+    rut: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodEffects<z.ZodString, string, string>, string | null, string>>>;
+    email: z.ZodString;
+    telefono: z.ZodString;
+}, "strict", z.ZodTypeAny, {
+    nombre: string;
+    email: string;
+    telefono: string;
+    rut?: string | null | undefined;
+}, {
+    nombre: string;
+    email: string;
+    telefono: string;
+    rut?: string | null | undefined;
+}>;
+export type CreateRentalQuotationClient = z.infer<typeof createRentalQuotationClientSchema>;
+export interface RentalQuotationClient {
+    id: number;
+    nombre: string;
+    rut: string | null;
+    email: string;
+    telefono: string;
+}
 export declare const updateRentalQuotationSchema: z.ZodObject<{
     revision: z.ZodNumber;
-    input: z.ZodEffects<z.ZodObject<{
+    input: z.ZodEffects<z.ZodIntersection<z.ZodEffects<z.ZodObject<{
         requestId: z.ZodString;
         fleetVehicleId: z.ZodNumber;
         clientId: z.ZodNullable<z.ZodNumber>;
@@ -301,6 +389,70 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
         horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
         fechaUfPresupuesto?: string | undefined;
+    }>, z.ZodObject<{
+        rentalClientId: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+    }, "strip", z.ZodTypeAny, {
+        rentalClientId?: number | null | undefined;
+    }, {
+        rentalClientId?: number | null | undefined;
+    }>>, {
+        nombre: string;
+        email: string;
+        rut: string;
+        telefono: string;
+        notas: string;
+        clientId: number | null;
+        fleetVehicleId: number;
+        requestId: string;
+        precioDiario: number;
+        retiroAt: string;
+        devolucionAt: string;
+        lugarRetiro: string;
+        lugarDevolucion: string;
+        cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
+        configurationRevision?: number | undefined;
+        seguroId?: string | null | undefined;
+        extras?: {
+            cantidad: number;
+            conceptoId: string;
+        }[] | undefined;
+        tariffRevision?: string | undefined;
+        lugarRetiroId?: string | null | undefined;
+        lugarDevolucionId?: string | null | undefined;
+        horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+        horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+        fechaUfPresupuesto?: string | undefined;
+    } & {
+        rentalClientId?: number | null | undefined;
+    }, {
+        nombre: string;
+        email: string;
+        rut: string;
+        telefono: string;
+        notas: string;
+        clientId: number | null;
+        fleetVehicleId: number;
+        requestId: string;
+        precioDiario: number;
+        retiroAt: string;
+        devolucionAt: string;
+        lugarRetiro: string;
+        lugarDevolucion: string;
+        cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
+        configurationRevision?: number | undefined;
+        seguroId?: string | null | undefined;
+        extras?: {
+            cantidad: number;
+            conceptoId: string;
+        }[] | undefined;
+        tariffRevision?: string | undefined;
+        lugarRetiroId?: string | null | undefined;
+        lugarDevolucionId?: string | null | undefined;
+        horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
+        horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
+        fechaUfPresupuesto?: string | undefined;
+    } & {
+        rentalClientId?: number | null | undefined;
     }>;
 }, "strict", z.ZodTypeAny, {
     revision: number;
@@ -331,6 +483,8 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
         horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
         fechaUfPresupuesto?: string | undefined;
+    } & {
+        rentalClientId?: number | null | undefined;
     };
 }, {
     revision: number;
@@ -361,6 +515,8 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         horarioRetiro?: "normal" | "fueraHorario" | "feriado" | undefined;
         horarioDevolucion?: "normal" | "fueraHorario" | "feriado" | undefined;
         fechaUfPresupuesto?: string | undefined;
+    } & {
+        rentalClientId?: number | null | undefined;
     };
 }>;
 export declare const convertRentalQuotationSchema: z.ZodObject<{

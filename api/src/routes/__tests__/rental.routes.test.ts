@@ -116,8 +116,11 @@ describe('Reservas de Rent a Car', () => {
   afterAll(async () => {
     env.MAIL_ENABLED = originalEnabled;
     env.MAIL_FROM_ADDRESS = originalFrom;
-    const rentalsCreated = await RentalBooking.findAll({ where: { createdBy: users }, attributes: ['id'] });
+    const rentalsCreated = await RentalBooking.findAll({ where: { createdBy: users }, attributes: ['id', 'deposito'] });
     const ids = rentalsCreated.map(({ id }) => id);
+    for (const booking of rentalsCreated) {
+      if (booking.deposito?.comprobanteStorageKey) await removeStoredFile(booking.deposito.comprobanteStorageKey, false);
+    }
     const documents = await RentalDocument.findAll({ where: { reservationId: ids }, attributes: ['storageKey'] });
     await Promise.all(documents.map(({ storageKey }) => removeStoredFile(storageKey, false)));
     for (const row of await RentalContract.findAll({ where: { reservationId: ids } })) if (row.signatureStorageKey) await removeStoredFile(row.signatureStorageKey, false);
@@ -291,6 +294,30 @@ describe('Reservas de Rent a Car', () => {
     await RentalBooking.update({ retiroAt: expiredAt }, { where: { id: other } });
     const lateReview = await as(request(app).patch(`${deposits}/${other}`).send({ decision: 'confirmar' }), 'finanzas');
     expect(lateReview.body).toMatchObject({ estado: 'vencido', depositoConfirmadoAt: expect.any(String) });
+  });
+
+  it('adjunta una foto al informar el depósito y la entrega solo a Finanzas', async () => {
+    const start = Date.now() + 45 * 86400000;
+    const response = await as(request(app).post(`${rentals}/reservations`)).send({
+      ...payload(), retiroAt: new Date(start).toISOString(), devolucionAt: new Date(start + 86400000).toISOString(),
+    });
+    expect(response.status).toBe(201);
+    const id = response.body.id;
+    const report = (bytes: Buffer) => as(request(app).post(`${rentals}/reservations/${id}/deposit`))
+      .field('monto', String(deposit.monto)).field('banco', deposit.banco).field('referencia', deposit.referencia)
+      .attach('file', bytes, { filename: 'comprobante.png', contentType: 'image/png' });
+    expect((await report(Buffer.from('no es una foto'))).status).toBe(400);
+    const bytes = await sharp({ create: { width: 200, height: 120, channels: 3, background: 'white' } }).png().toBuffer();
+    const saved = await report(bytes);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body).toMatchObject({ deposito: deposit, depositoTieneComprobante: true });
+    expect(saved.body.deposito).not.toHaveProperty('comprobanteStorageKey');
+    expect((await as(request(app).get(`${deposits}/${id}/receipt`), 'vendedor')).status).toBe(403);
+    const photo = await as(request(app).get(`${deposits}/${id}/receipt`), 'finanzas');
+    expect(photo.status).toBe(200);
+    expect(photo.headers['content-type']).toContain('image/webp');
+    expect((await sharp(photo.body as Buffer).metadata()).width).toBe(200);
+    await as(request(app).patch(`${deposits}/${id}`).send({ decision: 'rechazar', motivo: 'Prueba' }), 'finanzas');
   });
 
   it('calcula bloques de 24 horas con la hora de Santiago', () => {

@@ -237,6 +237,40 @@ export declare const rentalVehicleRateAssignmentSchema: z.ZodObject<{
     tarifaId?: string | null | undefined;
     nota?: string | undefined;
 }>;
+export declare const RENTAL_BUSINESS_DAYS: readonly ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"];
+declare const businessHoursSchema: z.ZodObject<{
+    dias: z.ZodRecord<z.ZodEnum<["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]>, z.ZodNullable<z.ZodEffects<z.ZodObject<{
+        desde: z.ZodString;
+        hasta: z.ZodString;
+    }, "strip", z.ZodTypeAny, {
+        desde: string;
+        hasta: string;
+    }, {
+        desde: string;
+        hasta: string;
+    }>, {
+        desde: string;
+        hasta: string;
+    }, {
+        desde: string;
+        hasta: string;
+    }>>>;
+    feriados: z.ZodEffects<z.ZodArray<z.ZodString, "many">, string[], string[]>;
+}, "strict", z.ZodTypeAny, {
+    dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+        desde: string;
+        hasta: string;
+    } | null>>;
+    feriados: string[];
+}, {
+    dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+        desde: string;
+        hasta: string;
+    } | null>>;
+    feriados: string[];
+}>;
+export type RentalBusinessHours = z.infer<typeof businessHoursSchema>;
+export declare function getRentalBusinessSchedule(hours: RentalBusinessHours | undefined, date: Date): RentalLocationSchedule;
 export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
     categorias: z.ZodDefault<z.ZodArray<z.ZodObject<{
         id: z.ZodEffects<z.ZodString, string, string>;
@@ -428,6 +462,37 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         conceptos?: Record<string, number> | undefined;
         incluidos?: string[] | undefined;
     }>, "many">>;
+    horario: z.ZodOptional<z.ZodObject<{
+        dias: z.ZodRecord<z.ZodEnum<["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]>, z.ZodNullable<z.ZodEffects<z.ZodObject<{
+            desde: z.ZodString;
+            hasta: z.ZodString;
+        }, "strip", z.ZodTypeAny, {
+            desde: string;
+            hasta: string;
+        }, {
+            desde: string;
+            hasta: string;
+        }>, {
+            desde: string;
+            hasta: string;
+        }, {
+            desde: string;
+            hasta: string;
+        }>>>;
+        feriados: z.ZodEffects<z.ZodArray<z.ZodString, "many">, string[], string[]>;
+    }, "strict", z.ZodTypeAny, {
+        dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+            desde: string;
+            hasta: string;
+        } | null>>;
+        feriados: string[];
+    }, {
+        dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+            desde: string;
+            hasta: string;
+        } | null>>;
+        feriados: string[];
+    }>>;
 }, "strict", z.ZodTypeAny, {
     categorias: {
         id: string;
@@ -493,6 +558,13 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         seguroIncluidoId?: string | null | undefined;
         seguroObligatorio?: boolean | undefined;
     }[];
+    horario?: {
+        dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+            desde: string;
+            hasta: string;
+        } | null>>;
+        feriados: string[];
+    } | undefined;
 }, {
     conceptos: {
         id: string;
@@ -558,6 +630,13 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         conceptos?: Record<string, number> | undefined;
         incluidos?: string[] | undefined;
     }[] | undefined;
+    horario?: {
+        dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+            desde: string;
+            hasta: string;
+        } | null>>;
+        feriados: string[];
+    } | undefined;
 }>, {
     categorias: {
         id: string;
@@ -623,6 +702,13 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         seguroIncluidoId?: string | null | undefined;
         seguroObligatorio?: boolean | undefined;
     }[];
+    horario?: {
+        dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+            desde: string;
+            hasta: string;
+        } | null>>;
+        feriados: string[];
+    } | undefined;
 }, {
     conceptos: {
         id: string;
@@ -688,6 +774,13 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         conceptos?: Record<string, number> | undefined;
         incluidos?: string[] | undefined;
     }[] | undefined;
+    horario?: {
+        dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+            desde: string;
+            hasta: string;
+        } | null>>;
+        feriados: string[];
+    } | undefined;
 }>;
 export declare const updateRentalConfigurationSchema: z.ZodObject<{
     expectedRevision: z.ZodNumber;
@@ -882,6 +975,37 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             conceptos?: Record<string, number> | undefined;
             incluidos?: string[] | undefined;
         }>, "many">>;
+        horario: z.ZodOptional<z.ZodObject<{
+            dias: z.ZodRecord<z.ZodEnum<["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]>, z.ZodNullable<z.ZodEffects<z.ZodObject<{
+                desde: z.ZodString;
+                hasta: z.ZodString;
+            }, "strip", z.ZodTypeAny, {
+                desde: string;
+                hasta: string;
+            }, {
+                desde: string;
+                hasta: string;
+            }>, {
+                desde: string;
+                hasta: string;
+            }, {
+                desde: string;
+                hasta: string;
+            }>>>;
+            feriados: z.ZodEffects<z.ZodArray<z.ZodString, "many">, string[], string[]>;
+        }, "strict", z.ZodTypeAny, {
+            dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+                desde: string;
+                hasta: string;
+            } | null>>;
+            feriados: string[];
+        }, {
+            dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+                desde: string;
+                hasta: string;
+            } | null>>;
+            feriados: string[];
+        }>>;
     }, "strict", z.ZodTypeAny, {
         categorias: {
             id: string;
@@ -947,6 +1071,13 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             seguroIncluidoId?: string | null | undefined;
             seguroObligatorio?: boolean | undefined;
         }[];
+        horario?: {
+            dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+                desde: string;
+                hasta: string;
+            } | null>>;
+            feriados: string[];
+        } | undefined;
     }, {
         conceptos: {
             id: string;
@@ -1012,6 +1143,13 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             conceptos?: Record<string, number> | undefined;
             incluidos?: string[] | undefined;
         }[] | undefined;
+        horario?: {
+            dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+                desde: string;
+                hasta: string;
+            } | null>>;
+            feriados: string[];
+        } | undefined;
     }>, {
         categorias: {
             id: string;
@@ -1077,6 +1215,13 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             seguroIncluidoId?: string | null | undefined;
             seguroObligatorio?: boolean | undefined;
         }[];
+        horario?: {
+            dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+                desde: string;
+                hasta: string;
+            } | null>>;
+            feriados: string[];
+        } | undefined;
     }, {
         conceptos: {
             id: string;
@@ -1142,6 +1287,13 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             conceptos?: Record<string, number> | undefined;
             incluidos?: string[] | undefined;
         }[] | undefined;
+        horario?: {
+            dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+                desde: string;
+                hasta: string;
+            } | null>>;
+            feriados: string[];
+        } | undefined;
     }>;
 }, "strict", z.ZodTypeAny, {
     expectedRevision: number;
@@ -1210,6 +1362,13 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             seguroIncluidoId?: string | null | undefined;
             seguroObligatorio?: boolean | undefined;
         }[];
+        horario?: {
+            dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+                desde: string;
+                hasta: string;
+            } | null>>;
+            feriados: string[];
+        } | undefined;
     };
 }, {
     expectedRevision: number;
@@ -1278,6 +1437,13 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             conceptos?: Record<string, number> | undefined;
             incluidos?: string[] | undefined;
         }[] | undefined;
+        horario?: {
+            dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
+                desde: string;
+                hasta: string;
+            } | null>>;
+            feriados: string[];
+        } | undefined;
     };
 }>;
 export type RentalConcept = z.infer<typeof rentalConceptSchema>;
@@ -1384,3 +1550,4 @@ export declare function calculateRentalCharges(configuration: RentalConfiguratio
     total: number;
     seguro?: RentalInsuranceSnapshot;
 };
+export {};

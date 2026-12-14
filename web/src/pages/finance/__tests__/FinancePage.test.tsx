@@ -365,6 +365,36 @@ describe('FinancePage', () => {
     );
   });
 
+  it('cuenta depósitos por verificar y amplía su comprobante antes de confirmar', async () => {
+    const baseGet = vi.mocked(api.get).getMockImplementation()!;
+    let total = 2;
+    const booking = {
+      id: 32, codigo: 'RAC-26-32', estado: 'pendiente', retiroAt: '2026-12-20T12:00:00.000Z',
+      detalle: { patente: 'ABCD-32', nombre: 'Cliente RAC' },
+      deposito: { monto: 20000, banco: 'BCI', referencia: 'DEP-32' }, depositoTieneComprobante: true,
+    };
+    vi.mocked(api.get).mockImplementation((url, config) => url === '/finance/rental-deposits'
+      ? Promise.resolve({ data: { items: total === 2 ? [booking] : [], total, page: 1, pageSize: 20 } } as AxiosResponse)
+      : baseGet(url, config));
+    vi.mocked(api.patch).mockImplementationOnce(async () => {
+      total = 1;
+      return { data: { ...booking, estado: 'activo' } } as AxiosResponse;
+    });
+    renderPage('/finance?tab=rental-deposits');
+    const tab = screen.getByRole('tab', { name: 'Depósitos Rent a Car' });
+    await waitFor(() => expect(within(tab).getByText('2')).toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar depósito' }));
+    const review = within(screen.getByRole('dialog', { name: 'Confirmar depósito' }));
+    fireEvent.click(review.getByRole('button', { name: 'Ver comprobante' }));
+    const viewer = within(screen.getByRole('dialog', { name: 'Comprobante de depósito' }));
+    expect(viewer.getByRole('img')).toHaveAttribute('src', '/api/finance/rental-deposits/32/receipt');
+    fireEvent.click(viewer.getByRole('button', { name: 'Aumentar zoom' }));
+    expect(viewer.getByText('150%')).toBeInTheDocument();
+    fireEvent.click(viewer.getByRole('button', { name: 'Cancelar' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Confirmar depósito' })).getByRole('button', { name: 'Confirmar depósito' }));
+    await waitFor(() => expect(within(tab).getByText('1')).toBeInTheDocument());
+  });
+
   it.each(['aprobar', 'rechazar'] as const)('permite %s un abono en efectivo sin comprobante', async (decision) => {
     const originalGet = vi.mocked(api.get).getMockImplementation()!;
     const payment = {

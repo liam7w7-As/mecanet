@@ -1,16 +1,15 @@
 import {
-  calculateRentalCharges, calculateRentalRent, createDefaultRentalConfiguration, createRentalReservationSchema, fromRentalLocalTime, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES,
+  calculateRentalCharges, calculateRentalRent, createDefaultRentalConfiguration, createRentalReservationSchema, fromRentalLocalTime, getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES,
   toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
 import { CalendarPlus, Search } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
-import RentalDateTimeField from './RentalDateTimeField';
+import RentalDateRangeField from './RentalDateRangeField';
 import { matchesRentalCategory, RentalCategorySelect } from './RentalFiltersPanel';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
-import RentalLocationScheduleSelect from './RentalLocationScheduleSelect';
 import { useRentalConfiguration, useRentalUf } from '../../hooks/useRentalConfiguration';
 import { createReservation, useRentalClientSearch, useRentalMutation, useRentalVehicles } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
@@ -20,16 +19,19 @@ import CurrencyInput from '../common/CurrencyInput';
 import FormDialog from '../common/FormDialog';
 import { SearchableSelect } from '../common/SearchableSelect';
 
-import type { CreateRentalReservation, RentalExtraSelection, RentalFee, RentalLocationSchedule, RentalVehicle } from '@unithor/shared';
+import type { CreateRentalReservation, RentalExtraSelection, RentalFee, RentalVehicle } from '@unithor/shared';
 import type { FormEvent } from 'react';
 
 import './rental-dialog.css';
+import './rental-quotations.css';
 
 const field = 'grid min-w-0 gap-1 text-sm font-semibold text-brand-primaryInk';
 const labelVehicle = (vehicle: RentalVehicle) => [vehicle.marca, vehicle.modelo].filter(Boolean).join(' ');
 const plateKey = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const defaultContact = { clientId: null as number | null, nombre: '', rut: '', email: '', telefono: '' };
 const defaultConfiguration = createDefaultRentalConfiguration();
+const scheduleLabels = { normal: 'Horario normal', fueraHorario: 'Fuera de horario', feriado: 'Feriado' };
+const durationOptions = [[1, '1 día'], [7, '1 semana'], [30, '30 días']] as const;
 
 export default function ReservationForm({ vehicles, onClose, submitHandler, onCreated,
   title = 'Nueva reserva', submitLabel = 'Guardar reserva',
@@ -54,7 +56,6 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
   const [fees, setFees] = useState<RentalFee[]>([]);
   const [extras, setExtras] = useState<RentalExtraSelection[]>([]);
   const [places, setPlaces] = useState({ lugarRetiroId: '', lugarDevolucionId: '' });
-  const [schedules, setSchedules] = useState<Record<keyof typeof places, RentalLocationSchedule>>({ lugarRetiroId: 'normal', lugarDevolucionId: 'normal' });
   const [contact, setContact] = useState(defaultContact);
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
@@ -77,6 +78,16 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
   const vehiclesQuery = useRentalVehicles(false);
   const currentVehicles = vehiclesQuery.data ?? vehicles;
   const configuration = configurationQuery.data?.configuration ?? defaultConfiguration;
+  const initialPlacesSet = useRef(false);
+  useEffect(() => {
+    if (!configurationQuery.data || initialPlacesSet.current) return;
+    const active = configurationQuery.data.configuration.lugares.filter((place) => place.activo);
+    const initial = active.find((place) => place.id === 'central') ?? active[0];
+    if (!initial) return;
+    initialPlacesSet.current = true;
+    setPlaces({ lugarRetiroId: initial.id, lugarDevolucionId: initial.id });
+    setTrip((current) => ({ ...current, lugarRetiro: initial.nombre, lugarDevolucion: initial.nombre }));
+  }, [configurationQuery.data]);
   const insurances = configuration.seguros;
   const hasInsurances = insurances.length > 0;
   const clients = useRentalClientSearch(search);
@@ -88,6 +99,10 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
   const start = fromRentalLocalTime(trip.retiro);
   const end = fromRentalLocalTime(trip.devolucion);
   const days = start && end ? getRentalDays(start, end) : 0;
+  const schedules = {
+    lugarRetiroId: start ? getRentalBusinessSchedule(configuration.horario, start) : 'normal' as const,
+    lugarDevolucionId: end ? getRentalBusinessSchedule(configuration.horario, end) : 'normal' as const,
+  };
   const price = priceOverride ?? (tariff ? String(getRentalDailyPrice(tariff, days || 1)) : '');
   const effectiveSeguroId = seguroId ?? tariff?.seguroIncluidoId ?? null;
   const visibleConcepts = configuration.conceptos.filter((concept) => !hasInsurances || concept.categoria !== 'seguro' && concept.id !== 'seguro');
@@ -121,18 +136,12 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
     }
   } catch (cause) { chargeError = cause instanceof Error ? cause.message : 'Revisa los cargos seleccionados.'; }
   const selectPlace = (key: keyof typeof places, id: string) => {
+    initialPlacesSet.current = true;
     const fee = key === 'lugarRetiroId' ? 'entrega' : 'devolucion';
     setPlaces((current) => ({ ...current, [key]: id }));
     setFees((current) => current.filter((item) => item !== fee));
     const place = configuration.lugares.find((item) => item.id === id);
     if (place) setTrip((current) => ({ ...current, [key === 'lugarRetiroId' ? 'lugarRetiro' : 'lugarDevolucion']: place.nombre }));
-  };
-  const setTripField = (key: keyof typeof trip, value: string) => {
-    if (key === 'retiro') {
-      const nextStart = fromRentalLocalTime(value);
-      const nextEnd = nextStart && new Date(nextStart.getTime() + (days || 1) * 86_400_000);
-      setTrip({ ...trip, retiro: value, devolucion: nextEnd ? toRentalLocalTime(nextEnd) : trip.devolucion });
-    } else setTrip({ ...trip, [key]: value });
   };
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -175,7 +184,7 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
     }
   };
   return (
-    <FormDialog id="rental-create" title={title} code="Rent a Car" headerVariant="brand" className="rental-dialog"
+    <FormDialog id="rental-create" title={title} code="Rent a Car" headerVariant="brand" className="rental-dialog rental-quote-dialog"
       headerIcon={<CalendarPlus aria-hidden="true" />} dirty={dirty} pending={mutation.isPending} scrollBody
       onClose={onClose} onSubmit={submit} submitLabel={submitLabel}
       submitDisabled={!tariff || !configurationQuery.data?.revision || configurationQuery.isError || configurationQuery.isFetching || vehiclesQuery.isFetching || vehiclesQuery.isError || configurationChanged || tariffChanged || Boolean(chargeError)}>
@@ -272,30 +281,37 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
         </section>
         <section className="grid gap-3 border-t border-brand-line pt-4">
           <h3 className="font-bold text-brand-primaryInk">Retiro y devolución <span className="text-xs font-normal text-brand-muted">· Hora de Chile</span></h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {([
-              ['retiro', 'Fecha y hora de retiro'],
-              ['devolucion', 'Fecha y hora de devolución'],
-            ] as const).map(([key, title]) => (
-              <RentalDateTimeField key={key} label={title} value={trip[key]}
-                onChange={(value) => setTripField(key, value)} />
-            ))}
-            {([['lugarRetiroId', 'lugarRetiro', 'Lugar de retiro', 'entrega'], ['lugarDevolucionId', 'lugarDevolucion', 'Lugar de devolución', 'devolucion']] as const).map(([idKey, nameKey, title, fee]) => (
-              <div key={idKey} className="grid gap-2">
-                <label className={field}>{title} configurado<select className={rentalInput} value={places[idKey]} onChange={(event) => selectPlace(idKey, event.target.value)}>
-                  <option value="">Dirección libre</option>
-                   {configuration.lugares.filter((place) => place.activo).map((place) => <option key={place.id} value={place.id}>{place.nombre} · {formatClp(getRentalLocationPrice(place, fee, schedules[idKey]))}</option>)}
-                  {places[idKey] && !configuration.lugares.some((place) => place.id === places[idKey] && place.activo) && <option value={places[idKey]}>Lugar no disponible</option>}
-                 </select></label>
-                {places[idKey] && <RentalLocationScheduleSelect title={title} value={schedules[idKey]}
-                  onChange={(value) => setSchedules((current) => ({ ...current, [idKey]: value }))} />}
-                {!places[idKey] && <label className={field}>{title}<input required maxLength={180} className={rentalInput} value={trip[nameKey]}
-                  onChange={(event) => setTripField(nameKey, event.target.value)} /></label>}
-              </div>
-            ))}
+          <div className="rental-quote-durations" role="group" aria-label="Duración rápida">
+            {durationOptions.map(([duration, label]) => <button type="button" key={duration} disabled={!start}
+              aria-pressed={Boolean(start && end && end.getTime() - start.getTime() === duration * 86_400_000)}
+              onClick={() => {
+                if (!start) return;
+                setTrip((current) => ({ ...current, devolucion: toRentalLocalTime(new Date(start.getTime() + duration * 86_400_000)) }));
+                setDirty(true);
+              }}>{label}</button>)}
           </div>
+          <RentalDateRangeField retiro={trip.retiro} devolucion={trip.devolucion} vehicleId={vehicle?.id}
+            showAvailability={Boolean(configurationQuery.data)}
+            onChange={(range) => { setTrip((current) => ({ ...current, ...range })); setDirty(true); }}>
+            {days > 0 && <p className="rental-quote-duration-summary" aria-live="polite">{days} {days === 1 ? 'día' : 'días'} de arriendo</p>}
+            {start && end && days <= 0 && <p role="alert" className="rental-quote-error">La devolución debe ser posterior al retiro.</p>}
+            <div className="rental-quote-places">
+              {([['lugarRetiroId', 'lugarRetiro', 'retiro', 'entrega'], ['lugarDevolucionId', 'lugarDevolucion', 'devolución', 'devolucion']] as const).map(([idKey, nameKey, label, fee]) => (
+                <div key={idKey} className="rental-quote-leg">
+                  <label className={field}>Lugar de {label}<select className={rentalInput} value={places[idKey]} onChange={(event) => selectPlace(idKey, event.target.value)}>
+                    <option value="">Dirección libre</option>
+                    {configuration.lugares.filter((place) => place.activo).map((place) => <option key={place.id} value={place.id}>{place.nombre} · {formatClp(getRentalLocationPrice(place, fee, schedules[idKey]))}</option>)}
+                    {places[idKey] && !configuration.lugares.some((place) => place.id === places[idKey] && place.activo) && <option value={places[idKey]}>Lugar no disponible</option>}
+                  </select></label>
+                  <p className="rental-quote-muted" aria-live="polite">{scheduleLabels[schedules[idKey]]}</p>
+                  {!places[idKey] && <label className={`${field} col-span-full`}>Dirección de {label}<input required maxLength={180} className={rentalInput} value={trip[nameKey]}
+                    onChange={(event) => setTrip({ ...trip, [nameKey]: event.target.value })} /></label>}
+                </div>
+              ))}
+            </div>
+          </RentalDateRangeField>
           <label className={field}>Observaciones<textarea className={`${rentalInput} h-auto py-2`} rows={2}
-            maxLength={2000} value={trip.notas} onChange={(event) => setTripField('notas', event.target.value)} /></label>
+            maxLength={2000} value={trip.notas} onChange={(event) => setTrip({ ...trip, notas: event.target.value })} /></label>
         </section>
         <section className="grid gap-3 rounded-2xl bg-brand-pale p-4">
           <div className="grid gap-3 sm:grid-cols-2">

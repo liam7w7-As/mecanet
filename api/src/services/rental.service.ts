@@ -1,16 +1,17 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import {
   calculateRentalCharges, calculateRentalRent, findRentalRateCard, getDaysInRentalMonth, getRentalDailyPrice, getRentalDays, getRentalLocationPrice,
-  getRentalSurcharge, RENTAL_NO_SHOW_MS, RENTAL_STATE_LABELS, RENTAL_TIMEZONE,
+  getRentalBusinessSchedule, getRentalSurcharge, RENTAL_NO_SHOW_MS, RENTAL_STATE_LABELS, RENTAL_TIMEZONE,
   resolveRentalTariff, rentalNeedsUf, rentalRateCardApplies, rentalTariffSchema, rentalVehicleRateAssignmentSchema, toRentalLocalTime,
 } from '@unithor/shared';
 import { Op, QueryTypes, Transaction } from 'sequelize';
+import sharp from 'sharp';
 
 import { enqueueCustomerEmail } from './customer-email-queue.service.js';
 import { generateListExportExcel } from './exports/export-renderer.service.js';
 import { EXPORT_MAX_ROWS } from './exports/export-utils.js';
-import { readStoredFile } from './file-storage.service.js';
+import { readStoredFile, removeStoredFile, storeFile } from './file-storage.service.js';
 import { getRentalConfiguration } from './rental-configuration.service.js';
 import { assertRentalContractSigned } from './rental-contract-lifecycle.service.js';
 import { applyRentalNoShow } from './rental-no-show.service.js';
@@ -77,7 +78,8 @@ export const serializeRentalBooking = (booking: RentalBooking, now = new Date())
   entregadoAt: booking.entregadoAt?.toISOString() ?? null,
   devueltoAt: booking.devueltoAt?.toISOString() ?? null,
   cierreDevolucion: booking.cierreDevolucion ?? null,
-  deposito: booking.deposito ?? null,
+  deposito: booking.deposito ? { monto: booking.deposito.monto, banco: booking.deposito.banco, referencia: booking.deposito.referencia } : null,
+  ...(booking.deposito?.comprobanteStorageKey ? { depositoTieneComprobante: true } : {}),
   depositoConfirmadoAt: booking.depositoConfirmadoAt?.toISOString() ?? null,
   depositoRechazado: booking.depositoRechazado ?? null,
   noShowAt: booking.noShowAt?.toISOString() ?? null,
@@ -469,7 +471,7 @@ export const createRentalBookingInTransaction = async (
       throw ApiError.conflict('Cambió la duración cotizada. Actualiza la cotización antes de reservar.');
     const detalle = frozenDetail
       ? { ...await revalueRentalBookingUf(frozenDetail, now, transaction), patente: vehicle.patente }
-      : await resolveRentalBookingDetails(input, transaction, vehicle);
+      : await resolveRentalBookingDetails(input, transaction, vehicle, true, true);
     const booking = await RentalBooking.create({
       requestId: input.requestId, fleetVehicleId: vehicle.id, clientId: input.clientId,
       ...(options.agreementClientId ? { agreementClientId: options.agreementClientId } : {}),
@@ -488,7 +490,7 @@ export const createRentalBookingInTransaction = async (
 
 /** Quotes price the same configured services without creating a booking or blocking dates. */
 export const resolveRentalBookingDetails = async (
-  input: CreateRentalReservation, transaction: Transaction, lockedVehicle?: FleetVehicle, useDurationRates = true,
+  input: CreateRentalReservation, transaction: Transaction, lockedVehicle?: FleetVehicle, useDurationRates = true, classifyBusinessHours = false,
 ): Promise<RentalBookingDetails> => {
     const vehicle = lockedVehicle ?? await FleetVehicle.findByPk(input.fleetVehicleId, { transaction, lock: transaction.LOCK.UPDATE });
     if (!isEligible(vehicle)) throw ApiError.conflict('El vehículo no está habilitado en Flota');
@@ -522,9 +524,12 @@ export const resolveRentalBookingDetails = async (
     };
     const pickup = findLocation(input.lugarRetiroId);
     const dropoff = findLocation(input.lugarDevolucionId);
+    const hours = classifyBusinessHours ? configuration.configuration.horario : undefined;
+    const horarioRetiro = hours ? getRentalBusinessSchedule(hours, retiroAt) : input.horarioRetiro;
+    const horarioDevolucion = hours ? getRentalBusinessSchedule(hours, devolucionAt) : input.horarioDevolucion;
     const selectedFees = new Set(input.cargos);
-    if (getRentalLocationPrice(pickup, 'entrega', input.horarioRetiro) > 0) selectedFees.add('entrega');
-    if (getRentalLocationPrice(dropoff, 'devolucion', input.horarioDevolucion) > 0) selectedFees.add('devolucion');
+    if (getRentalLocationPrice(pickup, 'entrega', horarioRetiro) > 0) selectedFees.add('entrega');
+    if (getRentalLocationPrice(dropoff, 'devolucion', horarioDevolucion) > 0) selectedFees.add('devolucion');
     const configuredDaily = getRentalDailyPrice(tariff, dias);
     // A manually edited daily price keeps the historical day-by-day formula.
     const useBlocks = useDurationRates && input.precioDiario === configuredDaily;
@@ -539,7 +544,9 @@ export const resolveRentalBookingDetails = async (
         days: dias, dailyPrice: input.precioDiario, weeklyPrice: tariff.precioSemanal,
         monthlyUf: tariff.precioMensualUF, uf, useBlocks,
       });
-      charges = calculateRentalCharges(configuration.configuration, tariff, dias, { ...input, cargos: [...selectedFees], useDurationRates }, uf);
+      charges = calculateRentalCharges(configuration.configuration, tariff, dias, {
+        ...input, horarioRetiro, horarioDevolucion, cargos: [...selectedFees], useDurationRates,
+      }, uf);
     } catch (error) {
       throw ApiError.unprocessable(error instanceof Error ? error.message : 'Revisa los cargos seleccionados');
     }
@@ -560,8 +567,8 @@ export const resolveRentalBookingDetails = async (
         nombre, rut, email, telefono, lugarRetiro, lugarDevolucion, precioDiario, notas, dias,
         ...(pickup ? { lugarRetiroId: pickup.id } : {}),
         ...(dropoff ? { lugarDevolucionId: dropoff.id } : {}),
-        ...(pickup && input.horarioRetiro ? { horarioRetiro: input.horarioRetiro } : {}),
-        ...(dropoff && input.horarioDevolucion ? { horarioDevolucion: input.horarioDevolucion } : {}),
+        ...(pickup && horarioRetiro ? { horarioRetiro } : {}),
+        ...(dropoff && horarioDevolucion ? { horarioDevolucion } : {}),
         ...(renta.meses || renta.semanas ? { renta } : {}), ...(uf ? { uf } : {}),
         cargos: charges.cargos, cargoNombres: charges.cargoNombres, cargosDetalle: charges.cargosDetalle, adicionales: charges.adicionales,
         ...(charges.seguro ? { seguro: charges.seguro } : {}),
@@ -617,8 +624,21 @@ const changeBooking = async (
   });
 };
 
-export const reportRentalDeposit = (id: number, deposito: RentalDeposit) =>
-  changeBooking(id, async (booking, _vehicle, transaction) => {
+export async function reportRentalDeposit(id: number, deposito: RentalDeposit, proof?: Buffer) {
+  let receipt: Buffer | undefined;
+  if (proof) {
+    try {
+      const image = sharp(proof, { limitInputPixels: 36_000_000 });
+      const metadata = await image.metadata();
+      if (!['jpeg', 'png', 'webp'].includes(metadata.format ?? '') || (metadata.pages ?? 1) > 1) throw new Error('Formato inválido');
+      receipt = await image.rotate().resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true }).webp({ quality: 92 }).toBuffer();
+    } catch {
+      throw ApiError.badRequest('El comprobante debe ser una imagen JPG, PNG o WebP válida, de hasta 36 megapíxeles.');
+    }
+  }
+  let newKey: string | undefined;
+  let previousKey: string | undefined;
+  const saved = await changeBooking(id, async (booking, _vehicle, transaction) => {
     if ((await RentalContract.findByPk(id, { transaction }))?.tipo === 'convenio') {
       throw ApiError.conflict('El contrato de convenio usa garantía y facturación mensual.');
     }
@@ -626,10 +646,29 @@ export const reportRentalDeposit = (id: number, deposito: RentalDeposit) =>
     if (booking.depositoInformadoAt && !booking.depositoRechazado) {
       throw ApiError.conflict('Finanzas ya tiene un depósito para revisar');
     }
+    previousKey = booking.deposito?.comprobanteStorageKey;
+    if (receipt) {
+      newKey = `rental-deposits/${id}/${randomUUID()}.webp`;
+      await storeFile(newKey, receipt, 'image/webp');
+    }
     await booking.update({
-      deposito, depositoInformadoAt: new Date(), depositoRechazado: null, depositoRevisadoPor: null,
+      deposito: { ...deposito, ...(newKey ? { comprobanteStorageKey: newKey } : {}) },
+      depositoInformadoAt: new Date(), depositoRechazado: null, depositoRevisadoPor: null,
     }, { transaction });
+  }).catch(async (error: unknown) => {
+    if (newKey) await removeStoredFile(newKey, false);
+    throw error;
   });
+  if (previousKey) await removeStoredFile(previousKey, false);
+  return saved;
+}
+
+export async function readRentalDepositReceipt(id: number): Promise<Buffer> {
+  const key = (await getRentalBooking(id)).deposito?.comprobanteStorageKey;
+  const missing = 'No se encontró el comprobante del depósito.';
+  if (!key) throw ApiError.notFound(missing);
+  return readStoredFile(key, missing);
+}
 
 export const reviewRentalDeposit = (id: number, input: RentalDepositDecision, actor: number) =>
   changeBooking(id, async (booking, vehicle, transaction) => {

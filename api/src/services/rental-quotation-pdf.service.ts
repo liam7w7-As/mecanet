@@ -1,4 +1,4 @@
-import { describeRentalBlocks, formatRentalUfAmount, RENTAL_FEES, RENTAL_FEE_LABELS, RENTAL_QUOTATION_STATE_LABELS } from '@unithor/shared';
+import { describeRentalBlocks, formatRentalUfAmount, getQuotationTaxBreakdown, RENTAL_FEES, RENTAL_FEE_LABELS, RENTAL_QUOTATION_STATE_LABELS } from '@unithor/shared';
 
 import { RentalPdfDocument, rentalPdfClean as clean, rentalPdfDateTime, rentalPdfFileName } from './rental-pdf-document.js';
 import { rentalCategoryPdfLabel, rentalInsurancePdfDetails } from './rental-pdf-snapshot.js';
@@ -53,8 +53,7 @@ export const buildRentalQuotationPdf = async (quote: RentalQuotation) => {
     {
       title: 'Vehículo',
       lines: [
-        { text: detalle.patente, bold: true },
-        { text: [detalle.vehiculo, detalle.tipoVehiculo].filter(Boolean).join(' · ') },
+        { text: [detalle.vehiculo, detalle.tipoVehiculo].filter(Boolean).join(' · '), bold: true },
         { text: `Tamaño: ${detalle.tamano ?? '-'}` },
         { text: `Categoría Rent a Car: ${rentalCategoryPdfLabel(detalle)}` },
         ...(detalle.tarifaNombre ? [{ text: `Tarifa: ${detalle.tarifaNombre}` }] : []),
@@ -78,7 +77,7 @@ export const buildRentalQuotationPdf = async (quote: RentalQuotation) => {
     `${charge.nombre} (${charge.cantidad} x ${charge.renta ? describeRentalBlocks(charge.renta) : `${money.format(charge.precioUnitario)}${charge.cobro === 'diario' ? ` x ${detalle.dias} días` : ''}`})`,
     money.format(charge.total),
   ]);
-  pdf.section('Precios y servicios cotizados');
+  pdf.section('Precios y servicios cotizados · netos');
   pdf.table([
     { header: 'Concepto', width: 320 }, { header: 'Importe', width: 150, align: 'right' },
   ], [
@@ -88,7 +87,8 @@ export const buildRentalQuotationPdf = async (quote: RentalQuotation) => {
     ...charges.map(([label, value]) => ({ Concepto: label, Importe: value })),
     ...adicionales.map(([label, value]) => ({ Concepto: label, Importe: value })),
   ]);
-  pdf.totals([], ['Total cotizado', money.format(detalle.total)]);
+  const { neto, iva, total } = getQuotationTaxBreakdown(detalle.total);
+  pdf.totals([['Neto', money.format(neto)], ['IVA', money.format(iva)]], ['Total con IVA', money.format(total)]);
 
   if (detalle.seguro) {
     pdf.section('Seguro cotizado');

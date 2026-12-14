@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { RENTAL_QUOTATION_STATE_LABELS, RENTAL_TIMEZONE, toRentalLocalTime } from '@unithor/shared';
+import { normalizeRut, RENTAL_QUOTATION_STATE_LABELS, RENTAL_TIMEZONE, toRentalLocalTime } from '@unithor/shared';
 import { Op, Transaction, UniqueConstraintError } from 'sequelize';
 
 import { generateListExportExcel } from './exports/export-renderer.service.js';
@@ -9,12 +9,13 @@ import { createRentalBookingInTransaction, rentalCategoryConditions, rentalCode,
 import { getCivilDayRange } from './workshop-personnel.service.js';
 import { sequelize } from '../config/database.js';
 import { RentalBooking } from '../models/Rental.js';
+import { RentalCustomer } from '../models/RentalCustomer.js';
 import { RentalQuotation } from '../models/RentalQuotation.js';
 import { ApiError } from '../utils/ApiError.js';
 
 import type { ExportDataset } from './exports/export-types.js';
 import type {
-  CreateRentalQuotation, RentalQuotation as RentalQuotationDto, RentalQuotationPage, RentalQuotationQuery,
+  CreateRentalQuotation, CreateRentalQuotationClient, RentalQuotation as RentalQuotationDto, RentalQuotationPage, RentalQuotationQuery,
   RentalQuotationState, RentalReservation, UpdateRentalQuotation,
 } from '@unithor/shared';
 import type { WhereOptions } from 'sequelize';
@@ -69,6 +70,36 @@ const assertEditable = (quote: RentalQuotation): void => {
 export const getRentalQuotation = async (id: number): Promise<RentalQuotationDto> =>
   (await serializeMany([await find(id)]))[0]!;
 
+const rentalCustomerFields = ({ id, nombre, rut, email, telefono }: RentalCustomer) => ({ id, nombre, rut, email, telefono });
+
+export async function searchRentalQuotationClients(search: string) {
+  const q = search.trim().replace(/[%_\\]/g, '');
+  if (q.length < 2) return [];
+  const rut = normalizeRut(q);
+  return (await RentalCustomer.findAll({
+    where: { [Op.or]: [{ nombre: { [Op.like]: `%${q}%` } }, ...(rut ? [{ rut: { [Op.like]: `%${rut}%` } }] : [])] },
+    order: [['nombre', 'ASC'], ['id', 'ASC']], limit: 20,
+  })).map(rentalCustomerFields);
+}
+
+export async function createRentalQuotationClient(input: CreateRentalQuotationClient) {
+  try {
+    return rentalCustomerFields(await RentalCustomer.create({ ...input, rut: input.rut ?? null }));
+  } catch (error) {
+    if (error instanceof UniqueConstraintError) throw ApiError.conflict('Ya existe un cliente de Rent a Car con ese RUT.');
+    throw error;
+  }
+}
+
+async function prepareQuotation(input: CreateRentalQuotation, transaction: Transaction) {
+  const customer = input.rentalClientId ? await RentalCustomer.findByPk(input.rentalClientId, { transaction }) : null;
+  if (input.rentalClientId && !customer) throw ApiError.notFound('El cliente de Rent a Car ya no está disponible.');
+  const contact = customer ? { ...input, nombre: customer.nombre, rut: customer.rut ?? '' } : input;
+  const detalle = await resolveRentalBookingDetails(contact, transaction, undefined, true, true);
+  const prepared = { ...contact, horarioRetiro: detalle.horarioRetiro, horarioDevolucion: detalle.horarioDevolucion };
+  return { input: prepared, detalle };
+}
+
 const retryQuote = async (quote: RentalQuotation, input: CreateRentalQuotation, actor: number, transaction?: Transaction) => {
   if (quote.createdBy !== actor || quote.fleetVehicleId !== input.fleetVehicleId) {
     throw ApiError.conflict('La solicitud de cotización ya se utilizó');
@@ -81,10 +112,10 @@ export const createRentalQuotation = async (input: CreateRentalQuotation, actor:
     return await sequelize.transaction(isolation, async (transaction) => {
       const old = await RentalQuotation.findOne({ where: { requestId: input.requestId }, transaction });
       if (old) return retryQuote(old, input, actor, transaction);
-      const detalle = await resolveRentalBookingDetails(input, transaction);
+      const prepared = await prepareQuotation(input, transaction);
       const quote = await RentalQuotation.create({
         requestId: input.requestId, revision: 1, fleetVehicleId: input.fleetVehicleId,
-        clientId: input.clientId, createdBy: actor, input, detalle, cancelledAt: null, reservationId: null,
+        clientId: input.clientId, createdBy: actor, ...prepared, cancelledAt: null, reservationId: null,
       }, { transaction });
       return serialize(quote, null);
     });
@@ -102,8 +133,8 @@ export const updateRentalQuotation = (id: number, { revision, input }: UpdateRen
     const quote = await find(id, transaction);
     assertRevision(quote, revision); assertEditable(quote);
     if (quote.requestId !== input.requestId) throw ApiError.conflict('La identidad de la solicitud no puede cambiar');
-    const detalle = await resolveRentalBookingDetails(input, transaction);
-    await quote.update({ input, detalle, fleetVehicleId: input.fleetVehicleId, clientId: input.clientId, revision: revision + 1 }, { transaction });
+    const prepared = await prepareQuotation(input, transaction);
+    await quote.update({ ...prepared, fleetVehicleId: input.fleetVehicleId, clientId: input.clientId, revision: revision + 1 }, { transaction });
     return serialize(quote, null);
   });
 

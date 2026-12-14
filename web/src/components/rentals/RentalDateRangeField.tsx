@@ -1,4 +1,4 @@
-import { toRentalLocalTime } from '@unithor/shared';
+import { fromRentalLocalTime, toRentalLocalTime } from '@unithor/shared';
 import { TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DayPicker } from 'react-day-picker';
@@ -76,8 +76,10 @@ export default function RentalDateRangeField({ retiro, devolucion, onChange, veh
   const bookings: RentalCalendarBooking[] = Array.isArray(calendar.data?.reservas) ? calendar.data.reservas : [];
   const mine = vehicleId ? bookings.filter((booking) => booking.fleetVehicleId === vehicleId) : [];
   const others = bookings.filter((booking) => booking.fleetVehicleId !== vehicleId);
-  const conflict = Boolean(vehicleId && start && end && mine.find((booking) =>
-    Date.parse(booking.retiroAt) < end.getTime() && Date.parse(booking.finOcupacionAt) > start.getTime()));
+  const startTime = fromRentalLocalTime(retiro);
+  const endTime = fromRentalLocalTime(devolucion);
+  const conflict = Boolean(vehicleId && startTime && endTime && endTime > startTime && mine.some((booking) =>
+    Date.parse(booking.retiroAt) < endTime.getTime() && Date.parse(booking.finOcupacionAt) > startTime.getTime()));
   const retiroFallback = '09:00';
   const devolucionFallback = '09:00';
   const setTime = (key: 'retiro' | 'devolucion', time: string) => {
@@ -109,7 +111,7 @@ export default function RentalDateRangeField({ retiro, devolucion, onChange, veh
       weekStartsOn={1}
       fixedWeeks
       showOutsideDays
-      disabled={{ before: new Date(new Date().setHours(0, 0, 0, 0)) }}
+      disabled={{ before: parseDay(toRentalLocalTime(new Date())) ?? new Date() }}
       modifiers={{ reservadoMio: mine.flatMap(occupiedDays), reservadoOtro: others.flatMap(occupiedDays) }}
       modifiersClassNames={{ reservadoMio: 'rental-day-mine', reservadoOtro: 'rental-day-other' }}
     />

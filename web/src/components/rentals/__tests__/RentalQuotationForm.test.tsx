@@ -10,13 +10,18 @@ import type { CreateRentalQuotation, UpdateRentalConfiguration } from '@unithor/
 
 vi.mock('../../../lib/api', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn() }, getCookie: vi.fn(), setSessionExpiredHandler: vi.fn() }));
 
-async function fill() {
+async function fill(page = false) {
   fireEvent.click(screen.getByRole('button', { name: 'Seleccionar RACQ-01 · Toyota Hilux' }));
   fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Cliente nuevo' } });
   fireEvent.change(screen.getByLabelText('Correo'), { target: { value: 'nuevo@example.com' } });
   fireEvent.change(screen.getByLabelText('Fecha y hora de retiro'), { target: { value: '2026-12-10T09:00' } });
   fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-12T09:00' } });
-  await screen.findByRole('checkbox', { name: /Silla infantil/ });
+  if (page) {
+    fireEvent.click(screen.getByRole('button', { name: 'Servicios' }));
+    const addExtra = await screen.findByRole('button', { name: 'Agregar extra' });
+    await waitFor(() => expect(addExtra).toBeEnabled());
+  }
+  else await screen.findByRole('checkbox', { name: /Silla infantil/ });
 }
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Guardar cotización' }));
 
@@ -90,11 +95,13 @@ describe('formulario de cotización Rent a Car', () => {
   it('en página completa muestra la selección a la derecha y permite editarla sin modal', async () => {
     mount(<RentalQuotationForm layout="page" vehicles={[quoteVehicle]} onClose={vi.fn()} />);
     expect(screen.queryByRole('dialog', { name: 'Nueva cotización' })).not.toBeInTheDocument();
-    await fill();
+    await fill(true);
     const panel = screen.getByRole('region', { name: 'Selección actual' });
     expect(within(panel).getByText(/RACQ-01 · Toyota Hilux/)).toBeInTheDocument();
     expect(within(panel).getByText('Cliente nuevo')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: /Silla infantil/ }));
+    expect(screen.queryByLabelText('Cantidad de Silla infantil')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar extra' }));
+    fireEvent.change(screen.getByLabelText('Extra'), { target: { value: 'silla' } });
     expect(await within(panel).findByText('Silla infantil')).toBeInTheDocument();
     fireEvent.click(within(panel).getByRole('button', { name: 'Aumentar cantidad de Silla infantil' }));
     expect(within(panel).getByText('2')).toBeInTheDocument();
@@ -117,11 +124,33 @@ describe('formulario de cotización Rent a Car', () => {
         }],
       } : configurationRecord()));
     mount(<RentalQuotationForm layout="page" vehicles={[quoteVehicle]} onClose={vi.fn()} />);
-    await fill();
+    await fill(true);
     expect(await screen.findByText(/ya tiene una reserva que se cruza/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Fecha y hora de retiro'), { target: { value: '2026-12-20T09:00' } });
     fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-21T09:00' } });
     await waitFor(() => expect(screen.queryByText(/ya tiene una reserva que se cruza/)).not.toBeInTheDocument());
+  });
+
+  it('registra un cliente de Rent a Car desde la cotización y lo deja seleccionado', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce(response({
+      id: 90, nombre: 'Cliente exclusivo', rut: null, email: 'rent@example.net', telefono: '',
+    }));
+    mount(<RentalQuotationForm layout="page" vehicles={[quoteVehicle]} onClose={vi.fn()} />);
+    await fill(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cliente' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar cliente' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Nuevo cliente' }));
+    fireEvent.change(dialog.getByLabelText('Nombre completo'), { target: { value: 'Cliente exclusivo' } });
+    fireEvent.change(dialog.getByLabelText('Correo'), { target: { value: 'rent@example.net' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Guardar cliente' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Nuevo cliente' })).not.toBeInTheDocument());
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.post).toHaveBeenCalledWith('/rent-a-car/quotations/clients', expect.objectContaining({ nombre: 'Cliente exclusivo' }));
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('Cliente exclusivo');
+    save();
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/quotations', expect.objectContaining({
+      clientId: null, rentalClientId: 90, email: 'rent@example.net',
+    })));
   });
 
   it('agrega un lugar desde la misma lista y lo deja seleccionado', async () => {

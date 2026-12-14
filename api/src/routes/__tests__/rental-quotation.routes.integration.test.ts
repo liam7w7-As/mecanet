@@ -1,7 +1,7 @@
 // DB integration: run only serially and only after the coordinating agent authorizes it.
 import { randomUUID } from 'node:crypto';
 
-import { createDefaultRentalConfiguration } from '@unithor/shared';
+import { createDefaultRentalConfiguration, toRentalLocalTime } from '@unithor/shared';
 import ExcelJS from 'exceljs';
 import { PDFDocument } from 'pdf-lib';
 import sharp from 'sharp';
@@ -17,6 +17,7 @@ import { FleetVehicle } from '../../models/FleetVehicle.js';
 import { RefreshToken } from '../../models/RefreshToken.js';
 import { RentalBooking, RentalVehicleTariff } from '../../models/Rental.js';
 import { RentalConfiguration } from '../../models/RentalConfiguration.js';
+import { RentalCustomer } from '../../models/RentalCustomer.js';
 import { RentalQuotation } from '../../models/RentalQuotation.js';
 import { Role } from '../../models/Role.js';
 import { User } from '../../models/User.js';
@@ -33,6 +34,7 @@ const tariff: RentalTariff = { tipoVehiculo: 'Pickup QA', tamano: 'L', precioDia
 
 describe('Cotizaciones Rent a Car — integración SQL serial', () => {
   const users: number[] = []; const vehicles: number[] = []; const clients: number[] = []; const files: string[] = [];
+  const rentalCustomers: number[] = [];
   const cookies = new Map<string, string[]>();
   const originalMail = { enabled: env.MAIL_ENABLED, from: env.MAIL_FROM_ADDRESS };
   let vehicleId: number;
@@ -89,8 +91,34 @@ describe('Cotizaciones Rent a Car — integración SQL serial', () => {
     await RentalVehicleTariff.destroy({ where: { fleetVehicleId: vehicles } });
     await FleetVehicle.destroy({ where: { id: vehicles }, force: true });
     await Client.destroy({ where: { id: clients }, force: true });
+    await RentalCustomer.destroy({ where: { id: rentalCustomers } });
     await RefreshToken.destroy({ where: { userId: users } }); await User.destroy({ where: { id: users }, force: true });
     for (const key of files) await removeStoredFile(key, false);
+  });
+
+  it('registers and finds a private rental customer and derives charges from the schedule', async () => {
+    const name = `Cliente exclusivo ${tag}`;
+    const customer = await as(request(app).post(`${base}/clients`)).send({
+      nombre: name, rut: '', email: 'exclusivo@example.com', telefono: '912345678',
+    });
+    expect(customer.status, JSON.stringify(customer.body)).toBe(201);
+    rentalCustomers.push(customer.body.id);
+    expect(await Client.findOne({ where: { nombre: name } })).toBeNull();
+    expect((await get(`/clients?q=${tag}`)).body).toEqual([expect.objectContaining({ id: customer.body.id, nombre: name })]);
+    const input = payload({ rentalClientId: customer.body.id, lugarRetiroId: 'central', lugarDevolucionId: 'central',
+      horarioRetiro: 'normal', horarioDevolucion: 'normal', cargos: [] });
+    const configuration = createDefaultRentalConfiguration();
+    configuration.horario = { dias: {}, feriados: [toRentalLocalTime(new Date(input.devolucionAt)).slice(0, 10)] };
+    configuration.lugares[0].entregaFueraHorario = 12000;
+    configuration.lugares[0].devolucionFeriado = 18000;
+    await RentalConfiguration.update({ configuration }, { where: { id: 1 } });
+    const response = await create(input);
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
+    expect(response.body).toMatchObject({
+      clientId: null,
+      input: { rentalClientId: customer.body.id, horarioRetiro: 'fueraHorario', horarioDevolucion: 'feriado' },
+      detalle: { nombre: name, cargos: { entrega: 12000, devolucion: 18000 }, total: 120000 },
+    });
   });
 
   it('protege lecturas/escrituras/exportaciones y fotos sin conceder permisos', async () => {

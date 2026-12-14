@@ -85,8 +85,8 @@ describe('Rent a Car · precios dinámicos fase 3', () => {
     expect(screen.queryByRole('option', { name: /Sucursal cerrada/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: /Silla infantil/ }));
     fireEvent.change(screen.getByLabelText('Cantidad de Silla infantil'), { target: { value: '2' } });
-    fireEvent.change(screen.getByLabelText('Lugar de retiro configurado'), { target: { value: 'aeropuerto' } });
-    fireEvent.change(screen.getByLabelText('Lugar de devolución configurado'), { target: { value: 'aeropuerto' } });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: 'aeropuerto' } });
+    fireEvent.change(screen.getByLabelText('Lugar de devolución'), { target: { value: 'aeropuerto' } });
     // 2 × 50.000 + 2 días × 2 sillas × 4.000 + entrega 12.000 + devolución 15.000.
     expect(screen.getByText('$143.000')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: /Entrega fuera de central/ })).toBeChecked();
@@ -100,18 +100,39 @@ describe('Rent a Car · precios dinámicos fase 3', () => {
     })));
   });
 
+  it('calcula el horario de una reserva desde las fechas y la configuración del lugar', async () => {
+    const config = record();
+    config.configuration.horario = { dias: { jueves: { desde: '10:00', hasta: '18:00' } }, feriados: ['2026-12-12'] };
+    const airport = config.configuration.lugares.find((place) => place.id === 'aeropuerto')!;
+    airport.entregaFueraHorario = 17000;
+    airport.devolucionFeriado = 21000;
+    vi.mocked(api.get).mockResolvedValue(response(config));
+    mount(<ReservationForm vehicles={[vehicle]} onClose={vi.fn()} />);
+    fillReservation();
+    await screen.findByRole('option', { name: /Aeropuerto.*17.000/ });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: 'aeropuerto' } });
+    fireEvent.change(screen.getByLabelText('Lugar de devolución'), { target: { value: 'aeropuerto' } });
+    expect(screen.getByText('Fuera de horario')).toBeInTheDocument();
+    expect(screen.getByText('Feriado')).toBeInTheDocument();
+    expect(screen.getByText('$138.000')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar reserva' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations',
+      expect.objectContaining({ horarioRetiro: 'fueraHorario', horarioDevolucion: 'feriado' })));
+  });
+
   it('limpia entrega al cambiar de lugar y conserva dirección libre con cargo legado fijo', async () => {
     mount(<ReservationForm vehicles={[vehicle]} onClose={vi.fn()} />);
     fillReservation(); await screen.findByRole('checkbox', { name: /Silla infantil/ });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /Entrega fuera de central/ }));
     expect(screen.getByText('$108.000')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Lugar de retiro configurado'), { target: { value: 'aeropuerto' } });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: 'aeropuerto' } });
     expect(screen.getByText('$112.000')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Lugar de retiro configurado'), { target: { value: 'central' } });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: 'central' } });
     expect(screen.getByRole('checkbox', { name: /Entrega fuera de central/ })).not.toBeChecked();
     expect(screen.getByText('$100.000')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Lugar de retiro configurado'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Lugar de retiro', { exact: true }), { target: { value: 'Av. de prueba 123' } });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Dirección de retiro'), { target: { value: 'Av. de prueba 123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /Entrega fuera de central/ }));
     expect(screen.getByText('$108.000')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar reserva' }));

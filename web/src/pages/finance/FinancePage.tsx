@@ -28,6 +28,7 @@ import FinanceAnalyticsDashboard from '../../components/finance/FinanceAnalytics
 import FinancePayments from '../../components/finance/FinancePayments';
 import PaymentReceiptLink from '../../components/finance/PaymentReceiptLink';
 import RentalDepositReview from '../../components/rentals/RentalDepositReview';
+import { useRentalDeposits } from '../../hooks/useRentals';
 import {
   useCashMovements,
   useCloseCashDayMutation,
@@ -112,6 +113,8 @@ export const FinancePage = () => {
   const canCreate = Boolean(user && hasUserPermission(user, 'finanzas', 'create'));
   const canReview = Boolean(user && hasUserPermission(user, 'finanzas', 'update'));
   const canVoid = Boolean(user && hasUserPermission(user, 'finanzas', 'delete'));
+  const pendingRentalDeposits = useRentalDeposits(1, 'pending', Boolean(user && hasUserPermission(user, 'finanzas', 'read')));
+  const rentalDepositCount = pendingRentalDeposits.data?.total ?? 0;
   const [financeParams, setFinanceParams] = useSearchParams();
   const [metricsExpanded, setMetricsExpanded] = useState(false);
   const requestedTab = financeParams.get('tab');
@@ -431,6 +434,7 @@ export const FinancePage = () => {
               role="tab"
               aria-selected={activeTab === id}
               aria-controls={'finance-panel-' + id}
+              aria-description={id === 'rental-deposits' && rentalDepositCount > 0 ? `${rentalDepositCount} por verificar` : undefined}
               onClick={() =>
                 setFinanceParams(
                   (current) => {
@@ -444,6 +448,8 @@ export const FinancePage = () => {
             >
               <Icon aria-hidden="true" />
               {label}
+              {id === 'rental-deposits' && rentalDepositCount > 0 && <span aria-hidden="true"
+                className="rounded-full bg-brand-primary px-2 py-0.5 text-xs font-bold tabular-nums text-white">{rentalDepositCount}</span>}
             </button>
           ))}
         </div>

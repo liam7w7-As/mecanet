@@ -63,10 +63,11 @@ export const useRentalClientSearch = (search: string) => {
   });
 };
 
-export const useRentalDeposits = (page: number, view: RentalDepositView) => useQuery({
+export const useRentalDeposits = (page: number, view: RentalDepositView, enabled = true) => useQuery({
   queryKey: [...key, 'deposits', page, view],
   queryFn: async () => (await api.get<ReservationPage>(depositsPath, { params: { page, view } })).data,
   refetchInterval: 30_000,
+  enabled,
 });
 
 export const useRentalMutation = <T, R,>(mutationFn: (input: T) => Promise<R>) => {
@@ -78,8 +79,17 @@ export const createReservation = async (input: CreateRentalReservation) =>
   (await api.post<RentalReservation>(rentalPath + '/reservations', input)).data;
 export const saveRentalTariff = async ({ id, tarifa }: { id: number; tarifa: RentalTariff | RentalVehicleRateAssignment }) =>
   (await api.put<RentalTariff>(rentalPath + '/tariffs/' + id, tarifa)).data;
-export const submitRentalDeposit = async ({ id, deposito }: { id: number; deposito: RentalDeposit }) =>
-  (await api.post<RentalReservation>(`${rentalPath}/reservations/${id}/deposit`, deposito)).data;
+export const submitRentalDeposit = async ({ id, deposito, receipt }: { id: number; deposito: RentalDeposit; receipt?: File }) => {
+  const url = `${rentalPath}/reservations/${id}/deposit`;
+  if (!receipt) return (await api.post<RentalReservation>(url, deposito)).data;
+  const fields = new FormData();
+  fields.append('monto', String(deposito.monto));
+  fields.append('banco', deposito.banco);
+  fields.append('referencia', deposito.referencia);
+  fields.append('file', receipt);
+  return (await api.post<RentalReservation>(url, fields)).data;
+};
+export const rentalDepositReceiptUrl = (id: number) => `/api${depositsPath}/${id}/receipt`;
 export const reviewRentalDeposit = async ({ id, decision }: { id: number; decision: RentalDepositDecision }) =>
   (await api.patch<RentalReservation>(`${depositsPath}/${id}`, decision)).data;
 export const changeReservation = async ({ id, action }: { id: number; action: 'cancelar' | 'entregar' }) =>

@@ -3,6 +3,7 @@ import { Check, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { rentalInput } from './rental-style';
+import RentalDepositReceiptDialog from './RentalDepositReceiptDialog';
 import { RentalPagination, RentalStatusBadge } from './RentalListControls';
 import { formatRentalDate, reviewRentalDeposit, useRentalDeposits, useRentalMutation } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
@@ -20,6 +21,7 @@ export default function RentalDepositReview({ canReview }: { canReview: boolean 
   const [view, setView] = useState<RentalDepositView>('pending');
   const query = useRentalDeposits(page, view);
   const [review, setReview] = useState<{ booking: RentalReservation; decision: 'confirmar' | 'rechazar' } | null>(null);
+  const [receipt, setReceipt] = useState<RentalReservation | null>(null);
   const [motivo, setMotivo] = useState('');
   const [error, setError] = useState('');
   const mutation = useRentalMutation(reviewRentalDeposit);
@@ -83,6 +85,8 @@ export default function RentalDepositReview({ canReview }: { canReview: boolean 
                     ) : <div className="min-w-0 break-words">
                       <p className="font-bold">{formatClp(booking.deposito?.monto ?? 0)}</p>
                       <p className="text-xs">{booking.deposito?.banco} · {booking.deposito?.referencia}</p>
+                      {booking.depositoTieneComprobante && <button type="button" onClick={() => setReceipt(booking)}
+                        className="text-xs font-semibold underline">Ver comprobante</button>}
                     </div>}
                     {view === 'history' ? <div>
                       {booking.depositoConfirmadoAt ? <RentalStatusBadge state={booking.estado} /> :
@@ -99,7 +103,7 @@ export default function RentalDepositReview({ canReview }: { canReview: boolean 
             </>
           )}
       </div>
-      {review && canReview && (
+      {review && canReview && !receipt && (
         <FormDialog id="rental-finance-review" title={review.decision === 'confirmar' ? 'Confirmar depósito' : 'Rechazar depósito'}
           code={review.booking.codigo} context={review.booking.detalle.patente} headerVariant="brand" className="rental-dialog"
           submitLabel={review.decision === 'confirmar' ? 'Confirmar depósito' : 'Rechazar depósito'} dirty={Boolean(motivo)}
@@ -107,6 +111,8 @@ export default function RentalDepositReview({ canReview }: { canReview: boolean 
           <div className="grid gap-3 p-5 text-sm text-brand-primaryInk">
             <p className="font-semibold">{review.booking.detalle.nombre} · {formatClp(review.booking.deposito?.monto ?? 0)}</p>
             <p>{review.booking.deposito?.banco} · {review.booking.deposito?.referencia}</p>
+            {review.booking.depositoTieneComprobante && <button type="button" onClick={() => setReceipt(review.booking)}
+              className="justify-self-start font-semibold underline">Ver comprobante</button>}
             {review.decision === 'confirmar' ? <p className="text-brand-muted">Confirma cuando hayas verificado la transferencia.</p> :
               <label className="grid gap-1 font-semibold">Motivo del rechazo
                 <textarea className={`${rentalInput} h-auto py-2`} rows={2} required maxLength={300}
@@ -116,6 +122,7 @@ export default function RentalDepositReview({ canReview }: { canReview: boolean 
           </div>
         </FormDialog>
       )}
+      {receipt && <RentalDepositReceiptDialog booking={receipt} onClose={() => setReceipt(null)} />}
     </section>
   );
 }

@@ -4,6 +4,7 @@ import type { RentalBookingDetails, RentalDeposit, RentalReturnDetail, RentalTar
 import type { CreationOptional, InferAttributes, InferCreationAttributes } from 'sequelize';
 
 export type StoredRentalVehicleRate = RentalTariff | RentalVehicleRateAssignment;
+type StoredRentalDeposit = RentalDeposit & { comprobanteStorageKey?: string };
 
 @Table({ tableName: 'rental_tariffs', timestamps: true, underscored: true })
 export class RentalVehicleTariff extends Model<InferAttributes<RentalVehicleTariff>, InferCreationAttributes<RentalVehicleTariff>> {
@@ -101,12 +102,12 @@ export class RentalBooking extends Model<InferAttributes<RentalBooking>, InferCr
 
   @Column({
     type: DataType.JSON,
-    get(this: RentalBooking): RentalDeposit | null {
+    get(this: RentalBooking): StoredRentalDeposit | null {
       const value = this.getDataValue('deposito');
-      return typeof value === 'string' ? JSON.parse(value) as RentalDeposit : value;
+      return typeof value === 'string' ? JSON.parse(value) as StoredRentalDeposit : value;
     },
   })
-  declare deposito: CreationOptional<RentalDeposit | null>;
+  declare deposito: CreationOptional<StoredRentalDeposit | null>;
 
   @Column(DataType.DATE)
   declare depositoInformadoAt: CreationOptional<Date | null>;

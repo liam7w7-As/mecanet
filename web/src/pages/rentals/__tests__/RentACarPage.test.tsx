@@ -162,6 +162,39 @@ it('abre Reservas, completa tipo, modelo y tarifa por patente y guarda el precio
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Nueva reserva' })).not.toBeInTheDocument());
 });
 
+it('permite informar el depósito con foto y conserva el formulario al enviarla', async () => {
+  useAuthStore.setState({ user: { id: 1, nombre: 'Administración', role: 'admin', email: 'admin@example.com' } });
+  const booking = { ...reservation, estado: 'pendiente', depositoConfirmadoAt: null };
+  vi.mocked(api.get).mockResolvedValue({ data: { items: [booking], total: 1, page: 1, pageSize: 20 } });
+  vi.mocked(api.post).mockResolvedValue({ data: booking });
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL() { return 'blob:comprobante'; }
+    static revokeObjectURL() { /* No-op in jsdom. */ }
+  });
+  try {
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/rent-a-car']}>
+      <RentACarPage />
+    </MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: /Informar depósito · RAC-26-14/ }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Informar depósito' }));
+    fireEvent.change(dialog.getByLabelText('Monto recibido'), { target: { value: '20000' } });
+    fireEvent.change(dialog.getByLabelText('Banco de depósito'), { target: { value: 'BCI' } });
+    fireEvent.change(dialog.getByLabelText('Número de transacción'), { target: { value: 'DEP-14' } });
+    expect(dialog.getByLabelText('Tomar foto')).toHaveAttribute('capture', 'environment');
+    const file = new File(['imagen'], 'deposito.png', { type: 'image/png' });
+    fireEvent.change(dialog.getByLabelText('Elegir imagen'), { target: { files: [file] } });
+    expect(await dialog.findByRole('img', { name: 'Vista previa del comprobante' })).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole('button', { name: 'Enviar a Finanzas' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    const [path, body] = vi.mocked(api.post).mock.calls[0];
+    expect(path).toBe('/rent-a-car/reservations/14/deposit');
+    expect(Object.fromEntries(body as FormData)).toEqual({ monto: '20000', banco: 'BCI', referencia: 'DEP-14', file });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Informar depósito' })).not.toBeInTheDocument());
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('simula la tolerancia, los recargos y una reserva vencida sin modificar la reserva real', async () => {
   useAuthStore.setState({
     user: { id: 1, nombre: 'Administración', role: 'admin', email: 'admin@example.com' },

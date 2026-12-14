@@ -1,15 +1,16 @@
 import {
-  convertRentalQuotationSchema, createRentalQuotationSchema, rentalQuotationQuerySchema, updateRentalQuotationSchema,
+  convertRentalQuotationSchema, createRentalQuotationClientSchema, createRentalQuotationSchema, rentalQuotationQuerySchema, updateRentalQuotationSchema,
 } from '@unithor/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
 import { authorize } from '../middlewares/authorize.js';
+import { authorizeAny } from '../middlewares/authorize-any.js';
 import { validate } from '../middlewares/validate.js';
 import { buildRentalQuotationPdf, buildRentalQuotationsPdf } from '../services/rental-quotation-pdf.service.js';
 import {
   cancelRentalQuotation, convertRentalQuotation, createRentalQuotation, exportRentalQuotations,
-  getRentalQuotation, getRentalQuotationsForExport, listRentalQuotations, updateRentalQuotation,
+  createRentalQuotationClient, getRentalQuotation, getRentalQuotationsForExport, listRentalQuotations, searchRentalQuotationClients, updateRentalQuotation,
 } from '../services/rental-quotation.service.js';
 
 import type { ConvertRentalQuotation, CreateRentalQuotation, RentalQuotationQuery, UpdateRentalQuotation } from '@unithor/shared';
@@ -19,6 +20,14 @@ const params = z.object({ id: z.coerce.number().int().positive().max(2_147_483_6
 // Mounted under authenticate + rent_a_car.read. No public links or SMTP for quotes.
 export const rentalQuotationRouter = Router();
 rentalQuotationRouter.use('/quotations', (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
+rentalQuotationRouter.get('/quotations/clients', validate({ query: z.object({ q: z.string().trim().max(100) }) }), async (_req, res) => {
+  res.json(await searchRentalQuotationClients(res.locals.validatedQuery.q));
+});
+rentalQuotationRouter.post('/quotations/clients', authorizeAny([
+  { modulo: 'rent_a_car', accion: 'create' }, { modulo: 'rent_a_car', accion: 'update' },
+]), validate({ body: createRentalQuotationClientSchema }), async (req, res) => {
+  res.status(201).json(await createRentalQuotationClient(req.body));
+});
 rentalQuotationRouter.get('/quotations', validate({ query: rentalQuotationQuerySchema }), async (_req, res) => {
   res.json(await listRentalQuotations(res.locals.validatedQuery as RentalQuotationQuery));
 });

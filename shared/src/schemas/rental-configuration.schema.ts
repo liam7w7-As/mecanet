@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { RENTAL_FEES, RENTAL_FEE_LABELS, RENTAL_VEHICLE_SIZES, rentalUfAmountSchema } from './rental.schema.js';
+import { RENTAL_FEES, RENTAL_FEE_LABELS, RENTAL_VEHICLE_SIZES, rentalUfAmountSchema, toRentalLocalTime } from './rental.schema.js';
 import { calculateRentalRent } from '../utils/rental-duration.js';
 
 import type { RentalFee, RentalLocationSchedule, RentalTariff } from './rental.schema.js';
@@ -78,12 +78,32 @@ export const rentalVehicleRateAssignmentSchema = z.object({
   conceptos: conceptPrices.default({}),
   nota: z.string().trim().max(300).default(''),
 }).strict();
+export const RENTAL_BUSINESS_DAYS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'] as const;
+const businessTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const businessPeriod = z.object({ desde: businessTime, hasta: businessTime })
+  .refine(({ desde, hasta }) => desde < hasta, 'La hora de cierre debe ser posterior a la apertura');
+const businessHoursSchema = z.object({
+  dias: z.record(z.enum(RENTAL_BUSINESS_DAYS), businessPeriod.nullable()),
+  feriados: z.array(z.string().date()).max(366).refine((days) => new Set(days).size === days.length, 'Hay feriados repetidos'),
+}).strict();
+export type RentalBusinessHours = z.infer<typeof businessHoursSchema>;
+
+export function getRentalBusinessSchedule(hours: RentalBusinessHours | undefined, date: Date): RentalLocationSchedule {
+  if (!hours || !Number.isFinite(date.getTime())) return 'normal';
+  const [day, time] = toRentalLocalTime(date).split('T');
+  if (hours.feriados.includes(day)) return 'feriado';
+  const weekday = RENTAL_BUSINESS_DAYS[(new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7];
+  const period = hours.dias[weekday];
+  return period && time >= period.desde && time < period.hasta ? 'normal' : 'fueraHorario';
+}
+
 export const rentalConfigurationSchema = z.object({
   categorias: z.array(rentalVehicleCategorySchema).max(200).default(createDefaultRentalVehicleCategories),
   seguros: z.array(rentalInsuranceTypeSchema).max(100).default([]),
   conceptos: z.array(rentalConceptSchema).min(4).max(60),
   lugares: z.array(rentalLocationSchema).min(1).max(100),
   tarifas: z.array(rentalRateCardSchema).max(60).default([]),
+  horario: businessHoursSchema.optional(),
 }).strict().superRefine((value, ctx) => {
   for (const field of ['conceptos', 'lugares', 'tarifas', 'categorias', 'seguros'] as const) {
     if (new Set(value[field].map((entry) => entry.id)).size !== value[field].length)

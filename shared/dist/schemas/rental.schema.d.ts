@@ -428,6 +428,7 @@ export interface RentalReservation {
     devueltoAt: string | null;
     cierreDevolucion: RentalReturnDetail | null;
     deposito: RentalDeposit | null;
+    depositoTieneComprobante?: boolean;
     depositoConfirmadoAt: string | null;
     depositoRechazado: string | null;
     createdAt: string;

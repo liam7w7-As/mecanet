@@ -130,6 +130,15 @@ describe('Rental PDFs use saved category and coverage snapshots', () => {
     await preview(`long-${kind}`, result.content);
   });
 
+  it('prints the quotation without its plate and totals the net amount plus IVA', async () => {
+    booking.detalle.total = 129000;
+    await render('cotizacion');
+    expect(text()).not.toContain(booking.detalle.patente);
+    expect(text()).toContain('TOTAL CON IVA');
+    expect(text()).toContain('$24.510');
+    expect(text()).toContain('$153.510');
+  });
+
   it('uses the saved booking when previewing an unconfirmed act and never reads current configuration', async () => {
     act.snapshot = null; act.estado = 'pendiente';
     const result = await render('acta');

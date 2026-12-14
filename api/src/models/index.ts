@@ -25,6 +25,7 @@ import { RentalConfiguration } from './RentalConfiguration.js';
 import { RentalContract, RentalDocument } from './RentalContract.js';
 import { RentalContractChargeEntry, RentalContractEvent, RentalContractPaymentEntry } from './RentalContractFinance.js';
 import { RentalQuotation } from './RentalQuotation.js';
+import { RentalCustomer } from './RentalCustomer.js';
 import { RentalResource } from './RentalResource.js';
 import { Role } from './Role.js';
 import { RolePermission } from './RolePermission.js';
@@ -102,6 +103,7 @@ export const models = [
   RentalConfiguration,
   RentalResource,
   RentalQuotation,
+  RentalCustomer,
   UfRate,
   FleetDocument,
   FleetDocumentVersion,

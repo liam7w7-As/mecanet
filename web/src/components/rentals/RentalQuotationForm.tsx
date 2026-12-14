@@ -1,8 +1,9 @@
 import {
   calculateRentalCharges, calculateRentalRent, createRentalQuotationSchema, describeRentalBlocks, formatRentalUfAmount, fromRentalLocalTime,
-  getRentalDailyPrice, getRentalDays, getRentalLocationPrice, normalizeRentalCategoryName, rentalNeedsUf, RENTAL_FEES, toRentalLocalTime,
+  getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, normalizeRentalCategoryName, rentalNeedsUf, RENTAL_FEES, toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, CalendarDays, CarFront, Check, FileText, Minus, PackagePlus, Plus, Search, UserRound, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
@@ -12,11 +13,13 @@ import RentalDateRangeField from './RentalDateRangeField';
 import { matchesRentalCategory, RentalCategorySelect } from './RentalFiltersPanel';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
 import RentalLocationScheduleSelect from './RentalLocationScheduleSelect';
+import RentalQuotationClientDialog, { rentalQuotationClientsKey, rentalQuotationClientsPath } from './RentalQuotationClientDialog';
 import { RentalQuotationBudget } from './RentalQuotationSummary';
 import { useRentalConfiguration, useRentalUf, useUpdateRentalConfiguration } from '../../hooks/useRentalConfiguration';
 import { useCreateRentalQuotation, useUpdateRentalQuotation } from '../../hooks/useRentalQuotations';
 import { useRentalClientSearch, useRentalVehicles } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
+import { api } from '../../lib/api';
 import { formatClp } from '../../lib/formatters';
 import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
@@ -28,7 +31,7 @@ import './rental-quotations.css';
 import './rental-dialog.css';
 
 import type {
-  RentalBookingDetails, RentalConfiguration, RentalExtraSelection, RentalFee, RentalLocationSchedule, RentalQuotation, RentalVehicle,
+  RentalBookingDetails, RentalConfiguration, RentalExtraSelection, RentalFee, RentalLocationSchedule, RentalQuotation, RentalQuotationClient, RentalVehicle,
 } from '@unithor/shared';
 import type { FormEvent } from 'react';
 
@@ -87,14 +90,15 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
   const [fees, setFees] = useState<RentalFee[]>(() => [...(input?.cargos ?? [])]);
   const [extras, setExtras] = useState<RentalExtraSelection[]>(() => (input?.extras ?? []).map((extra) => ({ ...extra })));
   const [places, setPlaces] = useState({ lugarRetiroId: input?.lugarRetiroId ?? '', lugarDevolucionId: input?.lugarDevolucionId ?? '' });
-  const [schedules, setSchedules] = useState<Record<keyof typeof places, RentalLocationSchedule>>({
+  const [manualSchedules, setSchedules] = useState<Record<keyof typeof places, RentalLocationSchedule>>({
     lugarRetiroId: input?.horarioRetiro ?? 'normal', lugarDevolucionId: input?.horarioDevolucion ?? 'normal',
   });
   const [placeEditor, setPlaceEditor] = useState<{
     target: typeof placeFields[number][0]; nombre: string; entrega: string; devolucion: string;
   } | null>(null);
   const defaultsApplied = useRef(false);
-  const [contact, setContact] = useState({ clientId: input?.clientId ?? null, nombre: input?.nombre ?? '', rut: input?.rut ?? '', email: input?.email ?? '', telefono: input?.telefono ?? '' });
+  const [contact, setContact] = useState({ clientId: input?.clientId ?? null, rentalClientId: input?.rentalClientId ?? null,
+    nombre: input?.nombre ?? '', rut: input?.rut ?? '', email: input?.email ?? '', telefono: input?.telefono ?? '' });
   const [trip, setTrip] = useState(() => {
     const now = Math.ceil((Date.now() + 45 * 60_000) / 900_000) * 900_000;
     return {
@@ -104,6 +108,8 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
     };
   });
   const [search, setSearch] = useState('');
+  const [addingExtra, setAddingExtra] = useState(false);
+  const [addingClient, setAddingClient] = useState(false);
   const [vehicleFilters, setVehicleFilters] = useState({ q: '', categoria: '' });
   const [expanded, setExpanded] = useState<RentalVehicle | null>(null);
   const [step, setStep] = useState('vehiculo');
@@ -121,11 +127,20 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
   const insurances = configuration?.seguros ?? [];
   const hasInsurances = insurances.length > 0;
   const clients = useRentalClientSearch(search);
+  const rentalClients = useQuery({
+    queryKey: [...rentalQuotationClientsKey, search.trim()],
+    enabled: layout === 'page' && search.trim().length >= 2,
+    queryFn: async ({ signal }) => (await api.get<RentalQuotationClient[]>(rentalQuotationClientsPath, { params: { q: search.trim() }, signal })).data,
+  });
   const user = useAuthStore((state) => state.user);
   const canEditConfiguration = Boolean(user && hasUserPermission(user, 'rent_a_car', 'update'));
   const savePlace = useUpdateRentalConfiguration();
   const allowed = Boolean(user && hasUserPermission(user, 'rent_a_car', 'read') && hasUserPermission(user, 'rent_a_car', quote ? 'update' : 'create'))
     && (!quote || quote.estado === 'cotizada');
+  const applyRentalClient = (client: RentalQuotationClient) => {
+    setContact({ clientId: null, rentalClientId: client.id, nombre: client.nombre, rut: client.rut ?? '', email: client.email, telefono: client.telefono });
+    setSearch(''); setDirty(true); setAddingClient(false);
+  };
   const pending = create.isPending || update.isPending;
   const vehicle = currentVehicles.find(({ id }) => id === vehicleId);
   const tariff = vehicle?.tarifa ? { ...vehicle.tarifa,
@@ -134,6 +149,11 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
   } : undefined;
   const start = fromRentalLocalTime(trip.retiro);
   const end = fromRentalLocalTime(trip.devolucion);
+  const hours = configuration?.horario;
+  const schedules = hours ? {
+    lugarRetiroId: start ? getRentalBusinessSchedule(hours, start) : 'normal' as const,
+    lugarDevolucionId: end ? getRentalBusinessSchedule(hours, end) : 'normal' as const,
+  } : manualSchedules;
   const days = start && end ? getRentalDays(start, end) : 0;
   // A quote without an explicit place starts at the first configured one; clearing it later is respected.
   useEffect(() => {
@@ -150,6 +170,8 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
   const price = priceOverride ?? (tariff ? String(getRentalDailyPrice(tariff, days || 1)) : '');
   const effectiveSeguroId = seguroId ?? tariff?.seguroIncluidoId ?? null;
   const visibleConcepts = configuration?.conceptos.filter((concept) => !hasInsurances || concept.categoria !== 'seguro' && concept.id !== 'seguro') ?? [];
+  const extraOptions = visibleConcepts.filter((concept) => concept.activo
+    && !RENTAL_FEES.some((fee) => fee === concept.id) && !extras.some((extra) => extra.conceptoId === concept.id));
   const selectedExtras = extras.filter((extra) => !hasInsurances || !configuration?.conceptos.some((concept) => concept.id === extra.conceptoId && concept.categoria === 'seguro'));
   const autoFees: RentalFee[] = [];
   if (getRentalLocationPrice(configuration?.lugares.find((place) => place.id === places.lugarRetiroId && place.activo), 'entrega', schedules.lugarRetiroId) > 0) autoFees.push('entrega');
@@ -275,7 +297,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
     if (pending || disabled || !start || !end || !configurationQuery.data) return;
     setError('');
     const parsed = createRentalQuotationSchema.safeParse({
-      ...contact, requestId, fleetVehicleId: vehicleId, precioDiario: Number(price), ...selection,
+      ...contact, rentalClientId: contact.rentalClientId ?? undefined, requestId, fleetVehicleId: vehicleId, precioDiario: Number(price), ...selection,
       configurationRevision: configurationQuery.data.revision,
       ...(uf ? { fechaUfPresupuesto: uf.fecha } : {}),
       ...(vehicle?.tariffRevision ? { tariffRevision: vehicle.tariffRevision } : {}),
@@ -433,8 +455,12 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
                       {canEditConfiguration && <option value="__new">+ Agregar lugar…</option>}
                     </select>
                   </label>
-                  {places[idKey] && <RentalLocationScheduleSelect title={title} value={schedules[idKey]}
-                    onChange={(value) => setSchedules((current) => ({ ...current, [idKey]: value }))} />}
+                  {places[idKey] && (layout === 'page' || hours
+                    ? <p className="rental-quote-muted" aria-live="polite">
+                      {{ normal: 'Horario normal', fueraHorario: 'Fuera de horario', feriado: 'Feriado' }[schedules[idKey]]}
+                    </p>
+                    : <RentalLocationScheduleSelect title={title} value={schedules[idKey]}
+                      onChange={(value) => setSchedules((current) => ({ ...current, [idKey]: value }))} />)}
                   {idKey === 'lugarDevolucionId' && places.lugarRetiroId &&
                     <button type="button" className="rental-quote-copy-place" onClick={copyPickup}>Usar lugar de retiro</button>}
                 </fieldset>)}
@@ -486,15 +512,18 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
                   unit = legacy ? result.cargos[legacy] ?? 0 : result.adicionales[0]?.total;
                 } catch { /* The invalid selection is shown above and blocks saving. */ }
               }
-               return <div key={concept.id} className={`rental-quote-extra${selected ? ' is-selected' : ''}`}>
-                <label><input type="checkbox" checked={selected} disabled={automatic || !tariff}
+              if (layout === 'page' && (legacy ? !selected && !unit : !selected)) return null;
+              return <div key={concept.id} className={`rental-quote-extra${selected ? ' is-selected' : ''}`}>
+                <label>{(layout === 'dialog' || legacy) && <input type="checkbox" checked={selected} disabled={automatic || !tariff}
                   onChange={(event) => {
                     if (legacy) setFees(event.target.checked ? [...fees, legacy] : fees.filter((fee) => fee !== legacy));
                     else setExtras(event.target.checked ? [...extras, { conceptoId: concept.id, cantidad: 1 }] : extras.filter((extra) => extra.conceptoId !== concept.id));
-                  }} /><span>{concept.nombre}<small>{unit === undefined ? '—' : formatClp(unit)} · {concept.cobro === 'diario' ? 'Diario' : 'Cobro único'}{tariff?.incluidos?.includes(concept.id) ? ' · Incluido' : ''}{automatic ? ' · Por lugar' : ''}</small></span></label>
+                  }} />}<span>{concept.nombre}<small>{unit === undefined ? '—' : formatClp(unit)} · {concept.cobro === 'diario' ? 'Diario' : 'Cobro único'}{tariff?.incluidos?.includes(concept.id) ? ' · Incluido' : ''}{automatic ? ' · Por lugar' : ''}</small></span></label>
                 {!legacy && selected && <label className="rental-quote-quantity">Cantidad de {concept.nombre}<input type="number" min={1} max={99} step={1}
                   className={rentalInput} value={quantity} onChange={(event) => setExtras(extras.map((extra) => extra.conceptoId === concept.id
                     ? { ...extra, cantidad: Number(event.target.value) } : extra))} /></label>}
+                {layout === 'page' && !legacy && <button type="button" className="justify-self-start text-xs underline"
+                  onClick={() => { setExtras(extras.filter((item) => item.conceptoId !== concept.id)); setDirty(true); }}>Quitar extra</button>}
               </div>;
             })}
             {selection.cargos.filter((fee) => configuration && !configuration.conceptos.some((concept) => concept.id === fee && concept.activo)).map((fee) =>
@@ -502,11 +531,29 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
             {selectedExtras.filter((extra) => configuration && !configuration.conceptos.some((concept) => concept.id === extra.conceptoId && concept.activo)).map((extra) =>
               <button type="button" key={extra.conceptoId} className="text-left text-sm underline" onClick={() => { setExtras(extras.filter((item) => item.conceptoId !== extra.conceptoId)); setDirty(true); }}>Quitar extra no disponible: {extra.conceptoId}</button>)}
           </div>
+          {layout === 'page' && (addingExtra ? <div className="flex flex-wrap items-end gap-2">
+            <label className={field}>Extra
+              <select autoFocus className={rentalInput} value="" onChange={(event) => {
+                const id = event.target.value;
+                if (!extraOptions.some((concept) => concept.id === id)) return;
+                setExtras((current) => [...current, { conceptoId: id, cantidad: 1 }]); setAddingExtra(false); setDirty(true);
+              }}>
+                <option value="">Selecciona un extra</option>
+                {extraOptions.map((concept) => <option key={concept.id} value={concept.id}>{concept.nombre}</option>)}
+              </select>
+            </label>
+            <button type="button" className="insights-secondary" onClick={() => setAddingExtra(false)}>Cancelar</button>
+          </div> : <button type="button" className="insights-secondary justify-self-start" disabled={!tariff || !extraOptions.length}
+            onClick={() => setAddingExtra(true)}><Plus aria-hidden="true" /> Agregar extra</button>)}
            <label className={field}>Observaciones<textarea rows={2} maxLength={2000} className={`${rentalInput} h-auto py-2`}
              value={trip.notas} onChange={(event) => setTrip({ ...trip, notas: event.target.value })} /></label>
          </section>
          <section className="rental-quote-section" id="rental-quote-cliente" data-quote-section="cliente" data-active={step === 'cliente'} tabIndex={-1} aria-labelledby="rental-quote-client-heading">
-           <h3 id="rental-quote-client-heading">Cliente</h3>
+           <div className="rental-quote-section-title">
+             <h3 id="rental-quote-client-heading">Cliente</h3>
+             {layout === 'page' && allowed && <button type="button" className="insights-secondary"
+               onClick={() => setAddingClient(true)}><Plus aria-hidden="true" /> Agregar cliente</button>}
+           </div>
            <div className="rental-quote-client-lookup">
              <label className={field}>Buscar cliente por nombre o RUT
                <span className="rental-quote-client-search">
@@ -516,18 +563,21 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
                </span>
              </label>
              {search.trim().length >= 2 && <div className="rental-quote-client-results">
-               {clients.data?.map((client) => <button type="button" key={client.id} onClick={() => {
-                 setContact({ clientId: client.id, nombre: client.nombre, rut: client.rut ?? '', email: client.email ?? '', telefono: client.telefono ?? '' });
+               {Array.isArray(rentalClients.data) && rentalClients.data.map((client) => <button type="button" key={`rental-${client.id}`}
+                 onClick={() => applyRentalClient(client)}>{client.nombre}{client.rut ? ` · ${client.rut}` : ''} · Rent a Car</button>)}
+               {Array.isArray(clients.data) && clients.data.map((client) => <button type="button" key={client.id} onClick={() => {
+                 setContact({ clientId: client.id, rentalClientId: null, nombre: client.nombre, rut: client.rut ?? '', email: client.email ?? '', telefono: client.telefono ?? '' });
                  setSearch(''); setDirty(true);
                }}>{client.nombre}{client.rut ? ` · ${client.rut}` : ''}</button>)}
-               {!clients.data?.length && <p role="status">{clients.isError ? 'No se pudo buscar. Puedes ingresar los datos.' : clients.isFetching ? 'Buscando…' : 'Sin coincidencias'}</p>}
+               {!clients.data?.length && !rentalClients.data?.length && <p role="status">{clients.isError || rentalClients.isError
+                 ? 'No se pudo completar la búsqueda.' : clients.isFetching || rentalClients.isFetching ? 'Buscando…' : 'Sin coincidencias'}</p>}
              </div>}
            </div>
            <div className="rental-quote-grid rental-quote-contact">
              <label className={field}>Nombre completo<input required maxLength={180} className={rentalInput} value={contact.nombre}
-               onChange={(event) => setContact({ ...contact, nombre: event.target.value, clientId: null })} /></label>
+               onChange={(event) => setContact({ ...contact, nombre: event.target.value, clientId: null, rentalClientId: null })} /></label>
              <label className={field}>RUT / documento<input maxLength={20} className={rentalInput} value={contact.rut}
-               onChange={(event) => setContact({ ...contact, rut: event.target.value, clientId: null })} /></label>
+               onChange={(event) => setContact({ ...contact, rut: event.target.value, clientId: null, rentalClientId: null })} /></label>
              <label className={field}>Correo<input required type="email" maxLength={180} className={rentalInput} value={contact.email}
                onChange={(event) => setContact({ ...contact, email: event.target.value })} /></label>
              <label className={field}>Teléfono<input type="tel" maxLength={30} className={rentalInput} value={contact.telefono}
@@ -563,7 +613,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
               </motion.div> : <p key="vehicle-empty" className="rental-quote-muted">Sin vehículo seleccionado.</p>}
               {contact.nombre && <motion.div key="client" layout initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="rental-quote-selected-item">
                 <div><strong>{contact.nombre}</strong><small>{contact.email}</small></div>
-                <button type="button" aria-label="Quitar cliente" onClick={() => { setContact({ clientId: null, nombre: '', rut: '', email: '', telefono: '' }); setDirty(true); }}><X aria-hidden="true" /></button>
+                <button type="button" aria-label="Quitar cliente" onClick={() => { setContact({ clientId: null, rentalClientId: null, nombre: '', rut: '', email: '', telefono: '' }); setDirty(true); }}><X aria-hidden="true" /></button>
               </motion.div>}
               {days > 0 && <motion.div key="dates" layout initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="rental-quote-selected-item">
                 <div><strong>{trip.retiro.replace('T', ' ')} → {trip.devolucion.replace('T', ' ')}</strong>
@@ -631,6 +681,8 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
       </div>
     </footer>}
     {photoDialog}
+    {addingClient && <RentalQuotationClientDialog initial={{ nombre: contact.nombre || search.trim(), rut: contact.rut,
+      email: contact.email, telefono: contact.telefono }} onClose={() => setAddingClient(false)} onCreated={applyRentalClient} />}
   </form>;
 
   return <>

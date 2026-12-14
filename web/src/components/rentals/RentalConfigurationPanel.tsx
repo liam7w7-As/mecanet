@@ -2,6 +2,7 @@ import { RENTAL_FEES, RENTAL_FEE_LABELS, rentalConfigurationSchema } from '@unit
 import { ArrowDown, ArrowUp, Plus, RotateCcw, Settings2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import RentalBusinessHoursEditor from './RentalBusinessHoursEditor';
 import RentalCategoriesEditor from './RentalCategoriesEditor';
 import RentalInsuranceEditor from './RentalInsuranceEditor';
 import RentalResourceLibrary from './RentalResourceLibrary';
@@ -22,7 +23,7 @@ import './rental-dialog.css';
 export interface RentalConfigurationPanelProps { onClose?: () => void }
 const tabs = [
   ['categorias', 'Categorías'],
-  ['conceptos', 'Conceptos y extras'], ['seguros', 'Seguros'], ['lugares', 'Lugares'], ['documentos', 'Documentos'],
+  ['conceptos', 'Conceptos y extras'], ['seguros', 'Seguros'], ['lugares', 'Lugares'], ['horario', 'Horario'], ['documentos', 'Documentos'],
 ] as const;
 type Tab = typeof tabs[number][0];
 
@@ -115,6 +116,10 @@ export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelPr
                 <button type="button" className="rental-config-button" onClick={() => void query.refetch()}>Reintentar</button></div>}
             </div> : tab === 'categorias' ? <RentalCategoriesEditor configuration={record.configuration}
               edit={edit} disabled={!canEdit || busy} onDiscard={draft ? () => setConfirmReload(true) : undefined} />
+              : tab === 'horario' ? <fieldset disabled={!canEdit || busy}>
+                <RentalBusinessHoursEditor value={record.configuration.horario}
+                  onChange={(value) => edit((configuration) => { configuration.horario = value; })} />
+              </fieldset>
               : tab === 'seguros' ? <RentalInsuranceEditor configuration={record.configuration}
               edit={edit} disabled={!canEdit || busy} onDiscard={draft ? () => setConfirmReload(true) : undefined} /> : <>
               <div className="rental-config-toolbar"><h3>{tab === 'conceptos' ? 'Conceptos y extras' : 'Lugares'}</h3>

@@ -106,6 +106,7 @@ export const buildRentalContractPdf = async (detail: RentalContractDetail) => {
 
   pdf.section('Garantía y medio de pago');
   pdf.pairs([
+    ...(campos.garantiaNombre ? [['Garantía', clean(campos.garantiaNombre)] as [string, string]] : []),
     ['Monto en garantía', campos.montoGarantia === null ? '-' : currency.format(campos.montoGarantia)],
     ['Titular de la tarjeta', campos.titularTarjeta ?? '-'],
     ['Marca de la tarjeta', campos.marcaTarjeta ?? '-'],

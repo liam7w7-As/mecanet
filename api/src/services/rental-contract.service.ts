@@ -7,6 +7,7 @@ import { readStoredFile, removeStoredFile, storeFile } from './file-storage.serv
 import { detectDocumentFile } from './fleet-document.service.js';
 import { getRentalContractBalance } from './rental-contract-finance.service.js';
 import { assertRentalContractMutable, getRentalContractState } from './rental-contract-lifecycle.service.js';
+import { prepareRentalContractGuarantee } from './rental-guarantee.service.js';
 import { validateRentalResourceSelection } from './rental-resource.service.js';
 import { hashRentalSignedSnapshot, prepareRentalSignature } from './rental-signature.service.js';
 import { assertAvailability, getRentalBooking, resolveRentalBookingDetails, serializeRentalBooking } from './rental.service.js';
@@ -60,12 +61,12 @@ export const initialRentalContractFields = async (booking: RentalBooking, transa
   const { nombre, rut, email, telefono, notas } = booking.detalle;
   const client = booking.agreementClientId ? await RentalAgreementClient.findByPk(booking.agreementClientId, { attributes: ['direccion'], transaction })
     : booking.clientId ? await Client.findByPk(booking.clientId, { attributes: ['direccion'], transaction }) : null;
-  return {
+  return prepareRentalContractGuarantee(booking, {
     nombre, rut, email, telefono, domicilio: client?.direccion?.slice(0, 220) ?? '',
     conductor: { nombre: booking.agreementClientId ? '' : nombre, licencia: '', clase: '', vencimiento: '' }, conductoresAdicionales: [],
     kilometrajeSalida: null, combustibleSalida: '', montoGarantia: null, ultimosCuatro: '',
     titularTarjeta: '', marcaTarjeta: '', bancoTarjeta: '', autorizacion: '', notas, condiciones: DEFAULT_RENTAL_CONTRACT_CONDITIONS,
-  };
+  }, transaction);
 };
 
 const serializeDocument = (document: RentalDocument): RentalDocumentInfo => ({
@@ -79,9 +80,10 @@ export const getRentalContract = async (id: number, privateDocuments: boolean): 
     RentalContract.findByPk(id),
     RentalDocument.findAll({ where: { reservationId: id } }),
   ]);
+  const campos = contract?.campos ?? await initialRentalContractFields(booking);
   return {
     reserva: serializeRentalBooking(booking),
-    campos: contract?.campos ?? await initialRentalContractFields(booking),
+    campos,
     revision: contract?.revision ?? 0,
     updatedAt: contract?.updatedAt.toISOString() ?? null,
     documentos: documents.filter(({ tipo }) => privateDocuments || !isPrivateRentalDocument(tipo)).map(serializeDocument),
@@ -93,7 +95,7 @@ export const getRentalContract = async (id: number, privateDocuments: boolean): 
     } : {}),
     garantia: {
       estado: contract?.garantiaEstado ?? 'pendiente', retenidaAt: contract?.garantiaRetenidaAt?.toISOString() ?? null,
-      liberadaAt: contract?.garantiaLiberadaAt?.toISOString() ?? null, monto: contract?.campos.montoGarantia ?? 0,
+      liberadaAt: contract?.garantiaLiberadaAt?.toISOString() ?? null, monto: campos.montoGarantia ?? 0,
       referenciaLiberacion: contract?.garantiaLiberacionReferencia ?? null,
     },
     firma: await signatureInfo(contract, privateDocuments), signedSnapshot: contract?.signedSnapshot ?? null,
@@ -160,7 +162,8 @@ export const applyRentalContractPrices = (detail: RentalBookingDetails, input: R
   };
 };
 
-const editableGuaranteeFields = ['montoGarantia', 'titularTarjeta', 'marcaTarjeta', 'bancoTarjeta', 'ultimosCuatro', 'autorizacion'] as const;
+const editableGuaranteeFields = ['montoGarantia', 'garantiaTarifaId', 'garantiaCategoriaId', 'garantiaNombre',
+  'titularTarjeta', 'marcaTarjeta', 'bancoTarjeta', 'ultimosCuatro', 'autorizacion'] as const;
 const assertRetainedGuaranteeUnchanged = (contract: RentalContract | null, fields: RentalContractFields): void => {
   if (contract?.garantiaEstado === 'retenida' && editableGuaranteeFields.some((key) => (contract.campos[key] ?? '') !== (fields[key] ?? ''))) {
     throw ApiError.conflict('La garantía retenida y sus datos de tarjeta no admiten cambios.', 'RENTAL_CONTRACT_GUARANTEE_RETAINED');
@@ -208,7 +211,9 @@ export const saveRentalContract = async (id: number, rawInput: RentalContractWri
       detail = applyRentalContractPrices(detail, input.precios);
       await booking.update({ detalle: detail }, { transaction });
     }
-    const data = { campos: input.campos, tipo, estado: 'borrador' as const,
+    const campos = await prepareRentalContractGuarantee(booking, input.campos, transaction, current?.campos);
+    assertRetainedGuaranteeUnchanged(current, campos);
+    const data = { campos, tipo, estado: 'borrador' as const,
       updatedBy: actor, revision: input.revision + 1 };
     const saved = current ? await current.update(data, { transaction }) :
       await RentalContract.create({ ...data, reservationId: id }, { transaction });
@@ -288,6 +293,7 @@ export const signRentalContract = async (id: number, rawInput: RentalSignatureIn
       await assertRentalContractMutable(booking, transaction);
       if (!contract || contract.revision < 1) throw ApiError.conflict('Guarda el borrador antes de firmar.');
       if (contract.garantiaEstado !== 'retenida') throw ApiError.conflict('Confirma la retención de la garantía antes de firmar.', 'RENTAL_CONTRACT_GUARANTEE_REQUIRED');
+      const signerName = contract.tipo === 'convenio' ? input.nombre : contract.campos.nombre;
       assertGuaranteeHolderMatchesIdentity(contract.campos);
       const signedAt = new Date();
       if (!vehicle || vehicle.estadoOperativo !== 'disponible') throw ApiError.conflict('El vehículo no está habilitado en Flota.');
@@ -316,9 +322,9 @@ export const signRentalContract = async (id: number, rawInput: RentalSignatureIn
       await storeFile(storageKey, prepared.bytes, 'image/png');
       await contract.update({ signedAt, signedBy: actor, signatureStorageKey: storageKey, signatureSha256: prepared.sha256,
         signedSnapshot: snapshot, estado: 'activo', revision: input.revision + 1, updatedBy: actor }, { transaction });
-      await audit(id, 'contract_signed', actor, { revision: contract.revision, nombre: input.nombre, sha256: prepared.sha256, documentHash }, transaction);
+      await audit(id, 'contract_signed', actor, { revision: contract.revision, nombre: signerName, sha256: prepared.sha256, documentHash }, transaction);
       return { revision: contract.revision, estado: getRentalContractState(booking, contract), signedSnapshot: snapshot,
-        firma: { signedAt: signedAt.toISOString(), nombre: input.nombre, sha256: prepared.sha256, documentHash,
+        firma: { signedAt: signedAt.toISOString(), nombre: signerName, sha256: prepared.sha256, documentHash,
           url: `/api/rent-a-car/reservations/${id}/contract/signature` } };
     });
   } catch (error) {

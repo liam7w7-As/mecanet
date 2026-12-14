@@ -183,6 +183,7 @@ describe('Rent a Car · configuración de seguros', () => {
 
   it('permite crear con catálogo de categorías vacío y conserva la aplicación general', async () => {
     const current = configUIRecord(); current.configuration.categorias = [];
+    current.configuration.garantias = [];
     await openInsurances(current);
     fireEvent.click(screen.getByRole('button', { name: 'Nuevo seguro' }));
     change('Nombre del seguro 1', 'Seguro definido');

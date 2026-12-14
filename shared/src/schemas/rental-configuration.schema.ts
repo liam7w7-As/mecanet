@@ -42,6 +42,22 @@ export const rentalInsuranceTypeSchema = z.object({
   preciosPorCategoria: z.record(key, money).optional(), deducible: z.string().trim().max(200).optional(),
 }).strict();
 export type RentalInsuranceType = z.infer<typeof rentalInsuranceTypeSchema>;
+export const rentalGuaranteeScheduleSchema = z.object({
+  id: key, nombre: z.string().trim().min(1, 'Indica el nombre de la garantía').max(100),
+  seguroId: key.nullable().optional(), activo: z.boolean(),
+  montosPorCategoria: z.record(key, money)
+    .refine((amounts) => Object.keys(amounts).length <= 200, 'Revisa las categorías de la garantía'),
+}).strict();
+export type RentalGuaranteeSchedule = z.infer<typeof rentalGuaranteeScheduleSchema>;
+const defaultGuaranteeAmounts: Record<string, number> = {
+  sedan: 400_000, hatchback: 400_000, 'pickup-24': 1_000_000, 'pickup-28': 1_200_000,
+  'suv-m': 1_000_000, 'suv-l': 1_200_000, van: 800_000, 'pickup-maxus': 800_000,
+};
+export function createDefaultRentalGuarantees(categories = createDefaultRentalVehicleCategories()): RentalGuaranteeSchedule[] {
+  const ids = new Set(categories.map(({ id }) => id));
+  return [{ id: 'seguro-a', nombre: 'Seguro A', seguroId: null, activo: true,
+    montosPorCategoria: Object.fromEntries(Object.entries(defaultGuaranteeAmounts).filter(([id]) => ids.has(id))) }];
+}
 export const rentalRateTierSchema = z.object({
   desdeDias: z.number().int().min(1).max(3650), hastaDias: z.number().int().min(1).max(3650).nullable(),
   precioDiario: money.min(1),
@@ -100,6 +116,7 @@ export function getRentalBusinessSchedule(hours: RentalBusinessHours | undefined
 export const rentalConfigurationSchema = z.object({
   categorias: z.array(rentalVehicleCategorySchema).max(200).default(createDefaultRentalVehicleCategories),
   seguros: z.array(rentalInsuranceTypeSchema).max(100).default([]),
+  garantias: z.array(rentalGuaranteeScheduleSchema).max(60).optional(),
   conceptos: z.array(rentalConceptSchema).min(4).max(60),
   lugares: z.array(rentalLocationSchema).min(1).max(100),
   tarifas: z.array(rentalRateCardSchema).max(60).default([]),
@@ -125,6 +142,17 @@ export const rentalConfigurationSchema = z.object({
   const insuranceIds = new Set(value.seguros.map((entry) => entry.id));
   if (new Set(value.seguros.map((entry) => normalizeRentalCategoryName(entry.nombre))).size !== value.seguros.length)
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['seguros'], message: 'Hay nombres de seguro repetidos' });
+  const guarantees = value.garantias ?? [];
+  if (new Set(guarantees.map(({ id }) => id)).size !== guarantees.length)
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['garantias'], message: 'Hay identificadores de garantía repetidos' });
+  if (new Set(guarantees.map(({ nombre }) => normalizeRentalCategoryName(nombre))).size !== guarantees.length)
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['garantias'], message: 'Hay nombres de garantía repetidos' });
+  guarantees.forEach((guarantee, index) => {
+    if (guarantee.seguroId && !insuranceIds.has(guarantee.seguroId))
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['garantias', index, 'seguroId'], message: 'El tipo de seguro ya no existe' });
+    if (Object.keys(guarantee.montosPorCategoria).some((id) => !categoryIds.has(id)))
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['garantias', index, 'montosPorCategoria'], message: 'La categoría de la garantía ya no existe' });
+  });
   value.seguros.forEach((insurance, index) => {
     const groups = insurance.categorias ?? [];
     if (new Set(groups).size !== groups.length || [...groups, ...Object.keys(insurance.preciosPorCategoria ?? {})].some((id) => !categoryIds.has(id)))
@@ -170,10 +198,31 @@ export interface RentalConfigurationRecord {
 export const createDefaultRentalConfiguration = (): RentalConfiguration => ({
   categorias: createDefaultRentalVehicleCategories(),
   seguros: [],
+  garantias: createDefaultRentalGuarantees(),
   conceptos: RENTAL_FEES.map((id) => ({ id, nombre: RENTAL_FEE_LABELS[id], categoria: id, cobro: 'unico', precio: 0, activo: true })),
   lugares: [{ id: 'central', nombre: 'Central', entrega: 0, devolucion: 0, activo: true }],
   tarifas: [],
 });
+
+/** Missing tables are legacy configurations; an explicitly empty table stays empty. */
+export function getRentalGuaranteeSchedules(configuration: Pick<RentalConfiguration, 'categorias' | 'garantias'>): RentalGuaranteeSchedule[] {
+  return configuration.garantias ?? createDefaultRentalGuarantees(configuration.categorias);
+}
+export interface RentalGuaranteeSelection {
+  id: string; nombre: string; categoriaRentacar: string; categoriaNombre: string; monto: number;
+}
+export function resolveRentalGuarantee(configuration: RentalConfiguration, categoryId?: string | null,
+  insuranceId?: string | null, scheduleId?: string | null): RentalGuaranteeSelection | null {
+  const category = configuration.categorias.find(({ id, activo }) => id === categoryId && activo);
+  if (!category) return null;
+  const choices = getRentalGuaranteeSchedules(configuration).filter((schedule) => schedule.activo
+    && (!schedule.seguroId || schedule.seguroId === insuranceId)
+    && Object.prototype.hasOwnProperty.call(schedule.montosPorCategoria, category.id));
+  const selected = scheduleId ? choices.find(({ id }) => id === scheduleId)
+    : choices.find(({ seguroId }) => seguroId && seguroId === insuranceId) ?? choices.find(({ seguroId }) => !seguroId);
+  return selected ? { id: selected.id, nombre: selected.nombre, categoriaRentacar: category.id,
+    categoriaNombre: category.nombre, monto: selected.montosPorCategoria[category.id] } : null;
+}
 
 export const RENTAL_RESOURCE_CATEGORIES = ['manual', 'seguro', 'emergencia', 'contactos', 'advertencias', 'otro'] as const;
 export const RENTAL_RESOURCE_TRIGGERS = ['confirmacion', 'entrega'] as const;

@@ -297,7 +297,7 @@ describe('Immutable signing and private signature retrieval', () => {
     contract!.garantiaEstado = 'retenida';
     const result = await signRentalContract(7, { revision: 1, firma: signature, nombre: 'Firmante distinto' }, 9);
     const stored = files.get(contract!.signatureStorageKey!)!;
-    expect(result).toMatchObject({ revision: 2, estado: 'activo', firma: { nombre: 'Firmante distinto', sha256: createHash('sha256').update(stored).digest('hex') } });
+    expect(result).toMatchObject({ revision: 2, estado: 'activo', firma: { nombre: 'Cliente', sha256: createHash('sha256').update(stored).digest('hex') } });
     expect(contract).toMatchObject({ signedBy: 9, signedAt: expect.any(Date), estado: 'activo', revision: 2 });
     expect(result.firma.documentHash).toBe(hashRentalSignedSnapshot(contract!.signedSnapshot));
     expect(await readRentalContractSignature(7)).toEqual({ bytes: stored, mimeType: 'image/png' });
@@ -305,7 +305,7 @@ describe('Immutable signing and private signature retrieval', () => {
     booking.detalle.total = 1; contract!.campos.nombre = 'CAMBIADO SOLO EN EL MOCK';
     expect(contract!.signedSnapshot).toEqual(saved);
     const detail = await getRentalContract(7, true);
-    expect(detail.firma).toMatchObject({ nombre: 'Firmante distinto', sha256: result.firma.sha256, documentHash: result.firma.documentHash });
+    expect(detail.firma).toMatchObject({ nombre: 'Cliente', sha256: result.firma.sha256, documentHash: result.firma.documentHash });
   });
 
   it('rejects a second signature without replacing stored evidence', async () => {

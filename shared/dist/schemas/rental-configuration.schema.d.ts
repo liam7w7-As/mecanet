@@ -112,6 +112,31 @@ export declare const rentalInsuranceTypeSchema: z.ZodObject<{
     deducible?: string | undefined;
 }>;
 export type RentalInsuranceType = z.infer<typeof rentalInsuranceTypeSchema>;
+export declare const rentalGuaranteeScheduleSchema: z.ZodObject<{
+    id: z.ZodString;
+    nombre: z.ZodString;
+    seguroId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    activo: z.ZodBoolean;
+    montosPorCategoria: z.ZodEffects<z.ZodRecord<z.ZodString, z.ZodNumber>, Record<string, number>, Record<string, number>>;
+}, "strict", z.ZodTypeAny, {
+    id: string;
+    nombre: string;
+    activo: boolean;
+    montosPorCategoria: Record<string, number>;
+    seguroId?: string | null | undefined;
+}, {
+    id: string;
+    nombre: string;
+    activo: boolean;
+    montosPorCategoria: Record<string, number>;
+    seguroId?: string | null | undefined;
+}>;
+export type RentalGuaranteeSchedule = z.infer<typeof rentalGuaranteeScheduleSchema>;
+export declare function createDefaultRentalGuarantees(categories?: {
+    id: string;
+    nombre: string;
+    activo: boolean;
+}[]): RentalGuaranteeSchedule[];
 export declare const rentalRateTierSchema: z.ZodObject<{
     desdeDias: z.ZodNumber;
     hastaDias: z.ZodNullable<z.ZodNumber>;
@@ -315,6 +340,25 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         categorias?: string[] | undefined;
         preciosPorCategoria?: Record<string, number> | undefined;
         deducible?: string | undefined;
+    }>, "many">>;
+    garantias: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        nombre: z.ZodString;
+        seguroId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+        activo: z.ZodBoolean;
+        montosPorCategoria: z.ZodEffects<z.ZodRecord<z.ZodString, z.ZodNumber>, Record<string, number>, Record<string, number>>;
+    }, "strict", z.ZodTypeAny, {
+        id: string;
+        nombre: string;
+        activo: boolean;
+        montosPorCategoria: Record<string, number>;
+        seguroId?: string | null | undefined;
+    }, {
+        id: string;
+        nombre: string;
+        activo: boolean;
+        montosPorCategoria: Record<string, number>;
+        seguroId?: string | null | undefined;
     }>, "many">>;
     conceptos: z.ZodArray<z.ZodObject<{
         id: z.ZodString;
@@ -558,6 +602,13 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         seguroIncluidoId?: string | null | undefined;
         seguroObligatorio?: boolean | undefined;
     }[];
+    garantias?: {
+        id: string;
+        nombre: string;
+        activo: boolean;
+        montosPorCategoria: Record<string, number>;
+        seguroId?: string | null | undefined;
+    }[] | undefined;
     horario?: {
         dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
             desde: string;
@@ -603,6 +654,13 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         categorias?: string[] | undefined;
         preciosPorCategoria?: Record<string, number> | undefined;
         deducible?: string | undefined;
+    }[] | undefined;
+    garantias?: {
+        id: string;
+        nombre: string;
+        activo: boolean;
+        montosPorCategoria: Record<string, number>;
+        seguroId?: string | null | undefined;
     }[] | undefined;
     tarifas?: {
         id: string;
@@ -702,6 +760,13 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         seguroIncluidoId?: string | null | undefined;
         seguroObligatorio?: boolean | undefined;
     }[];
+    garantias?: {
+        id: string;
+        nombre: string;
+        activo: boolean;
+        montosPorCategoria: Record<string, number>;
+        seguroId?: string | null | undefined;
+    }[] | undefined;
     horario?: {
         dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
             desde: string;
@@ -747,6 +812,13 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
         categorias?: string[] | undefined;
         preciosPorCategoria?: Record<string, number> | undefined;
         deducible?: string | undefined;
+    }[] | undefined;
+    garantias?: {
+        id: string;
+        nombre: string;
+        activo: boolean;
+        montosPorCategoria: Record<string, number>;
+        seguroId?: string | null | undefined;
     }[] | undefined;
     tarifas?: {
         id: string;
@@ -828,6 +900,25 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             categorias?: string[] | undefined;
             preciosPorCategoria?: Record<string, number> | undefined;
             deducible?: string | undefined;
+        }>, "many">>;
+        garantias: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            id: z.ZodString;
+            nombre: z.ZodString;
+            seguroId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+            activo: z.ZodBoolean;
+            montosPorCategoria: z.ZodEffects<z.ZodRecord<z.ZodString, z.ZodNumber>, Record<string, number>, Record<string, number>>;
+        }, "strict", z.ZodTypeAny, {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            montosPorCategoria: Record<string, number>;
+            seguroId?: string | null | undefined;
+        }, {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            montosPorCategoria: Record<string, number>;
+            seguroId?: string | null | undefined;
         }>, "many">>;
         conceptos: z.ZodArray<z.ZodObject<{
             id: z.ZodString;
@@ -1071,6 +1162,13 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             seguroIncluidoId?: string | null | undefined;
             seguroObligatorio?: boolean | undefined;
         }[];
+        garantias?: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            montosPorCategoria: Record<string, number>;
+            seguroId?: string | null | undefined;
+        }[] | undefined;
         horario?: {
             dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
                 desde: string;
@@ -1116,6 +1214,13 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             categorias?: string[] | undefined;
             preciosPorCategoria?: Record<string, number> | undefined;
             deducible?: string | undefined;
+        }[] | undefined;
+        garantias?: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            montosPorCategoria: Record<string, number>;
+            seguroId?: string | null | undefined;
         }[] | undefined;
         tarifas?: {
             id: string;
@@ -1215,6 +1320,13 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             seguroIncluidoId?: string | null | undefined;
             seguroObligatorio?: boolean | undefined;
         }[];
+        garantias?: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            montosPorCategoria: Record<string, number>;
+            seguroId?: string | null | undefined;
+        }[] | undefined;
         horario?: {
             dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
                 desde: string;
@@ -1260,6 +1372,13 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             categorias?: string[] | undefined;
             preciosPorCategoria?: Record<string, number> | undefined;
             deducible?: string | undefined;
+        }[] | undefined;
+        garantias?: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            montosPorCategoria: Record<string, number>;
+            seguroId?: string | null | undefined;
         }[] | undefined;
         tarifas?: {
             id: string;
@@ -1362,6 +1481,13 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             seguroIncluidoId?: string | null | undefined;
             seguroObligatorio?: boolean | undefined;
         }[];
+        garantias?: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            montosPorCategoria: Record<string, number>;
+            seguroId?: string | null | undefined;
+        }[] | undefined;
         horario?: {
             dias: Partial<Record<"lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo", {
                 desde: string;
@@ -1411,6 +1537,13 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
             preciosPorCategoria?: Record<string, number> | undefined;
             deducible?: string | undefined;
         }[] | undefined;
+        garantias?: {
+            id: string;
+            nombre: string;
+            activo: boolean;
+            montosPorCategoria: Record<string, number>;
+            seguroId?: string | null | undefined;
+        }[] | undefined;
         tarifas?: {
             id: string;
             nombre: string;
@@ -1458,6 +1591,16 @@ export interface RentalConfigurationRecord {
     updatedBy: number | null;
 }
 export declare const createDefaultRentalConfiguration: () => RentalConfiguration;
+/** Missing tables are legacy configurations; an explicitly empty table stays empty. */
+export declare function getRentalGuaranteeSchedules(configuration: Pick<RentalConfiguration, 'categorias' | 'garantias'>): RentalGuaranteeSchedule[];
+export interface RentalGuaranteeSelection {
+    id: string;
+    nombre: string;
+    categoriaRentacar: string;
+    categoriaNombre: string;
+    monto: number;
+}
+export declare function resolveRentalGuarantee(configuration: RentalConfiguration, categoryId?: string | null, insuranceId?: string | null, scheduleId?: string | null): RentalGuaranteeSelection | null;
 export declare const RENTAL_RESOURCE_CATEGORIES: readonly ["manual", "seguro", "emergencia", "contactos", "advertencias", "otro"];
 export declare const RENTAL_RESOURCE_TRIGGERS: readonly ["confirmacion", "entrega"];
 export type RentalResourceTrigger = (typeof RENTAL_RESOURCE_TRIGGERS)[number];

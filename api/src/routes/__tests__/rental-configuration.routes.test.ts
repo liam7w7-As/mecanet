@@ -161,6 +161,30 @@ describe('RentACar configuration and resource HTTP contract (isolated)', () => {
     expect(response.body.revision).toBe(14); expect(response.body.configuration.lugares[0].nombre).toBe('Sucursal personalizada');
     expect(state.config!.update).not.toHaveBeenCalled();
   });
+  it('exposes legacy guarantee defaults, persists edits and preserves the table for older clients', async () => {
+    delete state.config!.configuration.garantias;
+    const initial = await get('/configuration');
+    expect(initial.status).toBe(200);
+    expect(initial.body.configuration.garantias[0]).toMatchObject({ id: 'seguro-a', montosPorCategoria: { sedan: 400000, 'suv-l': 1200000 } });
+    expect(state.config!.update).not.toHaveBeenCalled();
+    const configuration: RentalConfiguration = initial.body.configuration;
+    configuration.garantias![0].montosPorCategoria.sedan = 450000;
+    const saved = await request(app).put('/rentals/configuration').set('Cookie', cookie()).send({ expectedRevision: 1, configuration });
+    expect(saved.status).toBe(200);
+    expect(state.config!.configuration.garantias![0].montosPorCategoria.sedan).toBe(450000);
+    const { garantias: _guarantees, ...oldClient } = configuration;
+    const legacy = await request(app).put('/rentals/configuration').set('Cookie', cookie()).send({ expectedRevision: 2, configuration: oldClient });
+    expect(legacy.status).toBe(200);
+    expect(legacy.body.configuration.garantias[0].montosPorCategoria.sedan).toBe(450000);
+    expect((await get('/configuration')).body.revision).toBe(3);
+  });
+  it('rejects deleting an existing guarantee table and leaves its revision intact', async () => {
+    const configuration = { ...state.config!.configuration, garantias: [] };
+    const result = await request(app).put('/rentals/configuration').set('Cookie', cookie()).send({ expectedRevision: 1, configuration });
+    expect(result.status).toBe(400);
+    expect(state.config!.revision).toBe(1);
+    expect(state.config!.configuration.garantias).toHaveLength(1);
+  });
   it.each([
     {}, { expectedRevision: 0, configuration: createDefaultRentalConfiguration() },
     { expectedRevision: 1, configuration: { conceptos: [], lugares: [] } },

@@ -123,6 +123,9 @@ export declare const rentalContractFieldsSchema: z.ZodObject<{
     kilometrajeSalida: z.ZodNullable<z.ZodNumber>;
     combustibleSalida: z.ZodString;
     montoGarantia: z.ZodNullable<z.ZodNumber>;
+    garantiaTarifaId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    garantiaCategoriaId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    garantiaNombre: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     tarifaMensual: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
     ultimosCuatro: z.ZodString;
     titularTarjeta: z.ZodOptional<z.ZodString>;
@@ -159,6 +162,9 @@ export declare const rentalContractFieldsSchema: z.ZodObject<{
     autorizacion: string;
     condiciones: string;
     nombreDocumentoIdentidad?: string | undefined;
+    garantiaTarifaId?: string | null | undefined;
+    garantiaCategoriaId?: string | null | undefined;
+    garantiaNombre?: string | null | undefined;
     tarifaMensual?: number | null | undefined;
     titularTarjeta?: string | undefined;
     marcaTarjeta?: string | undefined;
@@ -191,6 +197,9 @@ export declare const rentalContractFieldsSchema: z.ZodObject<{
     autorizacion: string;
     condiciones: string;
     nombreDocumentoIdentidad?: string | undefined;
+    garantiaTarifaId?: string | null | undefined;
+    garantiaCategoriaId?: string | null | undefined;
+    garantiaNombre?: string | null | undefined;
     tarifaMensual?: number | null | undefined;
     titularTarjeta?: string | undefined;
     marcaTarjeta?: string | undefined;
@@ -257,6 +266,9 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         kilometrajeSalida: z.ZodNullable<z.ZodNumber>;
         combustibleSalida: z.ZodString;
         montoGarantia: z.ZodNullable<z.ZodNumber>;
+        garantiaTarifaId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+        garantiaCategoriaId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+        garantiaNombre: z.ZodOptional<z.ZodNullable<z.ZodString>>;
         tarifaMensual: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
         ultimosCuatro: z.ZodString;
         titularTarjeta: z.ZodOptional<z.ZodString>;
@@ -293,6 +305,9 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         autorizacion: string;
         condiciones: string;
         nombreDocumentoIdentidad?: string | undefined;
+        garantiaTarifaId?: string | null | undefined;
+        garantiaCategoriaId?: string | null | undefined;
+        garantiaNombre?: string | null | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
@@ -325,6 +340,9 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         autorizacion: string;
         condiciones: string;
         nombreDocumentoIdentidad?: string | undefined;
+        garantiaTarifaId?: string | null | undefined;
+        garantiaCategoriaId?: string | null | undefined;
+        garantiaNombre?: string | null | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
@@ -547,6 +565,9 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         autorizacion: string;
         condiciones: string;
         nombreDocumentoIdentidad?: string | undefined;
+        garantiaTarifaId?: string | null | undefined;
+        garantiaCategoriaId?: string | null | undefined;
+        garantiaNombre?: string | null | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
@@ -619,6 +640,9 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         autorizacion: string;
         condiciones: string;
         nombreDocumentoIdentidad?: string | undefined;
+        garantiaTarifaId?: string | null | undefined;
+        garantiaCategoriaId?: string | null | undefined;
+        garantiaNombre?: string | null | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
@@ -870,6 +894,9 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         kilometrajeSalida: z.ZodNullable<z.ZodNumber>;
         combustibleSalida: z.ZodString;
         montoGarantia: z.ZodNullable<z.ZodNumber>;
+        garantiaTarifaId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+        garantiaCategoriaId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+        garantiaNombre: z.ZodOptional<z.ZodNullable<z.ZodString>>;
         tarifaMensual: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
         ultimosCuatro: z.ZodString;
         titularTarjeta: z.ZodOptional<z.ZodString>;
@@ -906,6 +933,9 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         autorizacion: string;
         condiciones: string;
         nombreDocumentoIdentidad?: string | undefined;
+        garantiaTarifaId?: string | null | undefined;
+        garantiaCategoriaId?: string | null | undefined;
+        garantiaNombre?: string | null | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
@@ -938,6 +968,9 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         autorizacion: string;
         condiciones: string;
         nombreDocumentoIdentidad?: string | undefined;
+        garantiaTarifaId?: string | null | undefined;
+        garantiaCategoriaId?: string | null | undefined;
+        garantiaNombre?: string | null | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
@@ -1005,6 +1038,9 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         autorizacion: string;
         condiciones: string;
         nombreDocumentoIdentidad?: string | undefined;
+        garantiaTarifaId?: string | null | undefined;
+        garantiaCategoriaId?: string | null | undefined;
+        garantiaNombre?: string | null | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;
@@ -1070,6 +1106,9 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         autorizacion: string;
         condiciones: string;
         nombreDocumentoIdentidad?: string | undefined;
+        garantiaTarifaId?: string | null | undefined;
+        garantiaCategoriaId?: string | null | undefined;
+        garantiaNombre?: string | null | undefined;
         tarifaMensual?: number | null | undefined;
         titularTarjeta?: string | undefined;
         marcaTarjeta?: string | undefined;

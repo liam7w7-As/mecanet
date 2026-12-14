@@ -80,6 +80,7 @@ describe('Rent a Car · categorías configurables', () => {
   it('permite crear la primera categoría de un catálogo vacío sin restaurar las predeterminadas', async () => {
     const current = configUIRecord();
     current.configuration.categorias = [];
+    current.configuration.garantias = [];
     vi.mocked(api.get).mockResolvedValue(configUIResponse(current));
     mountConfigUI(<RentalConfigurationPanel />);
     expect(await screen.findByText('Aún no hay categorías.')).toBeInTheDocument();

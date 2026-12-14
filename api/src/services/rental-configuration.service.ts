@@ -1,4 +1,4 @@
-import { rentalConfigurationSchema, updateRentalConfigurationSchema } from '@unithor/shared';
+import { getRentalGuaranteeSchedules, rentalConfigurationSchema, updateRentalConfigurationSchema } from '@unithor/shared';
 import { Transaction } from 'sequelize';
 
 import { sequelize } from '../config/database.js';
@@ -7,12 +7,15 @@ import { ApiError } from '../utils/ApiError.js';
 
 import type { RentalConfigurationRecord, UpdateRentalConfiguration } from '@unithor/shared';
 
-const toRecord = (row: RentalConfiguration): RentalConfigurationRecord => ({
+const toRecord = (row: RentalConfiguration): RentalConfigurationRecord => {
+  const configuration = rentalConfigurationSchema.parse(row.configuration);
+  return ({
   revision: row.revision,
-  configuration: rentalConfigurationSchema.parse(row.configuration),
+  configuration: { ...configuration, garantias: getRentalGuaranteeSchedules(configuration) },
   updatedAt: row.updatedAt.toISOString(),
   updatedBy: row.updatedBy,
-});
+  });
+};
 
 async function loadConfiguration(transaction?: Transaction, exclusive = false): Promise<RentalConfiguration> {
   const row = await RentalConfiguration.findByPk(1, {
@@ -43,7 +46,12 @@ export async function updateRentalConfiguration(input: UpdateRentalConfiguration
     if (current.seguros.some((insurance) => !incomingInsurances.has(insurance.id))) {
       throw ApiError.badRequest('Conserva los tipos de seguro existentes; puedes editarlos o desactivarlos.');
     }
-    await row.update({ configuration: parsed.configuration, revision: row.revision + 1, updatedBy: userId }, { transaction });
+    const guarantees = parsed.configuration.garantias ?? getRentalGuaranteeSchedules(current);
+    if (current.garantias?.some(({ id }) => !guarantees.some((entry) => entry.id === id))) {
+      throw ApiError.badRequest('Conserva los tipos de garantía existentes; puedes editarlos o desactivarlos.');
+    }
+    const configuration = rentalConfigurationSchema.parse({ ...parsed.configuration, garantias: guarantees });
+    await row.update({ configuration, revision: row.revision + 1, updatedBy: userId }, { transaction });
     return toRecord(row);
   });
 }

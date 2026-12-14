@@ -35,6 +35,43 @@ beforeEach(() => {
 const open = () => mount(<RentalContractDialog id={14} tab="contrato" canEdit onClose={vi.fn()} />);
 
 describe('Ciclo del contrato en la UI', () => {
+  it('preselecciona la garantía por categoría sin sobrescribir el monto al refrescar la configuración', async () => {
+    server = { ...draft(), campos: { ...draft().campos, montoGarantia: null },
+      reserva: { ...server.reserva, detalle: { ...server.reserva.detalle, categoriaRentacar: 'sedan', categoriaRentacarNombre: 'SEDAN' } } };
+    const { client } = open();
+    await waitFor(() => expect(screen.getByLabelText('Monto de la garantía')).toHaveValue('400.000'));
+    expect(screen.getByLabelText('Garantía por categoría')).toHaveValue('seguro-a');
+    fireEvent.change(screen.getByLabelText('Monto de la garantía'), { target: { value: '450000' } });
+    const next = record(); next.configuration.garantias![0].montosPorCategoria.sedan = 900000;
+    act(() => client.setQueryData(['rent-a-car', 'configuration'], next));
+    expect(screen.getByLabelText('Monto de la garantía')).toHaveValue('450.000');
+    fireEvent.click(screen.getByRole('button', { name: 'Firma' }));
+    expect(screen.getByLabelText('Nombre de quien firma')).toHaveValue(server.campos.nombre);
+    expect(screen.getByLabelText('Nombre de quien firma')).toHaveAttribute('readonly');
+  });
+
+  it('actualiza el monto al cambiar el vehículo a otra categoría', async () => {
+    server = { ...draft(), campos: { ...draft().campos, montoGarantia: null },
+      reserva: { ...server.reserva, detalle: { ...server.reserva.detalle, categoriaRentacar: 'sedan' } } };
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/configuration') ? record() : url.endsWith('/vehicles')
+      ? [{ ...vehicle, id: server.reserva.fleetVehicleId, categoriaRentacar: 'sedan' }, { ...vehicle, id: 99, categoriaRentacar: 'suv-l' }]
+      : url.endsWith('/identity/scanner') ? { configured: false, maxFileSizeMb: 8 } : url.endsWith('/resources') ? { items: [] } : server));
+    open();
+    await waitFor(() => expect(screen.getByLabelText('Monto de la garantía')).toHaveValue('400.000'));
+    fireEvent.change(screen.getByLabelText('Vehículo'), { target: { value: '99' } });
+    expect(screen.getByLabelText('Monto de la garantía')).toHaveValue('1.200.000');
+    expect(screen.getByLabelText('Garantía por categoría')).toHaveValue('seguro-a');
+  });
+
+  it('no aplica el nuevo tarifario sobre una garantía ya retenida', async () => {
+    server = { ...draft(), garantia: { ...draft().garantia!, estado: 'retenida' },
+      reserva: { ...server.reserva, detalle: { ...server.reserva.detalle, categoriaRentacar: 'sedan' } } };
+    open();
+    expect(await screen.findByLabelText('Monto de la garantía')).toHaveValue('100.000');
+    expect(screen.getByLabelText('Garantía por categoría')).toBeDisabled();
+    expect(screen.getByLabelText('Monto de la garantía')).toBeDisabled();
+  });
+
   it('revisa el voucher enmascarado, avisa datos distintos y rellena la garantía con aprobación', async () => {
     server = { ...draft(), campos: { ...draft().campos, nombreDocumentoIdentidad: 'Cliente directo' } };
     vi.mocked(api.post).mockResolvedValue(response({
@@ -71,7 +108,7 @@ describe('Ciclo del contrato en la UI', () => {
         return response({ revision: 3, garantia: server.garantia, estado: 'borrador' });
       }
       server = { ...server, revision: 4, estado: 'activo', signedSnapshot: { reserva: server.reserva, campos: server.campos },
-        firma: { signedAt: detail.updatedAt!, nombre: 'Firmante', sha256: 'a'.repeat(64), documentHash: 'b'.repeat(64) } };
+        firma: { signedAt: detail.updatedAt!, nombre: server.campos.nombre, sha256: 'a'.repeat(64), documentHash: 'b'.repeat(64) } };
       return response({ revision: 4, estado: server.estado, firma: server.firma, signedSnapshot: server.signedSnapshot });
     });
     const { client } = open();
@@ -86,12 +123,13 @@ describe('Ciclo del contrato en la UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Firma' }));
     await waitFor(() => expect(screen.getByLabelText('Nombre de quien firma')).toBeEnabled());
     expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations/14/contract/guarantee/retain', { revision: 2 });
-    fireEvent.change(screen.getByLabelText('Nombre de quien firma'), { target: { value: 'Firmante' } });
+    expect(screen.getByLabelText('Nombre de quien firma')).toHaveValue(server.campos.nombre);
+    expect(screen.getByLabelText('Nombre de quien firma')).toHaveAttribute('readonly');
     fireEvent.change(screen.getByLabelText('Firma del arrendatario'), { target: { value: signature } });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Firmar contrato' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Firmar contrato' }));
     await screen.findByText('Contrato firmado');
-    expect(api.post).toHaveBeenLastCalledWith('/rent-a-car/reservations/14/contract/sign', { revision: 3, nombre: 'Firmante', firma: signature });
+    expect(api.post).toHaveBeenLastCalledWith('/rent-a-car/reservations/14/contract/sign', { revision: 3, nombre: server.campos.nombre, firma: signature });
     expect(client.getQueryData<RentalContractDetail>(rentalContractKey(14))).toMatchObject({ reserva: { id: 14 }, documentos: [], revision: 4, estado: 'activo', balance: { saldo: 110000 } });
     fireEvent.click(screen.getByRole('button', { name: 'Contrato' }));
     expect(screen.getByLabelText('Nombre')).toBeDisabled();
@@ -104,7 +142,7 @@ describe('Ciclo del contrato en la UI', () => {
     let reject!: (error: Error) => void;
     vi.mocked(api.post).mockImplementation(() => new Promise<AxiosResponse>((_resolve, fail) => { reject = fail; }));
     open(); fireEvent.click(await screen.findByRole('button', { name: 'Firma' }));
-    fireEvent.change(screen.getByLabelText('Nombre de quien firma'), { target: { value: 'Firmante' } });
+    expect(screen.getByLabelText('Nombre de quien firma')).toHaveValue(server.campos.nombre);
     fireEvent.change(screen.getByLabelText('Firma del arrendatario'), { target: { value: signature } });
     const button = screen.getByRole('button', { name: 'Firmar contrato' }); fireEvent.click(button); fireEvent.click(button);
     expect(api.post).toHaveBeenCalledTimes(1);
@@ -112,7 +150,7 @@ describe('Ciclo del contrato en la UI', () => {
     await act(async () => { reject(new Error('offline')); });
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Firma del arrendatario')).toHaveValue(signature);
-    expect(screen.getByLabelText('Nombre de quien firma')).toHaveValue('Firmante');
+    expect(screen.getByLabelText('Nombre de quien firma')).toHaveValue(server.campos.nombre);
     fireEvent.click(screen.getByRole('button', { name: 'Documentos' })); fireEvent.click(screen.getByRole('button', { name: 'Firma' }));
     expect(screen.getByLabelText('Firma del arrendatario')).toHaveValue(signature);
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));

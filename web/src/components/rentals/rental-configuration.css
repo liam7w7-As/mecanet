@@ -54,6 +54,13 @@
 .rental-rate-cards > .rental-config-toolbar, .rental-insurances > .rental-config-toolbar { margin-bottom: 0; }
 .rental-rate-cards > .rental-config-fields, .rental-insurance-list { display: grid; gap: 12px; }
 .rental-insurances { display: grid; gap: 12px; }
+.rental-guarantees, .rental-guarantee-details { display: grid; gap: 12px; }
+.rental-guarantees > .rental-config-toolbar { margin-bottom: 0; }
+.rental-guarantee-selector { max-width: 340px; }
+.rental-guarantees-table td { padding: 7px 10px; }
+.rental-guarantees-table :is(th, td):last-child { width: 35%; }
+.rental-guarantees-table tr[data-active="false"] { background: #f8fafc; }
+.rental-guarantees-table .rental-config-badge { margin-left: 8px; }
 .rental-rate-card { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--rental-line); border-radius: 14px; background: white; }
 .rental-rate-card[data-active="false"] { background: #f8fafc; }
 .rental-rate-card-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }

@@ -179,6 +179,16 @@ export const rentalConfigurationSchema = z.object({
 export const updateRentalConfigurationSchema = z.object({
     expectedRevision: z.number().int().positive(), configuration: rentalConfigurationSchema,
 }).strict();
+/** Legacy free-text locations are matched only when one active location has that exact name. */
+export function resolveRentalLocationId(configuration, id, name) {
+    if (id)
+        return id;
+    const normalized = normalizeRentalCategoryName(name);
+    if (!normalized)
+        return null;
+    const matches = configuration.lugares.filter((place) => place.activo && normalizeRentalCategoryName(place.nombre) === normalized);
+    return matches.length === 1 ? matches[0].id : null;
+}
 export const createDefaultRentalConfiguration = () => ({
     categorias: createDefaultRentalVehicleCategories(),
     seguros: [],

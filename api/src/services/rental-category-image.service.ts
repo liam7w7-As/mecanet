@@ -10,7 +10,7 @@ import { RentalCategoryImage } from '../models/RentalCategoryImage.js';
 import { RentalConfiguration } from '../models/RentalConfiguration.js';
 import { ApiError } from '../utils/ApiError.js';
 
-import type { RentalCategoryReferenceImage } from '@unithor/shared';
+import type { RentalBookingDetails, RentalCategoryReferenceImage } from '@unithor/shared';
 
 export const RENTAL_CATEGORY_MAX_IMAGES = 6;
 export const RENTAL_CATEGORY_IMAGE_MAX_MB = env.MAX_INSPECTION_PHOTO_SIZE_MB;
@@ -24,6 +24,15 @@ export const rentalCategoryImageSnapshot = async (categoryId: string | null | un
   categoryId ? (await RentalCategoryImage.findAll({
     where: { categoryId, archivedAt: null }, order: [['createdAt', 'ASC'], ['requestId', 'ASC'], ['position', 'ASC']], transaction,
   })).map(serialize) : [];
+
+/** Preserve same-category historical snapshots, including an intentionally empty array. */
+export async function withRentalCategoryImageSnapshot(detail: RentalBookingDetails, previous?: RentalBookingDetails,
+  transaction?: Transaction): Promise<RentalBookingDetails> {
+  const images = previous?.categoriaRentacar === detail.categoriaRentacar && previous?.imagenesReferenciales !== undefined
+    ? previous.imagenesReferenciales
+    : detail.imagenesReferenciales ?? await rentalCategoryImageSnapshot(detail.categoriaRentacar, transaction);
+  return { ...detail, imagenesReferenciales: structuredClone(images) };
+}
 
 export const listRentalCategoryImages = async (transaction?: Transaction) => ({
   items: (await RentalCategoryImage.findAll({
@@ -114,4 +123,10 @@ export async function readRentalQuotationReferenceImages(images: readonly Rental
     const bytes = await readStoredFile(image.storageKey, 'No se encontró una imagen referencial de la cotización.');
     return sharp(bytes).flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer();
   }));
+}
+
+/** Legacy fallback reads images by the saved category ID, never current Fleet/configuration. */
+export async function readRentalReservationReferenceImages(detail: RentalBookingDetails) {
+  const images = detail.imagenesReferenciales ?? await rentalCategoryImageSnapshot(detail.categoriaRentacar);
+  return readRentalQuotationReferenceImages(images);
 }

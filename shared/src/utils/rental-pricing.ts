@@ -1,3 +1,4 @@
+import { getQuotationTaxBreakdown } from './quotation-pricing.js';
 import {
   rentalVehicleRateAssignmentSchema,
 } from '../schemas/rental-configuration.schema.js';
@@ -7,7 +8,7 @@ import type {
   RentalConfiguration, RentalRateCard, RentalVehicleRateAssignment,
   RentalVehicleCategory,
 } from '../schemas/rental-configuration.schema.js';
-import type { RentalTariff, RentalVehicleSize } from '../schemas/rental.schema.js';
+import type { RentalBookingDetails, RentalTariff, RentalVehicleSize } from '../schemas/rental.schema.js';
 
 export interface RentalRateGroup {
   tipoVehiculo: string;
@@ -140,4 +141,17 @@ export function rentalNeedsUf(
       entry.id === conceptoId && entry.activo && entry.categoria === 'extra' && entry.id !== 'extra'
       && entry.cobro === 'diario' && Boolean(entry.precioMensualUF)
       && !tariff.incluidos?.includes(entry.id) && tariff.conceptos?.[entry.id] === undefined));
+}
+/** Keep stored tariff lines net. The fiscal snapshot explicitly enables IVA for collection. */
+export function withRentalTax<T extends RentalBookingDetails>(detail: T): T & { impuestos: { neto: number; iva: number; total: number } } {
+  return { ...detail, impuestos: getQuotationTaxBreakdown(detail.total) };
+}
+
+/** Historical signed rentals without a fiscal snapshot retain their recorded amounts. */
+export function getRentalPayableAmount(detail: Pick<RentalBookingDetails, 'impuestos'>, net: number): number {
+  return detail.impuestos ? getQuotationTaxBreakdown(net).total : net;
+}
+
+export function getRentalPayableTotal(detail: Pick<RentalBookingDetails, 'impuestos' | 'total'>): number {
+  return getRentalPayableAmount(detail, detail.total);
 }

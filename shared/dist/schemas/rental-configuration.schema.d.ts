@@ -1583,6 +1583,8 @@ export type RentalConcept = z.infer<typeof rentalConceptSchema>;
 export type RentalRateCard = z.infer<typeof rentalRateCardSchema>;
 export type RentalVehicleRateAssignment = z.infer<typeof rentalVehicleRateAssignmentSchema>;
 export type RentalConfiguration = z.infer<typeof rentalConfigurationSchema>;
+/** Legacy free-text locations are matched only when one active location has that exact name. */
+export declare function resolveRentalLocationId(configuration: Pick<RentalConfiguration, 'lugares'>, id: string | null | undefined, name: string): string | null;
 export type UpdateRentalConfiguration = z.infer<typeof updateRentalConfigurationSchema>;
 export interface RentalConfigurationRecord {
     revision: number;

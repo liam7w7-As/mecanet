@@ -14,6 +14,7 @@ import {
   getRentalContract, readRentalContractSignature, readRentalDocument, releaseRentalContractGuarantee,
   retainRentalContractGuarantee, saveRentalContract, saveRentalDocument, signRentalContract,
 } from '../services/rental-contract.service.js';
+import { recordRentalGuaranteeVoucherScan } from '../services/rental-guarantee-voucher.service.js';
 import { rentalIdentityScannerConfigured, scanRentalGuarantee, scanRentalIdentity } from '../services/rental-identity-scan.service.js';
 import { getRentalBooking, listRentalBookings } from '../services/rental.service.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -54,7 +55,9 @@ rentalContractRouter.post('/reservations/:id/guarantee/scan', authorize('rent_a_
   fleetDocumentUpload, validate({ body: rentalGuaranteeScanInputSchema }), async (req, res) => {
     await getRentalBooking(Number(req.params.id));
     const { tipo } = rentalGuaranteeScanInputSchema.parse(req.body);
-    res.set('Cache-Control', 'private, no-store').json(await scanRentalGuarantee(req.file, tipo, req.user!.id));
+    const result = await scanRentalGuarantee(req.file, tipo, req.user!.id);
+    if (tipo === 'voucher') await recordRentalGuaranteeVoucherScan(Number(req.params.id), req.file, tipo, result, req.user!.id);
+    res.set('Cache-Control', 'private, no-store').json(result);
   });
 rentalContractRouter.get('/reservations/:id/contract', validate({ params }), async (req, res) => {
   const privateDocuments = await hasPermission(req.user!.id, 'rent_a_car', 'update');

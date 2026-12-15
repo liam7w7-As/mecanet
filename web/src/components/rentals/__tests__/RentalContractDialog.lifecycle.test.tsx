@@ -22,8 +22,12 @@ vi.mock('../RentalCardCapture', () => ({ default: ({ onPick, disabled }: { onPic
 const signature = 'data:image/png;base64,' + 'A'.repeat(120);
 let server: RentalContractDetail;
 const draft = (): RentalContractDetail => ({ ...detail, estado: 'borrador', tipo: 'normal',
-  garantia: { estado: 'pendiente', retenidaAt: null, liberadaAt: null, monto: 100000 },
-  campos: { ...detail.campos, condiciones: DEFAULT_RENTAL_CONTRACT_CONDITIONS, montoGarantia: 100000,
+  reserva: { ...detail.reserva, detalle: { ...detail.reserva.detalle, categoriaRentacar: 'sedan', categoriaRentacarNombre: 'SEDAN' } },
+  garantia: { estado: 'pendiente', retenidaAt: null, liberadaAt: null, monto: 400000,
+    voucher: { estado: 'coincide', montoLeido: 400000, revisionDocumento: 1 } },
+  documentos: [{ tipo: 'garantia_voucher', revision: 1, updatedAt: detail.updatedAt!, mimeType: 'image/jpeg', sizeBytes: 100 }],
+  campos: { ...detail.campos, condiciones: DEFAULT_RENTAL_CONTRACT_CONDITIONS, montoGarantia: 400000,
+    garantiaTarifaId: 'seguro-a', garantiaCategoriaId: 'sedan', garantiaNombre: 'Seguro A',
     titularTarjeta: 'Cliente directo', marcaTarjeta: 'Visa', bancoTarjeta: 'Banco', ultimosCuatro: '1234', autorizacion: '' },
   balance: { total: 110000, pagado: 0, saldo: 110000, depositoAplicado: 0, pagos: [], cargos: [] },
 });
@@ -35,16 +39,39 @@ beforeEach(() => {
 const open = () => mount(<RentalContractDialog id={14} tab="contrato" canEdit onClose={vi.fn()} />);
 
 describe('Ciclo del contrato en la UI', () => {
-  it('preselecciona la garantía por categoría sin sobrescribir el monto al refrescar la configuración', async () => {
+  it('envía el cargo actualizado de devolución fuera de horario al guardar, sin reutilizar el importe anterior', async () => {
+    const config = record();
+    config.configuration.horario = { dias: { martes: { desde: '09:00', hasta: '18:00' }, miercoles: { desde: '09:00', hasta: '18:00' } }, feriados: [] };
+    config.configuration.lugares[0].devolucionFueraHorario = 15000;
+    server = { ...draft(), reserva: { ...draft().reserva, retiroAt: '2026-12-15T13:15:00.000Z', devolucionAt: '2026-12-16T13:15:00.000Z',
+      detalle: { ...draft().reserva.detalle, precioDiario: 50000, dias: 1, total: 50000, cargos: {}, horarioRetiro: 'normal', horarioDevolucion: 'normal' } } };
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/configuration') ? config : url.endsWith('/vehicles') ? [vehicle]
+      : url.endsWith('/identity/scanner') ? { configured: false, maxFileSizeMb: 8 } : url.endsWith('/resources') ? { items: [] } : server));
+    vi.mocked(api.put).mockRejectedValue(new Error('offline'));
+    open();
+    fireEvent.change(await screen.findByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-16T21:15' } });
+    expect(screen.getByText('Total del arriendo · $136.850')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar como borrador' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.put).mock.calls[0][1]).toMatchObject({
+      arriendo: { lugarRetiroId: 'central', lugarDevolucionId: 'central', horarioDevolucion: 'fueraHorario',
+        devolucionAt: '2026-12-17T00:15:00.000Z', cargos: ['devolucion'] },
+      precios: { lineas: [{ id: 'devolucion', precioUnitario: 15000, incluido: false }] },
+    });
+    expect(screen.getByLabelText('Fecha y hora de devolución')).toHaveValue('2026-12-16T21:15');
+  });
+  it('usa únicamente el monto configurado por categoría y actualiza el borrador al cambiar el tarifario', async () => {
     server = { ...draft(), campos: { ...draft().campos, montoGarantia: null },
       reserva: { ...server.reserva, detalle: { ...server.reserva.detalle, categoriaRentacar: 'sedan', categoriaRentacarNombre: 'SEDAN' } } };
     const { client } = open();
-    await waitFor(() => expect(screen.getByLabelText('Monto de la garantía')).toHaveValue('400.000'));
+    await waitFor(() => expect(screen.getByLabelText('Garantía por categoría')).toHaveDisplayValue('Seguro A · $400.000'));
     expect(screen.getByLabelText('Garantía por categoría')).toHaveValue('seguro-a');
-    fireEvent.change(screen.getByLabelText('Monto de la garantía'), { target: { value: '450000' } });
+    expect(screen.queryByLabelText('Monto de la garantía')).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Personalizada/ })).not.toBeInTheDocument();
     const next = record(); next.configuration.garantias![0].montosPorCategoria.sedan = 900000;
     act(() => client.setQueryData(['rent-a-car', 'configuration'], next));
-    expect(screen.getByLabelText('Monto de la garantía')).toHaveValue('450.000');
+    await waitFor(() => expect(screen.getByLabelText('Garantía por categoría')).toHaveDisplayValue('Seguro A · $900.000'));
+    expect(screen.getByRole('checkbox', { name: 'Marcar garantía retenida' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Firma' }));
     expect(screen.getByLabelText('Nombre de quien firma')).toHaveValue(server.campos.nombre);
     expect(screen.getByLabelText('Nombre de quien firma')).toHaveAttribute('readonly');
@@ -57,22 +84,23 @@ describe('Ciclo del contrato en la UI', () => {
       ? [{ ...vehicle, id: server.reserva.fleetVehicleId, categoriaRentacar: 'sedan' }, { ...vehicle, id: 99, categoriaRentacar: 'suv-l' }]
       : url.endsWith('/identity/scanner') ? { configured: false, maxFileSizeMb: 8 } : url.endsWith('/resources') ? { items: [] } : server));
     open();
-    await waitFor(() => expect(screen.getByLabelText('Monto de la garantía')).toHaveValue('400.000'));
+    await waitFor(() => expect(screen.getByLabelText('Garantía por categoría')).toHaveDisplayValue('Seguro A · $400.000'));
     fireEvent.change(screen.getByLabelText('Vehículo'), { target: { value: '99' } });
-    expect(screen.getByLabelText('Monto de la garantía')).toHaveValue('1.200.000');
+    expect(screen.getByLabelText('Garantía por categoría')).toHaveDisplayValue('Seguro A · $1.200.000');
     expect(screen.getByLabelText('Garantía por categoría')).toHaveValue('seguro-a');
   });
 
   it('no aplica el nuevo tarifario sobre una garantía ya retenida', async () => {
     server = { ...draft(), garantia: { ...draft().garantia!, estado: 'retenida' },
+      campos: { ...draft().campos, montoGarantia: 100000 },
       reserva: { ...server.reserva, detalle: { ...server.reserva.detalle, categoriaRentacar: 'sedan' } } };
     open();
-    expect(await screen.findByLabelText('Monto de la garantía')).toHaveValue('100.000');
+    expect(await screen.findByLabelText('Garantía por categoría')).toHaveDisplayValue('Seguro A · $100.000');
     expect(screen.getByLabelText('Garantía por categoría')).toBeDisabled();
-    expect(screen.getByLabelText('Monto de la garantía')).toBeDisabled();
+    expect(screen.queryByLabelText('Monto de la garantía')).not.toBeInTheDocument();
   });
 
-  it('revisa el voucher enmascarado, avisa datos distintos y rellena la garantía con aprobación', async () => {
+  it('revisa el voucher enmascarado sin cambiar el monto fijo y muestra el número de tarjeta enmascarado', async () => {
     server = { ...draft(), campos: { ...draft().campos, nombreDocumentoIdentidad: 'Cliente directo' } };
     vi.mocked(api.post).mockResolvedValue(response({
       documento: 'voucher', titularTarjeta: 'Otra persona', marcaTarjeta: 'Visa',
@@ -86,14 +114,30 @@ describe('Ciclo del contrato en la UI', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /Confirmo que el voucher/ }));
     fireEvent.click(read);
     await screen.findByText('El titular leído no coincide con el del documento de identidad.');
-    expect(screen.getByLabelText('Monto de la garantía')).toHaveValue('100.000');
+    expect(screen.getByLabelText('Garantía por categoría')).toHaveDisplayValue('Seguro A · $400.000');
     const [url, payload] = vi.mocked(api.post).mock.calls[0];
     expect(url).toBe('/rent-a-car/reservations/14/guarantee/scan');
     expect((payload as FormData).get('masked')).toBe('1');
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar datos revisados' }));
-    expect(screen.getByLabelText('Monto de la garantía')).toHaveValue('150.000');
+    expect(screen.getByLabelText('Garantía por categoría')).toHaveDisplayValue('Seguro A · $400.000');
     expect(screen.getByLabelText('Últimos cuatro dígitos de la tarjeta')).toHaveValue('2345');
+    expect(screen.getByLabelText('Número de tarjeta')).toHaveValue('•••• •••• •••• 2345');
+    expect(screen.getByLabelText('Número de tarjeta')).toHaveAttribute('readonly');
     expect(screen.getByRole('checkbox', { name: 'Marcar garantía retenida' })).toBeDisabled();
+  });
+
+  it.each(['pendiente', 'diferente', 'ilegible'] as const)('bloquea retener con voucher %s aunque los datos de tarjeta estén completos', async (estado) => {
+    server = { ...draft(), garantia: { ...draft().garantia!, voucher: { estado, montoLeido: estado === 'diferente' ? 1000 : null, revisionDocumento: 1 } } };
+    open();
+    expect(await screen.findByRole('checkbox', { name: 'Marcar garantía retenida' })).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('no usa la verificación de una versión anterior al reemplazar el voucher', async () => {
+    server = { ...draft(), documentos: [{ ...draft().documentos[0], revision: 2 }] };
+    open();
+    expect(await screen.findByRole('checkbox', { name: 'Marcar garantía retenida' })).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   it('guardar datos de tarjeta no retiene garantía; retener y firmar fusionan respuestas parciales con revisión vigente', async () => {
@@ -130,7 +174,7 @@ describe('Ciclo del contrato en la UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Firmar contrato' }));
     await screen.findByText('Contrato firmado');
     expect(api.post).toHaveBeenLastCalledWith('/rent-a-car/reservations/14/contract/sign', { revision: 3, nombre: server.campos.nombre, firma: signature });
-    expect(client.getQueryData<RentalContractDetail>(rentalContractKey(14))).toMatchObject({ reserva: { id: 14 }, documentos: [], revision: 4, estado: 'activo', balance: { saldo: 110000 } });
+    expect(client.getQueryData<RentalContractDetail>(rentalContractKey(14))).toMatchObject({ reserva: { id: 14 }, documentos: [{ tipo: 'garantia_voucher', revision: 1 }], revision: 4, estado: 'activo', balance: { saldo: 110000 } });
     fireEvent.click(screen.getByRole('button', { name: 'Contrato' }));
     expect(screen.getByLabelText('Nombre')).toBeDisabled();
     expect(screen.getByLabelText('Precio por 24 horas')).toBeDisabled();
@@ -210,8 +254,12 @@ describe('Ciclo del contrato en la UI', () => {
   it('activo permite tarjeta procesada inicial y voucher; bloquea reemplazo de evidencia financiera existente', async () => {
     server = { ...draft(), estado: 'activo', firma: { nombre: 'Cliente', signedAt: detail.updatedAt!, sha256: 'a'.repeat(64) },
       documentos: [{ tipo: 'contrato_firmado', revision: 1, updatedAt: detail.updatedAt!, mimeType: 'application/pdf', sizeBytes: 100 }] };
-    vi.mocked(api.put).mockImplementation(async (url) => response({ tipo: url.endsWith('tarjeta_credito') ? 'tarjeta_credito' : 'garantia_voucher',
-      revision: 1, updatedAt: detail.updatedAt!, mimeType: 'image/jpeg', sizeBytes: 6 }));
+    vi.mocked(api.put).mockImplementation(async (url) => {
+      const document = { tipo: url.endsWith('tarjeta_credito') ? 'tarjeta_credito' as const : 'garantia_voucher' as const,
+        revision: 1, updatedAt: detail.updatedAt!, mimeType: 'image/jpeg', sizeBytes: 6 };
+      server = { ...server, documentos: [...server.documentos, document] };
+      return response(document);
+    });
     open(); await screen.findByLabelText('Nombre');
     expect(screen.getByLabelText('Nombre')).toBeDisabled();
     expect(screen.queryByText('Leer documento con IA')).not.toBeInTheDocument();

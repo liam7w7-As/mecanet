@@ -8,14 +8,16 @@ import { rentalContractRouter } from '../rental-contract.routes.js';
 
 import type { ErrorRequestHandler } from 'express';
 
-const state = vi.hoisted(() => ({ retain: vi.fn(), release: vi.fn(), sign: vi.fn(), signature: vi.fn(), document: vi.fn(), upload: vi.fn() }));
+const state = vi.hoisted(() => ({ retain: vi.fn(), release: vi.fn(), sign: vi.fn(), signature: vi.fn(), document: vi.fn(), upload: vi.fn(),
+  scan: vi.fn(), evidence: vi.fn(), booking: vi.fn() }));
 vi.mock('../../services/rental-contract.service.js', () => ({
   getRentalContract: vi.fn(), readRentalDocument: state.document, saveRentalContract: vi.fn(), saveRentalDocument: state.upload,
   retainRentalContractGuarantee: state.retain, releaseRentalContractGuarantee: state.release, signRentalContract: state.sign, readRentalContractSignature: state.signature,
 }));
-vi.mock('../../services/rental.service.js', () => ({ getRentalBooking: vi.fn(), listRentalBookings: vi.fn() }));
+vi.mock('../../services/rental.service.js', () => ({ getRentalBooking: state.booking, listRentalBookings: vi.fn() }));
 vi.mock('../../services/rental-contract-pdf.service.js', () => ({ buildRentalContractPdf: vi.fn() }));
-vi.mock('../../services/rental-identity-scan.service.js', () => ({ rentalIdentityScannerConfigured: () => true, scanRentalIdentity: vi.fn() }));
+vi.mock('../../services/rental-identity-scan.service.js', () => ({ rentalIdentityScannerConfigured: () => true, scanRentalIdentity: vi.fn(), scanRentalGuarantee: state.scan }));
+vi.mock('../../services/rental-guarantee-voucher.service.js', () => ({ recordRentalGuaranteeVoucherScan: state.evidence }));
 vi.mock('../../services/permission.service.js', () => ({ hasPermission: async (id: number, _module: string, action: string) => id === 1 || (id === 2 && action === 'read') }));
 
 const app = express();
@@ -33,6 +35,7 @@ const errors: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
 app.use(errors);
 const url = '/reservations/7/contract';
 const firma = `data:image/png;base64,${Buffer.from('route validation delegates actual PNG decoding to the signature service'.repeat(3)).toString('base64')}`;
+const guaranteeScan = { documento: 'voucher', montoGarantia: 400000, titularTarjeta: null, marcaTarjeta: null, bancoTarjeta: null, ultimosCuatro: null };
 
 describe('Contract guarantee and signature routes with authenticated module permissions', () => {
   beforeEach(() => {
@@ -42,6 +45,7 @@ describe('Contract guarantee and signature routes with authenticated module perm
     state.sign.mockResolvedValue({ revision: 4, firma: { nombre: 'Firmante' } });
     state.signature.mockResolvedValue({ bytes: Buffer.from('private-png'), mimeType: 'image/png' });
     state.document.mockResolvedValue({ bytes: Buffer.from('private-document'), mimeType: 'image/jpeg', name: 'documento.jpg' });
+    state.booking.mockResolvedValue({ id: 7 }); state.scan.mockResolvedValue(guaranteeScan); state.evidence.mockResolvedValue(undefined);
   });
 
   it.each(['guarantee/retain', 'guarantee/release', 'sign'])('requires a session and update permission before %s', async (path) => {
@@ -60,6 +64,8 @@ describe('Contract guarantee and signature routes with authenticated module perm
   it('requires numeric revisions and a nonblank trimmed release reference', async () => {
     expect((await request(app).post(`${url}/guarantee/retain`).set('X-QA-User', '1').send({ revision: '1' })).status).toBe(400);
     expect((await request(app).post(`${url}/guarantee/retain`).set('X-QA-User', '1').send({ revision: 1, bypass: true })).status).toBe(400);
+    expect((await request(app).post(`${url}/guarantee/retain`).set('X-QA-User', '1')
+      .send({ revision: 1, voucher: { estado: 'coincide', montoLeido: 400000 }, montoGarantia: 400000 })).status).toBe(400);
     expect((await request(app).post(`${url}/guarantee/release`).set('X-QA-User', '1').send({ revision: 2, referencia: '  ' })).status).toBe(400);
     const response = await request(app).post(`${url}/guarantee/release`).set('X-QA-User', '1').send({ revision: 2, referencia: ' REF ' });
     expect(response.status).toBe(200); expect(state.release).toHaveBeenCalledWith(7, 2, 'REF', 1);
@@ -93,5 +99,50 @@ describe('Contract guarantee and signature routes with authenticated module perm
       .attach('file', Buffer.from('pixels'), { filename: 'card.png', contentType: 'image/png' });
     expect(response.status).toBe(200);
     expect(state.upload).toHaveBeenCalledWith(7, tipo, 0, expect.objectContaining({ mimetype: 'image/png' }), 1, '1');
+  });
+
+  it('requires update permission before scanning or recording evidence of a private guarantee voucher', async () => {
+    const scanUrl = '/reservations/7/guarantee/scan';
+    expect((await request(app).post(scanUrl)).status).toBe(401);
+    expect((await request(app).post(scanUrl).set('X-QA-User', '2')).status).toBe(403);
+    expect((await request(app).post(scanUrl).set('X-QA-User', '3')).status).toBe(403);
+    expect(state.scan).not.toHaveBeenCalled(); expect(state.evidence).not.toHaveBeenCalled();
+  });
+
+  it('records the original photo with only the server AI result and never automatically retains', async () => {
+    const pixels = Buffer.from('original voucher photo');
+    const response = await request(app).post('/reservations/7/guarantee/scan').set('X-QA-User', '1')
+      .field('tipo', 'voucher').field('masked', '1').attach('file', pixels, { filename: 'voucher.png', contentType: 'image/png' });
+    expect(response.status).toBe(200); expect(response.body).toEqual(guaranteeScan);
+    expect(response.headers['cache-control']).toBe('private, no-store');
+    expect(state.evidence).toHaveBeenCalledWith(7, expect.objectContaining({ buffer: pixels }), 'voucher', guaranteeScan, 1);
+    expect(state.booking.mock.invocationCallOrder[0]).toBeLessThan(state.scan.mock.invocationCallOrder[0]);
+    expect(state.scan.mock.invocationCallOrder[0]).toBeLessThan(state.evidence.mock.invocationCallOrder[0]);
+    expect(state.retain).not.toHaveBeenCalled(); expect(state.upload).not.toHaveBeenCalled();
+  });
+
+  it('preserves an unreadable server result for the verification DTO', async () => {
+    const unreadable = { ...guaranteeScan, documento: 'desconocido', montoGarantia: null };
+    state.scan.mockResolvedValueOnce(unreadable);
+    const response = await request(app).post('/reservations/7/guarantee/scan').set('X-QA-User', '1')
+      .field('tipo', 'voucher').field('masked', '1').attach('file', Buffer.from('photo'), { filename: 'voucher.png', contentType: 'image/png' });
+    expect(response.status).toBe(200); expect(state.evidence).toHaveBeenCalledWith(7, expect.any(Object), 'voucher', unreadable, 1);
+  });
+
+  it('never records a card scan as voucher proof', async () => {
+    state.scan.mockResolvedValueOnce({ ...guaranteeScan, documento: 'tarjeta_enmascarada', montoGarantia: null });
+    const response = await request(app).post('/reservations/7/guarantee/scan').set('X-QA-User', '1')
+      .field('tipo', 'tarjeta_enmascarada').field('masked', '1').attach('file', Buffer.from('masked card'), { filename: 'card.png', contentType: 'image/png' });
+    expect(response.status).toBe(200); expect(state.evidence).not.toHaveBeenCalled();
+  });
+
+  it('rejects client verification fields before scanning and does not record failed provider reads', async () => {
+    const response = await request(app).post('/reservations/7/guarantee/scan').set('X-QA-User', '1')
+      .field('tipo', 'voucher').field('masked', '1').field('montoGarantia', '400000').field('verified', 'true');
+    expect(response.status).toBe(400); expect(state.scan).not.toHaveBeenCalled();
+    state.scan.mockRejectedValueOnce(new ApiError(502, 'RENTAL_SCAN_UNAVAILABLE', 'Proveedor no disponible'));
+    const failed = await request(app).post('/reservations/7/guarantee/scan').set('X-QA-User', '1')
+      .field('tipo', 'voucher').field('masked', '1').attach('file', Buffer.from('photo'), { filename: 'voucher.png', contentType: 'image/png' });
+    expect(failed.status).toBe(502); expect(state.evidence).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import { getQuotationTaxBreakdown } from './quotation-pricing.js';
 import { rentalVehicleRateAssignmentSchema, } from '../schemas/rental-configuration.schema.js';
 import { RENTAL_FEES, rentalTariffSchema } from '../schemas/rental.schema.js';
 const normalizeGroup = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase('es');
@@ -111,4 +112,15 @@ export function rentalNeedsUf(configuration, tariff, days, dailyPrice, extras) {
         || extras.some(({ conceptoId }) => configuration?.conceptos.some((entry) => entry.id === conceptoId && entry.activo && entry.categoria === 'extra' && entry.id !== 'extra'
             && entry.cobro === 'diario' && Boolean(entry.precioMensualUF)
             && !tariff.incluidos?.includes(entry.id) && tariff.conceptos?.[entry.id] === undefined));
+}
+/** Keep stored tariff lines net. The fiscal snapshot explicitly enables IVA for collection. */
+export function withRentalTax(detail) {
+    return { ...detail, impuestos: getQuotationTaxBreakdown(detail.total) };
+}
+/** Historical signed rentals without a fiscal snapshot retain their recorded amounts. */
+export function getRentalPayableAmount(detail, net) {
+    return detail.impuestos ? getQuotationTaxBreakdown(net).total : net;
+}
+export function getRentalPayableTotal(detail) {
+    return getRentalPayableAmount(detail, detail.total);
 }

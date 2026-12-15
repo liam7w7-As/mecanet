@@ -13,6 +13,7 @@ vi.mock('../../services/rental.service.js', () => ({ getRentalBooking: state.rea
 vi.mock('../../services/rental-contract.service.js', () => ({ getRentalContract: vi.fn(), readRentalDocument: vi.fn(), saveRentalContract: state.saved, saveRentalDocument: state.saved }));
 vi.mock('../../services/rental-contract-pdf.service.js', () => ({ buildRentalContractPdf: vi.fn() }));
 vi.mock('../../services/rental-identity-scan.service.js', () => ({ rentalIdentityScannerConfigured: () => true, scanRentalIdentity: state.scan }));
+vi.mock('../../services/rental-guarantee-voucher.service.js', () => ({ recordRentalGuaranteeVoucherScan: vi.fn() }));
 vi.mock('../../services/permission.service.js', () => ({ hasPermission: async (id: number, _module: string, action: string) => id === 1 || (id === 2 && action === 'read') }));
 
 const app = express();

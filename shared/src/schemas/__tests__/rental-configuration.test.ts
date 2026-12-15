@@ -3,13 +3,23 @@ import { describe, expect, it } from 'vitest';
 import { calculateRentalRent } from '../../utils/rental-duration.js';
 import {
   calculateRentalCharges, createDefaultRentalConfiguration, rentalConfigurationSchema,
-  rentalResourceInputSchema, updateRentalConfigurationSchema,
+  rentalResourceInputSchema, resolveRentalLocationId, updateRentalConfigurationSchema,
 } from '../rental-configuration.schema.js';
 import { createRentalReservationSchema, rentalTariffSchema } from '../rental.schema.js';
 
 const tariff = { tipoVehiculo: 'Pickup', precioDiario: 50000, seguro: 6000, extra: 1500, entrega: 8000, devolucion: 7000 };
 const chair = { id: 'silla_bebe', nombre: 'Silla de bebé', categoria: 'extra' as const, cobro: 'diario' as const, precio: 2000, activo: true };
 describe('Configurable rental charges and immutable price breakdowns', () => {
+  it('resolves legacy location names only when active and unambiguous, preserving explicit IDs', () => {
+    const configuration = createDefaultRentalConfiguration();
+    expect(resolveRentalLocationId(configuration, null, '  CENTRAL  ')).toBe('central');
+    expect(resolveRentalLocationId(configuration, 'deleted-id', 'Central')).toBe('deleted-id');
+    expect(resolveRentalLocationId(configuration, null, 'Dirección desconocida')).toBeNull();
+    configuration.lugares.push({ ...configuration.lugares[0], id: 'central-2' });
+    expect(resolveRentalLocationId(configuration, null, 'Central')).toBeNull();
+    configuration.lugares[1].activo = false;
+    expect(resolveRentalLocationId(configuration, null, 'Central')).toBe('central');
+  });
   it('retains the four legacy fees and their existing one-time amounts', () => {
     const result = calculateRentalCharges(createDefaultRentalConfiguration(), tariff, 3, { cargos: ['seguro', 'entrega'] });
     expect(result).toMatchObject({ cargos: { seguro: 6000, entrega: 8000 }, adicionales: [], total: 14000 });

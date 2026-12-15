@@ -1,9 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query';
 import {
   calculateRentalCharges, calculateRentalRent, createDefaultRentalConfiguration, createRentalReservationSchema, fromRentalLocalTime, getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES,
-  toRentalLocalTime,
+  getQuotationTaxBreakdown, toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
-import { CalendarPlus, Search } from 'lucide-react';
+import { CalendarPlus, Plus, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
@@ -11,16 +12,19 @@ import RentalDateRangeField from './RentalDateRangeField';
 import { matchesRentalCategory, RentalCategorySelect } from './RentalFiltersPanel';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
 import RentalLocationScheduleSelect, { RENTAL_SCHEDULE_LABELS } from './RentalLocationScheduleSelect';
+import RentalQuotationClientDialog from './RentalQuotationClientDialog';
 import { useRentalConfiguration, useRentalUf } from '../../hooks/useRentalConfiguration';
 import { createReservation, useRentalClientSearch, useRentalMutation, useRentalVehicles } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
+import { hasUserPermission } from '../../lib/permissions';
+import { useAuthStore } from '../../stores/auth.store';
 import { notifySuccess } from '../../stores/toast.store';
 import CurrencyInput from '../common/CurrencyInput';
 import FormDialog from '../common/FormDialog';
 import { SearchableSelect } from '../common/SearchableSelect';
 
-import type { CreateRentalReservation, RentalExtraSelection, RentalFee, RentalLocationSchedule, RentalVehicle } from '@unithor/shared';
+import type { CreateRentalReservation, RentalExtraSelection, RentalFee, RentalLocationSchedule, RentalQuotationClient, RentalVehicle } from '@unithor/shared';
 import type { FormEvent } from 'react';
 
 import './rental-dialog.css';
@@ -32,6 +36,11 @@ const plateKey = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, ''
 const defaultContact = { clientId: null as number | null, nombre: '', rut: '', email: '', telefono: '' };
 const defaultConfiguration = createDefaultRentalConfiguration();
 const durationOptions = [[1, '1 día'], [7, '1 semana'], [30, '30 días']] as const;
+const rentalClientsKey = ['rent-a-car', 'clients'] as const;
+type SearchClient = NonNullable<ReturnType<typeof useRentalClientSearch>['data']>[number];
+const clientMatches = (client: SearchClient, search: string) =>
+  [client.nombre, client.rut, client.email, client.telefono].some((value) =>
+    value?.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
 
 export default function ReservationForm({ vehicles, onClose, submitHandler, onCreated,
   title = 'Nueva reserva', submitLabel = 'Guardar reserva',
@@ -61,6 +70,11 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
   });
   const [contact, setContact] = useState(defaultContact);
   const [search, setSearch] = useState('');
+  const [addingClient, setAddingClient] = useState(false);
+  const [createdClients, setCreatedClients] = useState<SearchClient[]>([]);
+  const queryClient = useQueryClient();
+  const user = useAuthStore((state) => state.user);
+  const canAddClient = Boolean(user && hasUserPermission(user, 'rent_a_car', 'read') && hasUserPermission(user, 'rent_a_car', 'create'));
   const [error, setError] = useState('');
   const [configurationChanged, setConfigurationChanged] = useState(false);
   const [tariffChanged, setTariffChanged] = useState(false);
@@ -94,6 +108,24 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
   const insurances = configuration.seguros;
   const hasInsurances = insurances.length > 0;
   const clients = useRentalClientSearch(search, true);
+  const localClients = createdClients.filter((client) => clientMatches(client, search));
+  const clientResults = [...localClients, ...(Array.isArray(clients.data) ? clients.data : []).filter((client) =>
+    !localClients.some((local) => local.id === client.id && local.origen === client.origen))];
+  const selectClient = (client: SearchClient) => {
+    setContact({ clientId: client.origen === 'rent_a_car' ? null : client.id,
+      nombre: client.nombre, rut: client.rut ?? '', email: client.email ?? '', telefono: client.telefono ?? '' });
+    setSearch(''); setDirty(true);
+  };
+  const applyCreatedClient = (created: RentalQuotationClient) => {
+    const client: SearchClient = { ...created, origen: 'rent_a_car' };
+    setCreatedClients((current) => [client, ...current.filter(({ id }) => id !== client.id)]);
+    queryClient.setQueriesData<SearchClient[]>({ queryKey: rentalClientsKey,
+      predicate: ({ queryKey }) => queryKey[3] === true && typeof queryKey[2] === 'string'
+        && queryKey[2].trim().length >= 2 && clientMatches(client, queryKey[2]),
+    }, (current) => [client, ...(current ?? []).filter((item) => item.id !== client.id || item.origen !== 'rent_a_car')]);
+    void queryClient.invalidateQueries({ queryKey: rentalClientsKey });
+    selectClient(client); setAddingClient(false);
+  };
   const vehicle = currentVehicles.find(({ id }) => String(id) === vehicleId);
   const tariff = vehicle?.tarifa ? { ...vehicle.tarifa,
     categoriaRentacar: vehicle.categoriaRentacar === undefined ? vehicle.tarifa.categoriaRentacar : vehicle.categoriaRentacar,
@@ -139,6 +171,7 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
       if (total > 999_999_999) throw new Error('El total supera el máximo permitido.');
     }
   } catch (cause) { chargeError = cause instanceof Error ? cause.message : 'Revisa los cargos seleccionados.'; }
+  const budget = getQuotationTaxBreakdown(total);
   const selectPlace = (key: keyof typeof places, id: string) => {
     initialPlacesSet.current = true;
     const fee = key === 'lugarRetiroId' ? 'entrega' : 'devolucion';
@@ -149,7 +182,7 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
   };
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (submitting.current) return;
+    if (submitting.current || addingClient) return;
     setError('');
     if (configurationChanged || tariffChanged || configurationQuery.isFetching || vehiclesQuery.isFetching || vehiclesQuery.isError) return;
     if (!configurationQuery.data?.revision || configurationQuery.isError) {
@@ -187,9 +220,11 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
       submitting.current = false;
     }
   };
-  return (
-    <FormDialog id="rental-create" title={title} code="Rent a Car" headerVariant="brand" className="rental-dialog rental-quote-dialog"
-      headerIcon={<CalendarPlus aria-hidden="true" />} dirty={dirty} pending={mutation.isPending} scrollBody
+  return <>
+    <FormDialog id="rental-create" title={title} code="Rent a Car" headerVariant="brand"
+      className={`rental-dialog rental-quote-dialog${addingClient ? ' [&_.reception-primary-button>svg]:hidden [&_.reception-edit-scroll]:!overflow-hidden' : ''}`}
+      headerIcon={<CalendarPlus aria-hidden="true" />} dirty={dirty} pending={mutation.isPending || addingClient} scrollBody
+      pendingText={addingClient ? '' : undefined}
       onClose={onClose} onSubmit={submit} submitLabel={submitLabel}
       submitDisabled={!tariff || !configurationQuery.data?.revision || configurationQuery.isError || configurationQuery.isFetching || vehiclesQuery.isFetching || vehiclesQuery.isError || configurationChanged || tariffChanged || Boolean(chargeError)}>
       <div className="grid gap-5 p-4 sm:p-6" onChange={() => setDirty(true)}>
@@ -251,26 +286,26 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
           {!currentVehicles.length && <p role="status" className="text-sm text-brand-muted">Aún no hay vehículos disponibles en Flota.</p>}
         </section>
         <section className="grid gap-3 border-t border-brand-line pt-4">
-          <h3 className="font-bold text-brand-primaryInk">Cliente</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-bold text-brand-primaryInk">Cliente</h3>
+            {canAddClient && <button type="button" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-brand-line bg-white px-3 py-2 text-sm font-semibold text-brand-primaryInk hover:bg-brand-pale disabled:opacity-50" onClick={() => setAddingClient(true)}>
+              <Plus className="h-4 w-4" aria-hidden="true" /> Agregar cliente
+            </button>}
+          </div>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-brand-muted" aria-hidden="true" />
              <input type="search" aria-label="Buscar cliente" placeholder="Nombre, RUT, correo, teléfono o dirección"
               className={`${rentalInput} pl-9`} value={search} onChange={(event) => setSearch(event.target.value)} maxLength={100} />
             {search.trim().length >= 2 && (
               <div className="mt-1 max-h-36 overflow-y-auto rounded-xl border border-brand-line bg-white">
-                {clients.data?.map((client) => (
+                {clientResults.map((client) => (
                    <button type="button" key={`${client.origen ?? 'general'}-${client.id}`} className="block w-full px-3 py-2 text-left text-sm text-brand-primaryInk hover:bg-brand-pale"
-                     onClick={() => {
-                       setContact({ clientId: client.origen === 'rent_a_car' ? null : client.id,
-                         nombre: client.nombre, rut: client.rut ?? '', email: client.email ?? '', telefono: client.telefono ?? '' });
-                      setSearch('');
-                      setDirty(true);
-                     }}>
+                     onClick={() => selectClient(client)}>
                      <span className="block font-semibold">{client.nombre}{client.origen === 'rent_a_car' ? ' · Rent a Car' : ''}</span>
                      <span className="block break-words text-xs text-brand-muted">{[client.rut, client.email, client.telefono].filter(Boolean).join(' · ')}</span>
                    </button>
                 ))}
-                {!clients.data?.length && <p className="p-2 text-sm text-brand-muted">
+                {!clientResults.length && <p className="p-2 text-sm text-brand-muted">
                   {clients.isError ? 'No se pudo buscar. Puedes ingresar los datos.' : clients.isFetching ? 'Buscando…' : 'Sin coincidencias'}
                 </p>}
               </div>
@@ -331,7 +366,13 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
             </label>
             <div className="flex items-end justify-between gap-3 text-brand-primaryInk">
               <span className="text-sm">{days} {days === 1 ? 'bloque' : 'bloques'} de 24 h</span>
-              <div className="text-right"><span className="block text-xs">Total de la reserva</span><strong className="text-xl">{formatClp(total)}</strong></div>
+              <div className="text-right" role="group" aria-label="Total de la reserva">
+                <dl className="mb-1 grid gap-1 text-xs font-normal">
+                  <div className="flex justify-between gap-4"><dt>Neto</dt><dd>{formatClp(budget.neto)}</dd></div>
+                  <div className="flex justify-between gap-4"><dt>IVA (19%)</dt><dd>{formatClp(budget.iva)}</dd></div>
+                </dl>
+                <span className="block text-xs">Total de la reserva</span><strong className="text-xl">{formatClp(budget.total)}</strong>
+              </div>
             </div>
           </div>
           {tariff && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-primaryInk">
@@ -373,5 +414,7 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
         </section>
       </div>
     </FormDialog>
-  );
+    {addingClient && <RentalQuotationClientDialog initial={{ nombre: contact.nombre || search.trim(), rut: contact.rut,
+      email: contact.email, telefono: contact.telefono }} onClose={() => setAddingClient(false)} onCreated={applyCreatedClient} />}
+  </>;
 }

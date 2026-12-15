@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   calculateRentalCharges, calculateRentalRent, createRentalQuotationSchema, describeRentalBlocks, formatRentalUfAmount, fromRentalLocalTime,
-  getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, normalizeRentalCategoryName, rentalNeedsUf, RENTAL_FEES, toRentalLocalTime,
+  getQuotationGrossTotal, getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, normalizeRentalCategoryName, rentalNeedsUf, RENTAL_FEES, toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
 import { ArrowLeft, ArrowRight, CalendarDays, CarFront, Check, FileText, Minus, PackagePlus, Plus, Search, UserRound, X } from 'lucide-react';
@@ -387,7 +387,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
              </button>)}
            </div>
            <button type="button" className="rental-quote-preview-link" onClick={() => goTo('presupuesto')}>
-             <FileText aria-hidden="true" />{budget ? `Total ${formatClp(budget.total)}` : 'Presupuesto'}
+             <FileText aria-hidden="true" />{budget ? `Total ${formatClp(getQuotationGrossTotal(budget.total))}` : 'Presupuesto'}
            </button>
          </nav>
          <div className="rental-quote-layout">
@@ -616,7 +616,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
          </div>
          <aside className="rental-quote-preview" id="rental-quote-presupuesto" tabIndex={-1} aria-label="Resumen de la cotización">
           <div className="rental-quote-total-card" aria-live="polite">
-            <strong>{budget && !chargeError ? `Total ${formatClp(budget.total)}` : 'Total pendiente'}</strong>
+            <strong>{budget && !chargeError ? `Total ${formatClp(getQuotationGrossTotal(budget.total))}` : 'Total pendiente'}</strong>
             <small>{days > 0 ? `${days} ${days === 1 ? 'día' : 'días'} de arriendo` : 'Selecciona vehículo y fechas'}
               {uf ? ` · UF ${formatRentalUfAmount(uf.valor)}` : ''}</small>
           </div>
@@ -663,12 +663,12 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
          {budget && !chargeError ? <details className="rental-quote-breakdown">
            <summary>Desglose del presupuesto</summary>
            <RentalQuotationBudget detail={budget} title={quote ? 'Total actual al guardar' : 'Presupuesto'} modes={modes} />
-           <span className="sr-only" role="status">Total de la cotización: {formatClp(budget.total)}</span>
+           <span className="sr-only" role="status">Total de la cotización: {formatClp(getQuotationGrossTotal(budget.total))}</span>
          </details> : <section className="rental-quote-budget">
            <h3>Presupuesto</h3>
            <p className="rental-quote-muted">{chargeError ? 'Total pendiente.' : 'Selecciona un vehículo y fechas válidas para calcular el total.'}</p>
          </section>}
-         {sourceQuote && <details className="rental-quote-source"><summary>Presupuesto guardado · {formatClp(sourceQuote.detalle.total)}</summary>
+         {sourceQuote && <details className="rental-quote-source"><summary>Presupuesto guardado · {formatClp(getQuotationGrossTotal(sourceQuote.detalle.total))}</summary>
            <RentalQuotationBudget detail={sourceQuote.detalle} title="Precios originales" /></details>}
          </aside>
          </div>
@@ -688,7 +688,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
         <h1>{quote ? 'Editar cotización' : 'Nueva cotización'}</h1>
         <p>{quote?.codigo ?? 'Rent a Car'}</p>
       </div>
-      <span aria-live="polite">{budget ? `Total ${formatClp(budget.total)}` : ''}</span>
+      <span aria-live="polite">{budget ? `Total ${formatClp(getQuotationGrossTotal(budget.total))}` : ''}</span>
     </header>
     {body}
     {stepIndex === quoteSections.length - 1 && <footer className="rental-quote-page-foot">

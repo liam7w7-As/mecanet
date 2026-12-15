@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import {
   calculateRentalCharges, calculateRentalRent, findRentalRateCard, getDaysInRentalMonth, getRentalDailyPrice, getRentalDays, getRentalLocationPrice,
-  getRentalBusinessSchedule, getRentalSurcharge, normalizeRut, RENTAL_NO_SHOW_MS, RENTAL_STATE_LABELS, RENTAL_TIMEZONE,
-  resolveRentalTariff, rentalNeedsUf, rentalRateCardApplies, rentalTariffSchema, rentalVehicleRateAssignmentSchema, toRentalLocalTime,
+  getRentalBusinessSchedule, getRentalPayableAmount, getRentalPayableTotal, getRentalSurcharge, normalizeRut, RENTAL_NO_SHOW_MS, RENTAL_STATE_LABELS, RENTAL_TIMEZONE,
+  resolveRentalTariff, rentalNeedsUf, rentalRateCardApplies, rentalTariffSchema, rentalVehicleRateAssignmentSchema, toRentalLocalTime, withRentalTax,
 } from '@unithor/shared';
 import { Op, QueryTypes, Transaction } from 'sequelize';
 import sharp from 'sharp';
@@ -12,6 +12,7 @@ import { enqueueCustomerEmail } from './customer-email-queue.service.js';
 import { generateListExportExcel } from './exports/export-renderer.service.js';
 import { EXPORT_MAX_ROWS } from './exports/export-utils.js';
 import { readStoredFile, removeStoredFile, storeFile } from './file-storage.service.js';
+import { withRentalCategoryImageSnapshot } from './rental-category-image.service.js';
 import { getRentalConfiguration } from './rental-configuration.service.js';
 import { assertRentalContractSigned } from './rental-contract-lifecycle.service.js';
 import { applyRentalNoShow } from './rental-no-show.service.js';
@@ -324,8 +325,10 @@ export const exportRentalBookings = async (query: RentalReservationQuery) => {
         retiro: booking.retiroAt, lugarRetiro: booking.detalle.lugarRetiro,
         devolucion: booking.devolucionAt, lugarDevolucion: booking.detalle.lugarDevolucion,
         devueltoAt: booking.devueltoAt,
-        total: booking.detalle.total, recargo: booking.cierreDevolucion?.recargo,
-        totalFinal: booking.cierreDevolucion ? booking.detalle.total + booking.cierreDevolucion.recargo - (booking.cierreDevolucion.exoneracion?.monto ?? 0) : undefined,
+        total: getRentalPayableTotal(booking.detalle),
+        recargo: booking.cierreDevolucion ? getRentalPayableAmount(booking.detalle, booking.cierreDevolucion.recargo) : undefined,
+        totalFinal: booking.cierreDevolucion ? getRentalPayableAmount(booking.detalle,
+          booking.detalle.total + booking.cierreDevolucion.recargo - (booking.cierreDevolucion.exoneracion?.monto ?? 0)) : undefined,
         estado: RENTAL_STATE_LABELS[rentalState(booking, now)],
       })),
     }],
@@ -500,9 +503,12 @@ export const createRentalBookingInTransaction = async (
     await assertAvailability(vehicle.id, retiroAt, devolucionAt, now, transaction);
     if (frozenDetail && frozenDetail.dias !== getRentalDays(retiroAt, devolucionAt))
       throw ApiError.conflict('Cambió la duración cotizada. Actualiza la cotización antes de reservar.');
-    const detalle = frozenDetail
+    const prepared = frozenDetail
       ? { ...await revalueRentalBookingUf(frozenDetail, now, transaction), patente: vehicle.patente }
       : await resolveRentalBookingDetails(input, transaction, vehicle, true, true);
+    const images = await withRentalCategoryImageSnapshot(prepared, undefined, transaction);
+    const detalle = options.agreementClientId ? images : withRentalTax(images);
+    if (options.agreementClientId) delete detalle.impuestos;
     const booking = await RentalBooking.create({
       requestId: input.requestId, fleetVehicleId: vehicle.id, clientId: input.clientId,
       ...(options.agreementClientId ? { agreementClientId: options.agreementClientId } : {}),
@@ -513,7 +519,7 @@ export const createRentalBookingInTransaction = async (
       dedupeKey: `created:rental_reservation:${booking.id}`,
       target: { recipient: detalle.email, name: detalle.nombre, code: rentalCode(booking) },
       payload: {
-        message: 'Recibimos su solicitud de reserva. El documento adjunto está pendiente de depósito. El vehículo se apartará una vez que Finanzas confirme el depósito. Para coordinarlo, puede responder a este correo.',
+        message: 'Recibimos su solicitud de reserva. Para reservar, realiza un depósito de $30.000. El documento adjunto está pendiente de depósito. El vehículo se apartará una vez que Finanzas confirme el depósito. Para coordinarlo, puede responder a este correo.',
       },
     }, transaction);
     return serializeRentalBooking(booking, now);
@@ -589,7 +595,7 @@ export const resolveRentalBookingDetails = async (
     const total = renta.subtotal + charges.total;
     if (!Number.isSafeInteger(total) || total > 999_999_999)
       throw ApiError.unprocessable('El total de la reserva supera el máximo permitido');
-    return {
+    return withRentalTax({
         patente: vehicle.patente, vehiculo: [vehicle.marca, vehicle.modelo].filter(Boolean).join(' '),
         tipoVehiculo: tariff.tipoVehiculo, tamano: tariff.tamano ?? null,
         categoriaRentacar: vehicle.categoriaRentacar ?? null,
@@ -604,7 +610,7 @@ export const resolveRentalBookingDetails = async (
         cargos: charges.cargos, cargoNombres: charges.cargoNombres, cargosDetalle: charges.cargosDetalle, adicionales: charges.adicionales,
         ...(charges.seguro ? { seguro: charges.seguro } : {}),
         configurationRevision: configuration.revision, total,
-    };
+    });
 };
 
 export const getRentalBooking = async (id: number): Promise<RentalBooking> => {
@@ -635,7 +641,8 @@ async function revalueRentalBookingUf(detalle: RentalBookingDetails, at: Date, t
   });
   if (!Number.isSafeInteger(total) || total > 999_999_999)
     throw ApiError.unprocessable('El total de la reserva supera el máximo permitido');
-  return { ...detalle, ...(renta ? { renta } : {}), ...(adicionales ? { adicionales } : {}), uf, total };
+  const adjusted = { ...detalle, ...(renta ? { renta } : {}), ...(adicionales ? { adicionales } : {}), uf, total };
+  return detalle.impuestos ? withRentalTax(adjusted) : adjusted;
 }
 
 /** All changes for the same vehicle share a lock with booking and tariff creation. */

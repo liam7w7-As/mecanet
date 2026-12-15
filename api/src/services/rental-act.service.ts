@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import { RENTAL_NO_SHOW_MS, rentalActSignatureSchema, rentalActWriteSchema, toRentalLocalTime } from '@unithor/shared';
+import { getRentalPayableAmount, getRentalPayableTotal, RENTAL_NO_SHOW_MS, rentalActSignatureSchema, rentalActWriteSchema, toRentalLocalTime } from '@unithor/shared';
 import sharp from 'sharp';
 
 import { readStoredFile, removeStoredFile, storeFile } from './file-storage.service.js';
@@ -67,14 +67,20 @@ export const getRentalActSnapshot = async (booking: RentalBooking, transaction?:
   const contract = await RentalContract.findByPk(booking.id, { transaction });
   const fields = contract?.campos;
   const detail = booking.detalle;
-  const recargo = booking.cierreDevolucion?.recargo ?? 0;
+  const payable = contract?.tipo === 'convenio' || booking.agreementClientId ? { ...detail, impuestos: undefined } : detail;
+  const surcharge = booking.cierreDevolucion?.recargo ?? 0;
+  const waived = booking.cierreDevolucion?.exoneracion?.monto ?? 0;
+  const total = getRentalPayableTotal(payable);
+  // Use the same combined net base as the balance, including IVA rounding.
+  const recargo = getRentalPayableAmount(payable, detail.total + surcharge) - total;
+  const totalFinal = getRentalPayableAmount(payable, detail.total + surcharge - waived);
   return {
     codigo: `RAC-${toRentalLocalTime(booking.createdAt).slice(2, 4)}-${booking.id}`,
     patente: booking.patente, vehiculo: detail.vehiculo,
     cliente: fields?.nombre ?? detail.nombre, rut: fields?.rut ?? detail.rut,
     email: fields?.email ?? detail.email, telefono: fields?.telefono ?? detail.telefono,
     retiroAt: booking.retiroAt.toISOString(), devolucionAt: booking.devolucionAt.toISOString(),
-    precioDiario: detail.precioDiario, total: detail.total, recargo, totalFinal: detail.total + recargo,
+    precioDiario: detail.precioDiario, total, recargo, totalFinal,
     ...(detail.uf ? { uf: detail.uf } : {}),
   };
 };

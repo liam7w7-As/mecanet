@@ -1,5 +1,7 @@
+import { resolveRentalLocationId } from '@unithor/shared';
 import { Transaction } from 'sequelize';
 
+import { getRentalConfiguration } from './rental-configuration.service.js';
 import { getRentalContract, initialRentalContractFields } from './rental-contract.service.js';
 import { prepareRentalContractGuarantee } from './rental-guarantee.service.js';
 import { validateRentalResourceSelection } from './rental-resource.service.js';
@@ -39,6 +41,13 @@ export async function createDirectRentalContract(input: CreateDirectRentalContra
         throw ApiError.unprocessable('Indica la mensualidad pactada.');
       }
     } else if (input.agreementClientId) throw ApiError.unprocessable('La empresa seleccionada pertenece a un convenio.');
+    if (!arriendo.lugarRetiroId || !arriendo.lugarDevolucionId) {
+      const { configuration } = await getRentalConfiguration(transaction);
+      arriendo = { ...arriendo,
+        lugarRetiroId: resolveRentalLocationId(configuration, arriendo.lugarRetiroId, arriendo.lugarRetiro),
+        lugarDevolucionId: resolveRentalLocationId(configuration, arriendo.lugarDevolucionId, arriendo.lugarDevolucion),
+      };
+    }
     const detalle = { ...await resolveRentalBookingDetails(arriendo, transaction, vehicle, input.tipo !== 'convenio', true), origen: 'contrato_directo' as const };
     const created = input.tipo === 'convenio'
       ? await createRentalBookingInTransaction(arriendo, actor, transaction, detalle, { enviarCorreo: false, agreementClientId: input.agreementClientId })

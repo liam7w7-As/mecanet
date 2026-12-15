@@ -1,13 +1,13 @@
 import {
   calculateRentalCharges, calculateRentalRent, createDefaultRentalConfiguration, createRentalReservationSchema, fromRentalLocalTime, getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES,
-  DEFAULT_RENTAL_CONTRACT_CONDITIONS, rentalPersonNameMismatch, toRentalLocalTime,
+  DEFAULT_RENTAL_CONTRACT_CONDITIONS, getQuotationTaxBreakdown, rentalPersonNameMismatch, resolveRentalLocationId, toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
 import { CalendarPlus, Search } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
-import RentalDateTimeField from './RentalDateTimeField';
+import RentalDateRangeField from './RentalDateRangeField';
 import { matchesRentalCategory, RentalCategorySelect } from './RentalFiltersPanel';
 import RentalIdentityScanner, { rentalIdentityAttachment } from './RentalIdentityScanner';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
@@ -30,12 +30,14 @@ import type { CreateRentalReservation, RentalContractDetail, RentalExtraSelectio
 import type { FormEvent } from 'react';
 
 import './rental-dialog.css';
+import './rental-quotations.css';
 
 const field = 'grid min-w-0 gap-1 text-sm font-semibold text-brand-primaryInk';
 const labelVehicle = (vehicle: RentalVehicle) => [vehicle.marca, vehicle.modelo].filter(Boolean).join(' ');
 const plateKey = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const defaultContact = { clientId: null as number | null, nombre: '', rut: '', email: '', telefono: '' };
 const defaultConfiguration = createDefaultRentalConfiguration();
+const durationOptions = [[1, '1 día'], [7, '1 semana'], [30, '30 días']] as const;
 
 function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   vehicles: RentalVehicle[]; onClose: () => void; onCreated: (detail: RentalContractDetail, capture?: RentalIdentityCapture, scannedName?: string) => void;
@@ -117,16 +119,20 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   const effectiveSeguroId = seguroId ?? tariff?.seguroIncluidoId ?? null;
   const visibleConcepts = configuration.conceptos.filter((concept) => !hasInsurances || concept.categoria !== 'seguro' && concept.id !== 'seguro');
   const selectedExtras = extras.filter((extra) => !hasInsurances || !configuration.conceptos.some((concept) => concept.id === extra.conceptoId && concept.categoria === 'seguro'));
+  const resolvedPlaces = {
+    lugarRetiroId: resolveRentalLocationId(configuration, places.lugarRetiroId, trip.lugarRetiro),
+    lugarDevolucionId: resolveRentalLocationId(configuration, places.lugarDevolucionId, trip.lugarDevolucion),
+  };
   const autoFees: RentalFee[] = [];
-  if (getRentalLocationPrice(configuration.lugares.find((place) => place.id === places.lugarRetiroId && place.activo), 'entrega', schedules.lugarRetiroId) > 0) autoFees.push('entrega');
-  if (getRentalLocationPrice(configuration.lugares.find((place) => place.id === places.lugarDevolucionId && place.activo), 'devolucion', schedules.lugarDevolucionId) > 0) autoFees.push('devolucion');
+  if (getRentalLocationPrice(configuration.lugares.find((place) => place.id === resolvedPlaces.lugarRetiroId && place.activo), 'entrega', schedules.lugarRetiroId) > 0) autoFees.push('entrega');
+  if (getRentalLocationPrice(configuration.lugares.find((place) => place.id === resolvedPlaces.lugarDevolucionId && place.activo), 'devolucion', schedules.lugarDevolucionId) > 0) autoFees.push('devolucion');
   const selectedFees = [...new Set([...fees, ...autoFees])].filter((fee) => !hasInsurances || fee !== 'seguro');
   const selection = { cargos: selectedFees, extras: selectedExtras,
     ...(hasInsurances || effectiveSeguroId ? { seguroId } : {}),
-    ...(places.lugarRetiroId ? { lugarRetiroId: places.lugarRetiroId } : {}),
-    ...(places.lugarDevolucionId ? { lugarDevolucionId: places.lugarDevolucionId } : {}),
-    ...(places.lugarRetiroId && schedules.lugarRetiroId !== 'normal' ? { horarioRetiro: schedules.lugarRetiroId } : {}),
-    ...(places.lugarDevolucionId && schedules.lugarDevolucionId !== 'normal' ? { horarioDevolucion: schedules.lugarDevolucionId } : {}),
+    ...(resolvedPlaces.lugarRetiroId ? { lugarRetiroId: resolvedPlaces.lugarRetiroId } : {}),
+    ...(resolvedPlaces.lugarDevolucionId ? { lugarDevolucionId: resolvedPlaces.lugarDevolucionId } : {}),
+    ...(resolvedPlaces.lugarRetiroId && schedules.lugarRetiroId !== 'normal' ? { horarioRetiro: schedules.lugarRetiroId } : {}),
+    ...(resolvedPlaces.lugarDevolucionId && schedules.lugarDevolucionId !== 'normal' ? { horarioDevolucion: schedules.lugarDevolucionId } : {}),
   };
   const needsUf = !isAgreement && rentalNeedsUf(configuration, tariff, days, Number(price), selectedExtras);
   const ufQuery = useRentalUf(needsUf);
@@ -145,6 +151,7 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
       if (total > 999_999_999) throw new Error('El total supera el máximo permitido.');
     }
   } catch (cause) { chargeError = cause instanceof Error ? cause.message : 'Revisa los cargos seleccionados.'; }
+  const tax = getQuotationTaxBreakdown(total);
   const selectPlace = (key: keyof typeof places, id: string) => {
     const fee = key === 'lugarRetiroId' ? 'entrega' : 'devolucion';
     setPlaces((current) => ({ ...current, [key]: id }));
@@ -219,10 +226,11 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
       submitDisabled={!tariff || !configurationQuery.data?.revision || configurationQuery.isError || configurationQuery.isFetching || vehiclesQuery.isFetching || vehiclesQuery.isError || configurationChanged || tariffChanged || Boolean(chargeError)}>
       <div className="grid gap-5 p-4 sm:p-6" onChange={() => setDirty(true)}>
         <RentalIdentityScanner key={contractType} fields={{ ...contact, ...document }} disabled={saving}
-          documentTypes={isAgreement ? ['licencia'] : ['ci', 'pasaporte']} conductorOnly={isAgreement} attachByDefault
+          documentTypes={isAgreement ? ['licencia'] : ['ci', 'pasaporte']} conductorOnly={isAgreement} attachByDefault autoFill
           onBusyChange={setScanning} onDirtyChange={(changed) => { if (changed) setDirty(true); }}
           onApply={(next, photo, reading) => {
-            setContact((current) => ({ ...current, nombre: next.nombre, rut: next.rut }));
+            setContact((current) => ({ ...current, nombre: next.nombre, rut: next.rut,
+              ...(!isAgreement && (current.nombre !== next.nombre || current.rut !== next.rut) ? { clientId: null } : {}) }));
             setDocument({ domicilio: next.domicilio, conductor: next.conductor });
             if (photo) setCapture(photo);
             if (reading?.nombre && !isAgreement) setScannedName(reading.nombre);
@@ -332,29 +340,37 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
         </section>
         <section className="grid gap-3 border-t border-brand-line pt-4">
           <h3 className="font-bold text-brand-primaryInk">Retiro y devolución <span className="text-xs font-normal text-brand-muted">· Hora de Chile</span></h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {([
-              ['retiro', 'Fecha y hora de retiro'],
-              ['devolucion', 'Fecha y hora de devolución'],
-            ] as const).map(([key, title]) => (
-              <RentalDateTimeField key={key} label={title} value={trip[key]}
-                onChange={(value) => setTripField(key, value)} />
-            ))}
-            {([['lugarRetiroId', 'lugarRetiro', 'Lugar de retiro', 'entrega'], ['lugarDevolucionId', 'lugarDevolucion', 'Lugar de devolución', 'devolucion']] as const).map(([idKey, nameKey, title, fee]) => (
-              <div key={idKey} className="grid gap-2">
-                <label className={field}>{title} configurado<select className={rentalInput} value={places[idKey]} onChange={(event) => selectPlace(idKey, event.target.value)}>
+          <div className="rental-quote-durations" role="group" aria-label="Duración rápida">
+            {durationOptions.map(([duration, label]) => <button type="button" key={duration} disabled={!start}
+              aria-pressed={Boolean(start && end && end.getTime() - start.getTime() === duration * 86_400_000)}
+              onClick={() => {
+                if (!start) return;
+                setTrip((current) => ({ ...current, devolucion: toRentalLocalTime(new Date(start.getTime() + duration * 86_400_000)) }));
+                setDirty(true);
+              }}>{label}</button>)}
+          </div>
+          <RentalDateRangeField retiro={trip.retiro} devolucion={trip.devolucion} vehicleId={vehicle?.id}
+            showAvailability={Boolean(configurationQuery.data)}
+            onChange={(range) => { setTrip((current) => ({ ...current, ...range })); setDirty(true); }}>
+            {days > 0 && <p className="rental-quote-duration-summary" aria-live="polite">{days} {days === 1 ? 'día' : 'días'} de arriendo</p>}
+            {start && end && days <= 0 && <p role="alert" className="rental-quote-error">La devolución debe ser posterior al retiro.</p>}
+            <div className="rental-quote-places">
+            {([['lugarRetiroId', 'lugarRetiro', 'retiro', 'entrega'], ['lugarDevolucionId', 'lugarDevolucion', 'devolución', 'devolucion']] as const).map(([idKey, nameKey, title, fee]) => (
+              <div key={idKey} className="rental-quote-leg">
+                <label className={field}>Lugar de {title}<select className={rentalInput} value={places[idKey]} onChange={(event) => selectPlace(idKey, event.target.value)}>
                   <option value="">Dirección libre</option>
                    {configuration.lugares.filter((place) => place.activo).map((place) => <option key={place.id} value={place.id}>{place.nombre} · {formatClp(getRentalLocationPrice(place, fee, schedules[idKey]))}</option>)}
                   {places[idKey] && !configuration.lugares.some((place) => place.id === places[idKey] && place.activo) && <option value={places[idKey]}>Lugar no disponible</option>}
                  </select></label>
-                 {places[idKey] && (hours ? <p className="text-xs text-brand-muted" aria-live="polite">{RENTAL_SCHEDULE_LABELS[schedules[idKey]]}</p>
-                   : <RentalLocationScheduleSelect title={title} value={schedules[idKey]}
-                      onChange={(value) => setManualSchedules((current) => ({ ...current, [idKey]: value }))} />)}
-                {!places[idKey] && <label className={field}>{title}<input required maxLength={180} className={rentalInput} value={trip[nameKey]}
+                 {hours ? <p className="rental-quote-muted" aria-live="polite">{RENTAL_SCHEDULE_LABELS[schedules[idKey]]}</p>
+                   : places[idKey] && <RentalLocationScheduleSelect title={title} value={schedules[idKey]}
+                      onChange={(value) => { setManualSchedules((current) => ({ ...current, [idKey]: value })); setDirty(true); }} />}
+                {!places[idKey] && <label className={field}>Dirección de {title}<input required maxLength={180} className={rentalInput} value={trip[nameKey]}
                   onChange={(event) => setTripField(nameKey, event.target.value)} /></label>}
               </div>
             ))}
-          </div>
+            </div>
+          </RentalDateRangeField>
           <label className={field}>Observaciones<textarea className={`${rentalInput} h-auto py-2`} rows={2}
             maxLength={2000} value={trip.notas} onChange={(event) => setTripField('notas', event.target.value)} /></label>
         </section>
@@ -373,7 +389,8 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
             </label>
             <div className="flex items-end justify-between gap-3 text-brand-primaryInk">
               <span className="text-sm">{days} {days === 1 ? 'bloque' : 'bloques'} de 24 h</span>
-              <div className="text-right"><span className="block text-xs">Total del contrato</span><strong className="text-xl">{formatClp(total)}</strong></div>
+              <div className="text-right"><span className="block text-xs">Total del contrato</span><strong className="text-xl">{formatClp(isAgreement ? total : tax.total)}</strong>
+                {!isAgreement && <span className="block text-xs">Neto {formatClp(tax.neto)} · IVA {formatClp(tax.iva)}</span>}</div>
             </div>
           </div>}
           {!isAgreement && tariff && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-primaryInk">

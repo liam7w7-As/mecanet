@@ -33,7 +33,7 @@ describe('formulario de cotización Rent a Car', () => {
     vi.mocked(api.put).mockResolvedValue(response(quotation()));
   });
 
-  it('aplica override diario × cantidad, ambos lugares y precio editable sin agregar impuestos', async () => {
+  it('mantiene los precios netos editables y agrega IVA una sola vez al total', async () => {
     mount(<RentalQuotationForm vehicles={[quoteVehicle]} onClose={vi.fn()} />); await fill();
     fireEvent.click(screen.getByRole('checkbox', { name: /Silla infantil/ }));
     fireEvent.change(screen.getByLabelText('Cantidad de Silla infantil'), { target: { value: '2' } });
@@ -44,7 +44,9 @@ describe('formulario de cotización Rent a Car', () => {
     const budget = screen.getByRole('region', { name: 'Presupuesto' });
     expect(within(budget).getByText('$143.000')).toBeInTheDocument();
     expect(within(budget).getByText(/\$4.000 × 2 × 2 días/)).toBeInTheDocument();
-    expect(screen.queryByText(/IVA/)).not.toBeInTheDocument();
+    expect(within(budget).getByText('IVA')).toBeInTheDocument();
+    expect(within(budget).getByText('$27.170')).toBeInTheDocument();
+    expect(within(budget).getByText('$170.170')).toBeInTheDocument();
     save();
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/quotations', expect.objectContaining({
       configurationRevision: 7, tariffRevision: 'a'.repeat(64), precioDiario: 50000,

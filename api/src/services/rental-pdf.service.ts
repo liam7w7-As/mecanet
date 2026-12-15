@@ -1,9 +1,11 @@
-import { describeRentalBlocks, formatRentalUfAmount, RENTAL_FEES, RENTAL_FEE_LABELS, RENTAL_STATE_LABELS } from '@unithor/shared';
+import { formatRentalUfAmount, getQuotationTaxBreakdown, RENTAL_STATE_LABELS } from '@unithor/shared';
 
 import { RentalPdfDocument, rentalPdfClean as clean, rentalPdfDateTime, rentalPdfFileName } from './rental-pdf-document.js';
+import { rentalPdfPrices } from './rental-pdf-prices.js';
 import { rentalCategoryPdfLabel, rentalInsurancePdfDetails } from './rental-pdf-snapshot.js';
 import { rentalCode, rentalState } from './rental.service.js';
 import { getReportBranding } from './reports/report-branding.js';
+import { RentalContract } from '../models/RentalContract.js';
 
 import type { RentalBooking } from '../models/Rental.js';
 import type { RentalState } from '@unithor/shared';
@@ -14,6 +16,8 @@ export const buildRentalPdf = async (booking: RentalBooking, state: RentalState 
   const branding = await getReportBranding();
   const code = rentalCode(booking);
   const { detalle } = booking;
+  const contract = await RentalContract.findByPk(booking.id, { attributes: ['signedAt', 'tipo'] });
+  const preserveRecordedAmounts = contract?.tipo === 'convenio' || (!detalle.impuestos && Boolean(contract?.signedAt));
   const pending = state === 'pendiente';
   const pdf = await RentalPdfDocument.create({
     title: 'Reserva de vehículo',
@@ -61,34 +65,28 @@ export const buildRentalPdf = async (booking: RentalBooking, state: RentalState 
     },
   ]);
 
-  const charges: Array<[string, string]> = RENTAL_FEES.flatMap((fee): Array<[string, string]> =>
-    !(fee === 'seguro' && detalle.seguro) && detalle.cargos[fee] !== undefined
-      ? [[detalle.cargoNombres?.[fee] ?? RENTAL_FEE_LABELS[fee], currency.format(detalle.cargos[fee]!)]] : []);
-  const adicionales = (detalle.adicionales ?? []).map((charge): [string, string] => [
-    `${charge.nombre} (${charge.cantidad}${charge.renta ? ` x ${describeRentalBlocks(charge.renta)}` : charge.cobro === 'diario' ? ` x ${detalle.dias} días` : ''})`,
-    currency.format(charge.total),
-  ]);
-  pdf.section('Tarifa y cobros');
-  pdf.table([
-    { header: 'Concepto', width: 320 }, { header: 'Importe', width: 150, align: 'right' },
-  ], [
-    { Concepto: 'Tarifa cada 24 h', Importe: currency.format(detalle.precioDiario) },
-    { Concepto: `Subtotal arriendo (${detalle.renta ? describeRentalBlocks(detalle.renta) : `${detalle.dias} bloques de 24 h`})`,
-      Importe: currency.format(detalle.renta?.subtotal ?? detalle.precioDiario * detalle.dias) },
-    ...charges.map(([label, value]) => ({ Concepto: label, Importe: value })),
-    ...adicionales.map(([label, value]) => ({ Concepto: label, Importe: value })),
-  ]);
-  pdf.totals([], ['Total del arriendo', currency.format(detalle.total)]);
+  rentalPdfPrices(pdf, detalle, `Precios y servicios reservados${preserveRecordedAmounts ? '' : ' · netos'}`);
+  if (preserveRecordedAmounts) {
+    pdf.totals([], ['Total del arriendo', currency.format(detalle.total)], 6);
+  } else {
+    const { neto, iva, total } = getQuotationTaxBreakdown(detalle.total);
+    pdf.totals([['Neto', currency.format(neto)], ['IVA', currency.format(iva)]], ['Total con IVA', currency.format(total)], 6);
+  }
   if (detalle.uf) pdf.paragraph(`UF aplicada (${detalle.uf.fecha}): $${formatRentalUfAmount(detalle.uf.valor)}.${booking.entregadoAt ? '' : ' El monto en pesos se ajustará con la UF del día de la entrega.'}`);
+
+  const { readRentalReservationReferenceImages } = await import('./rental-category-image.service.js');
+  await pdf.referenceImages(await readRentalReservationReferenceImages(detalle));
 
   if (detalle.seguro) {
     pdf.section('Seguro contratado');
     for (const [label, value] of rentalInsurancePdfDetails(detalle.seguro)) {
+      if (label === 'Seguro') continue;
       pdf.paragraph(clean(`${label}: ${value}`));
     }
   }
   if (pending) {
     pdf.section('Confirmación de la reserva');
+    pdf.paragraph(`Para reservar, realiza un depósito de ${currency.format(30000)}.`);
     pdf.paragraph('El vehículo se apartará cuando Finanzas confirme el depósito.');
   }
   if (state === 'devuelto' && booking.devueltoAt) {
@@ -99,10 +97,16 @@ export const buildRentalPdf = async (booking: RentalBooking, state: RentalState 
       ...(cierre ? [
         ['Horas de recargo', String(cierre.horasCobradas)],
         ['Recargo por atraso', currency.format(cierre.recargo)],
-        ...(cierre.exoneracion ? [['Exonerado por Administración', currency.format(cierre.exoneracion.monto)], ['Motivo', cierre.exoneracion.motivo]] as [string, string][] : []),
+        ...(cierre.exoneracion ? [['Exoneración (Adm.)', currency.format(cierre.exoneracion.monto)], ['Motivo', cierre.exoneracion.motivo]] as [string, string][] : []),
       ] as [string, string][] : []),
     ]);
-    pdf.totals([], ['Total final', currency.format(detalle.total + (cierre?.recargo ?? 0) - (cierre?.exoneracion?.monto ?? 0))]);
+    const finalAmount = detalle.total + (cierre?.recargo ?? 0) - (cierre?.exoneracion?.monto ?? 0);
+    if (preserveRecordedAmounts) {
+      pdf.totals([], ['Total final', currency.format(finalAmount)], 6);
+    } else {
+      const final = getQuotationTaxBreakdown(finalAmount);
+      pdf.totals([['Neto final', currency.format(final.neto)], ['IVA', currency.format(final.iva)]], ['Total final', currency.format(final.total)], 6);
+    }
     if (cierre?.notas) pdf.paragraph(clean(cierre.notas));
   }
   if (detalle.notas) {

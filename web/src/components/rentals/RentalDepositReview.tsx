@@ -1,4 +1,4 @@
-import { rentalDepositDecisionSchema } from '@unithor/shared';
+import { getRentalPayableAmount, rentalDepositDecisionSchema } from '@unithor/shared';
 import { Check, X } from 'lucide-react';
 import { useState } from 'react';
 
@@ -78,9 +78,10 @@ export default function RentalDepositReview({ canReview }: { canReview: boolean 
                     </div>
                     {view === 'surcharges' && booking.cierreDevolucion ? (
                       <div className="min-w-0 break-words md:col-span-2">
-                        <p className="font-bold">Recargo de {booking.cierreDevolucion.horasCobradas} h · {formatClp(booking.cierreDevolucion.recargo)}</p>
+                        <p className="font-bold">Recargo de {booking.cierreDevolucion.horasCobradas} h · {formatClp(getRentalPayableAmount(booking.detalle,
+                          booking.detalle.total + booking.cierreDevolucion.recargo) - getRentalPayableAmount(booking.detalle, booking.detalle.total))}</p>
                         {booking.cierreDevolucion.exoneracion && <p className="text-xs">Exonerado por Administración · {formatClp(booking.cierreDevolucion.exoneracion.monto)}</p>}
-                        <p className="text-xs">Total final {formatClp(booking.detalle.total + booking.cierreDevolucion.recargo - (booking.cierreDevolucion.exoneracion?.monto ?? 0))}</p>
+                        <p className="text-xs">Total final {formatClp(getRentalPayableAmount(booking.detalle, booking.detalle.total + booking.cierreDevolucion.recargo - (booking.cierreDevolucion.exoneracion?.monto ?? 0)))}</p>
                       </div>
                     ) : <div className="min-w-0 break-words">
                       <p className="font-bold">{formatClp(booking.deposito?.monto ?? 0)}</p>

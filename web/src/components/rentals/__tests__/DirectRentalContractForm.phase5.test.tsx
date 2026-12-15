@@ -19,6 +19,80 @@ describe('Contrato directo · formulario', () => {
     vi.resetAllMocks(); signInDirect(); useToastStore.getState().clear();
     vi.mocked(api.get).mockResolvedValue(response(record()));
     vi.mocked(api.post).mockResolvedValue(response(detail));
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:ci-preview') });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+  });
+
+  it('cobra fuera de horario en Central aunque el lugar provenga del texto inicial y no de seleccionar una opción', async () => {
+    const config = record();
+    config.configuration.horario = { dias: { martes: { desde: '09:00', hasta: '18:00' }, miercoles: { desde: '09:00', hasta: '18:00' } }, feriados: [] };
+    config.configuration.lugares[0].devolucionFueraHorario = 15000;
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/calendar') ? { reservas: [] } : config));
+    mount(<DirectRentalContractForm vehicles={[vehicle]} onClose={vi.fn()} onCreated={vi.fn()} />);
+    fillDirectForm();
+    fireEvent.change(screen.getByLabelText('Fecha y hora de retiro'), { target: { value: '2026-12-15T10:15' } });
+    fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-16T21:15' } });
+    await screen.findByText('$129.710');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar como borrador' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/contracts/direct', expect.objectContaining({
+      arriendo: expect.objectContaining({ lugarRetiroId: 'central', lugarDevolucionId: 'central', horarioDevolucion: 'fueraHorario', cargos: ['devolucion'] }),
+    })));
+  });
+
+  it('completa nombre y RUT al cargar la cédula, conserva contacto manual y guarda la captura con el contrato', async () => {
+    const reading = { documento: 'ci', nombre: 'Cliente leído', rut: '12345678-5', domicilio: 'Dirección leída',
+      licencia: null, clase: null, vencimiento: null, advertencias: [] };
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/identity/scanner')
+      ? { configured: true, maxFileSizeMb: 8 } : url.endsWith('/calendar') ? { reservas: [] } : record()));
+    vi.mocked(api.post).mockImplementation(async (url) => response(url.endsWith('/identity/scan') ? reading : { ...detail, documentos: [] }));
+    vi.mocked(api.put).mockResolvedValue(response({ tipo: 'ci_frente', revision: 1, mimeType: 'image/jpeg', sizeBytes: 5, updatedAt: detail.updatedAt }));
+    const onCreated = vi.fn();
+    mount(<DirectRentalContractForm vehicles={[vehicle]} onClose={vi.fn()} onCreated={onCreated} />);
+    fireEvent.change(screen.getByLabelText('Correo'), { target: { value: 'manual@example.test' } });
+    fireEvent.change(screen.getByLabelText('Teléfono'), { target: { value: '123456' } });
+    fireEvent.change(screen.getByLabelText('Elegir documento de galería'), { target: { files: [new File(['image'], 'ci.jpg', { type: 'image/jpeg' })] } });
+    await waitFor(() => expect(screen.getByLabelText('Nombre completo')).toHaveValue(reading.nombre));
+    expect(screen.getByRole('textbox', { name: 'RUT / documento' })).toHaveValue(reading.rut);
+    expect(screen.getByLabelText('Correo')).toHaveValue('manual@example.test');
+    expect(screen.getByLabelText('Teléfono')).toHaveValue('123456');
+    expect(api.post).toHaveBeenCalledTimes(1);
+    const plate = screen.getByRole('combobox', { name: 'Patente' });
+    fireEvent.focus(plate); fireEvent.change(plate, { target: { value: 'RACQ01' } }); fireEvent.blur(plate);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar como borrador' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenLastCalledWith('/rent-a-car/contracts/direct', expect.objectContaining({
+      arriendo: expect.objectContaining({ nombre: reading.nombre, rut: reading.rut, email: 'manual@example.test' }),
+      campos: expect.objectContaining({ nombre: reading.nombre, nombreDocumentoIdentidad: reading.nombre, domicilio: reading.domicilio }),
+    }));
+    expect(api.put).toHaveBeenCalledWith('/rent-a-car/reservations/14/documents/ci_frente', expect.any(FormData));
+  });
+
+  it('usa el calendario compartido, duración rápida y horas de Chile para recalcular recargos', async () => {
+    const config = record();
+    config.configuration.horario = { dias: { jueves: { desde: '10:00', hasta: '18:00' } }, feriados: ['2026-12-12'] };
+    const airport = config.configuration.lugares.find(({ id }) => id === 'aeropuerto')!;
+    airport.entregaFueraHorario = 17000; airport.devolucionFeriado = 21000;
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/calendar') ? { reservas: [] } : config));
+    mount(<DirectRentalContractForm vehicles={[vehicle]} onClose={vi.fn()} onCreated={vi.fn()} />);
+    fillDirectForm(); await screen.findByRole('option', { name: /Aeropuerto.*17.000/ });
+    expect(screen.getByRole('grid')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Ver reservas' })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: '1 semana' }));
+    expect(screen.getByLabelText('Fecha y hora de devolución')).toHaveValue('2026-12-17T09:00');
+    fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-12T09:00' } });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: 'aeropuerto' } });
+    fireEvent.change(screen.getByLabelText('Lugar de devolución'), { target: { value: 'aeropuerto' } });
+    expect(screen.getByText('Fuera de horario')).toBeInTheDocument();
+    expect(screen.getByText('Feriado')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Horario de retiro')).not.toBeInTheDocument();
+    expect(screen.getByText('$157.080')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Hora de retiro'), { target: { value: '10' } });
+    expect(screen.getByText('Horario normal')).toBeInTheDocument();
+    expect(screen.getByText('$151.130')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar como borrador' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/contracts/direct', expect.objectContaining({
+      arriendo: expect.objectContaining({ retiroAt: '2026-12-10T13:00:00.000Z', devolucionAt: '2026-12-12T12:00:00.000Z', horarioDevolucion: 'feriado' }),
+    })));
   });
 
   it('envía un único POST atómico, omite campos y conserva precio, revisión, tarifa, extras y contacto', async () => {
@@ -29,7 +103,7 @@ describe('Contrato directo · formulario', () => {
     fillDirectForm();
     fireEvent.click(await screen.findByRole('checkbox', { name: /Silla infantil/ }));
     fireEvent.change(screen.getByLabelText('Cantidad de Silla infantil'), { target: { value: '2' } });
-    fireEvent.change(screen.getByLabelText('Lugar de devolución configurado'), { target: { value: 'aeropuerto' } });
+    fireEvent.change(screen.getByLabelText('Lugar de devolución'), { target: { value: 'aeropuerto' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar como borrador' }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(detail));
     expect(api.post).toHaveBeenCalledTimes(1);
@@ -71,7 +145,7 @@ describe('Contrato directo · formulario', () => {
     const submit = screen.getByRole('button', { name: 'Guardar como borrador' }); fireEvent.click(submit);
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Nombre completo')).toHaveValue('Cliente directo');
-    expect(screen.getByLabelText('RUT / documento')).toHaveValue('Documento 123');
+    expect(screen.getByRole('textbox', { name: 'RUT / documento' })).toHaveValue('Documento 123');
     expect(screen.getByLabelText('Correo')).toHaveValue('directo@example.com');
     expect(screen.getByLabelText('Teléfono')).toHaveValue('12345678');
     expect(screen.getByLabelText('Precio por 24 horas')).toHaveValue('47.000');

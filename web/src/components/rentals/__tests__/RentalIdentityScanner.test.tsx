@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mount, response } from './phase3-fixtures';
@@ -23,7 +24,7 @@ async function read() {
   pick();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Leer con IA' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Leer con IA' }));
-  await screen.findByText('Revisar lectura');
+  await screen.findByRole('group', { name: 'Datos detectados' });
 }
 describe('OCR frontend de identidad', () => {
   beforeEach(() => {
@@ -44,7 +45,7 @@ describe('OCR frontend de identidad', () => {
     expect((body as FormData).get('file')).toBeInstanceOf(File);
     expect(options).toEqual({ timeout: 45_000, signal: expect.any(AbortSignal) });
     expect(onApply).not.toHaveBeenCalled(); expect(api.put).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText('Propuesto: Nombre del arrendatario'), { target: { value: 'Nombre corregido' } });
+    fireEvent.change(screen.getByLabelText('Nombre detectado'), { target: { value: 'Nombre corregido' } });
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar datos seleccionados' }));
     expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ nombre: 'Nombre corregido', conductor: expect.objectContaining({ nombre: 'Nombre leído' }) }), undefined, expect.any(Object));
     expect(onBusyChange.mock.calls).toEqual([[true], [false]]);
@@ -53,13 +54,59 @@ describe('OCR frontend de identidad', () => {
     const onApply = vi.fn();
     mount(<RentalIdentityScanner reservationId={14} disabled={false} fields={detail.campos} onApply={onApply} />);
     await read();
-    expect(screen.getByText(`Actual: ${detail.campos.nombre}`)).toBeInTheDocument();
+    expect(screen.getByText(`Registrado: ${detail.campos.nombre}`)).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('El nombre leído no coincide');
     expect(screen.getByRole('checkbox', { name: 'Reemplazar Nombre del arrendatario' })).not.toBeChecked();
     expect(screen.getByRole('button', { name: 'Aplicar datos seleccionados' })).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Reemplazar Nombre del arrendatario' }));
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar datos seleccionados' }));
     expect(onApply).toHaveBeenCalledWith({ ...detail.campos, nombre: 'Nombre leído' }, undefined, expect.any(Object));
+  });
+  it('en modo automático lee la foto y completa vacíos sin un segundo clic', async () => {
+    const onApply = vi.fn();
+    mount(<RentalIdentityScanner disabled={false} fields={emptyFields()} onApply={onApply} autoFill attachByDefault />);
+    pick();
+    await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ nombre: scanned.nombre, rut: scanned.rut,
+      domicilio: scanned.domicilio, conductor: expect.objectContaining({ nombre: scanned.nombre }) }),
+    { file: expect.any(File), tipo: 'ci' }, scanned);
+    expect(api.put).not.toHaveBeenCalled();
+  });
+  it('el modo automático conserva una identidad existente diferente y permite revisar el reemplazo', async () => {
+    const onApply = vi.fn();
+    mount(<RentalIdentityScanner disabled={false} fields={detail.campos} onApply={onApply} autoFill attachByDefault />);
+    pick(); await screen.findByRole('group', { name: 'Datos detectados' });
+    expect(onApply).not.toHaveBeenCalled();
+    expect(screen.getByRole('checkbox', { name: 'Reemplazar Nombre del arrendatario' })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Reemplazar Nombre del arrendatario' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar datos seleccionados' }));
+    expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ nombre: scanned.nombre }), expect.any(Object), expect.any(Object));
+  });
+  it('adjunta la cédula de la misma persona aunque el formulario ya esté completo', async () => {
+    const onApply = vi.fn();
+    const fields = { ...emptyFields(), nombre: scanned.nombre!, rut: scanned.rut!, domicilio: scanned.domicilio!,
+      conductor: { nombre: scanned.nombre!, licencia: '', clase: '', vencimiento: '' } };
+    mount(<RentalIdentityScanner disabled={false} fields={fields} onApply={onApply} autoFill attachByDefault />);
+    pick(); await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
+    expect(onApply).toHaveBeenCalledWith(fields, { file: expect.any(File), tipo: 'ci' }, scanned);
+  });
+  it('no sobrescribe valores que se completaron mientras llegaba la lectura automática', async () => {
+    let finish!: (value: AxiosResponse) => void;
+    vi.mocked(api.post).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const onApply = vi.fn();
+    function CurrentForm() {
+      const [fields, setFields] = useState(emptyFields);
+      return <><button type="button" onClick={() => setFields((value) => ({ ...value, nombre: 'Persona elegida durante lectura' }))}>Cambiar persona</button>
+        <RentalIdentityScanner disabled={false} fields={fields} onApply={onApply} autoFill /></>;
+    }
+    mount(<CurrentForm />); pick();
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar persona' }));
+    await act(async () => { finish(response(scanned)); });
+    await screen.findByRole('group', { name: 'Datos detectados' });
+    expect(onApply).not.toHaveBeenCalled();
+    expect(screen.getByText('Registrado: Persona elegida durante lectura')).toBeInTheDocument();
   });
 
   it('lee pasaporte antes de crear la reserva desde el escáner inicial', async () => {
@@ -86,11 +133,11 @@ describe('OCR frontend de identidad', () => {
   it('conserva foto y revisión editable al fallar una relectura', async () => {
     mount(<RentalIdentityScanner reservationId={14} disabled={false} fields={emptyFields()} onApply={vi.fn()} />);
     await read();
-    fireEvent.change(screen.getByLabelText('Propuesto: Nombre del arrendatario'), { target: { value: 'Corrección conservada' } });
+    fireEvent.change(screen.getByLabelText('Nombre detectado'), { target: { value: 'Corrección conservada' } });
     vi.mocked(api.post).mockRejectedValueOnce(new Error('offline'));
     fireEvent.click(screen.getByRole('button', { name: 'Leer con IA' }));
     await screen.findByRole('alert');
-    expect(screen.getByLabelText('Propuesto: Nombre del arrendatario')).toHaveValue('Corrección conservada');
+    expect(screen.getByLabelText('Nombre detectado')).toHaveValue('Corrección conservada');
     expect(screen.getByAltText('Vista previa del documento')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Leer con IA' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(3));
@@ -98,7 +145,7 @@ describe('OCR frontend de identidad', () => {
   it('sin env informa y permite seguir manualmente; rechaza formatos y tamaños', async () => {
     vi.mocked(api.get).mockResolvedValue(response({ configured: false, maxFileSizeMb: 1 }));
     mount(<RentalIdentityScanner reservationId={14} disabled={false} fields={emptyFields()} onApply={vi.fn()} />);
-    await screen.findByText(/Falta configurar la variable/);
+    await screen.findByText(/IA no disponible/);
     fireEvent.change(screen.getByLabelText('Elegir documento de galería'), { target: { files: [new File(['x'], 'bad.pdf', { type: 'application/pdf' })] } });
     expect(screen.getByRole('alert')).toHaveTextContent('hasta 1 MB');
     fireEvent.change(screen.getByLabelText('Elegir documento de galería'), { target: { files: [new File([new Uint8Array(1024 * 1024 + 1)], 'big.png', { type: 'image/png' })] } });
@@ -115,11 +162,11 @@ describe('OCR frontend de identidad', () => {
     const onApply = vi.fn();
     mount(<RentalIdentityScanner reservationId={14} disabled={false} fields={emptyFields()} onApply={onApply} />);
     await read();
-    fireEvent.click(screen.getByRole('checkbox', { name: /Adjuntar también esta foto/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Adjuntar foto/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar datos seleccionados' }));
     expect(onApply).toHaveBeenCalledWith(expect.any(Object), { file: expect.any(File), tipo: 'ci' }, expect.any(Object));
     fireEvent.change(screen.getByLabelText('Tipo de documento'), { target: { value: 'licencia' } });
-    expect(screen.queryByText('Revisar lectura')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Datos detectados' })).not.toBeInTheDocument();
     expect(screen.getByAltText('Vista previa del documento')).toBeInTheDocument();
   });
   it('aborta al desmontar e ignora una respuesta tardía', async () => {
@@ -150,7 +197,7 @@ describe('OCR frontend de identidad', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Documentos' }));
     fireEvent.click(screen.getByRole('button', { name: 'Contrato' }));
     expect(screen.getByAltText('Vista previa del documento')).toBeInTheDocument();
-    expect(screen.getByLabelText('Nombre')).toHaveValue(detail.campos.nombre);
+    expect(screen.getByRole('textbox', { name: 'Nombre' })).toHaveValue(detail.campos.nombre);
     expect(api.put).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(screen.getByRole('alertdialog', { name: 'Descartar edición' })).toBeInTheDocument();

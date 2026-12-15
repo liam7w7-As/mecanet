@@ -1,4 +1,4 @@
-import { describeRentalBlocks, formatRentalUfAmount, RENTAL_FEES, RENTAL_FEE_LABELS } from '@unithor/shared';
+import { describeRentalBlocks, formatRentalUfAmount, getQuotationTaxBreakdown, RENTAL_FEES, RENTAL_FEE_LABELS } from '@unithor/shared';
 
 import RentalReferenceImages from './RentalReferenceImages';
 import { formatRentalDate } from '../../hooks/useRentals';
@@ -13,6 +13,7 @@ export function RentalQuotationBudget({ detail, title = 'Presupuesto', modes }: 
   title?: string;
   modes?: Partial<Record<RentalFee, 'unico' | 'diario'>>;
 }) {
+  const tax = getQuotationTaxBreakdown(detail.total);
   return <section className="rental-quote-budget" aria-label={title}>
     <h3>{title}</h3>
     <dl>
@@ -40,7 +41,9 @@ export function RentalQuotationBudget({ detail, title = 'Presupuesto', modes }: 
           : `${formatClp(extra.precioUnitario)} × ${extra.cantidad}${extra.cobro === 'diario' ? ` × ${detail.dias} días · Diario` : ' · Cobro único'}`}</small></dt>
         <dd>{formatClp(extra.total)}</dd>
       </div>)}
-      <div className="rental-quote-total"><dt>Total</dt><dd>{formatClp(detail.total)}</dd></div>
+      <div><dt>Neto</dt><dd>{formatClp(tax.neto)}</dd></div>
+      <div><dt>IVA</dt><dd>{formatClp(tax.iva)}</dd></div>
+      <div className="rental-quote-total"><dt>Total</dt><dd>{formatClp(tax.total)}</dd></div>
     </dl>
   </section>;
 }

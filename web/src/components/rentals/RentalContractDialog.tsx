@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { DEFAULT_RENTAL_CONTRACT_CONDITIONS, fromRentalLocalTime, RENTAL_ADDITIONAL_LICENSE_TYPES, RENTAL_FEES, rentalContractWriteSchema, rentalPersonNameMismatch, rentalSignatureInputSchema, resolveRentalGuarantee } from '@unithor/shared';
+import { DEFAULT_RENTAL_CONTRACT_CONDITIONS, fromRentalLocalTime, getRentalPayableTotal, RENTAL_ADDITIONAL_LICENSE_TYPES, RENTAL_FEES, rentalContractWriteSchema, rentalPersonNameMismatch, rentalSignatureInputSchema, resolveRentalGuarantee } from '@unithor/shared';
 import { FileText, FolderOpen, KeyRound, PenLine, Printer, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import ContractCommercialEditor, { contractCommercialLines, contractPriceWrite, contractRentalDraft } from './ContractCommercialEditor';
+import ContractCommercialEditor, { contractCommercialLines, contractLocationPricingChanged, contractLocationSelection, contractPriceWrite, contractRentalDraft } from './ContractCommercialEditor';
 import ContractSettlementPanel from './ContractSettlementPanel';
 import { rentalInput } from './rental-style';
 import RentalActDialog from './RentalActDialog';
@@ -25,7 +25,6 @@ import { INSPECTION_PHOTO_ACCEPT } from '../../lib/inspection-photos';
 import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
 import { notifySuccess } from '../../stores/toast.store';
-import CurrencyInput from '../common/CurrencyInput';
 import FormDialog from '../common/FormDialog';
 
 import type { ContractCommercialDraft, ContractRentalDraft } from './ContractCommercialEditor';
@@ -129,8 +128,10 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose, capture }: {
     : detail.firma ? reserva.devueltoAt ? 'devuelto_por_cobrar' : 'activo' : 'borrador');
   const draftEditable = canEdit && contractState === 'borrador' && !detail.firma;
   const canManageDocuments = canEdit && (contractState === 'borrador' || contractState === 'activo');
-  const canManageDocument = (type: RentalDocumentType) => canManageDocuments && !(contractState === 'activo'
-    && financialDocuments.includes(type) && detail.documentos.some(({ tipo }) => tipo === type));
+  const canManageDocument = (type: RentalDocumentType) => canManageDocuments
+    && !(type === 'garantia_voucher' && (detail.garantia?.estado === 'retenida' || detail.garantia?.estado === 'liberada')
+      && detail.documentos.some(({ tipo }) => tipo === type))
+    && !(contractState === 'activo' && financialDocuments.includes(type) && detail.documentos.some(({ tipo }) => tipo === type));
   const operational = canEdit && (contractState === 'activo' || contractState === 'devuelto_por_cobrar');
   const configuration = useRentalConfiguration(draftEditable);
   const vehicles = useRentalVehicles(draftEditable);
@@ -144,18 +145,28 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose, capture }: {
   const guaranteeCategoryName = configuration.data?.configuration.categorias.find(({ id }) => id === guaranteeCategory)?.nombre
     ?? (sameVehicle ? reserva.detalle.categoriaRentacarNombre : guaranteeVehicle?.categoriaRentacarNombre);
   const guaranteeInsurance = sameVehicle ? reserva.detalle.seguro?.id : guaranteeVehicle?.tarifa?.seguroIncluidoId;
-  const initializedGuarantees = useRef(new Set<string>());
   useEffect(() => {
     const config = configuration.data?.configuration;
-    if (!draftEditable || guaranteeLocked || !config || !guaranteeCategory) return;
-    const context = `${rental.fleetVehicleId}:${guaranteeCategory}`;
-    if (initializedGuarantees.current.has(context)) return;
-    initializedGuarantees.current.add(context);
-    const selection = resolveRentalGuarantee(config, guaranteeCategory, guaranteeInsurance);
-    if (selection) setFields((current) => current.montoGarantia === null && !current.garantiaTarifaId
-      ? { ...current, ...rentalGuaranteeFields(selection) } : current);
-  }, [configuration.data, draftEditable, guaranteeLocked, guaranteeCategory, guaranteeInsurance, rental.fleetVehicleId]);
+    if (!draftEditable || guaranteeLocked || !config) return;
+    const selection = resolveRentalGuarantee(config, guaranteeCategory, guaranteeInsurance, fields.garantiaTarifaId)
+      ?? resolveRentalGuarantee(config, guaranteeCategory, guaranteeInsurance);
+    const expected = rentalGuaranteeFields(selection);
+    setFields((current) => current.garantiaTarifaId === expected.garantiaTarifaId && current.montoGarantia === expected.montoGarantia
+      && current.garantiaCategoriaId === expected.garantiaCategoriaId && current.garantiaNombre === expected.garantiaNombre
+      ? current : { ...current, ...expected });
+  }, [configuration.data, draftEditable, guaranteeLocked, guaranteeCategory, guaranteeInsurance, fields.garantiaTarifaId]);
   const changeRental = (next: ContractRentalDraft) => {
+    const previousLocation = contractLocationSelection(reserva, rental, configuration.data?.configuration);
+    const nextLocation = contractLocationSelection(reserva, next, configuration.data?.configuration);
+    if (next.retiro !== rental.retiro || next.lugarRetiro !== rental.lugarRetiro
+      || next.devolucion !== rental.devolucion || next.lugarDevolucion !== rental.lugarDevolucion) {
+      setCommercial((current) => {
+        const lineas = { ...current.lineas };
+        if (nextLocation.horarioRetiro !== previousLocation.horarioRetiro || next.lugarRetiro !== rental.lugarRetiro) delete lineas.entrega;
+        if (nextLocation.horarioDevolucion !== previousLocation.horarioDevolucion || next.lugarDevolucion !== rental.lugarDevolucion) delete lineas.devolucion;
+        return { ...current, lineas };
+      });
+    }
     if (next.fleetVehicleId !== rental.fleetVehicleId && !guaranteeLocked && configuration.data) {
       const vehicle = availableVehicles.find(({ id }) => id === next.fleetVehicleId);
       const selection = resolveRentalGuarantee(configuration.data.configuration, vehicle?.categoriaRentacar,
@@ -172,7 +183,9 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose, capture }: {
     ? (draftEditable || operational) && !reserva.entregadoAt
     : operational && Boolean(reserva.entregadoAt) && !reserva.devueltoAt);
   const rentalDirty = JSON.stringify(rental) !== JSON.stringify(base.rental);
-  const contractDirty = JSON.stringify(fields) !== JSON.stringify(base.campos) || rentalDirty
+  const locationPricingDirty = draftEditable && contractLocationPricingChanged(reserva, rental, configuration.data?.configuration);
+  const repriceRental = rentalDirty || locationPricingDirty;
+  const contractDirty = JSON.stringify(fields) !== JSON.stringify(base.campos) || repriceRental
     || commercial.precioDiario !== undefined || Object.keys(commercial.lineas).length > 0;
   const inputKey = rentalContractKey(reserva.id);
   const edit = <K extends keyof RentalContractFields>(key: K, value: RentalContractFields[K]) => {
@@ -246,6 +259,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose, capture }: {
     setFileError(type, '');
     try {
       await persistDocument(type, file);
+      if (type === 'garantia_voucher') refreshDetail();
       notifySuccess('Documento adjuntado.');
     } catch (cause) {
       setFileError(type, getApiErrorMessage(cause, 'No se pudo adjuntar. Puedes reintentar con el mismo archivo.'));
@@ -259,32 +273,31 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose, capture }: {
     event.preventDefault();
     if (!canSaveDraft || busy.current || identityPending.current) return;
     let prices;
+    const effectiveLines = contractCommercialLines(reserva, configuration.data?.configuration, rental);
+    const location = contractLocationSelection(reserva, rental, configuration.data?.configuration);
     try {
-      prices = contractPriceWrite(rentalDirty ? {
+      prices = contractPriceWrite(repriceRental ? {
         precioDiario: commercial.precioDiario ?? String(reserva.detalle.precioDiario),
-        lineas: { ...Object.fromEntries(contractCommercialLines(reserva, configuration.data?.configuration)
+        lineas: { ...Object.fromEntries(effectiveLines
           .map((line) => [line.id, { precioUnitario: String(line.precioUnitario), incluido: line.incluido }])), ...commercial.lineas },
       } : commercial);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Revisa los precios del contrato.'); return;
     }
     const start = fromRentalLocalTime(rental.retiro); const end = fromRentalLocalTime(rental.devolucion);
-    if (rentalDirty && (!start || !end || end <= start)) { setError('La devolución debe ser posterior al retiro.'); return; }
+    if (repriceRental && (!start || !end || end <= start)) { setError('La devolución debe ser posterior al retiro.'); return; }
     const selectedVehicle = availableVehicles.find(({ id }) => id === rental.fleetVehicleId);
     const reservation = reserva as RentalReservation & { requestId?: string };
     const data = rentalContractWriteSchema.safeParse({ revision: base.revision, campos: fields,
       ...(prices ? { precios: prices } : {}),
-      ...(rentalDirty ? { arriendo: {
+      ...(repriceRental ? { arriendo: {
         requestId: reservation.requestId ?? rentalRequestId, fleetVehicleId: rental.fleetVehicleId, clientId: null,
         nombre: fields.nombre, rut: fields.rut, email: fields.email, telefono: fields.telefono,
         retiroAt: start?.toISOString() ?? '', devolucionAt: end?.toISOString() ?? '',
         lugarRetiro: rental.lugarRetiro, lugarDevolucion: rental.lugarDevolucion,
-        ...(rental.lugarRetiro === reserva.detalle.lugarRetiro && reserva.detalle.lugarRetiroId
-          ? { lugarRetiroId: reserva.detalle.lugarRetiroId, horarioRetiro: reserva.detalle.horarioRetiro } : {}),
-        ...(rental.lugarDevolucion === reserva.detalle.lugarDevolucion && reserva.detalle.lugarDevolucionId
-          ? { lugarDevolucionId: reserva.detalle.lugarDevolucionId, horarioDevolucion: reserva.detalle.horarioDevolucion } : {}),
+        ...location,
         precioDiario: prices?.precioDiario ?? reserva.detalle.precioDiario, notas: reserva.detalle.notas,
-        cargos: RENTAL_FEES.filter((fee) => reserva.detalle.cargos[fee] !== undefined && !(fee === 'seguro' && reserva.detalle.seguro)),
+        cargos: RENTAL_FEES.filter((fee) => effectiveLines.some(({ id }) => id === fee) && !(fee === 'seguro' && reserva.detalle.seguro)),
         extras: reserva.detalle.adicionales?.map(({ conceptoId, cantidad }) => ({ conceptoId, cantidad })),
         ...(reserva.detalle.seguro ? { seguroId: reserva.detalle.seguro.id } : {}),
         configurationRevision: configuration.data?.revision ?? reserva.detalle.configurationRevision,
@@ -395,7 +408,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose, capture }: {
             <section aria-label="Datos de la reserva" className="grid gap-2 rounded-2xl bg-brand-pale p-4 text-brand-primaryInk">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <h3 className="font-bold">{reserva.detalle.patente} · {reserva.detalle.vehiculo || reserva.detalle.tipoVehiculo}</h3>
-                <strong>{isAgreement && !detail.firma ? (fields.tarifaMensual ? `${formatClp(fields.tarifaMensual)} al mes` : 'Mensualidad pendiente') : formatClp(reserva.detalle.total)}</strong>
+                <strong>{isAgreement && !detail.firma ? (fields.tarifaMensual ? `${formatClp(fields.tarifaMensual)} al mes` : 'Mensualidad pendiente') : formatClp(getRentalPayableTotal(reserva.detalle))}</strong>
               </div>
               <div className="grid gap-2 text-xs sm:grid-cols-2">
                 <p><span className="block font-bold">Retiro</span>{formatRentalDate(reserva.retiroAt)} · {reserva.detalle.lugarRetiro}</p>
@@ -469,39 +482,41 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose, capture }: {
               </section>
                <section className="grid gap-2 border-t border-brand-line pt-3">
                  <h3 className="font-bold text-brand-primaryInk">Entrega y garantía</h3>
-                 <fieldset className="grid min-w-0 grid-cols-2 gap-2 lg:grid-cols-3" disabled={detail.garantia?.estado === 'retenida' || detail.garantia?.estado === 'liberada'}>
                   <RentalContractGuaranteeSelect configuration={configuration.data?.configuration} categoryId={guaranteeCategory}
                     categoryName={guaranteeCategoryName} insuranceId={guaranteeInsurance} fields={fields} disabled={!draftEditable || guaranteeLocked}
-                    onSelect={(selection) => setFields((current) => ({ ...current, ...rentalGuaranteeFields(selection),
-                      ...(selection ? {} : { montoGarantia: current.montoGarantia }) }))} />
-                  <label className={field} htmlFor="rental-contract-guarantee">Monto de la garantía
-                    <CurrencyInput id="rental-contract-guarantee" className={rentalInput} value={String(fields.montoGarantia ?? '')}
-                      onChange={(value) => edit('montoGarantia', value === '' ? null : Number(value.slice(0, 9)))} />
-                  </label>
-                  {([['titularTarjeta', 'Titular de la tarjeta', 180], ['marcaTarjeta', 'Marca de la tarjeta', 40], ['bancoTarjeta', 'Banco de la tarjeta', 100]] as const).map(([key, label, max]) => (
-                    <label className={field} key={key}>{label}<input maxLength={max} className={rentalInput} autoComplete="off"
-                      value={fields[key] ?? ''} onChange={(event) => edit(key, event.target.value)} /></label>
-                  ))}
-                  <label className={field}>Últimos cuatro dígitos de la tarjeta<input inputMode="numeric" maxLength={4}
-                    autoComplete="off" className={rentalInput} value={fields.ultimosCuatro}
-                    onChange={(event) => edit('ultimosCuatro', event.target.value.replace(/\D/g, '').slice(0, 4))} /></label>
-                 </fieldset>
-                 {draftEditable && <RentalGuaranteeEvidence detail={detail} files={files} fields={fields}
+                    onSelect={(selection) => setFields((current) => ({ ...current, ...rentalGuaranteeFields(selection) }))} />
+                 <RentalGuaranteeEvidence detail={detail} files={files} fields={fields}
                    expectedName={fields.nombreDocumentoIdentidad || (isAgreement ? fields.conductor.nombre : fields.nombre)}
-                   disabled={saving || uploading !== null || Boolean(operation) || identityBusy}
+                   disabled={!draftEditable || guaranteeLocked || saving || uploading !== null || Boolean(operation) || identityBusy}
                    onBusy={identityBusyChange} onPick={pick} onApply={(values) => {
                      if (detail.garantia?.estado === 'retenida' || detail.garantia?.estado === 'liberada') {
                        setError('La garantía ya fue procesada; sus datos registrados no se pueden modificar.');
                        return;
                      }
                      setFields((current) => ({ ...current, ...values }));
-                   }} />}
+                   }}>
+                   <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2" disabled={!draftEditable || guaranteeLocked}>
+                     <label className={`${field} sm:col-span-2`}>Titular<input aria-label="Titular de la tarjeta" maxLength={180} className={rentalInput} autoComplete="off"
+                       value={fields.titularTarjeta ?? ''} onChange={(event) => edit('titularTarjeta', event.target.value)} /></label>
+                     <label className={field}>Número de tarjeta<input className={rentalInput} readOnly autoComplete="off"
+                       value={`•••• •••• •••• ${fields.ultimosCuatro || '••••'}`} /></label>
+                     <label className={field}>Últimos 4 dígitos<input aria-label="Últimos cuatro dígitos de la tarjeta" inputMode="numeric" maxLength={4}
+                       autoComplete="off" className={rentalInput} value={fields.ultimosCuatro}
+                       onChange={(event) => edit('ultimosCuatro', event.target.value.replace(/\D/g, '').slice(0, 4))} /></label>
+                     <label className={field}>Banco emisor<input aria-label="Banco de la tarjeta" maxLength={100} className={rentalInput} autoComplete="off"
+                       value={fields.bancoTarjeta ?? ''} onChange={(event) => edit('bancoTarjeta', event.target.value)} /></label>
+                     <label className={field}>Marca<input aria-label="Marca de la tarjeta" maxLength={40} className={rentalInput} autoComplete="off"
+                       value={fields.marcaTarjeta ?? ''} onChange={(event) => edit('marcaTarjeta', event.target.value)} /></label>
+                   </fieldset>
+                 </RentalGuaranteeEvidence>
                  {(fileErrors.garantia_voucher || fileErrors.tarjeta_credito) && <p role="alert" className="text-sm text-red-800">
                    {fileErrors.garantia_voucher || fileErrors.tarjeta_credito}
                  </p>}
                  {draftEditable && <label className="flex items-center gap-2 text-sm font-semibold text-brand-primaryInk">
                    <input type="checkbox" checked={detail.garantia?.estado === 'retenida' || detail.garantia?.estado === 'liberada'}
                      disabled={(detail.garantia?.estado ?? 'pendiente') !== 'pendiente' || contractDirty || identityDirty || identityBusy
+                       || detail.garantia?.voucher?.estado !== 'coincide' || detail.garantia?.monto !== fields.montoGarantia
+                       || detail.garantia?.voucher?.revisionDocumento !== detail.documentos.find(({ tipo }) => tipo === 'garantia_voucher')?.revision
                        || Boolean(files.garantia_voucher || files.tarjeta_credito) || base.revision < 1 || saving || Boolean(operation)}
                      onChange={(event) => {
                        if (event.target.checked) void perform('Registrando garantía retenida…', () => retainRentalContractGuarantee(reserva.id, base.revision));

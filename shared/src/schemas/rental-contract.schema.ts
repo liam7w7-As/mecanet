@@ -119,6 +119,12 @@ export interface RentalDocumentInfo {
   updatedAt: string;
 }
 
+export interface RentalGuaranteeVoucherVerification {
+  estado: 'pendiente' | 'coincide' | 'diferente' | 'ilegible';
+  montoLeido: number | null;
+  revisionDocumento: number | null;
+}
+
 export interface RentalContractDetail {
   reserva: RentalReservation;
   campos: RentalContractFields;
@@ -129,7 +135,7 @@ export interface RentalContractDetail {
   estado?: RentalContractState;
   tipo?: 'normal' | 'convenio';
   convenioAprobado?: boolean;
-  garantia?: { estado: 'pendiente' | 'retenida' | 'liberada'; retenidaAt: string | null; liberadaAt: string | null; monto: number; referenciaLiberacion?: string | null };
+  garantia?: { estado: 'pendiente' | 'retenida' | 'liberada'; retenidaAt: string | null; liberadaAt: string | null; monto: number; referenciaLiberacion?: string | null; voucher?: RentalGuaranteeVoucherVerification };
   firma?: RentalSignatureInfo | null;
   signedSnapshot?: RentalContractSignedSnapshot | null;
   balance?: RentalContractBalance;

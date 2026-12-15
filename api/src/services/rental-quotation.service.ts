@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { RENTAL_QUOTATION_STATE_LABELS, RENTAL_TIMEZONE, toRentalLocalTime } from '@unithor/shared';
+import { getQuotationGrossTotal, RENTAL_QUOTATION_STATE_LABELS, RENTAL_TIMEZONE, toRentalLocalTime } from '@unithor/shared';
 import { Op, Transaction, UniqueConstraintError } from 'sequelize';
 
 import { generateListExportExcel } from './exports/export-renderer.service.js';
@@ -253,7 +253,7 @@ export const exportRentalQuotations = async (query: RentalQuotationQuery): Promi
       seguroIncluido: quote.detalle.seguro ? quote.detalle.seguro.incluido ? 'Sí' : 'No' : undefined,
       seguroCobertura: quote.detalle.seguro?.descripcion, seguroDeducible: quote.detalle.seguro?.deducible,
       retiro: new Date(quote.input.retiroAt), devolucion: new Date(quote.input.devolucionAt), dias: quote.detalle.dias,
-      precioDiario: quote.detalle.precioDiario, total: quote.detalle.total,
+      precioDiario: quote.detalle.precioDiario, total: getQuotationGrossTotal(quote.detalle.total),
       estado: RENTAL_QUOTATION_STATE_LABELS[quote.estado], reserva: quote.reservationCodigo,
     })) }],
   };

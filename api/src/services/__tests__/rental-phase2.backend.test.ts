@@ -1,10 +1,10 @@
-import { rentalVehicleRateAssignmentSchema, resolveRentalTariff } from '@unithor/shared';
+import { getQuotationTaxBreakdown, rentalVehicleRateAssignmentSchema, resolveRentalTariff, withRentalTax } from '@unithor/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { phase2Configuration, phase2ContractFields, phase2Input, phase2LegacyTariff } from './rental-phase2.fixtures.js';
+import { phase2Configuration, phase2ContractFields, phase2Detail, phase2Input, phase2LegacyTariff } from './rental-phase2.fixtures.js';
 import { createDirectRentalContract } from '../rental-direct-contract.service.js';
 import { convertRentalQuotation, createRentalQuotation, exportRentalQuotations, updateRentalQuotation } from '../rental-quotation.service.js';
-import { createRentalBooking, exportRentalBookings, listRentalVehicles, rentalTariffRevision, resolveRentalBookingDetails, serializeRentalBooking, setRentalTariff } from '../rental.service.js';
+import { createRentalBooking, createRentalBookingInTransaction, exportRentalBookings, listRentalVehicles, rentalTariffRevision, resolveRentalBookingDetails, serializeRentalBooking, setRentalTariff } from '../rental.service.js';
 
 import type { RentalBooking } from '../../models/Rental.js';
 import type { CreateRentalReservation, RentalBookingDetails, RentalConfigurationRecord, RentalTariff } from '@unithor/shared';
@@ -16,7 +16,7 @@ const db = vi.hoisted(() => ({
   quoteOne: vi.fn(), quoteCreate: vi.fn(), quoteFind: vi.fn(), quoteAll: vi.fn(),
   clientFind: vi.fn(), configuration: vi.fn(), enqueue: vi.fn(), excel: vi.fn(), contractCreate: vi.fn(), contractFind: vi.fn(),
   getContract: vi.fn(), initialContract: vi.fn(), contractEventCreate: vi.fn(),
-  categoryImages: vi.fn(),
+  categoryImages: vi.fn(), uf: vi.fn(),
 }));
 vi.mock('../../config/database.js', () => ({ sequelize: { transaction: db.transaction, literal: (value: string) => value } }));
 vi.mock('../../models/FleetVehicle.js', () => ({ FleetVehicle: { findByPk: db.vehicleFind, findAll: db.vehicleAll } }));
@@ -30,6 +30,7 @@ vi.mock('../../models/RentalContract.js', () => ({ RentalContract: { findByPk: d
 vi.mock('../../models/RentalContractFinance.js', () => ({ RentalContractEvent: { create: db.contractEventCreate } }));
 vi.mock('../../models/Client.js', () => ({ Client: { findByPk: db.clientFind } }));
 vi.mock('../rental-configuration.service.js', () => ({ getRentalConfiguration: db.configuration }));
+vi.mock('../rental-uf.service.js', () => ({ getRentalUf: db.uf }));
 vi.mock('../rental-contract.service.js', () => ({ getRentalContract: db.getContract, initialRentalContractFields: db.initialContract }));
 vi.mock('../customer-email-queue.service.js', () => ({ enqueueCustomerEmail: db.enqueue }));
 vi.mock('../exports/export-renderer.service.js', () => ({ generateListExportExcel: db.excel }));
@@ -219,9 +220,56 @@ describe('Frozen quotations, direct contracts and saved exports', () => {
   });
 
   it('forwards seguroId through direct contracts and retains the frozen detail without a second price lookup', async () => {
-    await createDirectRentalContract({ arriendo: phase2Input() }, 5);
+    await createDirectRentalContract({ arriendo: phase2Input({ lugarRetiroId: 'central', lugarDevolucionId: 'central' }) }, 5);
     expect(savedBooking!.detalle).toMatchObject({ origen: 'contrato_directo', seguro: { id: 'full', total: 9000 }, categoriaRentacar: 'sedan', total: 46035 });
     expect(db.configuration).toHaveBeenCalledOnce(); expect(db.contractCreate).toHaveBeenCalledOnce();
+  });
+
+  it.each(['normal', 'direct'] as const)('captures category images and net/tax metadata when creating a %s reservation', async (mode) => {
+    db.categoryImages.mockResolvedValue([{ id: 'saved-image', categoryId: 'sedan', nombre: 'Imagen guardada' }]);
+    if (mode === 'direct') await createDirectRentalContract({ arriendo: phase2Input() }, 5);
+    else await createRentalBooking(phase2Input(), 5);
+    expect(savedBooking!.detalle).toMatchObject({ total: 46035, impuestos: getQuotationTaxBreakdown(46035),
+      imagenesReferenciales: [{ id: 'saved-image', categoryId: 'sedan', nombre: 'Imagen guardada' }] });
+    expect(db.categoryImages).toHaveBeenCalledWith(expect.objectContaining({ transaction: tx, where: { categoryId: 'sedan', archivedAt: null } }));
+    expect(db.enqueue).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({
+      message: expect.stringContaining('depósito de $30.000.'),
+    }) }), tx);
+  });
+
+  it('preserves quotation image identifiers on conversion even after category images change', async () => {
+    db.categoryImages.mockResolvedValue([{ id: 'quoted-image', categoryId: 'sedan', nombre: 'Foto cotizada' }]);
+    const quote = await createRentalQuotation(phase2Input(), 5);
+    db.categoryImages.mockRejectedValue(new Error('Conversion must keep saved image metadata'));
+    const reservation = await convertRentalQuotation(quote.id, quote.revision, 5);
+    expect(reservation.detalle.imagenesReferenciales).toEqual(quote.detalle.imagenesReferenciales);
+    expect(reservation.detalle.total).toBe(quote.detalle.total);
+    expect(reservation.detalle.impuestos).toEqual(getQuotationTaxBreakdown(quote.detalle.total));
+    expect(db.categoryImages).toHaveBeenCalledOnce();
+  });
+
+  it('refreshes existing tax metadata together with UF without changing frozen reference images', async () => {
+    const frozen = withRentalTax({ ...phase2Detail(), dias: 31, precioDiario: 50000, cargos: {}, seguro: undefined,
+      uf: { fecha: '2020-01-01', valor: 40000 }, total: 450000,
+      renta: { meses: 1, semanas: 0, dias: 1, precioDiario: 50000, precioSemanal: null, precioMensualUF: 10,
+        uf: { fecha: '2020-01-01', valor: 40000 }, subtotal: 450000 },
+      imagenesReferenciales: [{ id: 'frozen', categoryId: 'sedan', nombre: 'Foto', url: '/saved-image' }],
+    });
+    const start = Date.now() + 86400000;
+    db.uf.mockResolvedValue({ fecha: '2030-01-01', valor: 41000 });
+    const reservation = await createRentalBookingInTransaction(phase2Input({ retiroAt: new Date(start).toISOString(),
+      devolucionAt: new Date(start + 31 * 86400000).toISOString() }), 5, tx, frozen);
+    expect(reservation.detalle).toMatchObject({ total: 460000, impuestos: getQuotationTaxBreakdown(460000),
+      renta: { subtotal: 460000 }, imagenesReferenciales: frozen.imagenesReferenciales });
+    expect(frozen.total).toBe(450000); expect(frozen.impuestos).toEqual(getQuotationTaxBreakdown(450000));
+    expect(db.categoryImages).not.toHaveBeenCalled();
+  });
+
+  it('does not attach normal rental tax metadata to a separately agreed monthly convenio', async () => {
+    const frozen = withRentalTax(phase2Detail({ dias: 3, tarifaMensual: 500000 }));
+    await createRentalBookingInTransaction(phase2Input(), 5, tx, frozen, { enviarCorreo: false, agreementClientId: 9 });
+    expect(savedBooking!.detalle.total).toBe(frozen.total);
+    expect(savedBooking!.detalle.impuestos).toBeUndefined(); expect(db.enqueue).not.toHaveBeenCalled();
   });
 
   it('exports booking and quotation category/insurance labels, zero amounts and coverage from saved details', async () => {
@@ -238,5 +286,20 @@ describe('Frozen quotations, direct contracts and saved exports', () => {
       });
       expect(JSON.stringify(dataset)).not.toMatch(/CURRENT CATEGORY|CURRENT INSURANCE|PRIVATE OWNER/);
     }
+  });
+
+  it.each([false, true])('exports collection totals according to the fiscal marker without changing stored net values (marker: %s)', async (marked) => {
+    await createRentalBooking(phase2Input(), 5);
+    savedBooking!.detalle = marked ? withRentalTax(phase2Detail({ total: 100000 })) : phase2Detail({ total: 100000 });
+    savedBooking!.cierreDevolucion = { tarifaDiaria: 40000, atrasoMs: 2 * 3600000, horasCobradas: 12, recargo: 20000,
+      notas: '', registradoAt: new Date().toISOString(), registradoPor: 5,
+      exoneracion: { monto: 5000, motivo: 'Cortesía', autorizadoPor: 5, autorizadoAt: new Date().toISOString() } };
+    const before = structuredClone(savedBooking!.detalle);
+    db.bookingAll.mockResolvedValue([savedBooking]);
+    await exportRentalBookings({ page: 1 });
+    expect(db.excel.mock.calls[0][0].tables[0].rows[0]).toMatchObject({
+      total: marked ? 119000 : 100000, recargo: marked ? 23800 : 20000, totalFinal: marked ? 136850 : 115000,
+    });
+    expect(savedBooking!.detalle).toEqual(before);
   });
 });

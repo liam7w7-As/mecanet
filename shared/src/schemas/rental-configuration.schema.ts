@@ -191,6 +191,15 @@ export type RentalConcept = z.infer<typeof rentalConceptSchema>;
 export type RentalRateCard = z.infer<typeof rentalRateCardSchema>;
 export type RentalVehicleRateAssignment = z.infer<typeof rentalVehicleRateAssignmentSchema>;
 export type RentalConfiguration = z.infer<typeof rentalConfigurationSchema>;
+/** Legacy free-text locations are matched only when one active location has that exact name. */
+export function resolveRentalLocationId(configuration: Pick<RentalConfiguration, 'lugares'>,
+  id: string | null | undefined, name: string): string | null {
+  if (id) return id;
+  const normalized = normalizeRentalCategoryName(name);
+  if (!normalized) return null;
+  const matches = configuration.lugares.filter((place) => place.activo && normalizeRentalCategoryName(place.nombre) === normalized);
+  return matches.length === 1 ? matches[0].id : null;
+}
 export type UpdateRentalConfiguration = z.infer<typeof updateRentalConfigurationSchema>;
 export interface RentalConfigurationRecord {
   revision: number; configuration: RentalConfiguration; updatedAt: string; updatedBy: number | null;

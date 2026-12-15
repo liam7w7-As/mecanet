@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { RENTAL_RETURN_GRACE_MS } from '@unithor/shared';
+import { getRentalPayableAmount, RENTAL_RETURN_GRACE_MS } from '@unithor/shared';
 import { Banknote, FileCheck2, FileSpreadsheet, FileText, KeyRound, Plus, RotateCcw, Timer, X } from 'lucide-react';
 import { useState } from 'react';
 import { matchPath, Navigate, useLocation, useSearchParams } from 'react-router-dom';
@@ -163,7 +163,7 @@ export default function RentACarPage() {
                       </span>}
                     </td>
                     <td className="min-w-0 font-semibold xl:px-3 xl:py-3">
-                      <span className={mobileLabel}>Total</span>{formatClp(booking.detalle.total + (booking.cierreDevolucion?.recargo ?? 0))}
+                      <span className={mobileLabel}>Total</span>{formatClp(getRentalPayableAmount(booking.detalle, booking.detalle.total + (booking.cierreDevolucion?.recargo ?? 0)))}
                       {Boolean(booking.cierreDevolucion?.recargo) &&
                         <span className="mt-1 block text-xs text-amber-900">Recargo {formatClp(booking.cierreDevolucion?.recargo ?? 0)}</span>}
                     </td>

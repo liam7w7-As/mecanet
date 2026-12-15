@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { withRentalTax } from '@unithor/shared';
 import { PDFDocument, PDFPage } from 'pdf-lib';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +16,7 @@ import type { RentalBooking } from '../../models/Rental.js';
 import type { RentalActPdfDetail, RentalActPdfSnapshot } from '../rental-pdf-snapshot.js';
 import type { RentalContractDetail, RentalQuotation, RentalReservation } from '@unithor/shared';
 
-const db = vi.hoisted(() => ({ configuration: vi.fn(), vehicle: vi.fn(), booking: vi.fn(), contract: vi.fn(), actRecord: vi.fn(), act: vi.fn(), actSnapshot: vi.fn() }));
+const db = vi.hoisted(() => ({ configuration: vi.fn(), vehicle: vi.fn(), booking: vi.fn(), contract: vi.fn(), actRecord: vi.fn(), act: vi.fn(), actSnapshot: vi.fn(), images: vi.fn() }));
 vi.mock('../reports/report-branding.js', () => ({ getReportBranding: async () => ({
   companyName: 'Unithor QA', legalName: 'Unithor QA', rut: '12345', contact: 'qa@example.com', address: 'Central', logoPng: null,
 }) }));
@@ -26,7 +27,7 @@ vi.mock('../../models/Rental.js', () => ({ RentalBooking: { findByPk: db.booking
 vi.mock('../../models/RentalContract.js', () => ({ RentalContract: { findByPk: db.contract } }));
 vi.mock('../../models/RentalAct.js', () => ({ RentalAct: { findOne: db.actRecord } }));
 vi.mock('../rental-act.service.js', () => ({ getRentalAct: db.act, getRentalActSnapshot: db.actSnapshot, readRentalActPhoto: vi.fn() }));
-vi.mock('../rental-category-image.service.js', () => ({ readRentalQuotationReferenceImages: async () => Promise.all([
+vi.mock('../rental-category-image.service.js', () => ({ readRentalReservationReferenceImages: db.images, readRentalQuotationReferenceImages: async () => Promise.all([
   sharp({ create: { width: 480, height: 160, channels: 3, background: '#1e3b6c' } }).jpeg().toBuffer(),
   sharp({ create: { width: 160, height: 480, channels: 3, background: '#b3e4d8' } }).jpeg().toBuffer(),
 ]) }));
@@ -73,6 +74,7 @@ beforeEach(() => {
   db.contract.mockResolvedValue(null); db.actRecord.mockResolvedValue(null);
   db.configuration.mockRejectedValue(new Error('Historical PDF must not load configuration'));
   db.vehicle.mockRejectedValue(new Error('Historical PDF must not load current Fleet'));
+  db.images.mockResolvedValue([]);
 });
 
 const render = async (kind: Kind) => {
@@ -159,6 +161,129 @@ describe('Rental PDFs use saved category and coverage snapshots', () => {
     expect(text()).toContain('TOTAL CON IVA');
     expect(text()).toContain('$24.510');
     expect(text()).toContain('$153.510');
+  });
+
+  it('lists the quotation gross total consistently with its individual PDF without changing stored net amounts', async () => {
+    const before = structuredClone(quote.detalle);
+    await render('listado');
+    expect(text()).toContain('$153.510'); expect(text()).not.toContain('$129.000');
+    expect(quote.detalle).toEqual(before);
+  });
+
+  it('matches the quotation price table, shows days instead of blocks and preserves the reserved plate and base net', async () => {
+    booking.detalle = { ...booking.detalle, precioDiario: 85000, dias: 3, total: 264000 };
+    const before = structuredClone(booking.detalle);
+    const result = await render('reserva');
+    expect(text()).toContain('N.º Concepto Días Precio por día Subtotal 1 Arriendo del vehículo 3 $85.000 $255.000');
+    expect(text()).not.toMatch(/bloques|Tarifa cada 24 h/);
+    expect(text()).toContain(booking.detalle.patente);
+    expect(text()).toContain('Neto $264.000 IVA $50.160 TOTAL CON IVA $314.160');
+    expect(text().match(/Cobertura completa guardada/g)).toHaveLength(1);
+    expect(text()).toContain('CONFIRMACIÓN DE LA RESERVA');
+    expect(text()).toContain('Para reservar, realiza un depósito de $30.000.');
+    expect(text()).toContain('El vehículo se apartará cuando Finanzas confirme el depósito.');
+    expect(booking.detalle).toEqual(before);
+    await preview('reserva-precios-85000', result.content);
+  });
+
+  it('renders reservation reference images from its snapshot without cropping and keeps the plate', async () => {
+    booking.detalle.imagenesReferenciales = ['horizontal', 'vertical'].map((id) => ({ id, categoryId: 'sedan', nombre: id, url: `/api/rent-a-car/category-images/${id}/file` }));
+    db.images.mockResolvedValue(await Promise.all([
+      sharp({ create: { width: 480, height: 160, channels: 3, background: '#1e3b6c' } }).jpeg().toBuffer(),
+      sharp({ create: { width: 160, height: 480, channels: 3, background: '#b3e4d8' } }).jpeg().toBuffer(),
+    ]));
+    const drawImage = vi.spyOn(PDFPage.prototype, 'drawImage');
+    const result = await render('reserva');
+    const images = drawImage.mock.calls.map(([image, options]) => ({ image, options })).filter(({ image }) => image.width === 480 || image.height === 480);
+    expect(images).toHaveLength(2);
+    for (const { image, options } of images) {
+      expect(options!.width! / options!.height!).toBeCloseTo(image.width / image.height);
+      expect(options!.y!).toBeGreaterThan(62);
+    }
+    expect(db.images).toHaveBeenCalledWith(booking.detalle);
+    expect(text()).toContain('IMÁGENES REFERENCIALES'); expect(text()).toContain(booking.detalle.patente);
+    expect(db.configuration).not.toHaveBeenCalled(); expect(db.vehicle).not.toHaveBeenCalled();
+    await preview('reference-images-reserva', result.content);
+    drawImage.mockRestore();
+  });
+
+  it('renders the requested 85000 screenshot example with delivery, baby seat, IVA and reference images', async () => {
+    booking.detalle = { ...booking.detalle, precioDiario: 85000, dias: 3, total: 330000, seguro: undefined,
+      cargos: { entrega: 30000 }, cargoNombres: { entrega: 'Entrega' }, cargosDetalle: [],
+      adicionales: [{ conceptoId: 'silla', nombre: 'Silla de bebé', categoria: 'extra', cobro: 'diario', cantidad: 1, precioUnitario: 15000, total: 45000 }],
+      imagenesReferenciales: [{ id: 'horizontal', categoryId: 'sedan', nombre: 'Imagen referencial', url: '/saved-image' }],
+    };
+    db.images.mockResolvedValue([await sharp({ create: { width: 480, height: 160, channels: 3, background: '#1e3b6c' } }).jpeg().toBuffer()]);
+    const result = await render('reserva');
+    expect(text()).toContain('1 Arriendo del vehículo 3 $85.000 $255.000 2 Entrega - - $30.000 3 Silla de bebé 3 $15.000 $45.000');
+    expect(text()).toContain('Neto $330.000 IVA $62.700 TOTAL CON IVA $392.700');
+    expect(text()).toContain('Para reservar, realiza un depósito de $30.000.');
+    expect(text()).toContain('El vehículo se apartará cuando Finanzas confirme el depósito.');
+    expect(text()).toContain('IMÁGENES REFERENCIALES');
+    await preview('reserva-85000-entrega-silla-imagen', result.content);
+    quote.detalle = structuredClone(booking.detalle);
+    const quoted = await render('cotizacion');
+    await preview('cotizacion-85000-entrega-silla-imagen', quoted.content);
+  });
+
+  it('uses the same saved weekly/UF rows as the quotation without recomputing prices', async () => {
+    booking.detalle = { ...booking.detalle, dias: 39, precioDiario: 85000, cargos: {}, seguro: undefined,
+      renta: { meses: 1, semanas: 1, dias: 2, precioDiario: 85000, precioSemanal: 400000, precioMensualUF: 10,
+        uf: { fecha: '2026-12-08', valor: 40000 }, subtotal: 970000 },
+      uf: { fecha: '2026-12-08', valor: 40000 }, total: 970000 };
+    const before = structuredClone(booking.detalle);
+    const result = await render('reserva');
+    expect(text()).toContain('Arriendo del vehículo · 1 mes');
+    expect(text()).toContain('10 UF + 1 semana 37 - $800.000');
+    expect(text()).toContain('Arriendo del vehículo · días adicionales 2 $85.000 $170.000');
+    expect(text()).toContain('UF aplicada (2026-12-08): $40.000.');
+    expect(text()).toContain('TOTAL CON IVA $1.154.300');
+    expect(booking.detalle).toEqual(before);
+    await preview('reserva-semanas-uf', result.content);
+  });
+
+  it('keeps the return closure, surcharge, exemption and notes in the reservation PDF', async () => {
+    booking.devueltoAt = new Date('2027-01-13T14:00:00Z');
+    booking.cierreDevolucion = { tarifaDiaria: 30000, atrasoMs: 2 * 3600000, horasCobradas: 12, recargo: 15000,
+      registradoAt: booking.devueltoAt.toISOString(), registradoPor: 9, notas: 'Recibido sin daños',
+      exoneracion: { monto: 5000, motivo: 'Cortesía', autorizadoPor: 9, autorizadoAt: booking.devueltoAt.toISOString() } };
+    const result = await buildRentalPdf(booking, 'devuelto');
+    expect(text()).toContain('CIERRE DE DEVOLUCIÓN'); expect(text()).toContain('Horas de recargo 12');
+    expect(text()).toContain('Recargo por atraso $15.000'); expect(text()).toContain('Exoneración (Adm.) $5.000');
+    expect(text()).toContain('Neto final $139.000 IVA $26.410 TOTAL FINAL $165.410');
+    expect(text()).toContain('Recibido sin daños');
+    await preview('reserva-devuelta', result.content);
+  });
+
+  it.each([
+    { label: 'signed legacy normal', signed: true, tipo: 'normal', marked: false, taxed: false },
+    { label: 'unsigned legacy normal', signed: false, tipo: 'normal', marked: false, taxed: true },
+    { label: 'signed fiscal normal', signed: true, tipo: 'normal', marked: true, taxed: true },
+    { label: 'unsigned fiscal normal', signed: false, tipo: 'normal', marked: true, taxed: true },
+    { label: 'signed convenio', signed: true, tipo: 'convenio', marked: false, taxed: false },
+    { label: 'unsigned convenio', signed: false, tipo: 'convenio', marked: false, taxed: false },
+    { label: 'convenio with fiscal metadata', signed: true, tipo: 'convenio', marked: true, taxed: false },
+  ])('preserves the same fiscal policy for reservation and return totals: $label', async ({ signed, tipo, marked, taxed }) => {
+    db.contract.mockResolvedValue({ signedAt: signed ? new Date('2026-12-08T12:00:00Z') : null, tipo });
+    if (marked) booking.detalle = withRentalTax(booking.detalle);
+    booking.devueltoAt = new Date('2027-01-13T14:00:00Z');
+    booking.cierreDevolucion = { tarifaDiaria: 30000, atrasoMs: 2 * 3600000, horasCobradas: 12, recargo: 15000,
+      registradoAt: booking.devueltoAt.toISOString(), registradoPor: 9, notas: 'Recibido sin daños',
+      exoneracion: { monto: 5000, motivo: 'Cortesía', autorizadoPor: 9, autorizadoAt: booking.devueltoAt.toISOString() } };
+    const snapshot = structuredClone(booking.detalle);
+    await buildRentalPdf(booking, 'devuelto');
+    if (taxed) {
+      expect(text()).toContain('Neto $129.000 IVA $24.510 TOTAL CON IVA $153.510');
+      expect(text()).toContain('Neto final $139.000 IVA $26.410 TOTAL FINAL $165.410');
+    } else {
+      expect(text()).toContain('TOTAL DEL ARRIENDO $129.000');
+      expect(text()).toContain('TOTAL FINAL $139.000');
+      expect(text()).not.toMatch(/IVA|Neto|NETOS/);
+    }
+    expect(booking.detalle).toEqual(snapshot);
+    expect(db.contract).toHaveBeenCalledOnce();
+    expect(db.contract).toHaveBeenCalledWith(73, { attributes: ['signedAt', 'tipo'] });
+    expect(db.configuration).not.toHaveBeenCalled(); expect(db.vehicle).not.toHaveBeenCalled();
   });
 
   it('numbers each charge once, separates daily prices and aligns net, tax and total with subtotals', async () => {

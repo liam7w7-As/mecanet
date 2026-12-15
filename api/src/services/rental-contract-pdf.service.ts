@@ -1,4 +1,4 @@
-import { describeRentalBlocks, formatRentalUfAmount, RENTAL_FEES, RENTAL_FEE_LABELS } from '@unithor/shared';
+import { describeRentalBlocks, formatRentalUfAmount, getQuotationTaxBreakdown, getRentalPayableTotal, RENTAL_FEES, RENTAL_FEE_LABELS } from '@unithor/shared';
 
 import {
   RentalPdfDocument, rentalPdfClean as clean, rentalPdfDateTime, rentalPdfFileName,
@@ -74,7 +74,7 @@ export const buildRentalContractPdf = async (detail: RentalContractDetail) => {
         { text: `${detalle.dias} ${detalle.dias === 1 ? 'bloque' : 'bloques'} de 24 h` },
         { text: agreement && !signature
           ? (campos.tarifaMensual ? `Mensualidad: ${currency.format(campos.tarifaMensual)}` : 'Mensualidad por definir')
-          : `${detalle.uf ? 'Total referencial' : 'Total'}: ${currency.format(detalle.total)}`, bold: true },
+          : `${detalle.uf ? 'Total referencial' : 'Total'}: ${currency.format(agreement ? detalle.total : getRentalPayableTotal(detalle))}`, bold: true },
       ],
     },
   ]);
@@ -123,7 +123,8 @@ export const buildRentalContractPdf = async (detail: RentalContractDetail) => {
     ['Tarifa por 24 h', currency.format(detalle.precioDiario)],
     ['Bloques de 24 h', String(detalle.dias)],
     ...(detalle.renta ? [[describeRentalBlocks(detalle.renta), currency.format(detalle.renta.subtotal)] as [string, string]] : []),
-  ], [detalle.uf ? 'Total referencial' : 'Total del arriendo', currency.format(detalle.total)]);
+    ...(detalle.impuestos ? [['Neto', currency.format(detalle.total)], ['IVA', currency.format(getQuotationTaxBreakdown(detalle.total).iva)]] as [string, string][] : []),
+  ], [detalle.uf ? 'Total referencial' : 'Total del arriendo', currency.format(getRentalPayableTotal(detalle))]);
   if (!agreement && detalle.uf) pdf.paragraph(`UF de referencia (${detalle.uf.fecha}): $${formatRentalUfAmount(detalle.uf.valor)}. Los importes pactados en UF se convierten a pesos con la UF del día de la entrega.`);
 
   if (detalle.seguro) {

@@ -1,11 +1,13 @@
 import { rentalPersonNameMismatch } from '@unithor/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
 import { scanRentalIdentity, useRentalIdentityScan } from '../../hooks/useRentalIdentityScan';
 import { getApiErrorMessage } from '../../lib/api-error';
 
 import type { RentalContractFields, RentalIdentityDocumentType, RentalIdentityScanResult } from '@unithor/shared';
+
+import './rental-identity-scanner.css';
 
 type Target = 'nombre' | 'rut' | 'domicilio' | 'conductor.nombre' | 'conductor.licencia' | 'conductor.clase' | 'conductor.vencimiento';
 type Review = { target: Target; label: string; value: string; selected: boolean; max: number; approvedCurrent: string };
@@ -22,6 +24,7 @@ interface Props {
   expectedName?: string;
   expectedDocument?: string;
   attachByDefault?: boolean;
+  autoFill?: boolean;
   onApply: (fields: IdentityFields, capture?: RentalIdentityCapture, result?: RentalIdentityScanResult) => void;
   onBusyChange?: (busy: boolean) => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -37,6 +40,10 @@ const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value)
 
 const documentLabels = { ci: 'Cédula de identidad', pasaporte: 'Pasaporte', licencia: 'Licencia de conducir' };
 const normalizeDocument = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+const fieldLabels: Record<Target, string> = {
+  nombre: 'Nombre', rut: 'RUT / documento', domicilio: 'Domicilio', 'conductor.nombre': 'Conductor',
+  'conductor.licencia': 'N.º de licencia', 'conductor.clase': 'Clase', 'conductor.vencimiento': 'Vencimiento',
+};
 
 function reviewRows(result: RentalIdentityScanResult, tipo: RentalIdentityDocumentType, fields: IdentityFields, conductorOnly: boolean): Review[] {
   if (result.documento !== tipo) return [];
@@ -64,7 +71,7 @@ function reviewRows(result: RentalIdentityScanResult, tipo: RentalIdentityDocume
 
 export default function RentalIdentityScanner({ reservationId, disabled, fields, conductorOnly = false,
   documentTypes = ['ci', 'pasaporte', 'licencia'], expectedName, expectedDocument, attachByDefault = false,
-  onApply, onBusyChange, onDirtyChange }: Props) {
+  autoFill = false, onApply, onBusyChange, onDirtyChange }: Props) {
   const config = useRentalIdentityScan(reservationId);
   const [tipo, setTipo] = useState<RentalIdentityDocumentType>(documentTypes[0] ?? 'ci');
   const [file, setFile] = useState<File | null>(null);
@@ -81,6 +88,9 @@ export default function RentalIdentityScanner({ reservationId, disabled, fields,
   const controller = useRef<AbortController | null>(null);
   const busyCallback = useRef(onBusyChange);
   busyCallback.current = onBusyChange;
+  const live = useRef({ fields, onApply, onDirtyChange, attach });
+  live.current = { fields, onApply, onDirtyChange, attach };
+  const autoRead = useRef<{ file: File; tipo: RentalIdentityDocumentType } | null>(null);
   useEffect(() => () => {
     version.current += 1;
     controller.current?.abort();
@@ -103,24 +113,47 @@ export default function RentalIdentityScanner({ reservationId, disabled, fields,
     setFile(next); setRows([]); setResult(null); setError(''); setAttach(attachByDefault);
     onDirtyChange?.(true);
   };
-  const read = async () => {
-    if (!file || locked || working.current || !config.data?.configured) return;
+  const read = useCallback(async () => {
+    if (!file || disabled || working.current || !config.data?.configured) return;
     if (file.size > maxMb * 1024 * 1024) { setError(`La imagen supera el máximo de ${maxMb} MB.`); return; }
     const request = ++version.current;
-    working.current = true; setPending(true); onBusyChange?.(true); setError('');
+    working.current = true; setPending(true); busyCallback.current?.(true); setError('');
     controller.current = new AbortController();
     try {
       const data = await scanRentalIdentity(reservationId, file, tipo, controller.current.signal);
       if (request !== version.current) return;
-      setResult(data); setRows(reviewRows(data, tipo, fields, conductorOnly));
+      const current = live.current;
+      const proposed = reviewRows(data, tipo, current.fields, conductorOnly);
+      setResult(data); setRows(proposed);
+      const name = conductorOnly ? current.fields.conductor.nombre : current.fields.nombre;
+      const mismatch = rentalPersonNameMismatch(name, data.nombre ?? '') || (!conductorOnly && data.rut
+        && current.fields.rut.trim() && normalizeDocument(current.fields.rut) !== normalizeDocument(data.rut))
+        || (tipo === 'licencia' && data.licencia && current.fields.conductor.licencia.trim()
+          && normalizeDocument(current.fields.conductor.licencia) !== normalizeDocument(data.licencia));
+      const selected = proposed.filter((row) => row.selected && row.value.length <= row.max);
+      if (autoFill && !mismatch && (selected.length || current.attach && proposed.length)) {
+        const next = { ...current.fields, conductor: { ...current.fields.conductor } };
+        for (const row of selected) {
+          if (row.target.startsWith('conductor.')) next.conductor[row.target.slice(10) as keyof RentalContractFields['conductor']] = row.value;
+          else next[row.target as 'nombre' | 'rut' | 'domicilio'] = row.value;
+        }
+        current.onApply(next, current.attach ? { file, tipo } : undefined, data);
+        current.onDirtyChange?.(false);
+      }
     } catch (cause) {
       if (request === version.current) setError(getApiErrorMessage(cause, 'No se pudo leer la imagen. Conservamos el archivo y los datos para reintentar.'));
     } finally {
       if (request === version.current) {
-        working.current = false; setPending(false); onBusyChange?.(false);
+        working.current = false; setPending(false); busyCallback.current?.(false);
       }
     }
-  };
+  }, [file, disabled, config.data?.configured, maxMb, reservationId, tipo, conductorOnly, autoFill]);
+  useEffect(() => {
+    if (!autoFill || !file || !config.data?.configured || disabled || working.current
+      || autoRead.current?.file === file && autoRead.current.tipo === tipo) return;
+    autoRead.current = { file, tipo };
+    void read();
+  }, [autoFill, file, config.data?.configured, disabled, tipo, read]);
   const canApply = rows.length > 0 && (attach || rows.some((row) => row.selected && row.value.trim()));
   const apply = () => {
     if (locked || !canApply) return;
@@ -144,64 +177,71 @@ export default function RentalIdentityScanner({ reservationId, disabled, fields,
     setError('');
     setRows((current) => current.map((row) => ({ ...row, selected: false })));
   };
-  return <section aria-label="Escanear documento de identidad" className="grid min-w-0 gap-3 rounded-2xl border border-brand-line bg-brand-pale p-4 text-sm text-brand-primaryInk">
-    <h3 className="font-bold">Leer documento con IA</h3>
-    <p>Revisa los datos legibles y selecciona cuáles aplicar al borrador. Guardar el contrato es un paso posterior.</p>
-    {config.isLoading && <p role="status">Consultando disponibilidad del scanner…</p>}
-    {config.data?.configured === false && <p role="status">Falta configurar la variable de entorno del servicio de IA. Puedes completar el formulario manualmente.</p>}
-    {config.isError && <p role="alert">No se pudo consultar el scanner. Puedes continuar manualmente. <button type="button" className={button} disabled={locked} onClick={() => { void config.refetch(); }}>Reintentar configuración</button></p>}
-    <fieldset disabled={locked} className="grid min-w-0 gap-3">
-      <label className="grid gap-1 font-semibold">Tipo de documento<select className={rentalInput} value={tipo} onChange={(event) => {
-        if (locked) return;
-        version.current += 1; setTipo(event.target.value as RentalIdentityDocumentType); setRows([]); setResult(null); setError('');
-      }}>{documentTypes.map((type) => <option key={type} value={type}>{documentLabels[type]}</option>)}</select></label>
-      <div className="flex flex-wrap gap-2">
+  return <section aria-label="Escanear documento de identidad" className="rental-identity-scanner text-sm text-brand-primaryInk">
+    <div className="rental-identity-heading"><h3 className="font-bold">Leer documento con IA</h3><span>Máx. {maxMb} MB</span></div>
+    {config.isLoading && <p role="status">Cargando…</p>}
+    {config.data?.configured === false && <p role="status">IA no disponible. Completa los datos manualmente.</p>}
+    {config.isError && <p role="alert">No se pudo consultar la IA. <button type="button" className={button} disabled={locked} onClick={() => { void config.refetch(); }}>Reintentar</button></p>}
+    <fieldset disabled={locked} className="rental-identity-fields">
+      <div className="rental-identity-toolbar">
+        <select aria-label="Tipo de documento" className={rentalInput} value={tipo} onChange={(event) => {
+          if (locked) return;
+          version.current += 1; setTipo(event.target.value as RentalIdentityDocumentType); setRows([]); setResult(null); setError('');
+        }}>{documentTypes.map((type) => <option key={type} value={type}>{documentLabels[type]}</option>)}</select>
         <button type="button" className={button} onClick={() => camera.current?.click()}>Cámara</button>
         <button type="button" className={button} onClick={() => gallery.current?.click()}>Galería</button>
-        <input ref={camera} type="file" aria-label="Capturar documento con cámara" className="hidden" accept={accept} capture="environment" onChange={(event) => { pick(event.target.files?.[0]); event.target.value = ''; }} />
-        <input ref={gallery} type="file" aria-label="Elegir documento de galería" className="hidden" accept={accept} onChange={(event) => { pick(event.target.files?.[0]); event.target.value = ''; }} />
+        <input ref={camera} type="file" aria-label="Capturar documento con cámara" style={{ display: 'none' }} accept={accept} capture="environment" onChange={(event) => { pick(event.target.files?.[0]); event.target.value = ''; }} />
+        <input ref={gallery} type="file" aria-label="Elegir documento de galería" style={{ display: 'none' }} accept={accept} onChange={(event) => { pick(event.target.files?.[0]); event.target.value = ''; }} />
       </div>
-      {file && <div className="grid min-w-0 gap-2">
-        <p className="break-all">{file.name} · Máximo {maxMb} MB</p>
-        <div className="relative overflow-hidden rounded-xl bg-white">
-          {preview && <img src={preview} alt="Vista previa del documento" className="max-h-64 w-full object-contain" />}
-          <button type="button" className={`${button} absolute bottom-2 right-2 shadow`} disabled={!config.data?.configured} onClick={() => { void read(); }}>Leer con IA</button>
+      {file && <div className="rental-identity-layout">
+        <div className="rental-identity-photo">
+          {preview && <img src={preview} alt="Vista previa del documento" />}
+          <span className="rental-identity-filename" title={file.name}>{file.name}</span>
+          <div className="rental-identity-photo-actions">
+            <button type="button" className={button} disabled={!config.data?.configured} onClick={() => { void read(); }}>Leer con IA</button>
+            <button type="button" className={button} aria-label="Descartar lectura" onClick={() => {
+              version.current += 1; setFile(null); setRows([]); setResult(null); setError(''); setAttach(false); autoRead.current = null; onDirtyChange?.(false);
+            }}>Descartar</button>
+          </div>
+        </div>
+        <div className="rental-identity-review" role="group" aria-label={result ? 'Datos detectados' : 'Lectura del documento'} aria-busy={pending}>
+          {pending && <p role="status">Leyendo documento…</p>}
+          {result && <>
+            {result.advertencias.map((warning, i) => <p key={i} className="rental-identity-warning">{warning}</p>)}
+            {result.documento !== tipo && <p role="alert">El documento no coincide con el tipo seleccionado.</p>}
+            {result.nombre && rentalPersonNameMismatch(
+              tipo === 'licencia' ? fields.conductor.nombre : expectedName ?? fields.nombre, result.nombre,
+            ) && <p role="alert" className="rental-identity-warning">El nombre leído no coincide con el registrado.</p>}
+            {tipo !== 'licencia' && expectedDocument && result.rut
+              && normalizeDocument(expectedDocument) !== normalizeDocument(result.rut)
+              && <p role="alert" className="rental-identity-warning">El documento leído no coincide con el de la reserva.</p>}
+            {tipo === 'licencia' && fields.conductor.licencia && result.licencia
+              && normalizeDocument(fields.conductor.licencia) !== normalizeDocument(result.licencia)
+              && <p role="alert" className="rental-identity-warning">La licencia leída no coincide con la registrada.</p>}
+            {!rows.length && <p role="status">No hay datos legibles. Puedes completarlos manualmente.</p>}
+            <div className="rental-identity-values">
+              {rows.map((row, index) => {
+                const current = currentValue(fields, row.target);
+                const different = Boolean(current.trim() && current !== row.value);
+                return <div key={row.target} className="rental-identity-value" data-wide={row.target === 'nombre' || row.target === 'conductor.nombre' || row.target === 'domicilio'}>
+                  <label className="rental-identity-label"><input type="checkbox" checked={row.selected}
+                    aria-label={`${different ? 'Reemplazar' : 'Aplicar'} ${row.label}`}
+                    onChange={(event) => setRows((items) => items.map((item, i) => i === index ? { ...item, selected: event.target.checked, approvedCurrent: current } : item))} />{fieldLabels[row.target]}</label>
+                  <input className={rentalInput} aria-label={`${fieldLabels[row.target]} detectado`}
+                    type={row.target === 'conductor.vencimiento' ? 'date' : 'text'} maxLength={row.max} value={row.value}
+                    onChange={(event) => setRows((items) => items.map((item, i) => i === index ? { ...item, value: event.target.value } : item))} />
+                  {different && <p className="rental-identity-current">Registrado: {current}</p>}
+                </div>;
+              })}
+            </div>
+            {rows.length > 0 && <div className="rental-identity-apply">
+              <label className="rental-identity-label"><input type="checkbox" checked={attach} aria-label="Adjuntar foto" onChange={(event) => setAttach(event.target.checked)} />Adjuntar foto</label>
+              <button type="button" className={`${button} rental-identity-apply-button`} aria-label="Aplicar datos seleccionados" disabled={!canApply} onClick={apply}>Aplicar</button>
+            </div>}
+          </>}
         </div>
       </div>}
-      {result && <div className="grid min-w-0 gap-3">
-        <h4 className="font-bold">Revisar lectura</h4>
-        {result.advertencias.map((warning, i) => <p key={i} className="text-amber-900">{warning}</p>)}
-        {result.documento !== tipo && <p role="alert">El documento detectado no coincide con el tipo seleccionado. Revisa la imagen y el tipo antes de volver a leer.</p>}
-        {result.nombre && rentalPersonNameMismatch(
-          tipo === 'licencia' ? fields.conductor.nombre : expectedName ?? fields.nombre, result.nombre,
-        ) && <p role="alert" className="font-semibold text-amber-900">
-          El nombre leído no coincide con el registrado. Verifica que el documento corresponda a la persona correcta.
-        </p>}
-        {tipo !== 'licencia' && expectedDocument && result.rut
-          && normalizeDocument(expectedDocument) !== normalizeDocument(result.rut)
-          && <p role="alert" className="font-semibold text-amber-900">El número de documento leído no coincide con el de la reserva.</p>}
-        {tipo === 'licencia' && fields.conductor.licencia && result.licencia
-          && normalizeDocument(fields.conductor.licencia) !== normalizeDocument(result.licencia)
-          && <p role="alert" className="font-semibold text-amber-900">El número de licencia leído no coincide con el registrado para este conductor.</p>}
-        {!rows.length && <p>No hay datos legibles para aplicar. Puedes completar el contrato manualmente.</p>}
-        {rows.map((row, index) => {
-          const current = currentValue(fields, row.target);
-          return <div key={row.target} className="grid min-w-0 gap-1 rounded-xl border border-brand-line bg-white p-3">
-            <label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={row.selected} onChange={(event) => setRows((items) => items.map((item, i) => i === index ? { ...item, selected: event.target.checked, approvedCurrent: current } : item))} />{current.trim() && current !== row.value ? 'Reemplazar' : 'Aplicar'} {row.label}</label>
-            <p className="break-words text-xs">Actual: {current || '(vacío)'}</p>
-            <label className="grid gap-1 text-xs">Propuesto: {row.label}<input className={rentalInput} type={row.target === 'conductor.vencimiento' ? 'date' : 'text'} maxLength={row.max} value={row.value} onChange={(event) => setRows((items) => items.map((item, i) => i === index ? { ...item, value: event.target.value } : item))} /></label>
-          </div>;
-        })}
-        {rows.length > 0 && <>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={attach} onChange={(event) => setAttach(event.target.checked)} />Adjuntar también esta foto (pendiente en Documentos)</label>
-          <button type="button" className={`${button} justify-self-start`} disabled={!canApply} onClick={apply}>Aplicar datos seleccionados</button>
-        </>}
-      </div>}
-      {file && <button type="button" className={`${button} justify-self-start`} onClick={() => {
-        version.current += 1; setFile(null); setRows([]); setResult(null); setError(''); setAttach(false); onDirtyChange?.(false);
-      }}>Descartar lectura</button>}
     </fieldset>
-    {pending && <p role="status">Leyendo documento… Espera para cerrar, cambiar pestaña o guardar.</p>}
     {error && <p role="alert" className="text-red-800">{error}</p>}
   </section>;
 }

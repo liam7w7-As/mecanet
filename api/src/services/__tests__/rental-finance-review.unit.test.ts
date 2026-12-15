@@ -45,6 +45,10 @@ vi.mock('../exports/export-utils.js', () => ({ EXPORT_MAX_ROWS: 10000 }));
 vi.mock('../file-storage.service.js', () => ({ readStoredFile: db.readFile, removeStoredFile: vi.fn(), storeFile: vi.fn() }));
 vi.mock('../fleet-document.service.js', () => ({ detectDocumentFile: vi.fn() }));
 vi.mock('../rental-configuration.service.js', () => ({ getRentalConfiguration: vi.fn() }));
+// Voucher provenance is covered separately; financial mutations only need the DTO result.
+vi.mock('../rental-guarantee-voucher.service.js', () => ({
+  getRentalGuaranteeVoucherVerification: async () => ({ estado: 'pendiente', montoLeido: null, revisionDocumento: null }),
+}));
 vi.mock('../rental-resource.service.js', () => ({ snapshotRentalResources: async () => [] }));
 vi.mock('../rental-signature.service.js', () => ({ hashRentalSignedSnapshot: db.hashSnapshot, prepareRentalSignature: vi.fn() }));
 vi.mock('../workshop-personnel.service.js', () => ({ getCivilDayRange: vi.fn() }));

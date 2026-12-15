@@ -1,0 +1,165 @@
+.rental-guarantee-evidence,
+.rental-guarantee-card-row,
+.rental-guarantee-document,
+.rental-guarantee-controls,
+.rental-guarantee-review {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.rental-guarantee-evidence {
+  color: var(--brand-primary, #18335c);
+  font-size: 12px;
+}
+
+.rental-guarantee-card-row {
+  align-items: start;
+  gap: 12px;
+}
+
+.rental-guarantee-panel {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--brand-line, #ebf1f6);
+  border-radius: 12px;
+  background: #f5f7fb;
+}
+
+.rental-guarantee-heading,
+.rental-guarantee-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.rental-guarantee-heading {
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.rental-guarantee-heading a {
+  text-decoration: underline;
+}
+
+.rental-guarantee-fields,
+.rental-guarantee-preview {
+  min-width: 0;
+}
+
+.rental-guarantee-preview {
+  align-self: start;
+}
+
+.rental-guarantee-preview img {
+  display: block;
+  width: 100%;
+  max-height: 160px;
+  border-radius: 8px;
+  background: white;
+  object-fit: contain;
+}
+
+.rental-guarantee-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--brand-line, #ebf1f6);
+  border-radius: 10px;
+  background: white;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rental-guarantee-button:hover:enabled {
+  background: #ecf2ff;
+}
+
+.rental-guarantee-button:disabled {
+  opacity: 0.5;
+}
+
+.rental-guarantee-button:focus-visible,
+.rental-guarantee-heading a:focus-visible {
+  outline: 2px solid #204379;
+  outline-offset: 2px;
+}
+
+.rental-guarantee-confirmation {
+  display: flex;
+  align-items: start;
+  gap: 6px;
+}
+
+.rental-guarantee-confirmation input {
+  flex-shrink: 0;
+  margin-top: 2px;
+  accent-color: #18335c;
+}
+
+.rental-guarantee-note {
+  color: #5a6a85;
+}
+
+.rental-guarantee-warning {
+  color: #94621e;
+}
+
+.rental-guarantee-error {
+  color: #991b1b;
+}
+
+.rental-guarantee-match {
+  color: #0b826d;
+}
+
+.rental-guarantee-note,
+.rental-guarantee-warning,
+.rental-guarantee-error,
+.rental-guarantee-match,
+.rental-guarantee-values dd {
+  overflow-wrap: anywhere;
+}
+
+.rental-guarantee-review {
+  padding-top: 8px;
+  border-top: 1px solid var(--brand-line, #ebf1f6);
+}
+
+.rental-guarantee-values {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+
+.rental-guarantee-values dt {
+  color: #5a6a85;
+  font-size: 11px;
+}
+
+.rental-guarantee-values dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+@media (min-width: 640px) {
+  .rental-guarantee-with-fields {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+
+  .rental-guarantee-document-with-preview {
+    grid-template-columns: minmax(100px, 160px) minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
+  }
+
+  .rental-guarantee-voucher .rental-guarantee-preview img {
+    max-height: 120px;
+  }
+}

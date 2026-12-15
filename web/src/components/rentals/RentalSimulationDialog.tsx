@@ -1,4 +1,4 @@
-import { getRentalSurcharge, RENTAL_NO_SHOW_MS, RENTAL_RETURN_GRACE_MS } from '@unithor/shared';
+import { getRentalPayableAmount, getRentalSurcharge, RENTAL_NO_SHOW_MS, RENTAL_RETURN_GRACE_MS } from '@unithor/shared';
 import { RotateCcw, Timer } from 'lucide-react';
 import { useState } from 'react';
 
@@ -97,10 +97,10 @@ export default function RentalSimulationDialog({ booking, onClose }: {
             </div>
             <div className="flex flex-wrap justify-between gap-2">
               <dt>{charge.horasCobradas ? `Recargo por atraso · ${charge.horasCobradas} h` : 'Recargo por atraso'}</dt>
-              <dd className="font-semibold">{formatClp(charge.recargo)}</dd>
+              <dd className="font-semibold">{formatClp(getRentalPayableAmount(booking.detalle, booking.detalle.total + charge.recargo) - getRentalPayableAmount(booking.detalle, booking.detalle.total))}</dd>
             </div>
             <div className="flex flex-wrap justify-between gap-2 border-t border-brand-line pt-2 font-bold">
-              <dt>Total simulado</dt><dd>{formatClp(booking.detalle.total + charge.recargo)}</dd>
+              <dt>Total simulado</dt><dd>{formatClp(getRentalPayableAmount(booking.detalle, booking.detalle.total + charge.recargo))}</dd>
             </div>
           </dl>
         )}

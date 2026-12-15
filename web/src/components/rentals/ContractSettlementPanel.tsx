@@ -1,4 +1,4 @@
-import { fromRentalLocalTime, toRentalLocalTime } from '@unithor/shared';
+import { fromRentalLocalTime, getRentalPayableTotal, toRentalLocalTime } from '@unithor/shared';
 import { useEffect, useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
@@ -56,8 +56,8 @@ export default function ContractSettlementPanel({ detail, canEdit, admin, disabl
   return <section aria-label="Liquidación del contrato" className="grid min-w-0 gap-4 border-t border-brand-line pt-4">
     <h3 className="font-bold text-brand-primaryInk">Liquidación</h3>
     <dl className="grid grid-cols-2 gap-3 rounded-xl bg-brand-pale p-4 text-sm text-brand-primaryInk sm:grid-cols-4">
-      {([['Total', balance?.total ?? reserva.detalle.total], ...(agreement ? [] : [['Depósito aplicado', balance?.depositoAplicado ?? 0] as const]),
-        ['Pagado', balance?.pagado ?? 0], ['Saldo', balance?.saldo ?? reserva.detalle.total]] as const).map(([label, value]) => <div key={label}>
+      {([['Total', balance?.total ?? getRentalPayableTotal(reserva.detalle)], ...(agreement ? [] : [['Depósito aplicado', balance?.depositoAplicado ?? 0] as const]),
+        ['Pagado', balance?.pagado ?? 0], ['Saldo', balance?.saldo ?? getRentalPayableTotal(reserva.detalle)]] as const).map(([label, value]) => <div key={label}>
         <dt className="text-xs">{label}</dt><dd className="font-bold">{formatClp(value)}</dd>
       </div>)}
       {Number(balance?.aFavor) > 0 && <div><dt className="text-xs">Saldo a favor</dt><dd className="font-bold">{formatClp(balance!.aFavor!)}</dd></div>}

@@ -1131,6 +1131,11 @@ export interface RentalDocumentInfo {
     revision: number;
     updatedAt: string;
 }
+export interface RentalGuaranteeVoucherVerification {
+    estado: 'pendiente' | 'coincide' | 'diferente' | 'ilegible';
+    montoLeido: number | null;
+    revisionDocumento: number | null;
+}
 export interface RentalContractDetail {
     reserva: RentalReservation;
     campos: RentalContractFields;
@@ -1147,6 +1152,7 @@ export interface RentalContractDetail {
         liberadaAt: string | null;
         monto: number;
         referenciaLiberacion?: string | null;
+        voucher?: RentalGuaranteeVoucherVerification;
     };
     firma?: RentalSignatureInfo | null;
     signedSnapshot?: RentalContractSignedSnapshot | null;

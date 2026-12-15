@@ -192,6 +192,8 @@ export type RentalBookingDetails = Pick<CreateRentalReservation,
   horarioRetiro?: RentalLocationSchedule;
   horarioDevolucion?: RentalLocationSchedule;
   total: number;
+  /** Fiscal snapshot for net-priced rentals; historical signed records may omit it. */
+  impuestos?: { neto: number; iva: number; total: number };
   tamano?: typeof RENTAL_VEHICLE_SIZES[number] | null;
   origen?: 'reserva' | 'contrato_directo';
   tarifaMensual?: number;

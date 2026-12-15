@@ -79,7 +79,7 @@ describe('Rent a Car fase 2 · seguros y precios de los formularios', () => {
     const chair = screen.getByRole('checkbox', { name: /Silla infantil/ });
     expect(chair.closest('label')).toHaveTextContent(kind === 'cotizacion' ? '$4.000' : '$8.000');
     fireEvent.click(chair);
-    expect(screen.getByText('$114.000')).toBeInTheDocument();
+    expect(screen.getByText(kind === 'cotizacion' ? '$114.000' : '$135.660')).toBeInTheDocument();
     expect(submit).toBeEnabled(); fireEvent.click(submit);
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
     expect(sentInput()).toMatchObject({ seguroId: 'cdw', precioDiario: 50000, cargos: [], extras: [{ conceptoId: 'silla', cantidad: 1 }] });
@@ -109,7 +109,7 @@ describe('Rent a Car fase 2 · seguros y precios de los formularios', () => {
     fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-12T09:00' } });
     fireEvent.click(await screen.findByRole('checkbox', { name: /Seguro/ }));
     expect(screen.queryByRole('combobox', { name: 'Seguro' })).not.toBeInTheDocument();
-    expect(screen.getByText('$101.000')).toBeInTheDocument();
+    expect(screen.getByText(kind === 'reserva' ? '$120.190' : '$101.000')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: submitName(kind) })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: submitName(kind) }));
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));

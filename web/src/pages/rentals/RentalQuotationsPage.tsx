@@ -1,4 +1,4 @@
-import { RENTAL_QUOTATION_STATE_LABELS } from '@unithor/shared';
+import { getQuotationGrossTotal, RENTAL_QUOTATION_STATE_LABELS } from '@unithor/shared';
 import { CalendarPlus, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, Pencil, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
@@ -86,7 +86,7 @@ export default function RentalQuotationsPage() {
               <td><span className="rental-quote-row-label">Cliente</span>{quote.detalle.nombre}<small className="break-all">{quote.detalle.email}</small></td>
               <td><span className="rental-quote-row-label">Retiro y devolución · Chile</span>
                 <span>{formatRentalDate(quote.input.retiroAt)}</span><small>{formatRentalDate(quote.input.devolucionAt)}</small></td>
-              <td><span className="rental-quote-row-label">Total</span><strong>{formatClp(quote.detalle.total)}</strong></td>
+              <td><span className="rental-quote-row-label">Total</span><strong>{formatClp(getQuotationGrossTotal(quote.detalle.total))}</strong></td>
               <td><span className="rental-quote-row-label">Estado</span><span className={`rental-quote-badge ${quote.estado}`}>{RENTAL_QUOTATION_STATE_LABELS[quote.estado]}</span>
                 {quote.reservationCodigo && <Link className="mt-2 block text-xs font-semibold underline"
                   to={rentalQuotationReservationUrl(quote.reservationCodigo)}>Ver {quote.reservationCodigo}</Link>}</td>

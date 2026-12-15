@@ -1,12 +1,15 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
-import { DEFAULT_RENTAL_CONTRACT_CONDITIONS, isPrivateRentalDocument, RENTAL_FEES, rentalContractWriteSchema, rentalPersonNameMismatch, rentalSignatureInputSchema } from '@unithor/shared';
+import { DEFAULT_RENTAL_CONTRACT_CONDITIONS, isPrivateRentalDocument, RENTAL_FEES, rentalContractWriteSchema, rentalPersonNameMismatch, rentalSignatureInputSchema, resolveRentalLocationId, withRentalTax } from '@unithor/shared';
 import sharp from 'sharp';
 
 import { readStoredFile, removeStoredFile, storeFile } from './file-storage.service.js';
 import { detectDocumentFile } from './fleet-document.service.js';
+import { withRentalCategoryImageSnapshot } from './rental-category-image.service.js';
+import { getRentalConfiguration } from './rental-configuration.service.js';
 import { getRentalContractBalance } from './rental-contract-finance.service.js';
 import { assertRentalContractMutable, getRentalContractState } from './rental-contract-lifecycle.service.js';
+import { getRentalGuaranteeVoucherVerification } from './rental-guarantee-voucher.service.js';
 import { prepareRentalContractGuarantee } from './rental-guarantee.service.js';
 import { validateRentalResourceSelection } from './rental-resource.service.js';
 import { hashRentalSignedSnapshot, prepareRentalSignature } from './rental-signature.service.js';
@@ -81,8 +84,11 @@ export const getRentalContract = async (id: number, privateDocuments: boolean): 
     RentalDocument.findAll({ where: { reservationId: id } }),
   ]);
   const campos = contract?.campos ?? await initialRentalContractFields(booking);
+  const reserva = serializeRentalBooking(booking);
+  if (!contract?.signedAt && contract?.tipo !== 'convenio' && !booking.agreementClientId)
+    reserva.detalle = withRentalTax(reserva.detalle);
   return {
-    reserva: serializeRentalBooking(booking),
+    reserva,
     campos,
     revision: contract?.revision ?? 0,
     updatedAt: contract?.updatedAt.toISOString() ?? null,
@@ -97,6 +103,7 @@ export const getRentalContract = async (id: number, privateDocuments: boolean): 
       estado: contract?.garantiaEstado ?? 'pendiente', retenidaAt: contract?.garantiaRetenidaAt?.toISOString() ?? null,
       liberadaAt: contract?.garantiaLiberadaAt?.toISOString() ?? null, monto: campos.montoGarantia ?? 0,
       referenciaLiberacion: contract?.garantiaLiberacionReferencia ?? null,
+      voucher: await getRentalGuaranteeVoucherVerification(id, campos.montoGarantia),
     },
     firma: await signatureInfo(contract, privateDocuments), signedSnapshot: contract?.signedSnapshot ?? null,
     balance: await getRentalContractBalance(booking, contract),
@@ -156,17 +163,19 @@ export const applyRentalContractPrices = (detail: RentalBookingDetails, input: R
   const total = checkedAmount((renta?.subtotal ?? precioDiario * detail.dias)
     + Object.values(cargos).reduce((sum, amount) => sum + (amount ?? 0), 0)
     + adicionales.reduce((sum, line) => sum + line.total, 0));
-  return {
+  const repriced = {
     ...detail, precioDiario, cargos, cargosDetalle, adicionales, ...(seguro ? { seguro } : {}),
     renta, uf: renta?.uf ?? adicionales.find((line) => !line.incluido && line.renta?.uf)?.renta?.uf ?? undefined, total,
   };
+  return detail.impuestos ? withRentalTax(repriced) : repriced;
 };
 
 const editableGuaranteeFields = ['montoGarantia', 'garantiaTarifaId', 'garantiaCategoriaId', 'garantiaNombre',
   'titularTarjeta', 'marcaTarjeta', 'bancoTarjeta', 'ultimosCuatro', 'autorizacion'] as const;
 const assertRetainedGuaranteeUnchanged = (contract: RentalContract | null, fields: RentalContractFields): void => {
-  if (contract?.garantiaEstado === 'retenida' && editableGuaranteeFields.some((key) => (contract.campos[key] ?? '') !== (fields[key] ?? ''))) {
-    throw ApiError.conflict('La garantía retenida y sus datos de tarjeta no admiten cambios.', 'RENTAL_CONTRACT_GUARANTEE_RETAINED');
+  if ((contract?.garantiaEstado === 'retenida' || contract?.garantiaEstado === 'liberada')
+    && editableGuaranteeFields.some((key) => (contract.campos[key] ?? '') !== (fields[key] ?? ''))) {
+    throw ApiError.conflict('La garantía procesada y sus datos de tarjeta no admiten cambios.', 'RENTAL_CONTRACT_GUARANTEE_RETAINED');
   }
 };
 
@@ -177,10 +186,17 @@ const updateDraftBooking = async (booking: RentalBooking, input: CreateRentalRes
   if (!vehicle || vehicle.estadoOperativo !== 'disponible') throw ApiError.conflict('El vehículo no está habilitado en Flota.');
   const retiroAt = new Date(input.retiroAt); const devolucionAt = new Date(input.devolucionAt);
   await assertAvailability(vehicle.id, retiroAt, devolucionAt, new Date(), transaction, booking.id);
+  if (!update.lugarRetiroId || !update.lugarDevolucionId) {
+    const { configuration } = await getRentalConfiguration(transaction);
+    update.lugarRetiroId = resolveRentalLocationId(configuration, update.lugarRetiroId, update.lugarRetiro);
+    update.lugarDevolucionId = resolveRentalLocationId(configuration, update.lugarDevolucionId, update.lugarDevolucion);
+  }
   const detail = booking.agreementClientId
-    ? await resolveRentalBookingDetails(update, transaction, vehicle, false)
-    : await resolveRentalBookingDetails(update, transaction, vehicle);
-  const detalle = { ...detail, ...(booking.detalle.origen ? { origen: booking.detalle.origen } : {}) };
+    ? await resolveRentalBookingDetails(update, transaction, vehicle, false, true)
+    : await resolveRentalBookingDetails(update, transaction, vehicle, true, true);
+  const detalle = await withRentalCategoryImageSnapshot({ ...detail,
+    ...(booking.detalle.origen ? { origen: booking.detalle.origen } : {}) }, booking.detalle, transaction);
+  if (booking.agreementClientId) delete detalle.impuestos;
   await booking.update({ fleetVehicleId: vehicle.id, clientId: update.clientId, patente: vehicle.patente, nombre: input.nombre,
     retiroAt, devolucionAt, detalle }, { transaction });
   return detalle;
@@ -209,9 +225,18 @@ export const saveRentalContract = async (id: number, rawInput: RentalContractWri
     let detail = input.arriendo ? await updateDraftBooking(booking, input.arriendo, transaction) : booking.detalle;
     if (input.precios) {
       detail = applyRentalContractPrices(detail, input.precios);
-      await booking.update({ detalle: detail }, { transaction });
     }
-    const campos = await prepareRentalContractGuarantee(booking, input.campos, transaction, current?.campos);
+    if (tipo === 'normal') {
+      detail = withRentalTax(detail);
+      checkedAmount(detail.impuestos!.total);
+    } else if (detail.impuestos) {
+      const { impuestos: _tax, ...agreement } = detail;
+      detail = agreement;
+    }
+    if (input.precios || tipo === 'normal' || detail !== booking.detalle) await booking.update({ detalle: detail }, { transaction });
+    const campos = current && (current.garantiaEstado === 'retenida' || current.garantiaEstado === 'liberada')
+      ? editableGuaranteeFields.reduce((fields, key) => ({ ...fields, [key]: current.campos[key] }), { ...input.campos })
+      : await prepareRentalContractGuarantee(booking, input.campos, transaction);
     assertRetainedGuaranteeUnchanged(current, campos);
     const data = { campos, tipo, estado: 'borrador' as const,
       updatedBy: actor, revision: input.revision + 1 };
@@ -238,17 +263,38 @@ export const retainRentalContractGuarantee = async (id: number, revision: number
     if (!contract || contract.revision < 1) throw ApiError.conflict('Guarda el borrador antes de retener la garantía.');
     if (contract.garantiaEstado === 'retenida' || contract.garantiaEstado === 'liberada') throw ApiError.conflict('La garantía ya fue procesada.');
     const fields = contract.campos;
-    if (!Number.isSafeInteger(fields.montoGarantia) || (fields.montoGarantia ?? 0) <= 0 || !fields.titularTarjeta?.trim()
-      || !fields.marcaTarjeta?.trim() || !/^\d{4}$/.test(fields.ultimosCuatro)) {
-      throw ApiError.unprocessable('Completa el monto, titular, marca y últimos cuatro dígitos para retener la garantía.');
+    const staleGuarantee = () => ApiError.conflict(
+      'La garantía debe corresponder a la configuración vigente de la categoría. Guarda el borrador actualizado antes de retenerla.',
+      'RENTAL_CONTRACT_GUARANTEE_STALE',
+    );
+    let canonical: RentalContractFields;
+    try {
+      canonical = await prepareRentalContractGuarantee(booking, fields, transaction);
+    } catch (error) {
+      if (error instanceof ApiError && error.statusCode === 422) throw staleGuarantee();
+      throw error;
+    }
+    if (!canonical.garantiaTarifaId || !canonical.garantiaCategoriaId || !Number.isSafeInteger(canonical.montoGarantia)
+      || (canonical.montoGarantia ?? 0) <= 0 || canonical.montoGarantia !== fields.montoGarantia
+      || canonical.garantiaTarifaId !== fields.garantiaTarifaId || canonical.garantiaCategoriaId !== fields.garantiaCategoriaId) {
+      throw staleGuarantee();
+    }
+    if (!fields.titularTarjeta?.trim() || !fields.marcaTarjeta?.trim() || !/^\d{4}$/.test(fields.ultimosCuatro)) {
+      throw ApiError.unprocessable('Completa el titular, marca y últimos cuatro dígitos para retener la garantía.');
     }
     assertGuaranteeHolderMatchesIdentity(fields);
+    const voucher = await getRentalGuaranteeVoucherVerification(id, canonical.montoGarantia, transaction);
+    if (voucher.estado !== 'coincide') {
+      throw ApiError.unprocessable('Adjunta el voucher y completa una lectura IA legible cuyo importe coincida con la garantía configurada.',
+        { voucher }, 'RENTAL_CONTRACT_GUARANTEE_VOUCHER_REQUIRED');
+    }
     await contract.update({ garantiaEstado: 'retenida', garantiaRetenidaAt: new Date(), garantiaRetenidaPor: actor,
       revision: revision + 1, updatedBy: actor }, { transaction });
-    await audit(id, 'guarantee_retained', actor, { revision: contract.revision, monto: fields.montoGarantia }, transaction);
+    await audit(id, 'guarantee_retained', actor, { revision: contract.revision, monto: fields.montoGarantia,
+      revisionDocumento: voucher.revisionDocumento, montoLeido: voucher.montoLeido }, transaction);
     return { revision: contract.revision, estado: getRentalContractState(booking, contract),
       garantia: { estado: contract.garantiaEstado, retenidaAt: contract.garantiaRetenidaAt!.toISOString(),
-        liberadaAt: null, monto: fields.montoGarantia, referenciaLiberacion: null } };
+        liberadaAt: null, monto: fields.montoGarantia, referenciaLiberacion: null, voucher } };
   });
 };
 
@@ -315,6 +361,10 @@ export const signRentalContract = async (id: number, rawInput: RentalSignatureIn
         const { createAgreementBillingSchedule } = await import('./rental-agreement-billing.service.js');
         const total = await createAgreementBillingSchedule(booking, monthlyPrice, transaction);
         await booking.update({ detalle: { ...booking.detalle, tarifaMensual: monthlyPrice, total } }, { transaction });
+      } else {
+        const detalle = withRentalTax(booking.detalle);
+        checkedAmount(detalle.impuestos.total);
+        await booking.update({ detalle }, { transaction });
       }
       const snapshot: RentalContractSignedSnapshot = JSON.parse(JSON.stringify({ reserva: serializeRentalBooking(booking, signedAt), campos: contract.campos }));
       const documentHash = hashRentalSignedSnapshot(snapshot);
@@ -369,6 +419,9 @@ const lockDocument = async (id: number, tipo: RentalDocumentType, revision: numb
   if ((existing?.revision ?? 0) !== revision) {
     throw ApiError.conflict('El archivo cambió desde que abriste la ficha. Actualiza la lista y vuelve a intentarlo.');
   }
+  if (existing && tipo === 'garantia_voucher' && (contract?.garantiaEstado === 'retenida' || contract?.garantiaEstado === 'liberada')) {
+    throw ApiError.conflict('El voucher de una garantía procesada no se puede reemplazar.', 'RENTAL_CONTRACT_DOCUMENTS_IMMUTABLE');
+  }
   if (existing && (tipo === 'tarjeta_credito' || tipo === 'garantia_voucher' || tipo === 'contrato_firmado')
     && (contract?.signedAt || contract?.signatureStorageKey || contract?.signedSnapshot)) {
     throw ApiError.conflict('Los documentos financieros de un contrato firmado no se pueden reemplazar.', 'RENTAL_CONTRACT_DOCUMENTS_IMMUTABLE');
@@ -397,7 +450,9 @@ export const saveRentalDocument = async (
     };
     const document = existing ? await existing.update(data, { transaction }) :
       await RentalDocument.create({ ...data, reservationId: id, tipo }, { transaction });
-    await audit(id, 'document_saved', actor, { tipo, revision: document.revision, storageKey, ...(tipo === 'tarjeta_credito' ? { masked: true } : {}) }, transaction);
+    await audit(id, 'document_saved', actor, { tipo, revision: document.revision, storageKey,
+      ...(tipo === 'garantia_voucher' ? { sha256Original: createHash('sha256').update(file.buffer).digest('hex') } : {}),
+      ...(tipo === 'tarjeta_credito' ? { masked: true } : {}) }, transaction);
     return { document: serializeDocument(document), oldKey };
   }).catch(async (error: unknown) => {
     if (stored) await removeStoredFile(storageKey, false);

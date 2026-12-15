@@ -1,4 +1,4 @@
-import { getRentalDays, RENTAL_NO_SHOW_MS, RENTAL_TIMEZONE } from '@unithor/shared';
+import { getRentalDays, getRentalPayableAmount, getRentalPayableTotal, RENTAL_NO_SHOW_MS, RENTAL_TIMEZONE, withRentalTax } from '@unithor/shared';
 import { Op, Transaction } from 'sequelize';
 
 import { getRentalContractState } from './rental-contract-lifecycle.service.js';
@@ -28,6 +28,12 @@ const assertBalance = (amount: number): number => {
   return amount;
 };
 
+const payableDetail = (booking: RentalBooking, contract: RentalContract | null) => {
+  // Agreement installments are already the agreed collection amounts.
+  if (contract?.tipo === 'convenio' || booking.agreementClientId) return { ...booking.detalle, impuestos: undefined };
+  return contract?.signedAt ? booking.detalle : withRentalTax(booking.detalle);
+};
+
 /** Retained card guarantees never pay the rental and never become rental revenue. */
 export async function getRentalContractBalance(
   booking: RentalBooking, contract: RentalContract | null, transaction?: Transaction,
@@ -47,7 +53,12 @@ async function readRentalContractBalance(booking: RentalBooking, contract: Renta
   const cancelledBeforeDelivery = Boolean(booking.canceladoAt && !booking.entregadoAt);
   const recargo = booking.cierreDevolucion?.recargo ?? 0;
   const exonerado = booking.cierreDevolucion?.exoneracion?.monto ?? 0;
-  const total = assertBalance(noShow ? depositoAplicado : cancelledBeforeDelivery ? 0 : booking.detalle.total + recargo - exonerado + charges.reduce((sum, entry) => sum + entry.monto, 0));
+  const detail = payableDetail(booking, contract);
+  // Return charges and waivers stay net with the tariff. Round IVA once on their
+  // combined base; manual adjustments, deposits and payment entries are gross.
+  const total = assertBalance(noShow ? depositoAplicado : cancelledBeforeDelivery ? 0
+    : getRentalPayableAmount(detail, assertBalance(detail.total + recargo - exonerado))
+      + charges.reduce((sum, entry) => sum + entry.monto, 0));
   const pagado = depositoAplicado + (monthly?.pagado ?? 0) + payments.reduce((sum, entry) => sum + entry.monto, 0);
   const balance: RentalContractBalance = {
     total, pagado, saldo: Math.max(0, total - pagado), depositoAplicado, aFavor: Math.max(0, pagado - total),
@@ -167,9 +178,10 @@ export async function extendRentalContract(id: number, input: RentalContractExte
       detail.renta.subtotal += rentDelta;
     }
     detail.total = assertAmount(booking.detalle.total + rentDelta + feeDelta);
+    const extendedDetail = detail.impuestos ? withRentalTax(detail) : detail;
     const balance = await getRentalContractBalance(booking, contract, transaction);
-    assertBalance(balance.total - booking.detalle.total + detail.total);
-    await booking.update({ devolucionAt: until, detalle: detail }, { transaction });
+    assertBalance(balance.total - getRentalPayableTotal(booking.detalle) + getRentalPayableTotal(extendedDetail));
+    await booking.update({ devolucionAt: until, detalle: extendedDetail }, { transaction });
     await contract.update({ revision: contract.revision + 1, updatedBy: actor }, { transaction });
     await RentalContractEvent.create({ reservationId: id, requestId: input.requestId, actorId: actor, kind: 'extension', detail: { devolucionAnterior: previousUntil, devolucionAt: input.devolucionAt, motivo: input.motivo, total: detail.total } }, { transaction });
   });
@@ -184,7 +196,9 @@ export async function waiveRentalCompanyDelay(id: number, motivo: string, actor:
       throw ApiError.conflict('El contrato no tiene un recargo por atraso para exonerar.');
     if (closure.exoneracion) throw ApiError.conflict('El recargo ya tiene una exoneración registrada.');
     const balance = await getRentalContractBalance(booking, contract, transaction);
-    if (balance.pagado > balance.total - closure.recargo)
+    const detail = payableDetail(booking, contract);
+    const payableSurcharge = getRentalPayableAmount(detail, detail.total + closure.recargo) - getRentalPayableTotal(detail);
+    if (balance.pagado > balance.total - payableSurcharge)
       throw ApiError.conflict('El recargo ya se cobró. Revisa el pago antes de exonerarlo.');
     const exoneracion = { monto: closure.recargo, motivo, autorizadoPor: actor, autorizadoAt: new Date().toISOString() };
     await booking.update({ cierreDevolucion: { ...closure, exoneracion } }, { transaction });

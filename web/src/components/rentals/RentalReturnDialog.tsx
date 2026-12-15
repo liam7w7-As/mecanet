@@ -1,4 +1,4 @@
-import { fromRentalLocalTime, getRentalSurcharge, RENTAL_RETURN_GRACE_MS, rentalReturnSchema, toRentalLocalTime } from '@unithor/shared';
+import { fromRentalLocalTime, getRentalPayableAmount, getRentalPayableTotal, getRentalSurcharge, RENTAL_RETURN_GRACE_MS, rentalReturnSchema, toRentalLocalTime } from '@unithor/shared';
 import { Printer, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 
@@ -37,7 +37,7 @@ export default function RentalReturnDialog({ booking, onClose }: { booking: Rent
   const rate = closedBooking?.cierreDevolucion?.tarifaDiaria ?? booking.detalle.precioDiario;
   const charge = closedBooking ? closedBooking.cierreDevolucion : actual && !timeError
     ? getRentalSurcharge(planned, actual, rate) : null;
-  const total = booking.detalle.total + (charge?.recargo ?? 0);
+  const total = getRentalPayableAmount(booking.detalle, booking.detalle.total + (charge?.recargo ?? 0));
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (closedBooking || timeError || request.isPending || !actual) return;
@@ -87,8 +87,8 @@ export default function RentalReturnDialog({ booking, onClose }: { booking: Rent
             <div className="flex justify-between gap-2"><dt>Atraso</dt><dd>{describeDelay(charge.atrasoMs)}</dd></div>
             <div className="flex justify-between gap-2"><dt>Tarifa por 24 h</dt><dd>{formatClp(rate)}</dd></div>
             <div className="flex justify-between gap-2"><dt>Recargo por atraso{charge.horasCobradas ? ` · ${charge.horasCobradas} h` : ''}</dt>
-              <dd className="font-bold">{formatClp(charge.recargo)}</dd></div>
-            <div className="flex justify-between gap-2"><dt>Total reservado</dt><dd>{formatClp(booking.detalle.total)}</dd></div>
+              <dd className="font-bold">{formatClp(getRentalPayableAmount(booking.detalle, booking.detalle.total + charge.recargo) - getRentalPayableAmount(booking.detalle, booking.detalle.total))}</dd></div>
+            <div className="flex justify-between gap-2"><dt>Total reservado</dt><dd>{formatClp(getRentalPayableTotal(booking.detalle))}</dd></div>
             <div className="flex justify-between gap-2 border-t border-brand-line pt-2 font-bold"><dt>Total final</dt><dd>{formatClp(total)}</dd></div>
           </dl>
         )}

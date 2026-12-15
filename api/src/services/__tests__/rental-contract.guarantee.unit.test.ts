@@ -36,14 +36,19 @@ describe('Aplicación de garantías en contratos', () => {
     expect(mocks.vehicle).toHaveBeenCalledWith(12, expect.objectContaining({ attributes: ['categoriaRentacar'] }));
     expect(await prepareRentalContractGuarantee(booking(null), fields())).toMatchObject({ montoGarantia: null });
   });
-  it('preserva los importes manuales e históricos aunque cambie el tarifario', async () => {
+  it('ignora los importes manuales y actualiza borradores según el tarifario', async () => {
     const manual = { ...fields(), montoGarantia: 350000 };
-    expect(await prepareRentalContractGuarantee(booking(), manual)).toBe(manual);
+    expect(await prepareRentalContractGuarantee(booking(), manual)).toMatchObject({ montoGarantia: 400000 });
     const saved = await prepareRentalContractGuarantee(booking(), fields());
     configuration.garantias![0].montosPorCategoria.sedan = 900000;
+    expect(await prepareRentalContractGuarantee(booking(), saved)).toMatchObject({ montoGarantia: 900000 });
     configuration.garantias![0].activo = false;
-    expect(await prepareRentalContractGuarantee(booking(), saved, undefined, saved)).toEqual(saved);
-    expect(await prepareRentalContractGuarantee(booking(), { ...saved, montoGarantia: 500000 }, undefined, saved)).toMatchObject({ montoGarantia: 500000 });
+    await expect(prepareRentalContractGuarantee(booking(), saved)).rejects.toMatchObject({ statusCode: 422 });
+  });
+  it('no permite usar un importe manual si la categoría no tiene garantía configurada', async () => {
+    configuration.garantias = [];
+    expect(await prepareRentalContractGuarantee(booking(), { ...fields(), montoGarantia: 500000 }))
+      .toMatchObject({ montoGarantia: null, garantiaTarifaId: null, garantiaCategoriaId: null });
   });
   it('valida el seguro y la categoría en la selección y usa los nombres del servidor', async () => {
     configuration.seguros = [{ id: 'full', nombre: 'Full', descripcion: '', precio: 0, cobro: 'unico', activo: true }];

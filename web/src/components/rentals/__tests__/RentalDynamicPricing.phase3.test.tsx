@@ -87,8 +87,8 @@ describe('Rent a Car · precios dinámicos fase 3', () => {
     fireEvent.change(screen.getByLabelText('Cantidad de Silla infantil'), { target: { value: '2' } });
     fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: 'aeropuerto' } });
     fireEvent.change(screen.getByLabelText('Lugar de devolución'), { target: { value: 'aeropuerto' } });
-    // 2 × 50.000 + 2 días × 2 sillas × 4.000 + entrega 12.000 + devolución 15.000.
-    expect(screen.getByText('$143.000')).toBeInTheDocument();
+    // Neto 143.000: arriendo + sillas + entrega/devolución. IVA 27.170.
+    expect(screen.getByText('$170.170')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: /Entrega fuera de central/ })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: /Entrega fuera de central/ })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: /Devolución fuera de central/ })).toBeChecked();
@@ -114,7 +114,7 @@ describe('Rent a Car · precios dinámicos fase 3', () => {
     fireEvent.change(screen.getByLabelText('Lugar de devolución'), { target: { value: 'aeropuerto' } });
     expect(screen.getByText('Fuera de horario')).toBeInTheDocument();
     expect(screen.getByText('Feriado')).toBeInTheDocument();
-    expect(screen.getByText('$138.000')).toBeInTheDocument();
+    expect(screen.getByText('$164.220')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar reserva' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations',
       expect.objectContaining({ horarioRetiro: 'fueraHorario', horarioDevolucion: 'feriado' })));
@@ -133,7 +133,7 @@ describe('Rent a Car · precios dinámicos fase 3', () => {
     fireEvent.change(screen.getByLabelText('Lugar de devolución'), { target: { value: 'aeropuerto' } });
     fireEvent.change(screen.getByLabelText('Horario de retiro'), { target: { value: 'fueraHorario' } });
     fireEvent.change(screen.getByLabelText('Horario de devolución'), { target: { value: 'fueraHorario' } });
-    expect(screen.getByText('$138.000')).toBeInTheDocument();
+    expect(screen.getByText('$164.220')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar reserva' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations',
       expect.objectContaining({ horarioRetiro: 'fueraHorario', horarioDevolucion: 'fueraHorario' })));
@@ -162,16 +162,16 @@ describe('Rent a Car · precios dinámicos fase 3', () => {
     fillReservation(); await screen.findByRole('checkbox', { name: /Silla infantil/ });
     fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /Entrega fuera de central/ }));
-    expect(screen.getByText('$108.000')).toBeInTheDocument();
+    expect(screen.getByText('$128.520')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: 'aeropuerto' } });
-    expect(screen.getByText('$112.000')).toBeInTheDocument();
+    expect(screen.getByText('$133.280')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: 'central' } });
     expect(screen.getByRole('checkbox', { name: /Entrega fuera de central/ })).not.toBeChecked();
-    expect(screen.getByText('$100.000')).toBeInTheDocument();
+    expect(screen.getByText('$119.000')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: '' } });
     fireEvent.change(screen.getByLabelText('Dirección de retiro'), { target: { value: 'Av. de prueba 123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /Entrega fuera de central/ }));
-    expect(screen.getByText('$108.000')).toBeInTheDocument();
+    expect(screen.getByText('$128.520')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar reserva' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
     expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({ lugarRetiro: 'Av. de prueba 123', cargos: ['entrega'], extras: [], configurationRevision: 7 });

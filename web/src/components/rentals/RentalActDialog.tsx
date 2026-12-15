@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  fromRentalLocalTime, getRentalSurcharge, RENTAL_ACT_EXTRA_STATE_LABELS,
+  fromRentalLocalTime, getRentalPayableAmount, getRentalPayableTotal, getRentalSurcharge, RENTAL_ACT_EXTRA_STATE_LABELS,
   RENTAL_ACT_INVENTORY, RENTAL_ACT_INVENTORY_LABELS, rentalActFieldsSchema, toRentalLocalTime,
 } from '@unithor/shared';
 import { Camera, ClipboardCheck, ImagePlus, Printer, Trash2 } from 'lucide-react';
@@ -304,7 +304,7 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
           codigo: result.codigo, patente: result.detalle.patente, vehiculo: result.detalle.vehiculo,
           cliente: result.detalle.nombre, rut: result.detalle.rut, email: result.detalle.email, telefono: result.detalle.telefono,
           retiroAt: result.retiroAt, devolucionAt: result.devolucionAt, precioDiario: result.detalle.precioDiario,
-          total: result.detalle.total, recargo: charge, totalFinal: result.detalle.total + charge,
+          total: getRentalPayableTotal(result.detalle), recargo: getRentalPayableAmount(result.detalle, result.detalle.total + charge) - getRentalPayableTotal(result.detalle), totalFinal: getRentalPayableAmount(result.detalle, result.detalle.total + charge),
         } };
       accept(locked);
       setStatus('Acta confirmada.');
@@ -417,8 +417,9 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
       {(stage === 'devolucion' && (snapshot || (!confirmed && surcharge))) && <dl className="rental-act-preview" aria-label="Cálculo de devolución">
         {!confirmed && surcharge && <div><dt>Atraso</dt><dd>{Math.floor(surcharge.atrasoMs / 3600000)} h {Math.floor(surcharge.atrasoMs % 3600000 / 60000)} min {Math.floor(surcharge.atrasoMs % 60000 / 1000)} s</dd></div>}
         <div><dt>Tarifa por 24 h</dt><dd>{formatClp(snapshot?.precioDiario ?? booking.detalle.precioDiario)}</dd></div>
-        <div><dt>Recargo por atraso{!confirmed && surcharge?.horasCobradas ? ` · ${surcharge.horasCobradas} h` : ''}</dt><dd>{formatClp(snapshot?.recargo ?? surcharge?.recargo ?? 0)}</dd></div>
-        <div><dt>Total final</dt><dd className="font-bold">{formatClp(snapshot?.totalFinal ?? booking.detalle.total + (surcharge?.recargo ?? 0))}</dd></div>
+        <div><dt>Recargo por atraso{!confirmed && surcharge?.horasCobradas ? ` · ${surcharge.horasCobradas} h` : ''}</dt><dd>{formatClp(snapshot?.recargo
+          ?? getRentalPayableAmount(booking.detalle, booking.detalle.total + (surcharge?.recargo ?? 0)) - getRentalPayableTotal(booking.detalle))}</dd></div>
+        <div><dt>Total final</dt><dd className="font-bold">{formatClp(snapshot?.totalFinal ?? getRentalPayableAmount(booking.detalle, booking.detalle.total + (surcharge?.recargo ?? 0)))}</dd></div>
       </dl>}
       <section aria-label="Fotografías" className="grid gap-3">
         <div className="rental-act-toolbar"><h3 className="font-bold">Fotografías · {gallerySlots.length}/{maxPhotos}</h3>

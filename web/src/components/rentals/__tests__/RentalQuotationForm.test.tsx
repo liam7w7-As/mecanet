@@ -70,7 +70,7 @@ describe('formulario de cotización Rent a Car', () => {
     expect(vi.mocked(api.post).mock.calls[0][1]).toHaveProperty('lugarRetiroId', 'central');
   });
 
-  it('aplica duraciones rápidas y copia el lugar con presupuesto semanal y mensual en vivo', async () => {
+  it('aplica duraciones rápidas y copia el lugar cobrando siempre por día sin consultar UF', async () => {
     const monthlyVehicle = { ...quoteVehicle, tarifa: { ...quoteVehicle.tarifa!, precioSemanal: 200_000, precioMensualUF: 40 } };
     vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/uf')
       ? { fecha: '2026-12-10', valor: 40_000, fuente: 'findic.cl' } : configurationRecord()));
@@ -79,19 +79,21 @@ describe('formulario de cotización Rent a Car', () => {
     fireEvent.click(screen.getByRole('button', { name: '1 semana' }));
     expect(screen.getByLabelText('Fecha y hora de devolución')).toHaveValue('2026-12-17T09:00');
     expect(screen.getByRole('button', { name: '1 semana' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('region', { name: 'Presupuesto' })).toHaveTextContent('$200.000');
+    expect(screen.getByRole('region', { name: 'Presupuesto' })).toHaveTextContent('$350.000');
 
     fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: 'aeropuerto' } });
     fireEvent.click(screen.getByRole('button', { name: 'Usar lugar de retiro' }));
     expect(screen.getByLabelText('Lugar de devolución')).toHaveValue('aeropuerto');
     fireEvent.click(screen.getByRole('button', { name: '30 días' }));
     const budget = await screen.findByRole('region', { name: 'Presupuesto' });
-    expect(budget).toHaveTextContent('1 mes × 40 UF');
-    expect(budget).toHaveTextContent('$1.627.000');
+    expect(budget).toHaveTextContent('$50.000 × 30 días');
+    expect(budget).not.toHaveTextContent('UF de referencia');
+    expect(budget).toHaveTextContent('$1.527.000');
     save();
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/quotations', expect.objectContaining({
-      lugarRetiroId: 'aeropuerto', lugarDevolucionId: 'aeropuerto', fechaUfPresupuesto: '2026-12-10',
+      lugarRetiroId: 'aeropuerto', lugarDevolucionId: 'aeropuerto', descuento: null,
     })));
+    expect(vi.mocked(api.get).mock.calls.some(([url]) => url.endsWith('/uf'))).toBe(false);
   });
 
   it('en página completa muestra la selección a la derecha y permite editarla sin modal', async () => {

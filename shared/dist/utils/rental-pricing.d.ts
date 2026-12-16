@@ -1,4 +1,5 @@
 import type { RentalConfiguration, RentalRateCard, RentalVehicleRateAssignment, RentalVehicleCategory } from '../schemas/rental-configuration.schema.js';
+import type { RentalDiscount } from '../schemas/rental-discount.schema.js';
 import type { RentalBookingDetails, RentalTariff, RentalVehicleSize } from '../schemas/rental.schema.js';
 export interface RentalRateGroup {
     tipoVehiculo: string;
@@ -17,9 +18,13 @@ export declare function parseRentalVehicleRate(stored: unknown): RentalTariff | 
  */
 export declare function resolveRentalTariff(configuration: RentalConfiguration | null, stored: unknown, categoriaRentacar?: string | null): RentalTariff | null;
 export declare const rentalRateGroupLabel: (card: Pick<RentalRateCard, "tipoVehiculo" | "tamano"> & Pick<Partial<RentalRateCard>, "categoriaRentacar">, categories?: readonly RentalVehicleCategory[]) => string;
-/** Category base/factor is resolved once. Duration tiers apply to the whole rental, with no overlapping brackets. */
+/** Daily prices never change automatically with the duration. */
 export declare function getRentalDailyPrice(tariff: RentalTariff, days: number): number;
-export declare function rentalNeedsUf(configuration: RentalConfiguration | undefined, tariff: RentalTariff | undefined, days: number, dailyPrice: number, extras: readonly {
+/** Legacy reduced daily tiers are suggestions only, until explicitly applied by the operator. */
+export declare function getRentalDiscountSuggestion(tariff: RentalTariff, days: number): RentalDiscount | null;
+/** Discounts affect only the net rent, never insurance, extras or logistics. */
+export declare function calculateRentalDiscount(base: number, discount?: RentalDiscount | null): number;
+export declare function rentalNeedsUf(_configuration: RentalConfiguration | undefined, _tariff: RentalTariff | undefined, _days: number, _dailyPrice: number, _extras: readonly {
     conceptoId: string;
 }[]): boolean;
 /** Keep stored tariff lines net. The fiscal snapshot explicitly enables IVA for collection. */

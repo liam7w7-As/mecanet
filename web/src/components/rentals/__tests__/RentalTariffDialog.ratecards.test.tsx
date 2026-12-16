@@ -92,4 +92,74 @@ describe('Rent a Car · asignación de tarifas centrales', () => {
       conceptos: { seguro: 12000 }, nota: 'Excepción comercial',
     }));
   });
+
+  it('conserva las sugerencias heredadas y los precios históricos al editar una tarifa propia', async () => {
+    const tariff = { ...vehicle.tarifa!, precioSemanal: 250000, precioMensualUF: 40.25,
+      tramos: [{ desdeDias: 3, hastaDias: null, precioDiario: 45000 }] };
+    mount({ ...vehicle, tarifa: tariff });
+    await screen.findByLabelText('Modo de tarifa');
+    fireEvent.click(screen.getByText('Descuentos sugeridos'));
+    expect(screen.getByRole('table', { name: 'Sugerencias heredadas de la tarifa del vehículo' })).toHaveTextContent('$5.000');
+    expect(screen.queryByLabelText(/semanal/i)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Arriendo por 24 horas'), { target: { value: '52000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar tarifa' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/rent-a-car/tariffs/8', expect.objectContaining({
+      precioDiario: 52000, precioSemanal: 250000, precioMensualUF: 40.25, tramos: tariff.tramos,
+    })));
+    expect(vi.mocked(api.put).mock.calls[0][1]).not.toHaveProperty('descuentos');
+  });
+
+  it('reemplaza las sugerencias heredadas y guarda reglas editables de porcentaje y monto', async () => {
+    const tiers = [{ desdeDias: 3, hastaDias: 6, precioDiario: 45000 }];
+    mount({ ...vehicle, tarifa: { ...vehicle.tarifa!, tramos: tiers } });
+    await screen.findByLabelText('Modo de tarifa');
+    fireEvent.click(screen.getByText('Descuentos sugeridos'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reemplazar sugerencias heredadas de la tarifa del vehículo' }));
+    expect(screen.getByLabelText('Valor del descuento 1 de la tarifa del vehículo')).toHaveValue(10);
+    fireEvent.change(screen.getByLabelText('Valor del descuento 1 de la tarifa del vehículo'), { target: { value: '12.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir descuento a la tarifa del vehículo' }));
+    fireEvent.change(screen.getByLabelText('Tipo del descuento 2 de la tarifa del vehículo'), { target: { value: 'monto' } });
+    fireEvent.change(screen.getByLabelText('Valor del descuento 2 de la tarifa del vehículo'), { target: { value: '25000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar tarifa' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/rent-a-car/tariffs/8', expect.objectContaining({
+      precioDiario: 50000, tramos: tiers, descuentos: [
+        { desdeDias: 3, hastaDias: 6, tipo: 'porcentaje', valor: 12.5 },
+        { desdeDias: 7, hastaDias: null, tipo: 'monto', valor: 25000 },
+      ],
+    })));
+  });
+
+  it('elimina la última regla de la tarifa propia sin restaurar las sugerencias heredadas', async () => {
+    const tiers = [{ desdeDias: 3, hastaDias: null, precioDiario: 45000 }];
+    mount({ ...vehicle, tarifa: { ...vehicle.tarifa!, tramos: tiers,
+      descuentos: [{ desdeDias: 3, hastaDias: null, tipo: 'porcentaje', valor: 10 }] } });
+    await screen.findByLabelText('Modo de tarifa');
+    fireEvent.click(screen.getByText('Descuentos sugeridos'));
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar descuento 1 de la tarifa del vehículo' }));
+    expect(screen.queryByRole('table', { name: 'Sugerencias heredadas de la tarifa del vehículo' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar tarifa' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/rent-a-car/tariffs/8', expect.objectContaining({
+      precioDiario: 50000, tramos: tiers, descuentos: [],
+    })));
+  });
+
+  it('rechaza rangos de sugerencias superpuestos en la tarifa propia y permite corregirlos', async () => {
+    mount({ ...vehicle, tarifa: { ...vehicle.tarifa!, descuentos: [
+      { desdeDias: 1, hastaDias: null, tipo: 'porcentaje', valor: 10 },
+    ] } });
+    await screen.findByLabelText('Modo de tarifa');
+    fireEvent.click(screen.getByText('Descuentos sugeridos'));
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir descuento a la tarifa del vehículo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar tarifa' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Los rangos de descuento deben ser válidos y no superponerse');
+    expect(api.put).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Hasta día del descuento 1 de la tarifa del vehículo'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar tarifa' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/rent-a-car/tariffs/8', expect.objectContaining({
+      precioDiario: 50000, descuentos: [
+        { desdeDias: 1, hastaDias: 1, tipo: 'porcentaje', valor: 10 },
+        { desdeDias: 2, hastaDias: null, tipo: 'porcentaje', valor: 0 },
+      ],
+    })));
+  });
 });

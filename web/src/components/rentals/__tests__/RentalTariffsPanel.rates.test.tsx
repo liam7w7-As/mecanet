@@ -125,35 +125,92 @@ describe('Rent a Car · configuración de tarifas por categoría', () => {
     expect(card).not.toHaveProperty('factor');
   });
 
-  it('guarda tramos contiguos y un último tramo sin límite', async () => {
+  it('guarda sugerencias de porcentaje y monto con un último rango sin límite sin cambiar el precio diario', async () => {
     await openRates();
-    fireEvent.click(screen.getByText('Tramos por duración'));
-    fireEvent.click(screen.getByRole('button', { name: 'Añadir tramo a la tarifa 1' }));
-    change('Hasta día del tramo 1 de la tarifa 1', '6');
-    change('Precio diario del tramo 1 de la tarifa 1', '40000');
-    fireEvent.click(screen.getByRole('button', { name: 'Añadir tramo a la tarifa 1' }));
-    expect(screen.getByLabelText('Desde día del tramo 2 de la tarifa 1')).toHaveValue(7);
-    expect(screen.getByLabelText('Hasta día del tramo 2 de la tarifa 1')).toHaveValue(null);
-    change('Precio diario del tramo 2 de la tarifa 1', '35000');
+    expect(screen.queryByLabelText(/Precio semanal/)).not.toBeInTheDocument();
+    change('Precio mensual en UF de la tarifa 1', '40,25');
+    fireEvent.click(screen.getByText('Descuentos sugeridos'));
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir descuento a la tarifa 1' }));
+    change('Desde día del descuento 1 de la tarifa 1', '3');
+    change('Hasta día del descuento 1 de la tarifa 1', '6');
+    change('Valor del descuento 1 de la tarifa 1', '12.5');
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir descuento a la tarifa 1' }));
+    expect(screen.getByLabelText('Desde día del descuento 2 de la tarifa 1')).toHaveValue(7);
+    expect(screen.getByLabelText('Hasta día del descuento 2 de la tarifa 1')).toHaveValue(null);
+    change('Tipo del descuento 2 de la tarifa 1', 'monto');
+    change('Valor del descuento 2 de la tarifa 1', '35000');
     save();
-    expect((await saved()).tarifas[0].tramos).toEqual([
-      { desdeDias: 1, hastaDias: 6, precioDiario: 40000 }, { desdeDias: 7, hastaDias: null, precioDiario: 35000 },
+    const card = (await saved()).tarifas[0];
+    expect(card).toMatchObject({ precioDiario: 42000, precioMensualUF: 40.25 });
+    expect(card.descuentos).toEqual([
+      { desdeDias: 3, hastaDias: 6, tipo: 'porcentaje', valor: 12.5 }, { desdeDias: 7, hastaDias: null, tipo: 'monto', valor: 35000 },
     ]);
+    expect(card).not.toHaveProperty('tramos');
   });
 
-  it('rechaza solapamientos antes de enviar y permite corregir eliminando el tramo', async () => {
+  it('rechaza solapamientos antes de enviar y permite corregir eliminando la regla', async () => {
     await openRates();
-    fireEvent.click(screen.getByText('Tramos por duración'));
-    fireEvent.click(screen.getByRole('button', { name: 'Añadir tramo a la tarifa 1' }));
-    change('Precio diario del tramo 1 de la tarifa 1', '40000');
-    fireEvent.click(screen.getByRole('button', { name: 'Añadir tramo a la tarifa 1' }));
-    change('Precio diario del tramo 2 de la tarifa 1', '35000');
+    fireEvent.click(screen.getByText('Descuentos sugeridos'));
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir descuento a la tarifa 1' }));
+    change('Valor del descuento 1 de la tarifa 1', '10');
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir descuento a la tarifa 1' }));
+    change('Valor del descuento 2 de la tarifa 1', '15');
     save();
     expect(await screen.findByText(/no superponerse/)).toBeInTheDocument();
     expect(api.put).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Eliminar tramo 2 de la tarifa 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar descuento 2 de la tarifa 1' }));
     save();
-    expect((await saved()).tarifas[0].tramos).toEqual([{ desdeDias: 1, hastaDias: null, precioDiario: 40000 }]);
+    expect((await saved()).tarifas[0].descuentos).toEqual([{ desdeDias: 1, hastaDias: null, tipo: 'porcentaje', valor: 10 }]);
+  });
+
+  it('muestra las sugerencias heredadas y conserva sus datos sin crear descuentos al editar otro campo', async () => {
+    const current = configUIRecord();
+    Object.assign(current.configuration.tarifas[0], {
+      precioSemanal: 250000, precioMensualUF: 40,
+      tramos: [{ desdeDias: 3, hastaDias: null, precioDiario: 39000 }],
+    });
+    await openRates(current);
+    fireEvent.click(screen.getByText('Descuentos sugeridos'));
+    expect(screen.getByRole('table', { name: 'Sugerencias heredadas de la tarifa 1' })).toHaveTextContent('$3.000');
+    expect(screen.queryByRole('table', { name: 'Tramos de la tarifa 1' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Precio semanal/)).not.toBeInTheDocument();
+    change('Nombre de la tarifa 1', 'Conservar reglas');
+    save();
+    const card = (await saved()).tarifas[0];
+    expect(card).toEqual({ ...current.configuration.tarifas[0], nombre: 'Conservar reglas' });
+    expect(card).not.toHaveProperty('descuentos');
+  });
+
+  it('reemplaza las sugerencias heredadas explícitamente y permite desactivarlas guardando una lista vacía', async () => {
+    const current = configUIRecord();
+    current.configuration.tarifas[0].tramos = [{ desdeDias: 3, hastaDias: null, precioDiario: 39000 }];
+    await openRates(current);
+    fireEvent.click(screen.getByText('Descuentos sugeridos'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reemplazar sugerencias heredadas de la tarifa 1' }));
+    expect(screen.getByLabelText('Valor del descuento 1 de la tarifa 1')).toHaveValue(7.14);
+    expect(screen.getByLabelText('Tipo del descuento 1 de la tarifa 1')).toHaveValue('porcentaje');
+    expect(screen.queryByRole('table', { name: 'Sugerencias heredadas de la tarifa 1' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar descuento 1 de la tarifa 1' }));
+    save();
+    const card = (await saved()).tarifas[0];
+    expect(card.descuentos).toEqual([]);
+    expect(card.tramos).toEqual(current.configuration.tarifas[0].tramos);
+    expect(card.precioDiario).toBe(42000);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar tarifas' })).toBeDisabled());
+    expect(screen.queryByRole('table', { name: 'Sugerencias heredadas de la tarifa 1' })).not.toBeInTheDocument();
+  });
+
+  it('muestra las sugerencias en solo lectura sin permitir cambios', async () => {
+    signInConfigUI(['read']);
+    const current = configUIRecord();
+    current.configuration.tarifas[0].descuentos = [{ desdeDias: 3, hastaDias: null, tipo: 'monto', valor: 10000 }];
+    await openRates(current);
+    fireEvent.click(screen.getByText('Descuentos sugeridos'));
+    expect(screen.getByLabelText('Valor del descuento 1 de la tarifa 1')).toBeDisabled();
+    expect(screen.getByLabelText('Desde día del descuento 1 de la tarifa 1')).toBeDisabled();
+    expect(screen.getByLabelText('Tipo del descuento 1 de la tarifa 1')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Añadir descuento|Eliminar descuento/ })).not.toBeInTheDocument();
+    expect(api.put).not.toHaveBeenCalled();
   });
 
   it('selecciona un seguro aplicable y obligatorio y bloquea opciones inactivas o de otra categoría', async () => {
@@ -224,19 +281,20 @@ describe('Rent a Car · configuración de tarifas por categoría', () => {
     expect(api.put).not.toHaveBeenCalled();
   });
 
-  it('duplica y ordena conservando la configuración y separando los tramos de la original', async () => {
+  it('duplica y ordena conservando los datos históricos y separando las sugerencias de la original', async () => {
     const current = configUIRecord();
     Object.assign(current.configuration.tarifas[0], { categoriaRentacar: 'sedan', modoPrecio: 'factor', precioBase: 40000, factor: 1.05,
-      tramos: [{ desdeDias: 3, hastaDias: null, precioDiario: 39000 }], seguroObligatorio: true });
+      tramos: [{ desdeDias: 3, hastaDias: null, precioDiario: 39000 }], seguroObligatorio: true,
+      descuentos: [{ desdeDias: 3, hastaDias: null, tipo: 'porcentaje', valor: 10 }] });
     await openRates(current);
     fireEvent.click(screen.getByRole('button', { name: 'Duplicar Tarifa urbana' }));
-    fireEvent.click(screen.getAllByText('Tramos por duración')[1]);
-    change('Precio diario del tramo 1 de la tarifa 2', '38000');
+    fireEvent.click(screen.getAllByText('Descuentos sugeridos')[1]);
+    change('Valor del descuento 1 de la tarifa 2', '15');
     fireEvent.click(screen.getByRole('button', { name: 'Subir Tarifa urbana (copia)' }));
     save();
     const [copy, original] = (await saved()).tarifas;
     expect(original).toEqual(current.configuration.tarifas[0]);
     expect(copy.id).not.toBe(original.id);
-    expect(copy).toEqual({ ...original, id: copy.id, nombre: 'Tarifa urbana (copia)', tramos: [{ desdeDias: 3, hastaDias: null, precioDiario: 38000 }] });
+    expect(copy).toEqual({ ...original, id: copy.id, nombre: 'Tarifa urbana (copia)', descuentos: [{ desdeDias: 3, hastaDias: null, tipo: 'porcentaje', valor: 15 }] });
   });
 });

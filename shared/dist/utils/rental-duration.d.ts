@@ -17,8 +17,8 @@ export interface RentalRentBreakdown {
     subtotal: number;
 }
 /**
- * Charges complete 30-day months in UF, then complete weeks and finally days.
- * A manual daily override bypasses the blocks so an operator can keep a custom price.
+ * New rentals use daily pricing. Optional duration prices remain readable in
+ * historical snapshots, but never reduce a new rental automatically.
  */
 export declare function calculateRentalRent(input: {
     days: number;

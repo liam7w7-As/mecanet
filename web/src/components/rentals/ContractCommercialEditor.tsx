@@ -1,15 +1,17 @@
-import { describeRentalBlocks, formatRentalUfAmount, fromRentalLocalTime, getQuotationTaxBreakdown, getRentalBusinessSchedule, getRentalDays, getRentalLocationPrice, RENTAL_FEE_LABELS, resolveRentalLocationId, toRentalLocalTime } from '@unithor/shared';
+import { calculateRentalDiscount, describeRentalBlocks, formatRentalUfAmount, fromRentalLocalTime, getQuotationTaxBreakdown, getRentalBusinessSchedule, getRentalDays, getRentalLocationPrice, RENTAL_FEE_LABELS, resolveRentalLocationId, toRentalLocalTime } from '@unithor/shared';
 
 import { rentalInput } from './rental-style';
+import RentalDiscountEditor from './RentalDiscountEditor';
 import { formatClp } from '../../lib/formatters';
 import CurrencyInput from '../common/CurrencyInput';
 
 import type { ContractPriceWrite } from '../../hooks/useRentalContracts';
-import type { RentalConfiguration, RentalFee, RentalLocationSchedule, RentalReservation, RentalVehicle } from '@unithor/shared';
+import type { RentalConfiguration, RentalDiscount, RentalFee, RentalLocationSchedule, RentalReservation, RentalVehicle } from '@unithor/shared';
 import type { RentalRentBreakdown } from '@unithor/shared';
 
 export interface ContractCommercialDraft {
   precioDiario?: string;
+  descuento?: RentalDiscount | null;
   lineas: Record<string, { precioUnitario: string; incluido: boolean }>;
 }
 export interface ContractRentalDraft {
@@ -97,14 +99,15 @@ export function contractLocationPricingChanged(booking: RentalReservation, draft
 }
 
 export function contractPriceWrite(draft: ContractCommercialDraft): ContractPriceWrite | undefined {
-  if (draft.precioDiario === undefined && !Object.keys(draft.lineas).length) return undefined;
+  if (draft.precioDiario === undefined && draft.descuento === undefined && !Object.keys(draft.lineas).length) return undefined;
   const valid = (value: string, minimum = 0) => value !== '' && Number.isSafeInteger(Number(value)) && Number(value) >= minimum && Number(value) <= 999_999_999;
   if (draft.precioDiario !== undefined && !valid(draft.precioDiario, 1)) throw new Error('Ingresa una tarifa diaria mayor a cero.');
   const lineas = Object.entries(draft.lineas).map(([id, line]) => {
     if (!valid(line.precioUnitario)) throw new Error('Revisa el precio de los servicios.');
     return { id, precioUnitario: Number(line.precioUnitario), incluido: line.incluido };
   });
-  return { ...(draft.precioDiario === undefined ? {} : { precioDiario: Number(draft.precioDiario) }), lineas };
+  return { ...(draft.precioDiario === undefined ? {} : { precioDiario: Number(draft.precioDiario) }),
+    ...(draft.descuento === undefined ? {} : { descuento: draft.descuento }), lineas };
 }
 
 export default function ContractCommercialEditor({ booking, value, onChange, arriendo, onRentalChange, vehicles, configuration, disabled, monthly }: {
@@ -129,7 +132,14 @@ export default function ContractCommercialEditor({ booking, value, onChange, arr
   const rent = booking.detalle.renta;
   const subtotalRent = rent && days === booking.detalle.dias && dailyPrice === booking.detalle.precioDiario
     ? rent.subtotal : days * dailyPrice;
-  const total = subtotalRent + lines.reduce((sum, line) => sum + subtotal(line), 0);
+  const savedDiscount = booking.detalle.descuento;
+  const discount = value.descuento === undefined
+    ? savedDiscount ? { tipo: savedDiscount.tipo, valor: savedDiscount.valor } : null : value.descuento;
+  let discountAmount = 0;
+  let discountError = '';
+  try { discountAmount = monthly ? 0 : calculateRentalDiscount(subtotalRent, discount); }
+  catch (cause) { discountError = cause instanceof Error ? cause.message : 'Revisa el descuento.'; }
+  const total = subtotalRent - discountAmount + lines.reduce((sum, line) => sum + subtotal(line), 0);
   const tax = getQuotationTaxBreakdown(total);
   const taxable = !monthly && (!disabled || Boolean(booking.detalle.impuestos));
   const updateLine = (line: CommercialLine, patch: Partial<ReturnType<typeof lineValue>>) => onChange({
@@ -164,6 +174,11 @@ export default function ContractCommercialEditor({ booking, value, onChange, arr
           onChange={(event) => onRentalChange({ ...arriendo, [key]: event.target.value })} /></label>
       ))}
     </div>
+    {!monthly && <RentalDiscountEditor value={discount} days={days} disabled={disabled}
+      tariff={vehicles.find(({ id }) => id === arriendo.fleetVehicleId)?.tarifa ?? undefined}
+      onChange={(descuento) => onChange({ ...value, descuento })} />}
+    {discountError && <p role="alert" className="text-sm text-red-800">{discountError}</p>}
+    {!monthly && discountAmount > 0 && <p className="text-sm text-brand-primaryInk">Descuento del arriendo: −{formatClp(discountAmount)}</p>}
     {lines.length > 0 && <ul className="grid min-w-0 gap-2">
       {lines.map((line) => {
         const draft = lineValue(line);
@@ -188,7 +203,7 @@ export default function ContractCommercialEditor({ booking, value, onChange, arr
     <div className="flex flex-wrap justify-between gap-2 rounded-xl bg-brand-pale p-3 text-sm text-brand-primaryInk">
       {monthly ? <><span>Facturación mensual vencida</span>
         {booking.detalle.tarifaMensual && <strong>Total del contrato · {formatClp(booking.detalle.total)}</strong>}</>
-        : <><span>{days} días</span><div className="text-right"><strong>Total del arriendo · {formatClp(taxable ? tax.total : total)}</strong>
+        : <><span>{days} días</span><div className="text-right"><strong>{discountError ? 'Total pendiente' : `Total del arriendo · ${formatClp(taxable ? tax.total : total)}`}</strong>
           {taxable && <span className="block text-xs">Neto {formatClp(tax.neto)} · IVA {formatClp(tax.iva)}</span>}</div></>}
     </div>
     {!monthly && booking.detalle.uf && <p className="text-sm text-brand-muted">

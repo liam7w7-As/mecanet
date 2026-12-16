@@ -3,6 +3,7 @@ import { describeRentalBlocks, formatRentalUfAmount, getQuotationTaxBreakdown, g
 import {
   RentalPdfDocument, rentalPdfClean as clean, rentalPdfDateTime, rentalPdfFileName,
 } from './rental-pdf-document.js';
+import { rentalPdfDiscount } from './rental-pdf-prices.js';
 import { getRentalContractPdfSource } from './rental-pdf-signature.js';
 import { rentalCategoryPdfLabel, rentalInsurancePdfDetails } from './rental-pdf-snapshot.js';
 import { getReportBranding } from './reports/report-branding.js';
@@ -23,6 +24,8 @@ export const buildRentalContractPdf = async (detail: RentalContractDetail) => {
   const branding = await getReportBranding();
   const { detalle, deposito, depositoConfirmadoAt } = reserva;
   const agreement = tipo === 'convenio';
+  const discount = rentalPdfDiscount(detalle);
+  const discountRows: Array<[string, string]> = discount ? [[discount.label, currency.format(discount.amount)]] : [];
   const code = reserva.codigo.replace(/^RAC-/, 'CTR-');
   const state = signature ? 'Activo (firmado)' : 'Borrador';
   const emittedAt = signature?.signedAt ?? reserva.createdAt;
@@ -118,11 +121,14 @@ export const buildRentalContractPdf = async (detail: RentalContractDetail) => {
   if (agreement && campos.tarifaMensual) pdf.totals([
     ['Mensualidad pactada', currency.format(campos.tarifaMensual)],
     ['Facturación', 'Mensual vencida'],
+    ...discountRows,
   ], signature ? ['Total del contrato', currency.format(detalle.total)] : ['Mensualidad', currency.format(campos.tarifaMensual)]);
   if (!agreement) pdf.totals([
     ['Tarifa por 24 h', currency.format(detalle.precioDiario)],
     ['Bloques de 24 h', String(detalle.dias)],
     ...(detalle.renta ? [[describeRentalBlocks(detalle.renta), currency.format(detalle.renta.subtotal)] as [string, string]] : []),
+    ...(discount && !detalle.renta ? [['Arriendo del vehículo', currency.format(detalle.precioDiario * detalle.dias)] as [string, string]] : []),
+    ...discountRows,
     ...(detalle.impuestos ? [['Neto', currency.format(detalle.total)], ['IVA', currency.format(getQuotationTaxBreakdown(detalle.total).iva)]] as [string, string][] : []),
   ], [detalle.uf ? 'Total referencial' : 'Total del arriendo', currency.format(getRentalPayableTotal(detalle))]);
   if (!agreement && detalle.uf) pdf.paragraph(`UF de referencia (${detalle.uf.fecha}): $${formatRentalUfAmount(detalle.uf.valor)}. Los importes pactados en UF se convierten a pesos con la UF del día de la entrega.`);

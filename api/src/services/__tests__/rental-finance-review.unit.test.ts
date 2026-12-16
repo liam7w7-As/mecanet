@@ -163,6 +163,16 @@ describe('Read-only finance review · passing controls', () => {
     expect(await getRentalContractBalance(booking, contract, tx)).toMatchObject({ total: 2050 });
   });
 
+  it.each(['porcentaje', 'monto'] as const)('keeps the agreed manual %s discount on extensions without consulting current rules', async (tipo) => {
+    booking.detalle.descuento = { tipo, valor: tipo === 'porcentaje' ? 10 : 100, monto: 100 };
+    booking.detalle.total = 900;
+    await extendRentalContract(7, extension, actor);
+    expect(booking.detalle).toMatchObject({ dias: 2, total: tipo === 'porcentaje' ? 1800 : 1900,
+      descuento: { tipo, monto: tipo === 'porcentaje' ? 200 : 100 } });
+    await extendRentalContract(7, extension, actor);
+    expect(events.filter((event) => event.kind === 'extension')).toHaveLength(1);
+  });
+
   it('applies a no-show exactly at the cutoff, once, and forfeits only the booking deposit', async () => {
     booking.entregadoAt = null; booking.retiroAt = new Date(now.getTime() - RENTAL_NO_SHOW_MS);
     booking.depositoConfirmadoAt = now; booking.deposito = { monto: 300, banco: 'Banco', referencia: 'REF' };

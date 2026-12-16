@@ -140,9 +140,9 @@
 .rental-tariff-table thead tr:first-child th:first-child { z-index: 3; background: var(--tariff-surface); }
 .rental-tariff-table tbody tr:hover :is(th, td) { background: #fbfdff; }
 .rental-tariff-table tbody tr[data-active="false"] :is(th, td) { background: #f8fafc; color: #7f91a8; }
-.rental-vehicle-rates { min-width: 860px; }
+.rental-vehicle-rates { min-width: 740px; }
 .rental-delivery-rates { min-width: 1160px; }
-.rental-extra-rates { min-width: 820px; }
+.rental-extra-rates { min-width: 700px; }
 .rental-tariff-table :is(input:not([type="checkbox"]), select) {
   width: 100%;
   min-width: 108px;

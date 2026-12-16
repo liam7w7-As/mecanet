@@ -173,6 +173,19 @@ describe('Draft contract writes and frozen pricing', () => {
     expect(saved.cargos.entrega).toBe(6000);
   });
 
+  it('preserves, changes and removes a manual rent discount without discounting saved fees', () => {
+    const original = detail();
+    const rent = original.precioDiario * original.dias;
+    const discounted = applyRentalContractPrices(original, { lineas: [], descuento: { tipo: 'porcentaje', valor: 10 } });
+    expect(discounted.total).toBe(original.total - Math.round(rent * 0.1));
+    expect(discounted.cargos).toEqual(original.cargos);
+    expect(discounted.descuento).toEqual({ tipo: 'porcentaje', valor: 10, monto: Math.round(rent * 0.1) });
+    const retained = applyRentalContractPrices(discounted, { lineas: [] });
+    expect(retained.total).toBe(discounted.total);
+    expect(applyRentalContractPrices(retained, { lineas: [], descuento: null }).total).toBe(original.total);
+    expect(() => applyRentalContractPrices(original, { lineas: [], descuento: { tipo: 'monto', valor: rent + 1 } })).toThrow(/subtotal/);
+  });
+
   it('rejects unknown concepts, duplicated lines, invalid prices and overflowing totals', () => {
     expect(() => applyRentalContractPrices(detail(), { lineas: [{ id: 'new-extra', precioUnitario: 1 }] })).toThrow(/no pertenece/);
     expect(() => applyRentalContractPrices(detail(), { lineas: [{ id: 'seguro', precioUnitario: 1 }, { id: 'seguro', precioUnitario: 2 }] })).toThrow(/No repitas/);

@@ -48,7 +48,7 @@ const uniqueCardName = (cards: readonly RentalRateCard[], base: string): string 
 const emptyRateCard = (cards: readonly RentalRateCard[], nombre: string, categoriaRentacar: string | null): RentalRateCard => ({
   id: `tarifa-${crypto.randomUUID()}`, nombre: uniqueCardName(cards, nombre), descripcion: '', activa: true,
   prioridad: 100, tipoVehiculo: '', tamano: null, categoriaRentacar, modoPrecio: 'fijo', precioDiario: 0,
-  precioSemanal: null, precioMensualUF: null, tramos: [], seguroIncluidoId: null, seguroObligatorio: false,
+  precioMensualUF: null, descuentos: [], seguroIncluidoId: null, seguroObligatorio: false,
   conceptos: {}, incluidos: [],
 });
 
@@ -80,7 +80,7 @@ const addLocation = ({ edit }: Pick<RentalTariffTableProps, 'edit'>) => {
 const addExtra = ({ edit }: Pick<RentalTariffTableProps, 'edit'>) => {
   const concept: RentalConcept = {
     id: `concepto-${crypto.randomUUID()}`, nombre: '', categoria: 'extra', cobro: 'diario',
-    precio: 0, precioSemanal: null, precioMensualUF: null, activo: true,
+    precio: 0, precioMensualUF: null, activo: true,
   };
   edit((next) => { if (next.conceptos.length < 60) next.conceptos.push(concept); });
 };
@@ -112,9 +112,6 @@ function VehicleCategoryRow({ category, card, edit, disabled }: {
       : <CurrencyInput aria-label={`Precio diario de ${category.nombre}`}
         value={numberValue(card?.precioDiario)} placeholder="0" disabled={disabled}
         onChange={(value) => change({ precioDiario: Number(value.slice(0, 9)) })} />}</td>
-    <td><CurrencyInput aria-label={`Precio semanal de ${category.nombre}`}
-      value={numberValue(card?.precioSemanal)} placeholder="Opcional" disabled={disabled}
-      onChange={(value) => change({ precioSemanal: numberOrNull(value) })} /></td>
     <td><CurrencyInput aria-label={`Precio mensual de ${category.nombre}`} allowDecimals
       value={numberValue(card?.precioMensualUF)} placeholder="UF" disabled={disabled}
       onChange={(value) => change({ precioMensualUF: ufOrNull(value) })} /></td>
@@ -152,7 +149,6 @@ export function RentalVehicleRatesTable({ configuration, edit, disabled }: Renta
           <tr>
             <th scope="col">Categoría</th>
             <th scope="col" className="rental-tariff-money-col">Diario</th>
-            <th scope="col" className="rental-tariff-money-col">Semanal</th>
             <th scope="col" className="rental-tariff-money-col">Mensual (UF)</th>
             <th scope="col">Activa</th>
             <th scope="col" className="rental-tariff-actions-col">Acciones</th>
@@ -162,7 +158,7 @@ export function RentalVehicleRatesTable({ configuration, edit, disabled }: Renta
           {categories.map((category) => <VehicleCategoryRow key={category.id} category={category}
             card={categoryCards.get(category.id)} edit={edit}
             disabled={disabled || (!categoryCards.has(category.id) && atCapacity)} />)}
-          {categories.length === 0 && <tr><td colSpan={6} className="rental-config-state">
+          {categories.length === 0 && <tr><td colSpan={5} className="rental-config-state">
             No hay categorías.
           </td></tr>}
         </tbody>
@@ -314,7 +310,6 @@ export function RentalExtraRatesTable({ configuration, edit, disabled }: RentalT
           <tr>
             <th scope="col">Extra</th>
             <th scope="col" className="rental-tariff-money-col">Diario</th>
-            <th scope="col" className="rental-tariff-money-col">Semanal</th>
             <th scope="col" className="rental-tariff-money-col">Mensual (UF)</th>
             <th scope="col">Cobro</th>
             <th scope="col">Activo</th>
@@ -332,9 +327,6 @@ export function RentalExtraRatesTable({ configuration, edit, disabled }: RentalT
               <td><CurrencyInput aria-label={`Precio diario del extra ${extraIndex + 1}`} value={String(concept.precio)}
                 placeholder="0" disabled={disabled}
                 onChange={(value) => change(concept.id, (target) => { target.precio = Number(value.slice(0, 9)); })} /></td>
-              <td><CurrencyInput aria-label={`Precio semanal del extra ${extraIndex + 1}`}
-                value={numberValue(concept.precioSemanal)} placeholder="Opcional" disabled={disabled}
-                onChange={(value) => change(concept.id, (target) => { target.precioSemanal = numberOrNull(value); })} /></td>
                <td><CurrencyInput aria-label={`Precio mensual del extra ${extraIndex + 1}`} allowDecimals
                 value={numberValue(concept.precioMensualUF)} placeholder="UF" disabled={disabled}
                  onChange={(value) => change(concept.id, (target) => { target.precioMensualUF = ufOrNull(value); })} /></td>
@@ -348,7 +340,7 @@ export function RentalExtraRatesTable({ configuration, edit, disabled }: RentalT
                 onChange={(event) => change(concept.id, (target) => { target.activo = event.target.checked; })} /></td>
             </tr>;
           })}
-          {extras.length === 0 && <tr><td colSpan={6} className="rental-config-state">
+          {extras.length === 0 && <tr><td colSpan={5} className="rental-config-state">
              No hay extras.
           </td></tr>}
         </tbody>

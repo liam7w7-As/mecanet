@@ -177,6 +177,32 @@ export declare const rentalRateCardSchema: z.ZodObject<{
         hastaDias: number | null;
         precioDiario: number;
     }>, "many">>;
+    descuentos: z.ZodOptional<z.ZodArray<z.ZodEffects<z.ZodObject<{
+        desdeDias: z.ZodNumber;
+        hastaDias: z.ZodNullable<z.ZodNumber>;
+        tipo: z.ZodEnum<["porcentaje", "monto"]>;
+        valor: z.ZodNumber;
+    }, "strict", z.ZodTypeAny, {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+        desdeDias: number;
+        hastaDias: number | null;
+    }, {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+        desdeDias: number;
+        hastaDias: number | null;
+    }>, {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+        desdeDias: number;
+        hastaDias: number | null;
+    }, {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+        desdeDias: number;
+        hastaDias: number | null;
+    }>, "many">>;
     seguroIncluidoId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     seguroObligatorio: z.ZodOptional<z.ZodBoolean>;
     precioDiario: z.ZodNumber;
@@ -208,6 +234,12 @@ export declare const rentalRateCardSchema: z.ZodObject<{
         hastaDias: number | null;
         precioDiario: number;
     }[] | undefined;
+    descuentos?: {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+        desdeDias: number;
+        hastaDias: number | null;
+    }[] | undefined;
     seguroIncluidoId?: string | null | undefined;
     seguroObligatorio?: boolean | undefined;
 }, {
@@ -230,6 +262,12 @@ export declare const rentalRateCardSchema: z.ZodObject<{
         desdeDias: number;
         hastaDias: number | null;
         precioDiario: number;
+    }[] | undefined;
+    descuentos?: {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+        desdeDias: number;
+        hastaDias: number | null;
     }[] | undefined;
     seguroIncluidoId?: string | null | undefined;
     seguroObligatorio?: boolean | undefined;
@@ -447,6 +485,32 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
             hastaDias: number | null;
             precioDiario: number;
         }>, "many">>;
+        descuentos: z.ZodOptional<z.ZodArray<z.ZodEffects<z.ZodObject<{
+            desdeDias: z.ZodNumber;
+            hastaDias: z.ZodNullable<z.ZodNumber>;
+            tipo: z.ZodEnum<["porcentaje", "monto"]>;
+            valor: z.ZodNumber;
+        }, "strict", z.ZodTypeAny, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+            desdeDias: number;
+            hastaDias: number | null;
+        }, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+            desdeDias: number;
+            hastaDias: number | null;
+        }>, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+            desdeDias: number;
+            hastaDias: number | null;
+        }, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+            desdeDias: number;
+            hastaDias: number | null;
+        }>, "many">>;
         seguroIncluidoId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
         seguroObligatorio: z.ZodOptional<z.ZodBoolean>;
         precioDiario: z.ZodNumber;
@@ -478,6 +542,12 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
             hastaDias: number | null;
             precioDiario: number;
         }[] | undefined;
+        descuentos?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+            desdeDias: number;
+            hastaDias: number | null;
+        }[] | undefined;
         seguroIncluidoId?: string | null | undefined;
         seguroObligatorio?: boolean | undefined;
     }, {
@@ -500,6 +570,12 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
             desdeDias: number;
             hastaDias: number | null;
             precioDiario: number;
+        }[] | undefined;
+        descuentos?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+            desdeDias: number;
+            hastaDias: number | null;
         }[] | undefined;
         seguroIncluidoId?: string | null | undefined;
         seguroObligatorio?: boolean | undefined;
@@ -599,6 +675,12 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
             hastaDias: number | null;
             precioDiario: number;
         }[] | undefined;
+        descuentos?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+            desdeDias: number;
+            hastaDias: number | null;
+        }[] | undefined;
         seguroIncluidoId?: string | null | undefined;
         seguroObligatorio?: boolean | undefined;
     }[];
@@ -682,6 +764,12 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
             desdeDias: number;
             hastaDias: number | null;
             precioDiario: number;
+        }[] | undefined;
+        descuentos?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+            desdeDias: number;
+            hastaDias: number | null;
         }[] | undefined;
         seguroIncluidoId?: string | null | undefined;
         seguroObligatorio?: boolean | undefined;
@@ -757,6 +845,12 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
             hastaDias: number | null;
             precioDiario: number;
         }[] | undefined;
+        descuentos?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+            desdeDias: number;
+            hastaDias: number | null;
+        }[] | undefined;
         seguroIncluidoId?: string | null | undefined;
         seguroObligatorio?: boolean | undefined;
     }[];
@@ -840,6 +934,12 @@ export declare const rentalConfigurationSchema: z.ZodEffects<z.ZodObject<{
             desdeDias: number;
             hastaDias: number | null;
             precioDiario: number;
+        }[] | undefined;
+        descuentos?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+            desdeDias: number;
+            hastaDias: number | null;
         }[] | undefined;
         seguroIncluidoId?: string | null | undefined;
         seguroObligatorio?: boolean | undefined;
@@ -1007,6 +1107,32 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
                 hastaDias: number | null;
                 precioDiario: number;
             }>, "many">>;
+            descuentos: z.ZodOptional<z.ZodArray<z.ZodEffects<z.ZodObject<{
+                desdeDias: z.ZodNumber;
+                hastaDias: z.ZodNullable<z.ZodNumber>;
+                tipo: z.ZodEnum<["porcentaje", "monto"]>;
+                valor: z.ZodNumber;
+            }, "strict", z.ZodTypeAny, {
+                tipo: "porcentaje" | "monto";
+                valor: number;
+                desdeDias: number;
+                hastaDias: number | null;
+            }, {
+                tipo: "porcentaje" | "monto";
+                valor: number;
+                desdeDias: number;
+                hastaDias: number | null;
+            }>, {
+                tipo: "porcentaje" | "monto";
+                valor: number;
+                desdeDias: number;
+                hastaDias: number | null;
+            }, {
+                tipo: "porcentaje" | "monto";
+                valor: number;
+                desdeDias: number;
+                hastaDias: number | null;
+            }>, "many">>;
             seguroIncluidoId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
             seguroObligatorio: z.ZodOptional<z.ZodBoolean>;
             precioDiario: z.ZodNumber;
@@ -1038,6 +1164,12 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
                 hastaDias: number | null;
                 precioDiario: number;
             }[] | undefined;
+            descuentos?: {
+                tipo: "porcentaje" | "monto";
+                valor: number;
+                desdeDias: number;
+                hastaDias: number | null;
+            }[] | undefined;
             seguroIncluidoId?: string | null | undefined;
             seguroObligatorio?: boolean | undefined;
         }, {
@@ -1060,6 +1192,12 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
                 desdeDias: number;
                 hastaDias: number | null;
                 precioDiario: number;
+            }[] | undefined;
+            descuentos?: {
+                tipo: "porcentaje" | "monto";
+                valor: number;
+                desdeDias: number;
+                hastaDias: number | null;
             }[] | undefined;
             seguroIncluidoId?: string | null | undefined;
             seguroObligatorio?: boolean | undefined;
@@ -1159,6 +1297,12 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
                 hastaDias: number | null;
                 precioDiario: number;
             }[] | undefined;
+            descuentos?: {
+                tipo: "porcentaje" | "monto";
+                valor: number;
+                desdeDias: number;
+                hastaDias: number | null;
+            }[] | undefined;
             seguroIncluidoId?: string | null | undefined;
             seguroObligatorio?: boolean | undefined;
         }[];
@@ -1242,6 +1386,12 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
                 desdeDias: number;
                 hastaDias: number | null;
                 precioDiario: number;
+            }[] | undefined;
+            descuentos?: {
+                tipo: "porcentaje" | "monto";
+                valor: number;
+                desdeDias: number;
+                hastaDias: number | null;
             }[] | undefined;
             seguroIncluidoId?: string | null | undefined;
             seguroObligatorio?: boolean | undefined;
@@ -1317,6 +1467,12 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
                 hastaDias: number | null;
                 precioDiario: number;
             }[] | undefined;
+            descuentos?: {
+                tipo: "porcentaje" | "monto";
+                valor: number;
+                desdeDias: number;
+                hastaDias: number | null;
+            }[] | undefined;
             seguroIncluidoId?: string | null | undefined;
             seguroObligatorio?: boolean | undefined;
         }[];
@@ -1400,6 +1556,12 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
                 desdeDias: number;
                 hastaDias: number | null;
                 precioDiario: number;
+            }[] | undefined;
+            descuentos?: {
+                tipo: "porcentaje" | "monto";
+                valor: number;
+                desdeDias: number;
+                hastaDias: number | null;
             }[] | undefined;
             seguroIncluidoId?: string | null | undefined;
             seguroObligatorio?: boolean | undefined;
@@ -1477,6 +1639,12 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
                 desdeDias: number;
                 hastaDias: number | null;
                 precioDiario: number;
+            }[] | undefined;
+            descuentos?: {
+                tipo: "porcentaje" | "monto";
+                valor: number;
+                desdeDias: number;
+                hastaDias: number | null;
             }[] | undefined;
             seguroIncluidoId?: string | null | undefined;
             seguroObligatorio?: boolean | undefined;
@@ -1564,6 +1732,12 @@ export declare const updateRentalConfigurationSchema: z.ZodObject<{
                 desdeDias: number;
                 hastaDias: number | null;
                 precioDiario: number;
+            }[] | undefined;
+            descuentos?: {
+                tipo: "porcentaje" | "monto";
+                valor: number;
+                desdeDias: number;
+                hastaDias: number | null;
             }[] | undefined;
             seguroIncluidoId?: string | null | undefined;
             seguroObligatorio?: boolean | undefined;
@@ -1687,7 +1861,7 @@ export declare function calculateRentalCharges(configuration: RentalConfiguratio
     horarioDevolucion?: RentalLocationSchedule;
     useDurationRates?: boolean;
     seguroId?: string | null;
-}, uf?: RentalUfSnapshot | null): {
+}, _uf?: RentalUfSnapshot | null): {
     cargos: Partial<Record<RentalFee, number>>;
     cargoNombres: Partial<Record<RentalFee, string>>;
     cargosDetalle: RentalAdditionalCharge[];

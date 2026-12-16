@@ -30,6 +30,7 @@ export * from './schemas/rental.schema.js';
 export * from './schemas/rental-configuration.schema.js';
 export * from './utils/rental-pricing.js';
 export * from './utils/rental-duration.js';
+export * from './schemas/rental-discount.schema.js';
 export * from './schemas/rental-quotation.schema.js';
 export * from './schemas/rental-act.schema.js';
 export * from './schemas/rental-contract.schema.js';

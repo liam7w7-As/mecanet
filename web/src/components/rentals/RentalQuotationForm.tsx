@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import {
-  calculateRentalCharges, calculateRentalRent, createRentalQuotationSchema, describeRentalBlocks, formatRentalUfAmount, fromRentalLocalTime,
+  calculateRentalCharges, calculateRentalDiscount, calculateRentalRent, createRentalQuotationSchema, describeRentalBlocks, formatRentalUfAmount, fromRentalLocalTime,
   getQuotationGrossTotal, getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, normalizeRentalCategoryName, rentalNeedsUf, RENTAL_FEES, toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
 import RentalDateRangeField from './RentalDateRangeField';
+import RentalDiscountEditor, { useRentalDiscount } from './RentalDiscountEditor';
 import { matchesRentalCategory, RentalCategorySelect } from './RentalFiltersPanel';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
 import RentalLocationScheduleSelect from './RentalLocationScheduleSelect';
@@ -165,6 +166,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
     </div>}
     <RentalReferenceImages images={referenceImages} />
   </> : null;
+  const [discount, setDiscount] = useRentalDiscount(vehicleId, tariff, input?.descuento ?? sourceQuote?.detalle.descuento);
   const start = fromRentalLocalTime(trip.retiro);
   const end = fromRentalLocalTime(trip.devolucion);
   const hours = configuration?.horario;
@@ -218,15 +220,14 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
         : 'Cargando el valor de la UF…');
       if (tariff && days > 0 && Number.isInteger(Number(price)) && Number(price) > 0) {
         const charges = calculateRentalCharges(configuration, tariff, days, selection, uf);
-        const renta = calculateRentalRent({
-          days, dailyPrice: Number(price), weeklyPrice: tariff.precioSemanal, monthlyUf: tariff.precioMensualUF,
-          uf, useBlocks: Number(price) === getRentalDailyPrice(tariff, days),
-        });
-        const total = renta.subtotal + charges.total;
+        const renta = calculateRentalRent({ days, dailyPrice: Number(price) });
+        const discountAmount = calculateRentalDiscount(renta.subtotal, discount);
+        const total = renta.subtotal - discountAmount + charges.total;
         if (!Number.isSafeInteger(total) || total > 999_999_999) throw new Error('El total supera el máximo permitido.');
         rentaSummary = renta;
         budget = { ...contact, ...trip, precioDiario: Number(price), patente: vehicle!.patente, vehiculo: vehicleName(vehicle!),
           tipoVehiculo: tariff.tipoVehiculo, tamano: tariff.tamano, dias: days,
+          ...(discount ? { descuento: { ...discount, monto: discountAmount } } : {}),
           ...(renta.meses || renta.semanas ? { renta } : {}), ...(uf ? { uf } : {}),
           categoriaRentacar: tariff.categoriaRentacar, categoriaRentacarNombre: tariff.categoriaRentacarNombre,
           tarifaId: tariff.tarifaId, tarifaNombre: tariff.tarifaNombre, ...charges, total };
@@ -315,7 +316,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
     if (pending || disabled || !start || !end || !configurationQuery.data) return;
     setError('');
     const parsed = createRentalQuotationSchema.safeParse({
-      ...contact, rentalClientId: contact.rentalClientId ?? undefined, requestId, fleetVehicleId: vehicleId, precioDiario: Number(price), ...selection,
+      ...contact, rentalClientId: contact.rentalClientId ?? undefined, requestId, fleetVehicleId: vehicleId, precioDiario: Number(price), descuento: discount, ...selection,
       configurationRevision: configurationQuery.data.revision,
       ...(uf ? { fechaUfPresupuesto: uf.fecha } : {}),
       ...(vehicle?.tariffRevision ? { tariffRevision: vehicle.tariffRevision } : {}),
@@ -620,6 +621,12 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
             <small>{days > 0 ? `${days} ${days === 1 ? 'día' : 'días'} de arriendo` : 'Selecciona vehículo y fechas'}
               {uf ? ` · UF ${formatRentalUfAmount(uf.valor)}` : ''}</small>
           </div>
+          {layout === 'page' && <label className={field} htmlFor="rental-quote-page-price">Precio por 24 horas
+            <CurrencyInput id="rental-quote-page-price" className={rentalInput} value={price} disabled={!tariff}
+              onChange={(value) => { setPriceOverride(value.slice(0, 9)); setDirty(true); }} />
+          </label>}
+          <RentalDiscountEditor value={discount} tariff={tariff} days={days} disabled={!tariff}
+            onChange={(value) => { setDiscount(value); setDirty(true); }} />
           <section className="rental-quote-selected-panel" aria-label="Selección actual">
             <h3>Selección actual</h3>
             <AnimatePresence initial={false}>

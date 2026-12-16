@@ -76,13 +76,14 @@ describe('Rent a Car · tablas de tarifas', () => {
     expect(await screen.findByText(/\$41\.509,95/)).toBeVisible();
   });
 
-  it('guarda precios semanales, mensuales y horarios desde las cuatro tablas', async () => {
+  it('guarda precios mensuales y horarios sin ofrecer precios semanales en las cuatro tablas', async () => {
     const current = configUIRecord();
-    Object.assign(current.configuration.tarifas[0], { categoriaRentacar: 'sedan' });
+    Object.assign(current.configuration.tarifas[0], { categoriaRentacar: 'sedan', precioSemanal: 250000 });
     current.configuration.seguros = [insurance()];
     await open(current);
 
-    change('Precio semanal de SEDAN', '250000');
+    expect(screen.queryByRole('columnheader', { name: 'Semanal' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Precio semanal/)).not.toBeInTheDocument();
     change('Precio mensual de SEDAN', '40,25');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Seguros' }));
@@ -104,7 +105,8 @@ describe('Rent a Car · tablas de tarifas', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Agregar extra' }));
     change('Nombre del extra 1', 'Silla infantil');
     change('Precio diario del extra 1', '5000');
-    change('Precio semanal del extra 1', '25000');
+    expect(screen.queryByRole('columnheader', { name: 'Semanal' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Precio semanal/)).not.toBeInTheDocument();
     change('Precio mensual del extra 1', '1,5');
     save();
 
@@ -113,8 +115,9 @@ describe('Rent a Car · tablas de tarifas', () => {
     expect(configuration.seguros[0]).toMatchObject({ precio: 3500, preciosPorCategoria: { sedan: 4000 } });
     expect(configuration.lugares[0]).toMatchObject({ entregaFueraHorario: 15000, devolucionFeriado: 22000 });
     expect(configuration.conceptos.at(-1)).toMatchObject({
-      nombre: 'Silla infantil', categoria: 'extra', cobro: 'diario', precio: 5000, precioSemanal: 25000, precioMensualUF: 1.5,
+      nombre: 'Silla infantil', categoria: 'extra', cobro: 'diario', precio: 5000, precioMensualUF: 1.5,
     });
+    expect(configuration.conceptos.at(-1)).not.toHaveProperty('precioSemanal');
   });
 
   it('muestra todas las categorías y crea la tarifa al editar una fila vacía', async () => {
@@ -128,7 +131,7 @@ describe('Rent a Car · tablas de tarifas', () => {
       expect(screen.getByLabelText(`Precio diario de ${category.nombre}`)).toBeInTheDocument();
     }
     change('Precio diario de HATCHBACK', '45000');
-    change('Precio semanal de HATCHBACK', '250000');
+    change('Precio mensual de HATCHBACK', '40');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Seguros' }));
     fireEvent.click(screen.getByRole('button', { name: 'Agregar seguro' }));
@@ -152,7 +155,7 @@ describe('Rent a Car · tablas de tarifas', () => {
     const configuration = (await saved()).configuration;
     expect(configuration.tarifas).toHaveLength(1);
     expect(configuration.tarifas[0]).toMatchObject({
-      categoriaRentacar: 'hatchback', nombre: 'HATCHBACK', precioDiario: 45000, precioSemanal: 250000,
+      categoriaRentacar: 'hatchback', nombre: 'HATCHBACK', precioDiario: 45000, precioMensualUF: 40, descuentos: [],
     });
     expect(configuration.seguros[0]).toMatchObject({ nombre: 'Seguro A', precio: 2500, activo: true });
     expect(configuration.lugares.at(-1)).toMatchObject({ nombre: 'Hotel', entrega: 9000 });
@@ -240,23 +243,23 @@ describe('Rent a Car · tablas de tarifas', () => {
     Object.assign(current.configuration.tarifas[0], { categoriaRentacar: 'sedan' });
     vi.mocked(api.put).mockRejectedValue(configUIConflict());
     const { client } = await open(current);
-    change('Precio semanal de SEDAN', '250000');
+    change('Precio diario de SEDAN', '45000');
     save();
     expect(await screen.findByText('Otra persona actualizó las tarifas.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Precio semanal de SEDAN')).toHaveValue('250.000');
+    expect(screen.getByLabelText('Precio diario de SEDAN')).toHaveValue('45.000');
     expect((await saved()).expectedRevision).toBe(7);
 
     const server = configUIRecord(); server.revision = 9;
-    Object.assign(server.configuration.tarifas[0], { categoriaRentacar: 'sedan', precioSemanal: 300000 });
+    Object.assign(server.configuration.tarifas[0], { categoriaRentacar: 'sedan', precioDiario: 50000 });
     await act(async () => { client.setQueryData(rentalConfigurationKeys.configuration, server); });
     fireEvent.click(screen.getByRole('button', { name: 'Cargar versión actual' }));
     fireEvent.click(screen.getByRole('button', { name: 'Seguir editando' }));
-    expect(screen.getByLabelText('Precio semanal de SEDAN')).toHaveValue('250.000');
+    expect(screen.getByLabelText('Precio diario de SEDAN')).toHaveValue('45.000');
 
     vi.mocked(api.get).mockResolvedValue(configUIResponse(server));
     fireEvent.click(screen.getByRole('button', { name: 'Cargar versión actual' }));
     fireEvent.click(screen.getByRole('button', { name: 'Descartar y cargar' }));
-    await waitFor(() => expect(screen.getByLabelText('Precio semanal de SEDAN')).toHaveValue('300.000'));
+    await waitFor(() => expect(screen.getByLabelText('Precio diario de SEDAN')).toHaveValue('50.000'));
     expect(screen.getByRole('button', { name: 'Guardar tarifas' })).toBeDisabled();
   });
 });

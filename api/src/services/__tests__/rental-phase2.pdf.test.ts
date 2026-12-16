@@ -14,7 +14,7 @@ import { buildRentalQuotationPdf, buildRentalQuotationsPdf } from '../rental-quo
 
 import type { RentalBooking } from '../../models/Rental.js';
 import type { RentalActPdfDetail, RentalActPdfSnapshot } from '../rental-pdf-snapshot.js';
-import type { RentalContractDetail, RentalQuotation, RentalReservation } from '@unithor/shared';
+import type { RentalBookingDetails, RentalContractDetail, RentalQuotation, RentalReservation } from '@unithor/shared';
 
 const db = vi.hoisted(() => ({ configuration: vi.fn(), vehicle: vi.fn(), booking: vi.fn(), contract: vi.fn(), actRecord: vi.fn(), act: vi.fn(), actSnapshot: vi.fn(), images: vi.fn() }));
 vi.mock('../reports/report-branding.js', () => ({ getReportBranding: async () => ({
@@ -316,5 +316,159 @@ describe('Rental PDFs use saved category and coverage snapshots', () => {
     expect(db.actSnapshot).toHaveBeenCalledWith(booking);
     expect(text()).toContain('SEDAN guardado'); expect(text()).toContain('Daños y robo según póliza guardada.');
     expect(result.content.length).toBeLessThan(2 * 1024 * 1024);
+  });
+});
+
+describe('Rental PDF discount snapshots', () => {
+  const money = (value: number) => new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(value);
+  const setDetail = (patch: Partial<RentalBookingDetails> = {}) => {
+    booking.detalle = withRentalTax(phase2Detail({
+      precioDiario: 85000, dias: 3, seguro: undefined,
+      cargos: { entrega: 30000 }, cargoNombres: { entrega: 'Entrega' }, cargosDetalle: [],
+      adicionales: [{ conceptoId: 'silla', nombre: 'Silla de bebé', categoria: 'extra', cobro: 'diario', cantidad: 1, precioUnitario: 15000, total: 45000 }],
+      total: 330000, ...patch,
+    }));
+    reservation.detalle = booking.detalle;
+    quote.detalle = booking.detalle;
+  };
+
+  for (const kind of ['reserva', 'cotizacion', 'contrato'] as const) {
+    it.each([
+      { tipo: 'porcentaje', valor: 10, monto: 25500, net: 304500, iva: 57855, gross: 362355 },
+      { tipo: 'porcentaje', valor: 12.5, monto: 31875, net: 298125, iva: 56644, gross: 354769 },
+      { tipo: 'monto', valor: 80000, monto: 80000, net: 250000, iva: 47500, gross: 297500 },
+      { tipo: 'porcentaje', valor: 100, monto: 255000, net: 75000, iva: 14250, gross: 89250 },
+      // The recorded applied amount is authoritative, including historical caps/rounding.
+      { tipo: 'monto', valor: 999999, monto: 255000, net: 75000, iva: 14250, gross: 89250 },
+    ] as const)(`${kind} shows the applied $tipo discount once and taxes the saved net total ($valor)`, async ({ tipo, valor, monto, net, iva, gross }) => {
+      setDetail({ descuento: { tipo, valor, monto }, total: net });
+      const before = structuredClone(booking.detalle);
+      const result = await render(kind);
+      const label = `Descuento de arriendo${tipo === 'porcentaje' ? ` (${valor.toLocaleString('es-CL')}%)` : ''}`;
+      expect(text().match(/Descuento de arriendo/g)).toHaveLength(1);
+      expect(text()).toContain(`${label} ${kind === 'contrato' ? '' : '- - '}${money(-monto)}`);
+      expect(text()).toContain('Arriendo del vehículo'); expect(text()).toContain('$255.000');
+      expect(text()).toContain('Entrega'); expect(text()).toContain('$30.000');
+      expect(text()).toContain('Silla de bebé'); expect(text()).toContain('$45.000');
+      if (kind !== 'contrato') {
+        expect(text()).toContain('1 Arriendo del vehículo 3 $85.000 $255.000 2 Entrega - - $30.000 3 Silla de bebé 3 $15.000 $45.000');
+      }
+      expect(text()).toContain(`Neto ${money(net)} IVA ${money(iva)} ${kind === 'contrato' ? 'TOTAL DEL ARRIENDO' : 'TOTAL CON IVA'} ${money(gross)}`);
+      expect(booking.detalle).toEqual(before);
+      expect(db.configuration).not.toHaveBeenCalled(); expect(db.vehicle).not.toHaveBeenCalled();
+      await preview(`discount-${tipo}-${valor}-${kind}`, result.content);
+    });
+
+    it.each([
+      undefined,
+      { tipo: 'porcentaje', valor: 10, monto: 0 },
+      { tipo: 'monto', valor: 0, monto: 0 },
+      { tipo: 'monto', valor: 100, monto: -100 },
+    ] as const)(`${kind} omits discounts whose applied amount is not positive (%j)`, async (descuento) => {
+      setDetail({ descuento });
+      await render(kind);
+      expect(text()).not.toContain('Descuento');
+      expect(text()).toContain('Neto $330.000 IVA $62.700');
+      expect(text()).toContain('$392.700');
+    });
+  }
+
+  it.each(['reserva', 'cotizacion'] as const)('%s keeps monthly/weekly/daily rent and extra snapshots intact with a discount', async (kind) => {
+    const renta = { meses: 1, semanas: 1, dias: 2, precioDiario: 85000, precioSemanal: 400000, precioMensualUF: 10,
+      uf: { fecha: '2026-12-08', valor: 40000 }, subtotal: 970000 };
+    setDetail({ dias: 39, renta, uf: renta.uf, descuento: { tipo: 'porcentaje', valor: 10, monto: 97000 }, total: 1223000,
+      adicionales: [{ conceptoId: 'equipo', nombre: 'Equipo guardado', categoria: 'extra', cobro: 'diario', cantidad: 2,
+        precioUnitario: 5000, total: 320000,
+        renta: { meses: 1, semanas: 1, dias: 2, precioDiario: 5000, precioSemanal: 50000, precioMensualUF: 2.5,
+          uf: renta.uf, subtotal: 160000 } }],
+    });
+    const before = structuredClone(booking.detalle);
+    const result = await render(kind);
+    expect(text()).toContain('Arriendo del vehículo · 1 mes');
+    expect(text()).toContain('10 UF + 1 semana 37 - $800.000');
+    expect(text()).toContain('Arriendo del vehículo · días adicionales 2 $85.000 $170.000');
+    expect(text()).toContain('Equipo guardado (2 unidades) · 1 mes');
+    expect(text()).toContain('2,5 UF + 1 semana 37 - $300.000');
+    expect(text()).toContain('Equipo guardado (2 unidades) · días adicionales 2 $10.000 $20.000');
+    expect(text()).toContain(`Descuento de arriendo (10%) - - ${money(-97000)}`);
+    expect(text()).toContain('Neto $1.223.000 IVA $232.370 TOTAL CON IVA $1.455.370');
+    expect(booking.detalle).toEqual(before);
+    await preview(`discount-saved-blocks-${kind}`, result.content);
+  });
+
+  it.each(['reserva', 'cotizacion'] as const)('%s preserves reference images and daily fee amounts with a discount', async (kind) => {
+    setDetail({ descuento: { tipo: 'porcentaje', valor: 10, monto: 25500 }, total: 313500,
+      cargos: { entrega: 30000, seguro: 9000 }, seguro: phase2Detail().seguro,
+      imagenesReferenciales: [{ id: 'horizontal', categoryId: 'sedan', nombre: 'Imagen guardada', url: '/saved-image' }],
+    });
+    db.images.mockResolvedValue([await sharp({ create: { width: 480, height: 160, channels: 3, background: '#1e3b6c' } }).jpeg().toBuffer()]);
+    const drawImage = vi.spyOn(PDFPage.prototype, 'drawImage');
+    try {
+      const result = await render(kind);
+      expect(text()).toContain('Cobertura completa guardada 3 $3.000 $9.000');
+      expect(text()).toContain(`Descuento de arriendo (10%) - - ${money(-25500)}`);
+      expect(text()).toContain('Neto $313.500 IVA $59.565 TOTAL CON IVA $373.065');
+      expect(text()).toContain('IMÁGENES REFERENCIALES');
+      const images = drawImage.mock.calls.filter(([image]) => image.width === 480 || image.height === 480);
+      expect(images).toHaveLength(kind === 'reserva' ? 1 : 2);
+      for (const [image, options] of images) {
+        expect(options!.width! / options!.height!).toBeCloseTo(image.width / image.height);
+        expect(options!.y!).toBeGreaterThan(62);
+      }
+      await preview(`discount-images-${kind}`, result.content);
+    } finally { drawImage.mockRestore(); }
+  });
+
+  it('exports the quotation discounted net plus IVA without subtracting its discount again', async () => {
+    setDetail({ descuento: { tipo: 'porcentaje', valor: 10, monto: 25500 }, total: 304500 });
+    const before = structuredClone(quote.detalle);
+    await render('listado');
+    expect(text()).toContain('$362.355');
+    expect(text()).not.toContain('$332.010');
+    expect(quote.detalle).toEqual(before);
+  });
+
+  it('keeps the full saved monthly/weekly rent beside the contract discount and net totals', async () => {
+    setDetail({ dias: 39, renta: { meses: 1, semanas: 1, dias: 2, precioDiario: 85000,
+      precioSemanal: 400000, precioMensualUF: 10, uf: { fecha: '2026-12-08', valor: 40000 }, subtotal: 970000 },
+      descuento: { tipo: 'porcentaje', valor: 10, monto: 97000 }, total: 948000 });
+    const before = structuredClone(booking.detalle);
+    const result = await render('contrato');
+    expect(text()).toContain('1 mes'); expect(text()).toContain('10 UF + 1 semana + 2 días $970.000');
+    expect(text()).toContain(`Descuento de arriendo (10%) ${money(-97000)}`);
+    expect(text()).toContain('Neto $948.000 IVA $180.120 TOTAL DEL ARRIENDO $1.128.120');
+    expect(booking.detalle).toEqual(before);
+    await preview('discount-saved-blocks-contrato', result.content);
+  });
+
+  it('keeps the agreed monthly billing amount when a convenio has a saved discount', async () => {
+    setDetail({ descuento: { tipo: 'porcentaje', valor: 10, monto: 25500 }, total: 304500 });
+    contract.tipo = 'convenio'; contract.campos.tarifaMensual = 304500;
+    await render('contrato');
+    expect(text()).toContain('Mensualidad pactada $304.500');
+    expect(text()).toContain(`Descuento de arriendo (10%) ${money(-25500)} MENSUALIDAD $304.500`);
+    expect(text()).not.toMatch(/IVA|Neto/);
+  });
+
+  it('preserves recorded discounted amounts for a signed legacy reservation without adding IVA', async () => {
+    setDetail({ descuento: { tipo: 'monto', valor: 80000, monto: 80000 }, total: 250000 });
+    delete booking.detalle.impuestos;
+    db.contract.mockResolvedValue({ signedAt: new Date('2026-12-08T12:00:00Z'), tipo: 'normal' });
+    await render('reserva');
+    expect(text()).toContain(`Descuento de arriendo - - ${money(-80000)}`);
+    expect(text()).toContain('TOTAL DEL ARRIENDO $250.000');
+    expect(text()).not.toMatch(/IVA|Neto|NETOS/);
+  });
+
+  it('uses the discounted net once before applying return surcharges, exemptions and IVA', async () => {
+    setDetail({ descuento: { tipo: 'porcentaje', valor: 10, monto: 25500 }, total: 304500 });
+    booking.devueltoAt = new Date('2027-01-13T14:00:00Z');
+    booking.cierreDevolucion = { tarifaDiaria: 85000, atrasoMs: 2 * 3600000, horasCobradas: 12, recargo: 15000,
+      registradoAt: booking.devueltoAt.toISOString(), registradoPor: 9, notas: '',
+      exoneracion: { monto: 5000, motivo: 'Cortesía', autorizadoPor: 9, autorizadoAt: booking.devueltoAt.toISOString() } };
+    await buildRentalPdf(booking, 'devuelto');
+    expect(text()).toContain('Neto $304.500 IVA $57.855 TOTAL CON IVA $362.355');
+    expect(text()).toContain('Neto final $314.500 IVA $59.755 TOTAL FINAL $374.255');
+    expect(text().match(/Descuento de arriendo/g)).toHaveLength(1);
   });
 });

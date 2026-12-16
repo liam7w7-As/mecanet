@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { rentalDiscountRuleSchema, rentalDiscountSchema } from './rental-discount.schema.js';
 import { workshopDateSchema } from './workshop-personnel.schema.js';
 
 export const RENTAL_STATES = ['pendiente', 'activo', 'cancelado', 'vencido', 'devuelto'] as const;
@@ -56,6 +57,7 @@ export const rentalTariffSchema = z.object({
   categoriaRentacar: z.string().max(60).regex(/^[a-z0-9_-]+$/).nullable().optional(),
   categoriaRentacarNombre: z.string().max(100).nullable().optional(),
   tramos: z.array(rateTier).max(30).optional(),
+  descuentos: z.array(rentalDiscountRuleSchema).max(30).optional(),
   precioBase: amount.min(1).optional(), factor: z.number().positive().max(100).optional(),
   seguroIncluidoId: z.string().max(60).regex(/^[a-z0-9_-]+$/).nullable().optional(),
   seguroObligatorio: z.boolean().optional(),
@@ -74,6 +76,7 @@ export const createRentalReservationSchema = z.object({
   lugarRetiro: location,
   lugarDevolucion: location,
   precioDiario: amount.min(1, 'Ingresa una tarifa diaria mayor a cero'),
+  descuento: rentalDiscountSchema.nullable().optional(),
   cargos: z.array(z.enum(RENTAL_FEES)).max(RENTAL_FEES.length)
     .refine((cargos) => new Set(cargos).size === cargos.length, 'Revisa los cargos seleccionados'),
   seguroId: z.string().trim().min(1).max(60).regex(/^[a-z0-9_-]+$/).nullable().optional(),
@@ -192,6 +195,7 @@ export type RentalBookingDetails = Pick<CreateRentalReservation,
   horarioRetiro?: RentalLocationSchedule;
   horarioDevolucion?: RentalLocationSchedule;
   total: number;
+  descuento?: import('./rental-discount.schema.js').RentalDiscountSnapshot;
   /** Fiscal snapshot for net-priced rentals; historical signed records may omit it. */
   impuestos?: { neto: number; iva: number; total: number };
   tamano?: typeof RENTAL_VEHICLE_SIZES[number] | null;

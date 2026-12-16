@@ -66,6 +66,22 @@ describe('Rent a Car · configuración fase 3', () => {
     expect(api.put).toHaveBeenCalledTimes(1);
   });
 
+  it('conserva los precios históricos de extras sin ofrecer ajustes semanales', async () => {
+    const current = record();
+    Object.assign(current.configuration.conceptos[4], { precioSemanal: 12000, precioMensualUF: 1.25 });
+    vi.mocked(api.get).mockResolvedValue(response(current));
+    mount(<RentalConfigurationPanel />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Conceptos y extras' }));
+    await screen.findByLabelText('Precio de Silla infantil');
+    expect(screen.queryByLabelText(/semanal/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: /semanal/i })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Precio de Silla infantil'), { target: { value: '4000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    const input = vi.mocked(api.put).mock.calls[0][1] as UpdateRentalConfiguration;
+    expect(input.configuration.conceptos[4]).toEqual({ ...current.configuration.conceptos[4], precio: 4000 });
+  });
+
   it('no ofrece la pestaña de tarifas porque vive en la sección Tarifas', async () => {
     mount(<RentalConfigurationPanel />);
     await screen.findByLabelText('Nombre de la categoría 1');

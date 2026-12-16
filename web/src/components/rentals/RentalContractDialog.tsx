@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { DEFAULT_RENTAL_CONTRACT_CONDITIONS, fromRentalLocalTime, getRentalPayableTotal, RENTAL_ADDITIONAL_LICENSE_TYPES, RENTAL_FEES, rentalContractWriteSchema, rentalPersonNameMismatch, rentalSignatureInputSchema, resolveRentalGuarantee } from '@unithor/shared';
+import { calculateRentalDiscount, DEFAULT_RENTAL_CONTRACT_CONDITIONS, fromRentalLocalTime, getRentalDays, getRentalPayableTotal, RENTAL_ADDITIONAL_LICENSE_TYPES, RENTAL_FEES, rentalContractWriteSchema, rentalPersonNameMismatch, rentalSignatureInputSchema, resolveRentalGuarantee } from '@unithor/shared';
 import { FileText, FolderOpen, KeyRound, PenLine, Printer, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -9,6 +9,7 @@ import { rentalInput } from './rental-style';
 import RentalActDialog from './RentalActDialog';
 import { RentalContractStatusBadge } from './RentalContractDirectory';
 import RentalContractGuaranteeSelect, { rentalGuaranteeFields } from './RentalContractGuaranteeSelect';
+import { useRentalDiscount } from './RentalDiscountEditor';
 import RentalDocumentsEditor from './RentalDocumentsEditor';
 import RentalGuaranteeEvidence from './RentalGuaranteeEvidence';
 import RentalIdentityScanner, { rentalIdentityAttachment } from './RentalIdentityScanner';
@@ -138,6 +139,8 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose, capture }: {
   const availableVehicles = Array.isArray(vehicles.data) ? vehicles.data : [];
   const guaranteeLocked = detail.garantia?.estado === 'retenida' || detail.garantia?.estado === 'liberada';
   const guaranteeVehicle = availableVehicles.find(({ id }) => id === rental.fleetVehicleId);
+  const [discount, setDiscount] = useRentalDiscount(rental.fleetVehicleId,
+    guaranteeVehicle?.tarifa ?? undefined, detail.signedSnapshot?.reserva.detalle.descuento ?? reserva.detalle.descuento);
   const sameVehicle = rental.fleetVehicleId === reserva.fleetVehicleId;
   const guaranteeCategory = sameVehicle
     ? reserva.detalle.categoriaRentacar === undefined ? guaranteeVehicle?.categoriaRentacar : reserva.detalle.categoriaRentacar
@@ -185,7 +188,9 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose, capture }: {
   const rentalDirty = JSON.stringify(rental) !== JSON.stringify(base.rental);
   const locationPricingDirty = draftEditable && contractLocationPricingChanged(reserva, rental, configuration.data?.configuration);
   const repriceRental = rentalDirty || locationPricingDirty;
-  const contractDirty = JSON.stringify(fields) !== JSON.stringify(base.campos) || repriceRental
+  const savedDiscount = (detail.signedSnapshot?.reserva ?? reserva).detalle.descuento;
+  const discountDirty = draftEditable && !isAgreement && (discount?.tipo !== savedDiscount?.tipo || (discount?.valor ?? 0) !== (savedDiscount?.valor ?? 0));
+  const contractDirty = JSON.stringify(fields) !== JSON.stringify(base.campos) || repriceRental || discountDirty
     || commercial.precioDiario !== undefined || Object.keys(commercial.lineas).length > 0;
   const inputKey = rentalContractKey(reserva.id);
   const edit = <K extends keyof RentalContractFields>(key: K, value: RentalContractFields[K]) => {
@@ -276,11 +281,16 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose, capture }: {
     const effectiveLines = contractCommercialLines(reserva, configuration.data?.configuration, rental);
     const location = contractLocationSelection(reserva, rental, configuration.data?.configuration);
     try {
+      const start = fromRentalLocalTime(rental.retiro); const end = fromRentalLocalTime(rental.devolucion);
+      const days = start && end ? getRentalDays(start, end) : 0;
+      if (!isAgreement) calculateRentalDiscount(days * Number(commercial.precioDiario ?? reserva.detalle.precioDiario), discount);
+      const discountWrite = !isAgreement ? { descuento: discount } : {};
       prices = contractPriceWrite(repriceRental ? {
+        ...discountWrite,
         precioDiario: commercial.precioDiario ?? String(reserva.detalle.precioDiario),
         lineas: { ...Object.fromEntries(effectiveLines
           .map((line) => [line.id, { precioUnitario: String(line.precioUnitario), incluido: line.incluido }])), ...commercial.lineas },
-      } : commercial);
+      } : { ...commercial, ...discountWrite });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Revisa los precios del contrato.'); return;
     }
@@ -297,6 +307,7 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose, capture }: {
         lugarRetiro: rental.lugarRetiro, lugarDevolucion: rental.lugarDevolucion,
         ...location,
         precioDiario: prices?.precioDiario ?? reserva.detalle.precioDiario, notas: reserva.detalle.notas,
+        ...(!isAgreement ? { descuento: discount } : {}),
         cargos: RENTAL_FEES.filter((fee) => effectiveLines.some(({ id }) => id === fee) && !(fee === 'seguro' && reserva.detalle.seguro)),
         extras: reserva.detalle.adicionales?.map(({ conceptoId, cantidad }) => ({ conceptoId, cantidad })),
         ...(reserva.detalle.seguro ? { seguroId: reserva.detalle.seguro.id } : {}),
@@ -414,6 +425,9 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose, capture }: {
                 <p><span className="block font-bold">Retiro</span>{formatRentalDate(reserva.retiroAt)} · {reserva.detalle.lugarRetiro}</p>
                 <p><span className="block font-bold">Devolución</span>{formatRentalDate(reserva.devolucionAt)} · {reserva.detalle.lugarDevolucion}</p>
               </div>
+              {!isAgreement && savedDiscount && savedDiscount.monto > 0 && <p className="text-xs">
+                Descuento del arriendo{savedDiscount.tipo === 'porcentaje' ? ` · ${savedDiscount.valor}%` : ''}: −{formatClp(savedDiscount.monto)}
+              </p>}
               {canExport && <div className="flex flex-wrap justify-end">
                 {draftEditable && contractDirty ? (
                   <button type="submit" value="print" className={button}>
@@ -535,7 +549,8 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose, capture }: {
                   onChange={(event) => edit('condiciones', event.target.value)} /></label>
               </section>
             </fieldset>
-            <ContractCommercialEditor booking={detail.signedSnapshot?.reserva ?? reserva} value={commercial} onChange={setCommercial}
+            <ContractCommercialEditor booking={detail.signedSnapshot?.reserva ?? reserva} value={{ ...commercial, ...(draftEditable && !isAgreement ? { descuento: discount } : {}) }}
+              onChange={(next) => { setCommercial(next); if (!isAgreement) setDiscount(next.descuento ?? null); }}
               arriendo={rental} onRentalChange={changeRental} vehicles={availableVehicles} configuration={configuration.data?.configuration} disabled={!draftEditable}
               monthly={isAgreement ? { value: fields.tarifaMensual, onChange: (value) => edit('tarifaMensual', value) } : undefined} />
             <section aria-label="Garantía del contrato" className="grid gap-2 border-t border-brand-line pt-3 text-sm text-brand-primaryInk">

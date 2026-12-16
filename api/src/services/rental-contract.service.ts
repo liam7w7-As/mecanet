@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import { DEFAULT_RENTAL_CONTRACT_CONDITIONS, isPrivateRentalDocument, RENTAL_FEES, rentalContractWriteSchema, rentalPersonNameMismatch, rentalSignatureInputSchema, resolveRentalLocationId, withRentalTax } from '@unithor/shared';
+import { calculateRentalDiscount, DEFAULT_RENTAL_CONTRACT_CONDITIONS, isPrivateRentalDocument, RENTAL_FEES, rentalContractWriteSchema, rentalPersonNameMismatch, rentalSignatureInputSchema, resolveRentalLocationId, withRentalTax } from '@unithor/shared';
 import sharp from 'sharp';
 
 import { readStoredFile, removeStoredFile, storeFile } from './file-storage.service.js';
@@ -160,11 +160,17 @@ export const applyRentalContractPrices = (detail: RentalBookingDetails, input: R
   const precioDiario = input.precioDiario ?? detail.precioDiario;
   if (checkedAmount(precioDiario) === 0) throw ApiError.unprocessable('Ingresa una tarifa diaria mayor a cero.');
   const renta = precioDiario === detail.precioDiario ? detail.renta : undefined;
-  const total = checkedAmount((renta?.subtotal ?? precioDiario * detail.dias)
+  const rentSubtotal = checkedAmount(renta?.subtotal ?? precioDiario * detail.dias);
+  const discount = input.descuento === undefined ? detail.descuento : input.descuento;
+  let discountAmount: number;
+  try { discountAmount = calculateRentalDiscount(rentSubtotal, discount); }
+  catch (error) { throw ApiError.unprocessable(error instanceof Error ? error.message : 'Revisa el descuento'); }
+  const total = checkedAmount(rentSubtotal - discountAmount
     + Object.values(cargos).reduce((sum, amount) => sum + (amount ?? 0), 0)
     + adicionales.reduce((sum, line) => sum + line.total, 0));
   const repriced = {
     ...detail, precioDiario, cargos, cargosDetalle, adicionales, ...(seguro ? { seguro } : {}),
+    descuento: discount && discountAmount > 0 ? { tipo: discount.tipo, valor: discount.valor, monto: discountAmount } : undefined,
     renta, uf: renta?.uf ?? adicionales.find((line) => !line.incluido && line.renta?.uf)?.renta?.uf ?? undefined, total,
   };
   return detail.impuestos ? withRentalTax(repriced) : repriced;

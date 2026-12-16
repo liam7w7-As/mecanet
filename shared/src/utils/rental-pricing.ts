@@ -2,12 +2,14 @@ import { getQuotationTaxBreakdown } from './quotation-pricing.js';
 import {
   rentalVehicleRateAssignmentSchema,
 } from '../schemas/rental-configuration.schema.js';
+import { rentalDiscountSchema } from '../schemas/rental-discount.schema.js';
 import { RENTAL_FEES, rentalTariffSchema } from '../schemas/rental.schema.js';
 
 import type {
   RentalConfiguration, RentalRateCard, RentalVehicleRateAssignment,
   RentalVehicleCategory,
 } from '../schemas/rental-configuration.schema.js';
+import type { RentalDiscount } from '../schemas/rental-discount.schema.js';
 import type { RentalBookingDetails, RentalTariff, RentalVehicleSize } from '../schemas/rental.schema.js';
 
 export interface RentalRateGroup {
@@ -99,6 +101,7 @@ export function resolveRentalTariff(
       conceptosExcepcion: Object.keys(data.conceptos),
       ...(categoriaRentacar !== undefined ? { categoriaRentacar, categoriaRentacarNombre: category?.nombre ?? null } : {}),
       ...(card?.tramos?.length && data.precioDiario === null ? { tramos: card.tramos.map((tier) => ({ ...tier })) } : {}),
+      ...(card?.descuentos !== undefined ? { descuentos: card.descuentos.map((rule) => ({ ...rule })) } : {}),
       ...(card?.modoPrecio === 'factor' && data.precioDiario === null ? { precioBase: card.precioBase, factor: card.factor } : {}),
       ...(card?.seguroIncluidoId ? { seguroIncluidoId: card.seguroIncluidoId } : {}),
       ...(card?.seguroObligatorio ? { seguroObligatorio: true } : {}),
@@ -125,22 +128,40 @@ export const rentalRateGroupLabel = (
   ? categories.find((entry) => entry.id === card.categoriaRentacar)?.nombre ?? 'Categoría asignada'
   : [card.tipoVehiculo || 'Cualquier tipo', card.tamano ?? 'Cualquier tamaño'].join(' · ');
 
-/** Category base/factor is resolved once. Duration tiers apply to the whole rental, with no overlapping brackets. */
+/** Daily prices never change automatically with the duration. */
 export function getRentalDailyPrice(tariff: RentalTariff, days: number): number {
   if (!Number.isInteger(days) || days < 1) throw new Error('Revisa la duración del arriendo');
-  return tariff.tramos?.find((tier) => days >= tier.desdeDias && (tier.hastaDias === null || days <= tier.hastaDias))?.precioDiario ?? tariff.precioDiario;
+  return tariff.precioDiario;
+}
+
+/** Legacy reduced daily tiers are suggestions only, until explicitly applied by the operator. */
+export function getRentalDiscountSuggestion(tariff: RentalTariff, days: number): RentalDiscount | null {
+  if (!Number.isInteger(days) || days < 1) return null;
+  if (tariff.descuentos !== undefined) {
+    const rule = tariff.descuentos.find((entry) => days >= entry.desdeDias && (entry.hastaDias === null || days <= entry.hastaDias));
+    return rule ? { tipo: rule.tipo, valor: rule.valor } : null;
+  }
+  const tier = tariff.tramos?.find((entry) => days >= entry.desdeDias && (entry.hastaDias === null || days <= entry.hastaDias));
+  return tier && tier.precioDiario < tariff.precioDiario
+    ? { tipo: 'monto', valor: (tariff.precioDiario - tier.precioDiario) * days } : null;
+}
+
+/** Discounts affect only the net rent, never insurance, extras or logistics. */
+export function calculateRentalDiscount(base: number, discount?: RentalDiscount | null): number {
+  if (!Number.isSafeInteger(base) || base < 0 || base > 999_999_999) throw new Error('Revisa el subtotal del arriendo');
+  if (!discount) return 0;
+  const parsed = rentalDiscountSchema.safeParse({ tipo: discount.tipo, valor: discount.valor });
+  if (!parsed.success) throw new Error('Revisa el porcentaje o monto del descuento');
+  const amount = discount.tipo === 'porcentaje' ? Math.round(base * discount.valor / 100) : discount.valor;
+  if (amount > base) throw new Error('El descuento no puede superar el subtotal del arriendo');
+  return amount;
 }
 
 export function rentalNeedsUf(
-  configuration: RentalConfiguration | undefined, tariff: RentalTariff | undefined, days: number,
-  dailyPrice: number, extras: readonly { conceptoId: string }[],
+  _configuration: RentalConfiguration | undefined, _tariff: RentalTariff | undefined, _days: number,
+  _dailyPrice: number, _extras: readonly { conceptoId: string }[],
 ): boolean {
-  if (!tariff || days < 30) return false;
-  return (dailyPrice === getRentalDailyPrice(tariff, days) && Boolean(tariff.precioMensualUF))
-    || extras.some(({ conceptoId }) => configuration?.conceptos.some((entry) =>
-      entry.id === conceptoId && entry.activo && entry.categoria === 'extra' && entry.id !== 'extra'
-      && entry.cobro === 'diario' && Boolean(entry.precioMensualUF)
-      && !tariff.incluidos?.includes(entry.id) && tariff.conceptos?.[entry.id] === undefined));
+  return false;
 }
 /** Keep stored tariff lines net. The fiscal snapshot explicitly enables IVA for collection. */
 export function withRentalTax<T extends RentalBookingDetails>(detail: T): T & { impuestos: { neto: number; iva: number; total: number } } {

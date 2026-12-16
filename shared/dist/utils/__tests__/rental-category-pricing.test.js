@@ -26,13 +26,13 @@ describe('Category rate plans', () => {
         expect(tariff(config).precioDiario).toBe(34499);
         expect(rentalConfigurationSchema.safeParse(config).success).toBe(true);
     });
-    it('uses whole-duration bracket prices and falls back to the regular daily amount', () => {
+    it('keeps the regular daily price even when legacy duration tiers exist', () => {
         const config = configuration();
         config.tarifas[0].tramos = [
             { desdeDias: 3, hastaDias: 7, precioDiario: 35000 }, { desdeDias: 8, hastaDias: null, precioDiario: 30000 },
         ];
         const rate = tariff(config);
-        expect([1, 3, 7, 8, 25].map((days) => getRentalDailyPrice(rate, days))).toEqual([40000, 35000, 35000, 30000, 30000]);
+        expect([1, 3, 7, 8, 25].map((days) => getRentalDailyPrice(rate, days))).toEqual([40000, 40000, 40000, 40000, 40000]);
         expect(() => getRentalDailyPrice(rate, 0)).toThrow();
     });
     it.each([

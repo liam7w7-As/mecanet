@@ -17,7 +17,7 @@ export interface UploadRentalCategoryImages {
   onProgress?: (progress: number) => void;
 }
 
-export const rentalCategoryImagesKey = ['rent-a-car', 'category-images'] as const;
+export const rentalCategoryImagesKey = ['rent-a-car', '  category-images'] as const;
 const path = '/rent-a-car';
 
 export function useRentalCategoryImages(enabled = true) {

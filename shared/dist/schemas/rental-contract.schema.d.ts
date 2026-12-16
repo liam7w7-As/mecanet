@@ -26,6 +26,22 @@ export interface RentalSignatureInfo {
 }
 export declare const rentalContractPricesSchema: z.ZodObject<{
     precioDiario: z.ZodOptional<z.ZodNumber>;
+    descuento: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodObject<{
+        tipo: z.ZodEnum<["porcentaje", "monto"]>;
+        valor: z.ZodNumber;
+    }, "strict", z.ZodTypeAny, {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    }, {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    }>, {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    }, {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    }>>>;
     lineas: z.ZodEffects<z.ZodArray<z.ZodObject<{
         id: z.ZodString;
         precioUnitario: z.ZodNumber;
@@ -54,6 +70,10 @@ export declare const rentalContractPricesSchema: z.ZodObject<{
         incluido?: boolean | undefined;
     }[];
     precioDiario?: number | undefined;
+    descuento?: {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    } | null | undefined;
 }, {
     lineas: {
         precioUnitario: number;
@@ -61,6 +81,10 @@ export declare const rentalContractPricesSchema: z.ZodObject<{
         incluido?: boolean | undefined;
     }[];
     precioDiario?: number | undefined;
+    descuento?: {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    } | null | undefined;
 }>;
 export type RentalContractPrices = z.infer<typeof rentalContractPricesSchema>;
 export declare const DEFAULT_RENTAL_CONTRACT_CONDITIONS = "El veh\u00EDculo se entrega en el estado que consta en el acta de entrega. Solo podr\u00E1n conducirlo las personas autorizadas en este contrato con licencia vigente. El arrendatario deber\u00E1 respetar las normas de tr\u00E1nsito, informar sin demora cualquier incidente y devolver el veh\u00EDculo en el lugar, fecha y hora acordados. La devoluci\u00F3n y el estado del veh\u00EDculo se registrar\u00E1n en el acta correspondiente. La garant\u00EDa se gestionar\u00E1 conforme a las condiciones pactadas en este contrato.";
@@ -363,6 +387,22 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         lugarRetiro: z.ZodString;
         lugarDevolucion: z.ZodString;
         precioDiario: z.ZodNumber;
+        descuento: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodObject<{
+            tipo: z.ZodEnum<["porcentaje", "monto"]>;
+            valor: z.ZodNumber;
+        }, "strict", z.ZodTypeAny, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }>, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }>>>;
         cargos: z.ZodEffects<z.ZodArray<z.ZodEnum<["seguro", "extra", "entrega", "devolucion"]>, "many">, ("entrega" | "devolucion" | "seguro" | "extra")[], ("entrega" | "devolucion" | "seguro" | "extra")[]>;
         seguroId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
         extras: z.ZodOptional<z.ZodEffects<z.ZodArray<z.ZodObject<{
@@ -406,6 +446,10 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -433,6 +477,10 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -460,6 +508,10 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -487,6 +539,10 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -500,6 +556,22 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
     }>>;
     precios: z.ZodOptional<z.ZodObject<{
         precioDiario: z.ZodOptional<z.ZodNumber>;
+        descuento: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodObject<{
+            tipo: z.ZodEnum<["porcentaje", "monto"]>;
+            valor: z.ZodNumber;
+        }, "strict", z.ZodTypeAny, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }>, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }>>>;
         lineas: z.ZodEffects<z.ZodArray<z.ZodObject<{
             id: z.ZodString;
             precioUnitario: z.ZodNumber;
@@ -528,6 +600,10 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
             incluido?: boolean | undefined;
         }[];
         precioDiario?: number | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
     }, {
         lineas: {
             precioUnitario: number;
@@ -535,6 +611,10 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
             incluido?: boolean | undefined;
         }[];
         precioDiario?: number | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
     }>>;
 }, "strict", z.ZodTypeAny, {
     revision: number;
@@ -592,6 +672,10 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -610,6 +694,10 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
             incluido?: boolean | undefined;
         }[];
         precioDiario?: number | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
     } | undefined;
 }, {
     revision: number;
@@ -667,6 +755,10 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -685,6 +777,10 @@ export declare const rentalContractWriteSchema: z.ZodObject<{
             incluido?: boolean | undefined;
         }[];
         precioDiario?: number | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
     } | undefined;
 }>;
 export declare const createDirectRentalContractSchema: z.ZodObject<{
@@ -701,6 +797,22 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         lugarRetiro: z.ZodString;
         lugarDevolucion: z.ZodString;
         precioDiario: z.ZodNumber;
+        descuento: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodObject<{
+            tipo: z.ZodEnum<["porcentaje", "monto"]>;
+            valor: z.ZodNumber;
+        }, "strict", z.ZodTypeAny, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }>, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }>>>;
         cargos: z.ZodEffects<z.ZodArray<z.ZodEnum<["seguro", "extra", "entrega", "devolucion"]>, "many">, ("entrega" | "devolucion" | "seguro" | "extra")[], ("entrega" | "devolucion" | "seguro" | "extra")[]>;
         seguroId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
         extras: z.ZodOptional<z.ZodEffects<z.ZodArray<z.ZodObject<{
@@ -744,6 +856,10 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -771,6 +887,10 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -798,6 +918,10 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -825,6 +949,10 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -998,6 +1126,10 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -1066,6 +1198,10 @@ export declare const createDirectRentalContractSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;

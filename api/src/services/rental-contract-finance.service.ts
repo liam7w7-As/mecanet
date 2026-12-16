@@ -1,4 +1,4 @@
-import { getRentalDays, getRentalPayableAmount, getRentalPayableTotal, RENTAL_NO_SHOW_MS, RENTAL_TIMEZONE, withRentalTax } from '@unithor/shared';
+import { calculateRentalDiscount, getRentalDays, getRentalPayableAmount, getRentalPayableTotal, RENTAL_NO_SHOW_MS, RENTAL_TIMEZONE, withRentalTax } from '@unithor/shared';
 import { Op, Transaction } from 'sequelize';
 
 import { getRentalContractState } from './rental-contract-lifecycle.service.js';
@@ -177,7 +177,14 @@ export async function extendRentalContract(id: number, input: RentalContractExte
       detail.renta.dias += extraDays;
       detail.renta.subtotal += rentDelta;
     }
-    detail.total = assertAmount(booking.detalle.total + rentDelta + feeDelta);
+    // Reuse the agreed manual discount, never a rule from the current tariff.
+    // A fixed discount remains fixed; a percentage follows the extended rent.
+    const oldDiscount = booking.detalle.descuento?.monto ?? 0;
+    let discountAmount = 0;
+    try { discountAmount = calculateRentalDiscount(detail.renta?.subtotal ?? detail.precioDiario * detail.dias, detail.descuento); }
+    catch (error) { throw ApiError.unprocessable(error instanceof Error ? error.message : 'Revisa el descuento'); }
+    if (detail.descuento) detail.descuento.monto = discountAmount;
+    detail.total = assertAmount(booking.detalle.total + rentDelta + feeDelta + oldDiscount - discountAmount);
     const extendedDetail = detail.impuestos ? withRentalTax(detail) : detail;
     const balance = await getRentalContractBalance(booking, contract, transaction);
     assertBalance(balance.total - getRentalPayableTotal(booking.detalle) + getRentalPayableTotal(extendedDetail));

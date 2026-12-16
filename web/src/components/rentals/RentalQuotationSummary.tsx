@@ -19,6 +19,10 @@ export function RentalQuotationBudget({ detail, title = 'Presupuesto', modes }: 
     <dl>
       <div><dt>Arriendo · {detail.renta ? describeRentalBlocks(detail.renta) : `${formatClp(detail.precioDiario)} × ${detail.dias} ${detail.dias === 1 ? 'día' : 'días'}`}</dt>
         <dd>{formatClp(detail.renta?.subtotal ?? detail.precioDiario * detail.dias)}</dd></div>
+      {detail.descuento && detail.descuento.monto > 0 && <div>
+        <dt>Descuento del arriendo{detail.descuento.tipo === 'porcentaje' ? ` · ${detail.descuento.valor}%` : ''}</dt>
+        <dd>−{formatClp(detail.descuento.monto)}</dd>
+      </div>}
       {detail.uf && <div><dt>UF de referencia · {detail.uf.fecha}
         <small>Se actualiza al reservar y se fija con la UF de la entrega.</small></dt>
         <dd>${formatRentalUfAmount(detail.uf.valor)}</dd></div>}

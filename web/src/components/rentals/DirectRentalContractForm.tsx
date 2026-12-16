@@ -1,5 +1,5 @@
 import {
-  calculateRentalCharges, calculateRentalRent, createDefaultRentalConfiguration, createRentalReservationSchema, fromRentalLocalTime, getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES,
+  calculateRentalCharges, calculateRentalDiscount, calculateRentalRent, createDefaultRentalConfiguration, createRentalReservationSchema, fromRentalLocalTime, getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES,
   DEFAULT_RENTAL_CONTRACT_CONDITIONS, getQuotationTaxBreakdown, rentalPersonNameMismatch, resolveRentalLocationId, toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
@@ -8,6 +8,7 @@ import { useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
 import RentalDateRangeField from './RentalDateRangeField';
+import RentalDiscountEditor, { useRentalDiscount } from './RentalDiscountEditor';
 import { matchesRentalCategory, RentalCategorySelect } from './RentalFiltersPanel';
 import RentalIdentityScanner, { rentalIdentityAttachment } from './RentalIdentityScanner';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
@@ -107,6 +108,7 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
     categoriaRentacar: vehicle.categoriaRentacar === undefined ? vehicle.tarifa.categoriaRentacar : vehicle.categoriaRentacar,
     categoriaRentacarNombre: vehicle.categoriaRentacar === null ? null : vehicle.categoriaRentacarNombre ?? vehicle.tarifa.categoriaRentacarNombre,
   } : undefined;
+  const [discount, setDiscount] = useRentalDiscount(vehicleId, tariff);
   const start = fromRentalLocalTime(trip.retiro);
   const end = fromRentalLocalTime(trip.devolucion);
   const hours = configuration.horario;
@@ -145,9 +147,9 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
     }
     if (needsUf && !uf) throw new Error(ufQuery.isError ? 'No se pudo obtener la UF de hoy.' : 'Cargando el valor de la UF…');
     if (tariff && days > 0 && Number(price) > 0) {
-      const rent = calculateRentalRent({ days, dailyPrice: Number(price), weeklyPrice: tariff.precioSemanal,
-        monthlyUf: tariff.precioMensualUF, uf, useBlocks: !isAgreement && Number(price) === getRentalDailyPrice(tariff, days) });
-      total = rent.subtotal + calculateRentalCharges(configuration, tariff, days, { ...selection, useDurationRates: !isAgreement }, uf).total;
+      const rent = calculateRentalRent({ days, dailyPrice: Number(price) });
+      const discountAmount = calculateRentalDiscount(rent.subtotal, isAgreement ? null : discount);
+      total = rent.subtotal - discountAmount + calculateRentalCharges(configuration, tariff, days, { ...selection, useDurationRates: !isAgreement }, uf).total;
       if (total > 999_999_999) throw new Error('El total supera el máximo permitido.');
     }
   } catch (cause) { chargeError = cause instanceof Error ? cause.message : 'Revisa los cargos seleccionados.'; }
@@ -184,6 +186,7 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
     }
     const data = createRentalReservationSchema.safeParse({
       ...contact, requestId, fleetVehicleId: Number(vehicleId), precioDiario: Number(price), ...selection,
+      ...(!isAgreement ? { descuento: discount } : {}),
       configurationRevision: configurationQuery.data.revision,
       ...(uf ? { fechaUfPresupuesto: uf.fecha } : {}),
       retiroAt: start.toISOString(), devolucionAt: end.toISOString(),
@@ -394,9 +397,11 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
             </div>
           </div>}
           {!isAgreement && tariff && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-primaryInk">
-            <span>{priceOverride === null ? 'Precio de tarifa según duración' : 'Precio editado'}</span>
+            <span>{priceOverride === null ? 'Precio diario de tarifa' : 'Precio editado'}</span>
             <button type="button" className="font-semibold underline" onClick={() => { setPriceOverride(null); setDirty(true); }}>Usar precio de tarifa</button>
           </div>}
+          {!isAgreement && <RentalDiscountEditor value={discount} tariff={tariff} days={days} disabled={!tariff}
+            onChange={(value) => { setDiscount(value); setDirty(true); }} />}
           <RentalInsuranceSelect id="rental-insurance" insurances={insurances} tariff={tariff}
             categoriaRentacar={tariff?.categoriaRentacar} value={seguroId} days={days}
             onChange={(value) => { setSeguroId(value); setDirty(true); }} />

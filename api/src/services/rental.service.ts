@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import {
-  calculateRentalCharges, calculateRentalRent, findRentalRateCard, getDaysInRentalMonth, getRentalDailyPrice, getRentalDays, getRentalLocationPrice,
+  calculateRentalCharges, calculateRentalDiscount, calculateRentalRent, findRentalRateCard, getDaysInRentalMonth, getRentalDailyPrice, getRentalDays, getRentalLocationPrice,
   getRentalBusinessSchedule, getRentalPayableAmount, getRentalPayableTotal, getRentalSurcharge, normalizeRut, RENTAL_NO_SHOW_MS, RENTAL_STATE_LABELS, RENTAL_TIMEZONE,
   resolveRentalTariff, rentalNeedsUf, rentalRateCardApplies, rentalTariffSchema, rentalVehicleRateAssignmentSchema, toRentalLocalTime, withRentalTax,
 } from '@unithor/shared';
@@ -45,6 +45,7 @@ export const rentalTariffRevision = (tariff: RentalTariff): string => createHash
   incluidos: [...(tariff.incluidos ?? [])].sort(),
   categoriaRentacar: tariff.categoriaRentacar ?? null,
   tramos: (tariff.tramos ?? []).map(({ desdeDias, hastaDias, precioDiario }) => ({ desdeDias, hastaDias, precioDiario })),
+  descuentos: tariff.descuentos?.map(({ desdeDias, hastaDias, tipo, valor }) => ({ desdeDias, hastaDias, tipo, valor })) ?? null,
   precioBase: tariff.precioBase ?? null, factor: tariff.factor ?? null,
   seguroIncluidoId: tariff.seguroIncluidoId ?? null, seguroObligatorio: tariff.seguroObligatorio ?? false,
 })).digest('hex');
@@ -576,11 +577,13 @@ export const resolveRentalBookingDetails = async (
       throw ApiError.conflict('Cambió la fecha de la UF. Actualiza el presupuesto antes de guardar.', 'RENTAL_UF_CHANGED');
     let renta: ReturnType<typeof calculateRentalRent>;
     let charges: ReturnType<typeof calculateRentalCharges>;
+    let discountAmount: number;
     try {
       renta = calculateRentalRent({
         days: dias, dailyPrice: input.precioDiario, weeklyPrice: tariff.precioSemanal,
         monthlyUf: tariff.precioMensualUF, uf, useBlocks,
       });
+      discountAmount = calculateRentalDiscount(renta.subtotal, input.descuento);
       charges = calculateRentalCharges(configuration.configuration, tariff, dias, {
         ...input, horarioRetiro, horarioDevolucion, cargos: [...selectedFees], useDurationRates,
       }, uf);
@@ -592,7 +595,7 @@ export const resolveRentalBookingDetails = async (
     const { nombre, rut, email, telefono, precioDiario, notas } = input;
     const lugarRetiro = pickup?.nombre ?? input.lugarRetiro;
     const lugarDevolucion = dropoff?.nombre ?? input.lugarDevolucion;
-    const total = renta.subtotal + charges.total;
+    const total = renta.subtotal - discountAmount + charges.total;
     if (!Number.isSafeInteger(total) || total > 999_999_999)
       throw ApiError.unprocessable('El total de la reserva supera el máximo permitido');
     return withRentalTax({
@@ -602,6 +605,7 @@ export const resolveRentalBookingDetails = async (
         categoriaRentacarNombre: configuration.configuration.categorias.find((category) => category.id === vehicle.categoriaRentacar)?.nombre ?? null,
         tarifaId: tariff.tarifaId ?? null, tarifaNombre: tariff.tarifaNombre ?? null,
         nombre, rut, email, telefono, lugarRetiro, lugarDevolucion, precioDiario, notas, dias,
+        ...(input.descuento && discountAmount > 0 ? { descuento: { ...input.descuento, monto: discountAmount } } : {}),
         ...(pickup ? { lugarRetiroId: pickup.id } : {}),
         ...(dropoff ? { lugarDevolucionId: dropoff.id } : {}),
         ...(pickup && horarioRetiro ? { horarioRetiro } : {}),

@@ -70,10 +70,10 @@
 .rental-rate-card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
 .rental-rate-card-active { align-self: center; height: 36px; }
 .rental-config-price { display: flex; align-items: center; min-height: 36px; padding: 6px 9px; border-radius: 9px; background: #eef3fa; font-variant-numeric: tabular-nums; }
-.rental-rate-tiers > .rental-config-table-wrap, .rental-insurance-categories > .rental-config-table-wrap { margin: 10px 0; }
-.rental-rate-tiers-table td:first-child { min-width: 80px; }
-.rental-rate-tiers-table td :is(input:not([type="checkbox"]), select) { min-width: 80px; }
-.rental-rate-tiers-table :is(th, td):last-child { width: 1%; white-space: nowrap; }
+.rental-rate-discounts .rental-config-table-wrap, .rental-insurance-categories > .rental-config-table-wrap { margin: 10px 0; }
+.rental-rate-discounts-table td:first-child { min-width: 80px; }
+.rental-rate-discounts-table td :is(input:not([type="checkbox"]), select) { min-width: 80px; }
+.rental-rate-discounts-table :is(th, td):last-child { width: 1%; white-space: nowrap; }
 .rental-insurance-description { grid-column: span 2; }
 .rental-insurance-applicability { max-width: 280px; margin-top: 10px; }
 .rental-insurance-categories-table :is(th, td):nth-child(2) { width: 1%; }

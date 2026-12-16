@@ -129,6 +129,25 @@ describe('Category pricing in Rental API services', () => {
     expect(JSON.stringify(detail)).not.toContain('PRIVATE OWNER');
   });
 
+  it('keeps weekly prices and duration suggestions from automatically reducing a new booking', async () => {
+    const card = configuration.configuration.tarifas[0];
+    card.precioSemanal = 1;
+    card.descuentos = [{ desdeDias: 1, hastaDias: null, tipo: 'porcentaje', valor: 50 }];
+    const input = phase2Input({ precioDiario: 45000 });
+    const detail = await resolveRentalBookingDetails(input, tx);
+    expect(detail.total).toBe(144000);
+    expect(detail.descuento).toBeUndefined();
+    expect(detail.renta).toBeUndefined();
+  });
+
+  it('applies a manually selected discount only to rent and adds IVA after extras', async () => {
+    const detail = await resolveRentalBookingDetails(phase2Input({ precioDiario: 45000, descuento: { tipo: 'porcentaje', valor: 10 } }), tx);
+    expect(detail).toMatchObject({ total: 130500, descuento: { tipo: 'porcentaje', valor: 10, monto: 13500 }, cargos: { seguro: 9000 },
+      impuestos: { neto: 130500, iva: 24795, total: 155295 } });
+    await expect(resolveRentalBookingDetails(phase2Input({ descuento: { tipo: 'monto', valor: 40000 } }), tx))
+      .rejects.toMatchObject({ statusCode: 422 });
+  });
+
   it('does not read configuration for an already stale legacy tariff', async () => {
     db.tariffFind.mockResolvedValue({ tarifa: phase2LegacyTariff() });
     await expect(resolveRentalBookingDetails(phase2Input({ tariffRevision: '0'.repeat(64) }), tx)).rejects.toMatchObject({ code: 'RENTAL_TARIFF_CHANGED' });
@@ -180,6 +199,7 @@ describe('Rental tariff revision tokens', () => {
   it.each([
     { tipoVehiculo: 'Nuevo tipo' }, { categoriaRentacar: 'suv-m' }, { tamano: 'XL' },
     { tramos: [{ desdeDias: 1, hastaDias: null, precioDiario: 1 }] }, { seguroIncluidoId: 'full' },
+    { descuentos: [{ desdeDias: 1, hastaDias: null, tipo: 'porcentaje', valor: 10 }] },
     { seguroObligatorio: false }, { precioBase: 20000, factor: 2.25 },
   ] as Partial<RentalTariff>[])('changes for operational fields: %j', (patch) => {
     const tariff = resolveRentalTariff(configuration.configuration, undefined, 'sedan')!;
@@ -195,8 +215,9 @@ describe('Rental tariff revision tokens', () => {
 
 describe('Frozen quotations, direct contracts and saved exports', () => {
   it('converts and retries a quote with exactly its saved coverage and prices after config changes', async () => {
-    const quote = await createRentalQuotation(phase2Input(), 5);
+    const quote = await createRentalQuotation(phase2Input({ descuento: { tipo: 'porcentaje', valor: 10 } }), 5);
     expect(quote.input.seguroId).toBe('full');
+    expect(quote.detalle.descuento).toEqual({ tipo: 'porcentaje', valor: 10, monto: 3704 });
     configuration.revision = 2;
     configuration.configuration.tarifas = [];
     configuration.configuration.categorias[0].nombre = 'NEW CATEGORY';
@@ -223,6 +244,12 @@ describe('Frozen quotations, direct contracts and saved exports', () => {
     await createDirectRentalContract({ arriendo: phase2Input({ lugarRetiroId: 'central', lugarDevolucionId: 'central' }) }, 5);
     expect(savedBooking!.detalle).toMatchObject({ origen: 'contrato_directo', seguro: { id: 'full', total: 9000 }, categoriaRentacar: 'sedan', total: 46035 });
     expect(db.configuration).toHaveBeenCalledOnce(); expect(db.contractCreate).toHaveBeenCalledOnce();
+  });
+
+  it('carries a manually applied fixed discount into a direct contract exactly once', async () => {
+    await createDirectRentalContract({ arriendo: phase2Input({ descuento: { tipo: 'monto', valor: 10000 } }) }, 5);
+    expect(savedBooking!.detalle).toMatchObject({ total: 36035, descuento: { tipo: 'monto', valor: 10000, monto: 10000 },
+      impuestos: getQuotationTaxBreakdown(36035) });
   });
 
   it.each(['normal', 'direct'] as const)('captures category images and net/tax metadata when creating a %s reservation', async (mode) => {

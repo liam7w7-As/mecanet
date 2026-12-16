@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { withRentalTax } from '@unithor/shared';
 import { PDFDocument, PDFPage } from 'pdf-lib';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -129,6 +130,27 @@ const expectSignatureGeometry = () => {
 };
 
 describe('Signed contract PDFs', () => {
+  it('uses the frozen rent discount and net IVA total after live prices and discounts change', async () => {
+    frozen.reserva.detalle = withRentalTax(phase2Detail({
+      descuento: { tipo: 'porcentaje', valor: 10, monto: 12000 }, total: 117000,
+    }));
+    signedContract();
+    contract.reserva.detalle = withRentalTax(phase2Detail({
+      descuento: { tipo: 'monto', valor: 99999, monto: 99999 }, total: 999999,
+    }));
+    const before = structuredClone(frozen);
+    const result = await buildRentalContractPdf(contract);
+    expect(text()).toContain('Arriendo del vehículo $120.000');
+    expect(text()).toContain('Descuento de arriendo (10%) $-12.000');
+    expect(text()).toContain('Neto $117.000 IVA $22.230 TOTAL DEL ARRIENDO $139.230');
+    expect(text().match(/Descuento de arriendo/g)).toHaveLength(1);
+    expect(text()).not.toMatch(/99\.999|999\.999/);
+    expect(frozen).toEqual(before);
+    expectSignatureGeometry();
+    expect(db.configuration).not.toHaveBeenCalled(); expect(db.vehicle).not.toHaveBeenCalled();
+    await preview('contract-signed-discount-iva', result.content);
+  });
+
   it('renders a draft and allowed card metadata without reading signatures or documents', async () => {
     const cardPhoto = { tipo: 'tarjeta_credito', mimeType: 'image/png', sizeBytes: 100, revision: 1, updatedAt: signedAt } as const;
     contract.documentos = [cardPhoto];

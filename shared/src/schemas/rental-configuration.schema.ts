@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
+import { rentalDiscountRuleSchema } from './rental-discount.schema.js';
 import { RENTAL_FEES, RENTAL_FEE_LABELS, RENTAL_VEHICLE_SIZES, rentalUfAmountSchema, toRentalLocalTime } from './rental.schema.js';
-import { calculateRentalRent } from '../utils/rental-duration.js';
 
 import type { RentalFee, RentalLocationSchedule, RentalTariff } from './rental.schema.js';
 import type { RentalRentBreakdown, RentalUfSnapshot } from '../utils/rental-duration.js';
@@ -76,6 +76,7 @@ export const rentalRateCardSchema = z.object({
   modoPrecio: z.enum(['fijo', 'factor']).optional(),
   precioBase: money.min(1).optional(), factor: z.number().positive().max(100).optional(),
   tramos: z.array(rentalRateTierSchema).max(30).optional(),
+  descuentos: z.array(rentalDiscountRuleSchema).max(30).optional(),
   seguroIncluidoId: key.nullable().optional(), seguroObligatorio: z.boolean().optional(),
   precioDiario: money.min(1, 'Ingresa una tarifa diaria mayor a cero'),
   precioSemanal: money.nullable().optional(),
@@ -174,6 +175,13 @@ export const rentalConfigurationSchema = z.object({
       if ((tiers[i].hastaDias !== null && tiers[i].hastaDias! < tiers[i].desdeDias) ||
         (i > 0 && (tiers[i - 1].hastaDias === null || tiers[i].desdeDias <= tiers[i - 1].hastaDias!))) {
         issue('tramos', 'Los tramos de días deben ser válidos y no superponerse'); break;
+      }
+    }
+    const discounts = [...(card.descuentos ?? [])].sort((a, b) => a.desdeDias - b.desdeDias);
+    for (let i = 0; i < discounts.length; i++) {
+      if ((discounts[i].hastaDias !== null && discounts[i].hastaDias! < discounts[i].desdeDias) ||
+        (i > 0 && (discounts[i - 1].hastaDias === null || discounts[i].desdeDias <= discounts[i - 1].hastaDias!))) {
+        issue('descuentos', 'Los rangos de descuento deben ser válidos y no superponerse'); break;
       }
     }
     for (const id of [...Object.keys(card.conceptos), ...card.incluidos]) {
@@ -279,7 +287,7 @@ export function calculateRentalCharges(configuration: RentalConfiguration, tarif
   horarioRetiro?: RentalLocationSchedule; horarioDevolucion?: RentalLocationSchedule;
   useDurationRates?: boolean;
   seguroId?: string | null;
-}, uf?: RentalUfSnapshot | null): { cargos: Partial<Record<RentalFee, number>>; cargoNombres: Partial<Record<RentalFee, string>>; cargosDetalle: RentalAdditionalCharge[]; adicionales: RentalAdditionalCharge[]; total: number; seguro?: RentalInsuranceSnapshot } {
+}, _uf?: RentalUfSnapshot | null): { cargos: Partial<Record<RentalFee, number>>; cargoNombres: Partial<Record<RentalFee, string>>; cargosDetalle: RentalAdditionalCharge[]; adicionales: RentalAdditionalCharge[]; total: number; seguro?: RentalInsuranceSnapshot } {
   if (!Number.isInteger(days) || days < 1) throw new Error('Revisa la duración del arriendo');
   const concepts = new Map(configuration.conceptos.map((entry) => [entry.id, entry]));
   const resolve = (id: string, cantidad: number): RentalAdditionalCharge => {
@@ -297,20 +305,9 @@ export function calculateRentalCharges(configuration: RentalConfiguration, tarif
       const fee = id === 'entrega' ? 'entrega' : 'devolucion';
       unitPrice = getRentalLocationPrice(place, fee, fee === 'entrega' ? selection.horarioRetiro : selection.horarioDevolucion);
     }
-    const useBlocks = selection.useDurationRates !== false && !included && concept.categoria === 'extra' && !legacy && tariff.conceptos?.[id] === undefined
-      && Boolean(concept.precioSemanal || concept.precioMensualUF);
-    const duration = concept.cobro === 'diario' && useBlocks ? calculateRentalRent({
-      days, dailyPrice: unitPrice,
-      weeklyPrice: legacy ? null : concept.precioSemanal,
-      monthlyUf: legacy ? null : concept.precioMensualUF,
-      uf,
-    }) : null;
-    const total = (duration?.subtotal ?? unitPrice * (concept.cobro === 'diario' ? days : 1)) * cantidad;
+    const total = unitPrice * (concept.cobro === 'diario' ? days : 1) * cantidad;
     if (!Number.isSafeInteger(total) || total > 999_999_999) throw new Error('El importe de los cargos supera el máximo permitido');
     return { conceptoId: id, nombre: concept.nombre, categoria: concept.categoria, cobro: concept.cobro, cantidad, precioUnitario: unitPrice, total,
-      ...(duration ? {
-        precioSemanal: concept.precioSemanal ?? null, precioMensualUF: concept.precioMensualUF ?? null, renta: duration,
-      } : {}),
       ...(included ? { incluido: true, precioReferencia: reference } : {}) };
   };
   const cargos: Partial<Record<RentalFee, number>> = {};

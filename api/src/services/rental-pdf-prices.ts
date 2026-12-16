@@ -7,6 +7,16 @@ const money = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP
 type PriceLine = { concept: string; days?: number; dailyPrice?: number; subtotal: number };
 type Schedules = Pick<RentalBookingDetails, 'horarioRetiro' | 'horarioDevolucion'>;
 
+/** Display the applied snapshot amount; detail.total already includes this discount. */
+export function rentalPdfDiscount(detail: RentalBookingDetails): { label: string; amount: number } | undefined {
+  const discount = detail.descuento;
+  if (!discount || !(discount.monto > 0)) return undefined;
+  return {
+    label: `Descuento de arriendo${discount.tipo === 'porcentaje' ? ` (${discount.valor.toLocaleString('es-CL')}%)` : ''}`,
+    amount: -discount.monto,
+  };
+}
+
 function priceLines(concept: string, quantity: number, days: number | undefined, unitPrice: number,
   subtotal: number, rent?: RentalRentBreakdown): PriceLine[] {
   const label = quantity > 1 ? `${concept} (${quantity} unidades)` : concept;
@@ -24,6 +34,7 @@ function priceLines(concept: string, quantity: number, days: number | undefined,
 
 /** Presentation of frozen amounts only; never resolves or changes contract prices. */
 export function rentalPdfPrices(pdf: RentalPdfDocument, detail: RentalBookingDetails, title: string, fallback: Schedules = {}): void {
+  const discount = rentalPdfDiscount(detail);
   const charges = RENTAL_FEES.flatMap((fee) => {
     const subtotal = detail.cargos[fee];
     if (subtotal === undefined) return [];
@@ -37,12 +48,13 @@ export function rentalPdfPrices(pdf: RentalPdfDocument, detail: RentalBookingDet
     return priceLines(concept, 1, charge?.cobro === 'diario' ? detail.dias : undefined,
       charge?.incluido ? 0 : charge?.precioUnitario ?? subtotal, subtotal);
   });
-  const lines = [
+  const lines: PriceLine[] = [
     ...priceLines('Arriendo del vehículo', 1, detail.dias, detail.precioDiario,
       detail.renta?.subtotal ?? detail.precioDiario * detail.dias, detail.renta),
     ...charges,
     ...(detail.adicionales ?? []).flatMap((charge) => priceLines(charge.nombre, charge.cantidad,
       charge.cobro === 'diario' ? detail.dias : undefined, charge.precioUnitario, charge.total, charge.renta)),
+    ...(discount ? [{ concept: discount.label, subtotal: discount.amount }] : []),
   ];
   pdf.section(title);
   pdf.table([

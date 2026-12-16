@@ -16,6 +16,22 @@ export declare const createRentalQuotationSchema: z.ZodEffects<z.ZodIntersection
     lugarRetiro: z.ZodString;
     lugarDevolucion: z.ZodString;
     precioDiario: z.ZodNumber;
+    descuento: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodObject<{
+        tipo: z.ZodEnum<["porcentaje", "monto"]>;
+        valor: z.ZodNumber;
+    }, "strict", z.ZodTypeAny, {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    }, {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    }>, {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    }, {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    }>>>;
     cargos: z.ZodEffects<z.ZodArray<z.ZodEnum<["seguro", "extra", "entrega", "devolucion"]>, "many">, ("entrega" | "devolucion" | "seguro" | "extra")[], ("entrega" | "devolucion" | "seguro" | "extra")[]>;
     seguroId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     extras: z.ZodOptional<z.ZodEffects<z.ZodArray<z.ZodObject<{
@@ -59,6 +75,10 @@ export declare const createRentalQuotationSchema: z.ZodEffects<z.ZodIntersection
     cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
     configurationRevision?: number | undefined;
     seguroId?: string | null | undefined;
+    descuento?: {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    } | null | undefined;
     extras?: {
         cantidad: number;
         conceptoId: string;
@@ -86,6 +106,10 @@ export declare const createRentalQuotationSchema: z.ZodEffects<z.ZodIntersection
     cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
     configurationRevision?: number | undefined;
     seguroId?: string | null | undefined;
+    descuento?: {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    } | null | undefined;
     extras?: {
         cantidad: number;
         conceptoId: string;
@@ -113,6 +137,10 @@ export declare const createRentalQuotationSchema: z.ZodEffects<z.ZodIntersection
     cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
     configurationRevision?: number | undefined;
     seguroId?: string | null | undefined;
+    descuento?: {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    } | null | undefined;
     extras?: {
         cantidad: number;
         conceptoId: string;
@@ -140,6 +168,10 @@ export declare const createRentalQuotationSchema: z.ZodEffects<z.ZodIntersection
     cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
     configurationRevision?: number | undefined;
     seguroId?: string | null | undefined;
+    descuento?: {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    } | null | undefined;
     extras?: {
         cantidad: number;
         conceptoId: string;
@@ -173,6 +205,10 @@ export declare const createRentalQuotationSchema: z.ZodEffects<z.ZodIntersection
     cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
     configurationRevision?: number | undefined;
     seguroId?: string | null | undefined;
+    descuento?: {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    } | null | undefined;
     extras?: {
         cantidad: number;
         conceptoId: string;
@@ -202,6 +238,10 @@ export declare const createRentalQuotationSchema: z.ZodEffects<z.ZodIntersection
     cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
     configurationRevision?: number | undefined;
     seguroId?: string | null | undefined;
+    descuento?: {
+        tipo: "porcentaje" | "monto";
+        valor: number;
+    } | null | undefined;
     extras?: {
         cantidad: number;
         conceptoId: string;
@@ -255,6 +295,22 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         lugarRetiro: z.ZodString;
         lugarDevolucion: z.ZodString;
         precioDiario: z.ZodNumber;
+        descuento: z.ZodOptional<z.ZodNullable<z.ZodEffects<z.ZodObject<{
+            tipo: z.ZodEnum<["porcentaje", "monto"]>;
+            valor: z.ZodNumber;
+        }, "strict", z.ZodTypeAny, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }>, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }, {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        }>>>;
         cargos: z.ZodEffects<z.ZodArray<z.ZodEnum<["seguro", "extra", "entrega", "devolucion"]>, "many">, ("entrega" | "devolucion" | "seguro" | "extra")[], ("entrega" | "devolucion" | "seguro" | "extra")[]>;
         seguroId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
         extras: z.ZodOptional<z.ZodEffects<z.ZodArray<z.ZodObject<{
@@ -298,6 +354,10 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -325,6 +385,10 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -352,6 +416,10 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -379,6 +447,10 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -412,6 +484,10 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -441,6 +517,10 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -473,6 +553,10 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;
@@ -505,6 +589,10 @@ export declare const updateRentalQuotationSchema: z.ZodObject<{
         cargos: ("entrega" | "devolucion" | "seguro" | "extra")[];
         configurationRevision?: number | undefined;
         seguroId?: string | null | undefined;
+        descuento?: {
+            tipo: "porcentaje" | "monto";
+            valor: number;
+        } | null | undefined;
         extras?: {
             cantidad: number;
             conceptoId: string;

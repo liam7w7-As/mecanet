@@ -51,15 +51,15 @@ describe('Configurable rental charges and immutable price breakdowns', () => {
     expect(result.cargos).toEqual({ entrega: 12000, devolucion: 0 });
     expect(result.total).toBe(12000);
   });
-  it('charges 30-day UF blocks before weeks and days, preserving the daily override', () => {
+  it('charges only daily prices even when historical weekly or monthly packages exist', () => {
     const prices = { dailyPrice: 40_000, weeklyPrice: 200_000, monthlyUf: 40 };
-    expect(calculateRentalRent({ ...prices, days: 7 }).subtotal).toBe(200_000);
+    expect(calculateRentalRent({ ...prices, days: 7 }).subtotal).toBe(280_000);
     expect(calculateRentalRent({ ...prices, days: 45, uf: { fecha: '2026-12-10', valor: 41_509.95 } }))
-      .toMatchObject({ meses: 1, semanas: 2, dias: 1, subtotal: 2_100_398 });
-    expect(() => calculateRentalRent({ ...prices, days: 30 })).toThrow(/UF/);
+      .toMatchObject({ meses: 0, semanas: 0, dias: 45, subtotal: 1_800_000 });
+    expect(calculateRentalRent({ ...prices, days: 30 }).subtotal).toBe(1_200_000);
     expect(calculateRentalRent({ ...prices, days: 45, useBlocks: false }).subtotal).toBe(1_800_000);
   });
-  it('prices monthly extras and selected pickup and return schedules without charging included extras', () => {
+  it('prices daily extras and selected pickup and return schedules without charging included extras', () => {
     const configuration = createDefaultRentalConfiguration();
     configuration.conceptos.push({ ...chair, precioSemanal: 10_000, precioMensualUF: 1.25 });
     Object.assign(configuration.lugares[0], { entregaFueraHorario: 30_000, devolucionFeriado: 40_000 });
@@ -68,7 +68,7 @@ describe('Configurable rental charges and immutable price breakdowns', () => {
       lugarRetiroId: 'central', lugarDevolucionId: 'central', horarioRetiro: 'fueraHorario', horarioDevolucion: 'feriado',
     } as const;
     const result = calculateRentalCharges(configuration, tariff, 38, selection, { fecha: '2026-12-10', valor: 40_000 });
-    expect(result).toMatchObject({ cargos: { entrega: 30_000, devolucion: 40_000 }, adicionales: [{ total: 124_000 }] });
+    expect(result).toMatchObject({ cargos: { entrega: 30_000, devolucion: 40_000 }, adicionales: [{ total: 152_000 }] });
     expect(calculateRentalCharges(configuration, { ...tariff, incluidos: [chair.id] }, 38, selection).total).toBe(70_000);
   });
   it.each(['unknown', 'inactive', 'duplicate', 'legacy-duplicate'] as const)('rejects invalid extra selection: %s', (scenario) => {

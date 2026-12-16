@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { rentalDiscountSchema } from './rental-discount.schema.js';
 import { createRentalReservationSchema, rentalCategoryFilterSchema } from './rental.schema.js';
 const text = (max) => z.string().trim().max(max);
 const money = z.number().int().min(0).max(999_999_999);
@@ -12,6 +13,7 @@ export const rentalSignatureInputSchema = z.object({
 }).strict();
 export const rentalContractPricesSchema = z.object({
     precioDiario: money.min(1).optional(),
+    descuento: rentalDiscountSchema.nullable().optional(),
     lineas: z.array(z.object({ id: text(60).min(1), precioUnitario: money, incluido: z.boolean().optional() }).strict()).max(64)
         .refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length, 'No repitas conceptos'),
 }).strict();

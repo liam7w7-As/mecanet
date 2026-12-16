@@ -1,6 +1,7 @@
 import { rentalInsuranceApplies, rentalRateGroupLabel, RENTAL_VEHICLE_SIZES } from '@unithor/shared';
 import { ArrowDown, ArrowUp, Copy, Plus, RotateCcw, Trash2 } from 'lucide-react';
 
+import RentalDiscountRulesEditor from './RentalDiscountRulesEditor';
 import CurrencyInput from '../common/CurrencyInput';
 
 import type { RentalConfiguration, RentalRateCard } from '@unithor/shared';
@@ -24,9 +25,8 @@ const newRateCard = (): RentalRateCard => ({
   categoriaRentacar: null,
   modoPrecio: 'fijo',
   precioDiario: 0,
-  precioSemanal: null,
   precioMensualUF: null,
-  tramos: [],
+  descuentos: [],
   seguroIncluidoId: null,
   seguroObligatorio: false,
   conceptos: {},
@@ -72,7 +72,6 @@ export default function RentalRateCardsEditor({ configuration, edit, disabled, o
         const prefix = `la tarifa ${index + 1}`;
         const legacy = !card.categoriaRentacar && Boolean(card.tipoVehiculo || card.tamano);
         const factorMode = card.modoPrecio === 'factor';
-        const tiers = card.tramos ?? [];
         const insurances = configuration.seguros ?? [];
         return <article key={card.id} className="rental-rate-card" data-active={card.activa}>
           <header className="rental-rate-card-header">
@@ -153,11 +152,6 @@ export default function RentalRateCardsEditor({ configuration, edit, disabled, o
                 placeholder="0"
                 onChange={(value) => change(card.id, { precioDiario: Number(value.slice(0, 9)) })} />}
             </label>
-            <label className="rental-config-field">Precio semanal
-              <CurrencyInput aria-label={`Precio semanal de ${prefix}`} value={card.precioSemanal ? String(card.precioSemanal) : ''}
-                placeholder="Opcional"
-                onChange={(value) => change(card.id, { precioSemanal: value === '' ? null : Number(value.slice(0, 9)) })} />
-            </label>
             <label className="rental-config-field">Precio mensual (UF)
               <CurrencyInput allowDecimals aria-label={`Precio mensual en UF de ${prefix}`}
                 value={card.precioMensualUF ? String(card.precioMensualUF) : ''} placeholder="Opcional"
@@ -191,32 +185,10 @@ export default function RentalRateCardsEditor({ configuration, edit, disabled, o
                 onChange={(event) => change(card.id, { seguroObligatorio: event.target.checked })} />Seguro obligatorio
             </label>
           </div>
-          <details className="rental-rate-card-concepts rental-rate-tiers">
-            <summary>Tramos por duración <span>{tiers.length} tramos</span></summary>
-            <div className="rental-config-table-wrap"><table className="rental-config-table rental-rate-tiers-table" aria-label={`Tramos de ${prefix}`}>
-              <thead><tr><th scope="col">Desde día</th><th scope="col">Hasta día</th><th scope="col">Precio diario</th><th scope="col">Acción</th></tr></thead>
-              <tbody>{tiers.map((tier, tierIndex) => {
-                const label = `tramo ${tierIndex + 1} de ${prefix}`;
-                const updateTier = (values: Partial<typeof tier>) => edit((next) => { Object.assign(next.tarifas[index].tramos![tierIndex], values); });
-                return <tr key={tierIndex}>
-                  <td><input type="number" min={1} max={3650} step={1} aria-label={`Desde día del ${label}`} value={tier.desdeDias}
-                    onChange={(event) => updateTier({ desdeDias: Number(event.target.value) })} /></td>
-                  <td><input type="number" min={1} max={3650} step={1} aria-label={`Hasta día del ${label}`} value={tier.hastaDias ?? ''} placeholder="Sin límite"
-                    onChange={(event) => updateTier({ hastaDias: event.target.value === '' ? null : Number(event.target.value) })} /></td>
-                  <td><CurrencyInput aria-label={`Precio diario del ${label}`} value={tier.precioDiario ? String(tier.precioDiario) : ''} placeholder="0"
-                    onChange={(value) => updateTier({ precioDiario: Number(value.slice(0, 9)) })} /></td>
-                  <td><button type="button" className="rental-config-button" aria-label={`Eliminar ${label}`}
-                    onClick={() => edit((next) => { next.tarifas[index].tramos!.splice(tierIndex, 1); })}><Trash2 aria-hidden="true" />Eliminar</button></td>
-                </tr>;
-              })}</tbody>
-            </table></div>
-            {!disabled && <button type="button" className="rental-config-button" aria-label={`Añadir tramo a ${prefix}`} disabled={tiers.length >= 30}
-              onClick={() => edit((next) => {
-                const target = next.tarifas[index];
-                const last = target.tramos?.at(-1);
-                (target.tramos ??= []).push({ desdeDias: last ? (last.hastaDias ?? last.desdeDias) + 1 : 1, hastaDias: null, precioDiario: 0 });
-              })}><Plus aria-hidden="true" />Añadir tramo</button>}
-          </details>
+          <RentalDiscountRulesEditor rules={card.descuentos} legacyTiers={card.tramos}
+            dailyPrice={factorMode ? Math.round((card.precioBase ?? 0) * (card.factor ?? 1)) : card.precioDiario}
+            tariffLabel={prefix} disabled={disabled}
+            onChange={(descuentos) => change(card.id, { descuentos })} />
           <details className="rental-rate-card-concepts">
             <summary>Conceptos y precios <span>{concepts.filter((concept) => Object.hasOwn(card.conceptos, concept.id)).length} con precio propio · {concepts.filter((concept) => card.incluidos.includes(concept.id)).length} incluidos</span></summary>
             {card.descripcion && <p className="rental-config-muted">{card.descripcion}</p>}

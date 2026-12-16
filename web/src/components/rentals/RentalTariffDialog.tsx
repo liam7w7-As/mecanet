@@ -5,6 +5,7 @@ import {
 import { useState } from 'react';
 
 import { rentalInput } from './rental-style';
+import RentalDiscountRulesEditor from './RentalDiscountRulesEditor';
 import { useRentalConfiguration } from '../../hooks/useRentalConfiguration';
 import { saveRentalTariff, useRentalMutation } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
@@ -13,7 +14,7 @@ import { notifySuccess } from '../../stores/toast.store';
 import CurrencyInput from '../common/CurrencyInput';
 import FormDialog from '../common/FormDialog';
 
-import type { RentalVehicle, RentalVehicleRateAssignment, RentalVehicleSize } from '@unithor/shared';
+import type { RentalDiscountRule, RentalVehicle, RentalVehicleRateAssignment, RentalVehicleSize } from '@unithor/shared';
 import type { FormEvent } from 'react';
 
 import './rental-dialog.css';
@@ -42,6 +43,7 @@ export default function RentalTariffDialog({ vehicle, onClose }: { vehicle: Rent
     monetaryFields.map(([key]) => [key, String((key !== 'precioDiario' ? vehicle.tarifa?.conceptos?.[key] : undefined) ?? vehicle.tarifa?.[key] ?? '')]),
   ));
   const [dirty, setDirty] = useState(false);
+  const [discounts, setDiscounts] = useState<RentalDiscountRule[] | undefined>(vehicle.tarifa?.descuentos);
   const [overrides, setOverrides] = useState<Record<string, string>>(() => Object.fromEntries(
     Object.entries(vehicle.tarifa?.conceptos ?? {}).map(([key, value]) => [key, String(value)]),
   ));
@@ -110,14 +112,21 @@ export default function RentalTariffDialog({ vehicle, onClose }: { vehicle: Rent
       }
       return;
     }
+    const discountRanges = [...(discounts ?? [])].sort((a, b) => a.desdeDias - b.desdeDias);
+    if (discountRanges.some((rule, index) => (rule.hastaDias !== null && rule.hastaDias < rule.desdeDias)
+      || (index > 0 && (discountRanges[index - 1].hastaDias === null || rule.desdeDias <= discountRanges[index - 1].hastaDias!)))) {
+      setError('Los rangos de descuento deben ser válidos y no superponerse'); return;
+    }
     const data = rentalTariffSchema.safeParse({
       tipoVehiculo: effectiveType, ...(tamano ? { tamano } : {}), ...Object.fromEntries(monetaryFields.map(([key]) => [key,
         key !== 'precioDiario' && vehicle.tarifa?.conceptos?.[key] !== undefined ? vehicle.tarifa[key] : Number(amounts[key]),
       ])),
       categoriaRentacar: vehicle.categoriaRentacar, categoriaRentacarNombre: fleetCategoryName,
       ...(vehicle.tarifa ? { seguroIncluidoId: vehicle.tarifa.seguroIncluidoId, seguroObligatorio: vehicle.tarifa.seguroObligatorio,
-        ...(initialMode === 'propia' ? { tramos: vehicle.tarifa.tramos } : {}),
+        ...(initialMode === 'propia' ? { tramos: vehicle.tarifa.tramos, precioSemanal: vehicle.tarifa.precioSemanal,
+          precioMensualUF: vehicle.tarifa.precioMensualUF } : {}),
       } : {}),
+      ...(discounts !== undefined ? { descuentos: discounts } : {}),
       conceptos: Object.fromEntries(Object.entries(overrides).filter(([, value]) => value !== '').map(([key, value]) => [key, Number(value)])),
     });
     if (!data.success) { setError(data.error.issues[0]?.message ?? 'Revisa la tarifa.'); return; }
@@ -204,6 +213,11 @@ export default function RentalTariffDialog({ vehicle, onClose }: { vehicle: Rent
               {name !== 'precioDiario' && vehicle.tarifa?.conceptos?.[name] !== undefined && <span className="text-xs font-normal text-brand-muted">Precio específico · vacío restaura {vehicle.tarifa[name]}</span>}
             </label>
           ))}
+          <div className="rental-config sm:col-span-2">
+            <RentalDiscountRulesEditor rules={discounts} legacyTiers={vehicle.tarifa?.tramos} dailyPrice={Number(amounts.precioDiario)}
+              tariffLabel="la tarifa del vehículo" disabled={mutation.isPending}
+              onChange={(rules) => { setDiscounts(rules); setDirty(true); }} />
+          </div>
           {(configurationQuery.isPending || dynamicConcepts.length > 0) && <section className="grid gap-3 border-t border-brand-line pt-3 sm:col-span-2">
             <h3>Precios por concepto</h3>
             {configurationQuery.isPending && <p role="status" className="text-xs text-brand-muted">Cargando conceptos…</p>}

@@ -19,22 +19,13 @@ export interface RentalRentBreakdown {
 }
 
 const MAX_AMOUNT = 999_999_999;
-const MAX_UF_AMOUNT = 99_999.99;
-const MAX_UF_VALUE = 1_000_000;
 
 const validAmount = (value: number): boolean =>
   Number.isSafeInteger(value) && value >= 0 && value <= MAX_AMOUNT;
 
-const validUfAmount = (value: number): boolean =>
-  Number.isFinite(value) && value >= 0 && value <= MAX_UF_AMOUNT
-  && Math.abs(value * 100 - Math.round(value * 100)) < 1e-6;
-
-const validUfValue = (value: number): boolean =>
-  Number.isFinite(value) && value > 0 && value < MAX_UF_VALUE;
-
 /**
- * Charges complete 30-day months in UF, then complete weeks and finally days.
- * A manual daily override bypasses the blocks so an operator can keep a custom price.
+ * New rentals use daily pricing. Optional duration prices remain readable in
+ * historical snapshots, but never reduce a new rental automatically.
  */
 export function calculateRentalRent(input: {
   days: number;
@@ -47,31 +38,15 @@ export function calculateRentalRent(input: {
   const { days, dailyPrice } = input;
   if (!Number.isInteger(days) || days < 1) throw new Error('Revisa la duración del arriendo');
   if (!validAmount(dailyPrice)) throw new Error('Revisa el precio diario del arriendo');
-  const weeklyPrice = input.weeklyPrice ?? null;
-  const useBlocks = input.useBlocks !== false;
-  const monthlyUf = useBlocks ? input.monthlyUf ?? null : null;
-  if (weeklyPrice !== null && !validAmount(weeklyPrice)) throw new Error('Revisa el precio semanal del arriendo');
-  if (monthlyUf !== null && !validUfAmount(monthlyUf)) throw new Error('Revisa el precio mensual en UF');
-  const uf = input.uf ?? null;
-  if (uf && !validUfValue(uf.valor)) throw new Error('El valor de la UF no es válido');
-
-  const monthlyActive = useBlocks && Boolean(monthlyUf && monthlyUf > 0);
-  const weeklyActive = useBlocks && Boolean(weeklyPrice && weeklyPrice > 0);
-  const meses = monthlyActive ? Math.floor(days / 30) : 0;
-  if (meses && !uf) throw new Error('No se pudo obtener el valor de la UF para la renta mensual');
-  const remainder = days - meses * 30;
-  const semanas = weeklyActive ? Math.floor(remainder / 7) : 0;
-  const dias = remainder - semanas * 7;
-  const monthlySubtotal = monthlyActive && uf ? Math.round(meses * monthlyUf! * uf.valor) : 0;
-  const subtotal = monthlySubtotal + semanas * (weeklyPrice ?? 0) + dias * dailyPrice;
+  const subtotal = days * dailyPrice;
 
   if (!validAmount(subtotal)) throw new Error('El importe de la renta supera el máximo permitido');
   return {
-    meses, semanas, dias,
+    meses: 0, semanas: 0, dias: days,
     precioDiario: dailyPrice,
-    precioSemanal: useBlocks ? weeklyPrice : null,
-    precioMensualUF: monthlyUf,
-    uf: meses ? uf : null,
+    precioSemanal: null,
+    precioMensualUF: null,
+    uf: null,
     subtotal,
   };
 }

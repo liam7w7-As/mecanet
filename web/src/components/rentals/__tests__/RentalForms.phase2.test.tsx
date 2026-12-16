@@ -85,18 +85,19 @@ describe('Rent a Car fase 2 · seguros y precios de los formularios', () => {
     expect(sentInput()).toMatchObject({ seguroId: 'cdw', precioDiario: 50000, cargos: [], extras: [{ conceptoId: 'silla', cantidad: 1 }] });
   });
 
-  it.each<Kind>(['reserva', 'cotizacion'])('calcula tramos por duración, conserva la edición y permite restaurar tarifa en %s', async (kind) => {
+  it.each<Kind>(['reserva', 'cotizacion'])('sugiere descuentos por duración, conserva la edición y permite restaurar tarifa diaria en %s', async (kind) => {
     const second = { ...vehicle, id: 9, patente: 'RACQ-02', tarifa: { ...vehicle.tarifa!, tramos: [{ desdeDias: 3, hastaDias: null, precioDiario: 42000 }] } };
     open(kind, vehicle, [second]); await fill(kind);
     const price = screen.getByLabelText('Precio por 24 horas');
     expect(price).toHaveValue('50.000');
     fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-13T09:00' } });
-    expect(price).toHaveValue('45.000');
+    expect(price).toHaveValue('50.000');
+    expect(screen.getByText('Sugerido: $15.000')).toBeInTheDocument();
     fireEvent.change(price, { target: { value: '47000' } });
     fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-15T09:00' } });
     selectVehicle(kind, second); expect(price).toHaveValue('47.000');
     fireEvent.click(screen.getByRole('button', { name: 'Usar precio de tarifa' }));
-    expect(price).toHaveValue('42.000');
+    expect(price).toHaveValue('50.000');
     expect(screen.getByLabelText('Nombre completo')).toHaveValue('Cliente seguro');
   });
 
@@ -193,14 +194,15 @@ describe('Rent a Car fase 2 · seguros y precios de los formularios', () => {
     expect(sentInput(1)).toMatchObject({ requestId: sentInput().requestId, seguroId: 'cdw', precioDiario: 47000 });
   });
 
-  it('conserva precio guardado al editar, y aplica el tramo vigente sólo al pedirlo', async () => {
+  it('conserva precio guardado al editar y restaura solo la tarifa base sin aplicar descuentos', async () => {
     const original = quotation();
     mount(<RentalQuotationForm vehicles={[vehicle]} quote={original} onClose={vi.fn()} />);
     await screen.findByLabelText('Seguro', { exact: true });
     fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-15T09:00' } });
     expect(screen.getByLabelText('Precio por 24 horas')).toHaveValue('40.000');
     fireEvent.click(screen.getByRole('button', { name: 'Usar precio de tarifa' }));
-    expect(screen.getByLabelText('Precio por 24 horas')).toHaveValue('45.000');
+    expect(screen.getByLabelText('Precio por 24 horas')).toHaveValue('50.000');
+    expect(screen.getByLabelText('Valor del descuento')).toHaveValue(0);
     expect(original.input.precioDiario).toBe(40000);
   });
 });

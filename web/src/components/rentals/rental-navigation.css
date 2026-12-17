@@ -1,0 +1,15 @@
+.rental-navigation { min-width: 0; }
+.rental-navigation-select { display: none; }
+@media (max-width: 760px) {
+  .rental-navigation > .insights-tabs { display: none; }
+  .rental-navigation-select {
+    display: grid; min-width: 0; gap: 4px;
+    color: #18335c; font-size: 12px; font-weight: 600;
+  }
+  .rental-navigation-select select {
+    width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px;
+    border: 1px solid #dce5f1; border-radius: 12px;
+    background: white; color: #18335c; font-size: 16px;
+  }
+  .rental-navigation-select select:focus-visible { outline: 2px solid #5275a9; outline-offset: 2px; }
+}

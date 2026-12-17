@@ -214,7 +214,7 @@ export default function DpVehicleMap({
   const showPieces = expanded || filtering;
 
   return (
-    <div className="rounded-2xl border border-brand-line bg-white p-4 shadow-2xs">
+    <div className="dp-vehicle-map min-w-0 rounded-2xl border border-brand-line bg-white p-4 shadow-2xs">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-brand-line/70 pb-2.5">
         <h2 className="dp-quote-section-title text-brand-primaryInk">Mapa de piezas</h2>
         <div className="dp-quote-secondary flex flex-wrap items-center gap-3 text-brand-muted">
@@ -589,7 +589,7 @@ export default function DpVehicleMap({
           </div>
 
           {showPieces && (matchingRates.length > 0 ? (
-            <div aria-label="Piezas disponibles" role="group" className="flex flex-wrap gap-1.5">
+            <div aria-label="Piezas disponibles" role="group" className="dp-available-pieces flex flex-wrap gap-1.5">
               {matchingRates.map((rate) => {
                 const key = `${rate.pieceId}:${rate.positionId}`;
                 const selected = selectedPieceKey === key;
@@ -600,7 +600,7 @@ export default function DpVehicleMap({
                       selected ? 'bg-purple-700 text-white' : status ? 'bg-purple-50 text-purple-800' : 'bg-[#f6f8fb] text-brand-ink hover:bg-brand-pale'
                     }`}>
                     {status && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-                    {labelFor(rate.pieceId, rate.positionId)}
+                    <span className="min-w-0 break-words">{labelFor(rate.pieceId, rate.positionId)}</span>
                     {status?.damageLabel && <span className="dp-quote-secondary">{status.damageLabel}</span>}
                   </button>
                 );

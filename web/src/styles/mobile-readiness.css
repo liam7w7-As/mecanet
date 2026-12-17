@@ -1,0 +1,131 @@
+/* Shared touch and visible-viewport fixes; module layouts retain their own rules. */
+.tab-label-compact { display: none; }
+
+@media (max-width: 1023.98px) {
+  [data-modal-viewport] {
+    top: var(--modal-visible-top, 0px);
+    bottom: auto;
+    height: var(--modal-visible-height, 100dvh);
+    min-height: 0;
+  }
+
+  [data-modal-viewport-panel] {
+    max-height: calc(var(--modal-visible-height, 100dvh) - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+    min-height: 0;
+  }
+
+  .mobile-more-sheet > header button,
+  .mobile-more-notifications > div > button,
+  .reference-dialog .ui-modal-close,
+  .reception-edit-heading > button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .mobile-more-account {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .mobile-more-account > :is(button, a),
+  .mobile-more-notifications {
+    min-height: 64px;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  .mobile-more-grid a {
+    min-height: 48px;
+  }
+
+  .mobile-more-grid a > .mobile-more-label {
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+
+  .redesign-shell .tabbar-inner--expanded .tab-item .tab-label {
+    font-size: 10px;
+    overflow-wrap: normal;
+  }
+
+  #unithor-pdf-preview-root {
+    height: 100%;
+    min-height: 0;
+  }
+
+  #unithor-pdf-preview-root > header {
+    flex-shrink: 0;
+  }
+
+  #unithor-pdf-preview-root > header :is(button, a) {
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 399.98px) {
+  .mobile-more-grid a {
+    gap: 8px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .mobile-more-grid a > svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .redesign-shell > .tabbar {
+    padding-left: max(2px, env(safe-area-inset-left, 0px));
+    padding-right: max(2px, env(safe-area-inset-right, 0px));
+  }
+
+  .redesign-shell .tab-item .tab-label {
+    font-size: 10px;
+    overflow-wrap: normal;
+  }
+
+  .reference-dialog .reception-edit-footer > div:not(.reception-discard),
+  .reception-edit-dialog .reception-edit-footer > div:not(.reception-discard) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+
+  .reference-dialog .reception-edit-footer > div > :is(button, a),
+  .reception-edit-dialog .reception-edit-footer > div > :is(button, a) {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .mobile-more-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .redesign-shell .tabbar-inner--expanded { gap: 0; }
+  .redesign-shell .tabbar-inner--expanded .tab-item {
+    min-width: 44px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .redesign-shell .tabbar-inner--expanded .tab-item:is([href='/vehicles'], [href='/purchases']) {
+    min-width: 58px;
+    flex-grow: 1.25;
+  }
+  .tabbar-inner--expanded .tab-label-full { display: none; }
+  .tabbar-inner--expanded .tab-label-compact { display: inline; }
+}
+
+@media (max-width: 1023.98px) and (max-height: 500px) {
+  .reference-dialog .ui-modal-header,
+  .ui-modal-header--brand {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .reference-dialog .ui-modal-description {
+    margin-top: 0;
+  }
+}

@@ -101,13 +101,20 @@ describe('Rent a Car navigation', () => {
     })).toEqual([]);
   });
 
-  it('keeps mobile quick navigation stable while making every rental link available to More', () => {
+  it('adds a permitted rental shortcut while keeping the complete rental group available', () => {
     const admin = { ...reader, role: 'admin' as const };
     expect(getMobilePrimaryItems(admin).map(({ path }) => path))
-      .toEqual(['/dashboard', '/work-orders', '/vehicles', '/purchases']);
-    expect(getMobilePrimaryItems(reader)).toEqual([]);
+      .toEqual(['/dashboard', '/work-orders', '/vehicles', '/purchases', '/rent-a-car']);
+    expect(getMobilePrimaryItems(reader).map(({ path, label }) => ({ path, label })))
+      .toEqual([{ path: '/rent-a-car', label: 'Rent a Car' }]);
     expect(getNavigationGroups(admin).find(({ id }) => id === 'rent-a-car')?.items.map(({ path }) => path))
       .toEqual([...rentalPaths.slice(0, 4), '/rent-a-car/agreements', ...rentalPaths.slice(4)]);
+  });
+
+  it('respects a hidden rental shortcut and does not expose one without read permission', () => {
+    expect(getMobilePrimaryItems({ ...reader, sidebarLayout: { groups: [], hidden: ['/rent-a-car'] } })).toEqual([]);
+    expect(getMobilePrimaryItems({ ...reader, permissions: [] })).toEqual([]);
+    expect(getMobilePrimaryItems({ ...reader, permissions: [{ modulo: 'rent_a_car', accion: 'create' }] })).toEqual([]);
   });
 
   it.each(rentalPaths)('restores read-only rental deep links to %s', (path) => {

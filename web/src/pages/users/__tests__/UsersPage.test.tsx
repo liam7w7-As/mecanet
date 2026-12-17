@@ -152,6 +152,7 @@ describe('UsersPage', () => {
       email: 'nuevo@unithor.local',
       password: 'Temporal2026!',
       roleId: 4,
+      rentalStaff: false,
     }));
   });
 

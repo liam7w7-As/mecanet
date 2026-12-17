@@ -1,5 +1,7 @@
 import { RefObject, useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 
+import { trackModalViewport } from './modal-viewport';
+
 interface ModalOverlayOptions {
   isOpen: boolean;
   onClose: () => void;
@@ -90,6 +92,7 @@ export const useModalOverlay = ({
 
     const previouslyFocused = document.activeElement;
     const panel = nodeRef.current;
+    const stopTrackingViewport = trackModalViewport(panel);
     const focusTarget = initialFocusRef?.current ?? panel;
     // Solo se enfoca el panel si el foco no quedo dentro. Varios formularios
     // usan `autoFocus` en su primer campo y las dos politicas se pelearian.
@@ -135,6 +138,7 @@ export const useModalOverlay = ({
     document.addEventListener('keydown', handleKeyDown);
 
     return () => {
+      stopTrackingViewport();
       document.removeEventListener('keydown', handleKeyDown);
       const layerIndex = overlayStack.indexOf(layer);
       const wasTop = overlayStack.at(-1) === layer;

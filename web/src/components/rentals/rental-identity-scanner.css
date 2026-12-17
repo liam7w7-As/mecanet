@@ -1,6 +1,6 @@
 .rental-identity-scanner { display: grid; min-width: 0; gap: 10px; padding: 14px; border: 1px solid var(--brand-line, #dce4ee); border-radius: 16px; background: #f5f7fb; }
 .rental-identity-heading, .rental-identity-toolbar, .rental-identity-photo-actions, .rental-identity-apply { display: flex; align-items: center; gap: 8px; }
-.rental-identity-heading { justify-content: space-between; }
+.rental-identity-heading { justify-content: space-between; flex-wrap: wrap; overflow-wrap: anywhere; }
 .rental-identity-heading > span { color: #6b7e99; font-size: 12px; white-space: nowrap; }
 .rental-identity-fields { min-width: 0; border: 0; padding: 0; display: grid; gap: 10px; }
 .rental-identity-toolbar { flex-wrap: wrap; }

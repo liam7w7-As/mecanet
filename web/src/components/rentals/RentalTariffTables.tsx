@@ -143,7 +143,7 @@ export function RentalVehicleRatesTable({ configuration, edit, disabled }: Renta
   const atCapacity = cards.length >= 60;
 
   return <div className="rental-tariff-table-block">
-    <div className="rental-tariff-table-wrap">
+    <div className="rental-tariff-table-wrap" role="region" aria-label="Desplazar tarifas de vehículos" tabIndex={0}>
       <table className="rental-tariff-table rental-vehicle-rates" aria-label="Tarifas de vehículos">
         <thead>
           <tr>
@@ -175,7 +175,7 @@ export function RentalInsuranceRatesTable({ configuration, edit, disabled }: Ren
     if (insurance) update(insurance);
   });
   return <div className="rental-tariff-table-block">
-    <div className="rental-tariff-table-wrap">
+    <div className="rental-tariff-table-wrap" role="region" aria-label="Desplazar tarifas de seguros" tabIndex={0}>
       <table className="rental-tariff-table rental-insurance-rates" aria-label="Tarifas de seguros">
         <thead>
           <tr>
@@ -234,7 +234,7 @@ export function RentalDeliveryRatesTable({ configuration, edit, disabled }: Rent
     if (place) Object.assign(place, values);
   });
   return <div className="rental-tariff-table-block">
-    <div className="rental-tariff-table-wrap">
+    <div className="rental-tariff-table-wrap" role="region" aria-label="Desplazar tarifas de entrega y devolución" tabIndex={0}>
       <table className="rental-tariff-table rental-delivery-rates" aria-label="Tarifas de entrega y devolución">
         <colgroup span={1} /><colgroup span={3} /><colgroup span={3} /><colgroup span={2} />
         <thead>
@@ -304,7 +304,7 @@ export function RentalExtraRatesTable({ configuration, edit, disabled }: RentalT
     if (concept) update(concept);
   });
   return <div className="rental-tariff-table-block">
-    <div className="rental-tariff-table-wrap">
+    <div className="rental-tariff-table-wrap" role="region" aria-label="Desplazar tarifas de extras" tabIndex={0}>
       <table className="rental-tariff-table rental-extra-rates" aria-label="Tarifas de extras">
         <thead>
           <tr>

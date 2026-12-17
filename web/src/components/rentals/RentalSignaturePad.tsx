@@ -112,11 +112,11 @@ export function RentalSignaturePad({ value, onChange, disabled = false, label = 
     pointer.current = null; lastValue.current = ''; setHasInk(false); onChange('');
   };
 
-  return <div className="grid gap-2">
+  return <div className="grid min-w-0 gap-2">
     <span id={id} className="font-semibold">{label}</span>
     <canvas ref={canvasRef} aria-labelledby={id} aria-disabled={disabled} role="img"
-      className="w-full rounded-lg border border-brand-border bg-white"
-      style={{ height: 180, touchAction: 'none', cursor: disabled ? 'default' : 'crosshair' }}
+      className="w-full min-w-0 max-w-full rounded-lg border border-brand-border bg-white"
+      style={{ height: 180, touchAction: disabled ? 'auto' : 'none', cursor: disabled ? 'default' : 'crosshair' }}
       onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} />
     <button type="button" className="justify-self-start rounded border px-3 py-2 text-sm" disabled={disabled || !hasInk} onClick={clear}>Limpiar firma</button>
   </div>;

@@ -89,3 +89,32 @@
   .workshop-mec-price { min-width: 0; }
   .workshop-mec-row select { font-size: 16px; }
 }
+
+/* Stages must fit the actual management panel, including tablet side columns. */
+.work-order-divisions { container: work-order-divisions / inline-size; }
+.work-order-divisions :is(.division-job-price, .workshop-mec-price, .division-acc-signature) { overflow-wrap: anywhere; }
+.work-order-divisions .division-dp-stage > div:last-child { flex-wrap: wrap; }
+.work-order-divisions .division-dp-stage .truncate { white-space: normal; overflow-wrap: anywhere; }
+@container work-order-divisions (max-width: 760px) {
+  .work-order-divisions .division-dp-main { grid-template-columns: minmax(0, 1fr); }
+  .work-order-divisions .division-dp-stages { grid-column: 1; grid-row: auto; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
+  .work-order-divisions .division-acc-main { grid-template-columns: minmax(0, 1fr); }
+  .work-order-divisions .division-acc-table-heading { display: none; }
+  .work-order-divisions .division-job-price { align-items: flex-start; text-align: left; }
+  .work-order-divisions .workshop-mec-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .work-order-divisions .workshop-mec-service { grid-column: 1 / -1; }
+  .work-order-divisions .workshop-mec-table-heading { display: none; }
+  .work-order-divisions .workshop-mec-status .workshop-labor-state { margin-top: 0; }
+  .work-order-divisions .workshop-mec-price { justify-items: start; text-align: left; }
+  .work-order-divisions :is(.division-dp-stage, .division-acc-signature, .division-dp-quality, .division-job-price, .workshop-mec-row, .workshop-mec-row-footer) button { min-height: 44px; white-space: normal; }
+  .work-order-divisions :is(.division-dp-stage, .workshop-mec-row) select { min-height: 44px; height: auto; }
+  .work-order-divisions .division-dp-stage select + svg { top: 50%; transform: translateY(-50%); }
+}
+@container work-order-divisions (max-width: 400px) {
+  .work-order-divisions .workshop-mec-row { grid-template-columns: minmax(0, 1fr); }
+  .work-order-divisions .workshop-mec-row > * { min-width: 0; }
+}
+@media (pointer: coarse) {
+  .work-order-divisions :is(.division-dp-stage, .division-acc-signature, .division-dp-quality, .division-job-price, .workshop-mec-row, .workshop-mec-row-footer) button { min-height: 44px; }
+  .work-order-divisions :is(.division-dp-stage, .workshop-mec-row) select { min-height: 44px; height: auto; }
+}

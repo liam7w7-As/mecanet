@@ -123,3 +123,22 @@
   .dp-service-builder, .acc-item-builder, .mec-item-builder, .service-summary-card { padding: 13px; }
   .service-scope-tabs .service-load-order { margin-left: 0; }
 }
+
+/* Use the editor's width, including the narrower column on tablet/desktop. */
+.service-workspace { container: service-workspace / inline-size; min-width: 0; }
+.service-workspace :is(.service-summary-card, .service-summary-card li, .service-card-price) { min-width: 0; overflow-wrap: anywhere; }
+.service-workspace .service-summary-card li { flex-wrap: wrap; }
+.service-workspace .service-summary-card li > span:last-child { margin-left: auto; max-width: 100%; white-space: normal; }
+.service-workspace .dp-service-builder fieldset > footer { flex-wrap: wrap; }
+@container service-workspace (max-width: 540px) {
+  .reception-create-page .service-workspace.reception-items .reception-items-layout { grid-template-columns: minmax(0, 1fr); }
+  .service-workspace .service-division-tabs { flex-wrap: wrap; }
+  .service-workspace .service-division-tabs > button { min-height: 44px; }
+  .service-workspace :is(.service-primary-button, .service-scope-tabs button) { min-height: 44px; }
+  .service-workspace .service-icon-button { width: 44px; height: 44px; }
+}
+@container service-workspace (max-width: 360px) {
+  .service-workspace :is(.acc-item-fields, .mec-item-fields, .dp-service-operation-grid) { grid-template-columns: minmax(0, 1fr); }
+  .service-workspace .service-card-discount { flex-wrap: wrap; }
+  .service-workspace .service-card-discount > label { flex: 1 1 100%; }
+}

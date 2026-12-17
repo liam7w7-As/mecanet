@@ -59,6 +59,7 @@ import type { DpQuotationLine as DraftLine, DpQuotationRecovery } from '../../li
 import type { CatalogItem } from '../../types/entities';
 
 import '../../styles/quotation-dp.css';
+import './quotation-dp-responsive.css';
 
 const selectClass = 'dp-quote-field h-11 w-full min-w-0 rounded-lg border border-brand-line bg-[#f8fafc] px-2.5 text-brand-ink outline-none focus:border-brand-primary focus:bg-white';
 
@@ -594,7 +595,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
 
       {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
+        <div className="dp-quote-heading flex min-w-0 flex-wrap items-center gap-2.5">
           {canReadQuotations ? (
             <Link
               to="/quotations/dp"
@@ -685,7 +686,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
         </section>
 
       {/* Workspace principal de 2 columnas */}
-      {vehicleReady && <div className={`grid gap-5 xl:items-start ${workspaceMode ? 'xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.9fr)]' : ''}`}>
+      {vehicleReady && <div className={`dp-quote-workspace grid gap-5 xl:items-start ${workspaceMode ? 'xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.9fr)]' : ''}`}>
         {/* Columna Izquierda: Selector Visual e Interactivo */}
         <div className="space-y-4">
           {/* Tabs de alcance */}
@@ -777,7 +778,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                 <section
                   ref={editorRef}
                   tabIndex={-1}
-                  className="scroll-mt-24 space-y-4 rounded-2xl border border-brand-line bg-white p-4 shadow-2xs focus-visible:outline focus-visible:outline-purple-700"
+                  className="dp-quote-piece-editor scroll-mt-24 space-y-4 rounded-2xl border border-brand-line bg-white p-4 shadow-2xs focus-visible:outline focus-visible:outline-purple-700"
                   aria-label={`Configurar ${activePieceLabel}`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-line pb-2.5">
@@ -870,7 +871,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                   )}
 
                   {/* Descuento y confirmación de la pieza */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-purple-200/80 pt-3">
+                  <div className="dp-quote-piece-footer flex flex-wrap items-center justify-between gap-3 border-t border-purple-200/80 pt-3">
                     <div className="flex items-center gap-2">
                       <select
                         aria-label="Tipo descuento pieza"
@@ -967,7 +968,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                   );
                 })}
               </div>
-              <div className="flex items-center justify-between border-t border-brand-line pt-3">
+              <div className="dp-quote-global-footer flex flex-wrap items-center justify-between gap-3 border-t border-brand-line pt-3">
                 <strong className="text-base font-extrabold text-[#1d396a] tabular-nums">
                   {liveLineNet !== null ? formatClp(liveLineNet) : '—'}
                 </strong>
@@ -1025,7 +1026,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                   <p className="p-4 text-xs text-brand-muted">Sin resultados.</p>
                 ) : (
                   accCatalogQuery.data?.items.map((part) => (
-                    <div key={part.id} className="flex items-center justify-between gap-3 p-3">
+                    <div key={part.id} className="dp-quote-acc-result flex flex-wrap items-center justify-between gap-3 p-3">
                       <div className="min-w-0">
                         <strong className="dp-quote-subtitle block break-words text-brand-ink">
                           {part.nombre}

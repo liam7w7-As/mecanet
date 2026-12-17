@@ -56,6 +56,31 @@ describe('Rent a Car · tablas de tarifas', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it('permite enfocar cada tabla desplazable y editar sin perder las demás columnas', async () => {
+    await open(insuredRecord());
+    for (const [tab, title] of [
+      ['Vehículos', 'vehículos'], ['Seguros', 'seguros'],
+      ['Entrega y devolución', 'entrega y devolución'], ['Extras', 'extras'],
+    ]) {
+      fireEvent.click(screen.getByRole('tab', { name: tab }));
+      const region = screen.getByRole('region', { name: `Desplazar tarifas de ${title}` });
+      expect(region).toHaveAttribute('tabindex', '0');
+      expect(within(region).getByRole('table', { name: `Tarifas de ${title}` })).toBeInTheDocument();
+      region.focus();
+      expect(region).toHaveFocus();
+    }
+    fireEvent.click(screen.getByRole('tab', { name: 'Entrega y devolución' }));
+    const region = screen.getByRole('region', { name: 'Desplazar tarifas de entrega y devolución' });
+    const price = within(region).getAllByRole('textbox').find((input) => input.getAttribute('aria-label')?.startsWith('Entrega normal'));
+    expect(price).toBeDefined();
+    fireEvent.change(price!, { target: { value: '12500' } });
+    expect(api.put).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('tab', { name: 'Vehículos' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Entrega y devolución' }));
+    expect(within(screen.getByRole('region', { name: 'Desplazar tarifas de entrega y devolución' }))
+      .getByLabelText(price!.getAttribute('aria-label')!)).toHaveValue('12.500');
+  });
+
   it('muestra la UF del día y recuerda si se oculta', async () => {
     const settings = new Map<string, string>();
     vi.stubGlobal('localStorage', {

@@ -54,6 +54,10 @@
 @container (max-width: 720px) {
   .settings-reference-page .administration-branding-body { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .settings-reference-page .administration-logo-preview { max-width: 300px; }
+  .settings-reference-page .administration-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .settings-reference-page .administration-wide { grid-column: auto; }
+  .settings-reference-page .administration-settings-footer { align-items: stretch; flex-direction: column; }
+  .settings-reference-page .administration-settings-footer > div:last-child { flex-wrap: wrap; }
 }
 @media (max-width: 699px) {
   .workspace-settings.settings-reference-page > .administration-heading h1 { font-size: 23px; }

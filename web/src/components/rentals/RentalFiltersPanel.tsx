@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { rentalInput } from './rental-style';
 import { useRentalConfiguration } from '../../hooks/useRentalConfiguration';
 
+import './rental-filters.css';
+
 import type { RentalVehicle, RentalVehicleCategory } from '@unithor/shared';
 import type { ReactNode } from 'react';
 
@@ -76,10 +78,10 @@ export default function RentalFiltersPanel({ values, onChange, onClear, dates = 
   const categories = configuration.data?.configuration.categorias ?? [];
   const category = values.categoriaRentacar ?? '';
   const hasFilters = Boolean(category || values.q || (dates && (values.fechaDesde || values.fechaHasta)));
-  return <div className="flex flex-wrap items-end gap-2" role="group" aria-label="Filtros de Rent a Car">
+  return <div className="rental-list-filters flex flex-wrap items-end gap-2" role="group" aria-label="Filtros de Rent a Car">
     <RentalCategorySelect categories={categories} value={category} onChange={(value) => onChange('categoriaRentacar', value)} />
     {dates && ([['fechaDesde', 'Desde'], ['fechaHasta', 'Hasta']] as const).map(([key, label]) =>
-      <label key={key} className={`${field} w-36`}>{label}
+      <label key={key} className={`${field} rental-list-filter-date w-36`}>{label}
         <input type="date" className={rentalInput} value={values[key] ?? ''} onChange={(event) => onChange(key, event.target.value)} />
       </label>)}
     <label className={`${field} w-56`}>{searchLabel}

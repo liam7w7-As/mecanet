@@ -916,3 +916,33 @@
   .workshop-card[data-colour=cancelled] { opacity: .65; }
   .workshop-card[data-colour=cancelled]:is(:hover, :focus-within, [data-expanded=true]) { opacity: 1; }
 }
+
+/* Card extensions retain every action when state names or amounts are long. */
+.workshop-card-popover.workshop-card-information .workshop-card-actions { flex-wrap: wrap; }
+.workshop-card-popover.workshop-card-information .workshop-card-actions > button { white-space: normal; overflow-wrap: anywhere; }
+.workshop-card .workshop-card-band > span { flex-shrink: 1; min-width: 0; overflow-wrap: anywhere; }
+.workshop-card-popover .workshop-card-financials > div { min-width: 0; }
+.workshop-card-popover .workshop-card-balance { flex-wrap: wrap; }
+.workshop-card-popover.workshop-card-information[data-inline=true] {
+  position: static;
+  z-index: auto;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.workshop-card[data-expanded=true]:has(> .workshop-card-information[data-inline=true]) {
+  border-bottom-color: var(--card-accent);
+  border-radius: 22px;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .workshop-card .workshop-card-band > button { min-height: 44px; }
+  .workshop-card-popover.workshop-card-information .workshop-card-actions > button { min-width: 44px; min-height: 44px; }
+  .workshop-card-popover .workshop-card-context > summary,
+  .workshop-card-popover .workshop-state-option { min-height: 44px; }
+  .workshop-manage-dialog.workshop-dialog .workshop-dialog-tabs > button { min-height: 44px; }
+  .workshop-manage-dialog.workshop-dialog .workshop-dialog-footer-actions { flex-wrap: wrap; max-width: 100%; }
+  .workshop-manage-dialog.workshop-dialog .workshop-dialog-footer-actions > button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+}

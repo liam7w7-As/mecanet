@@ -73,7 +73,7 @@
 .users-reference-permissions .administration-module h3 { color: #47658c; font-weight: 600; }
 .users-reference-permissions .administration-module header > button { min-height: 34px; color: #59789d; font-size: 10px; }
 .users-reference-permissions .administration-module > div { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-.users-reference-permissions .administration-module label { min-height: 42px; font-size: 11px; }
+.users-reference-permissions .administration-module label { min-width: 0; min-height: 42px; font-size: 11px; overflow-wrap: anywhere; }
 .users-reference-permissions .administration-module label.is-selected { background: #edf3fb; border-color: #d8e5f4; color: #3f608b; }
 .users-reference-permissions .administration-module input { width: 15px; height: 15px; accent-color: var(--users-navy); }
 .users-reference-permissions .administration-permission-footer { flex-wrap: wrap; background: #fff; }
@@ -184,4 +184,13 @@
   .users-reference-page .administration-toolbar > .administration-primary { grid-column: 1; grid-row: 3; justify-self: end; }
   .users-reference-page .administration-user-role { padding-left: 0; }
   .users-reference-detail .administration-facts { grid-template-columns: minmax(0, 1fr); }
+  .users-reference-permissions .administration-module > div { grid-template-columns: minmax(0, 1fr); }
+}
+@container workspace (max-width: 760px) {
+  .users-reference-page .administration-user-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .users-reference-page .administration-user-identity { grid-column: 1 / -1; }
+  .users-reference-page .administration-user-role { grid-column: 1; }
+  .users-reference-page .administration-user-state { grid-column: 2; }
+  .users-reference-page .administration-row-actions { grid-column: 1 / -1; flex-wrap: wrap; }
+  .users-reference-permissions .administration-module-grid { grid-template-columns: minmax(0, 1fr); }
 }

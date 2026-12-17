@@ -674,3 +674,29 @@
   min-height: 0;
   margin: 0;
 }
+
+/* Long worker/service names and native date controls must not widen the page. */
+.daily-journal-heading { flex-wrap: wrap; }
+.daily-journal-heading > div,
+.daily-journal-records > li > div,
+.daily-journal-order > header > div { min-width: 0; overflow-wrap: anywhere; }
+.daily-journal-order header > button { flex: none; }
+.daily-journal-toolbar > label { min-width: min(100%, 170px); max-width: 100%; }
+.daily-journal-toolbar :is(input, select) { min-width: 0; max-width: 100%; }
+.daily-journal-worker { min-width: 0; overflow-wrap: anywhere; }
+.daily-journal-record-status { max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .daily-entry-dialog .daily-entry-work { grid-template-columns: minmax(0, 1fr); }
+  .daily-journal-records > li { grid-template-columns: minmax(0, 1fr); }
+  .daily-journal-record-status { justify-items: start; text-align: left; }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .daily-journal-toolbar :is(input, select),
+  .daily-journal-history-button,
+  .daily-journal-order header > button,
+  .daily-entry-additions button,
+  .daily-entry-extra > button,
+  .daily-entry-dialog .daily-entry-core > .daily-entry-status > label { min-height: 44px; }
+  .daily-journal-order header > button { width: 44px; height: 44px; }
+  .daily-entry-dialog :is(select, input:not([type='radio']):not([type='checkbox']):not([type='file'])) { min-height: 44px; }
+}

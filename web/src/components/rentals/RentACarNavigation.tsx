@@ -3,6 +3,8 @@ import { matchPath, useLocation, useNavigate, useSearchParams } from 'react-rout
 
 import { APP_ROUTES } from '../../lib/route-access';
 
+import './rental-navigation.css';
+
 export const rentACarTabs = [
   { value: 'reservas', label: 'Reservas', icon: CalendarDays, path: APP_ROUTES.rentACar.path },
   { value: 'cotizaciones', label: 'Cotizaciones', icon: FileText, path: APP_ROUTES.rentACarQuotations.path },
@@ -21,20 +23,30 @@ export default function RentACarNavigation({ activeTab, onNavigate }: { activeTa
     ?? rentACarTabs.find(({ path }) => path !== APP_ROUTES.rentACar.path && matchPath(path, location.pathname))?.value
     ?? rentACarTabs.find(({ value }) => value === params.get('tab'))?.value
     ?? 'reservas';
+  const goTo = (value: string) => {
+    const tab = rentACarTabs.find((entry) => entry.value === value);
+    if (!tab) return;
+    const nextParams = new URLSearchParams(params);
+    nextParams.delete('tab');
+    navigate({ pathname: tab.path, search: nextParams.toString(), hash: location.hash });
+    onNavigate?.();
+  };
 
   return (
-    <nav aria-label="Rent a Car" className="insights-tabs">
-      {rentACarTabs.map(({ value, label, icon: Icon, path }) => (
-        <button key={value} type="button" aria-current={selectedTab === value ? 'page' : undefined}
-          onClick={() => {
-            const nextParams = new URLSearchParams(params);
-            nextParams.delete('tab');
-            navigate({ pathname: path, search: nextParams.toString(), hash: location.hash });
-            onNavigate?.();
-          }}>
-          <Icon aria-hidden="true" /> {label}
-        </button>
-      ))}
-    </nav>
+    <div className="rental-navigation">
+      <label className="rental-navigation-select">Sección Rent a Car
+        <select value={selectedTab} onChange={(event) => goTo(event.target.value)}>
+          {rentACarTabs.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+      <nav aria-label="Rent a Car" className="insights-tabs">
+        {rentACarTabs.map(({ value, label, icon: Icon }) => (
+          <button key={value} type="button" aria-current={selectedTab === value ? 'page' : undefined}
+            onClick={() => goTo(value)}>
+            <Icon aria-hidden="true" /> {label}
+          </button>
+        ))}
+      </nav>
+    </div>
   );
 }

@@ -366,3 +366,20 @@
   .commercial-detail-footer > div { flex: 1 1 auto; }
   .commercial-detail-footer :is(button,a) { justify-content: center; flex: 1 1 auto; min-height: 42px; padding: 9px 11px; }
 }
+
+/* Module content only; modal sizing and touch-input typography are shared. */
+.commercial-detail-page .commercial-record-header > div { min-width: 0; max-width: 100%; }
+.commercial-detail-page .commercial-record-header > div:first-child { flex-wrap: wrap; }
+.commercial-detail-page .commercial-record-header :is(button, a) { max-width: 100%; white-space: normal; }
+.commercial-board .commercial-date-context { flex-wrap: wrap; }
+.commercial-board .commercial-date-context > span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 767px), (pointer: coarse) {
+  .commercial-board.commercial-reference-board .commercial-table [data-label='Acciones'] button { min-width: 44px; min-height: 44px; width: auto; height: auto; }
+  .commercial-board .commercial-search button,
+  .commercial-board .commercial-date-context button { min-width: 44px; min-height: 44px; }
+  .commercial-board .commercial-date-picker form button { min-height: 44px; }
+}
+@media (max-width: 430px) {
+  .commercial-detail-page .commercial-data-table tbody tr { grid-template-columns: minmax(0, 1fr); }
+  .commercial-detail-page .commercial-data-table td { grid-column: 1; }
+}

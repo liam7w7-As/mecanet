@@ -1,8 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
-import { matchesRentalCategory, validRentalFilterDates } from '../RentalFiltersPanel';
+import RentalFiltersPanel, { matchesRentalCategory, validRentalFilterDates } from '../RentalFiltersPanel';
 
 import type { RentalVehicle } from '@unithor/shared';
+
+vi.mock('../../../hooks/useRentalConfiguration', () => ({
+  useRentalConfiguration: () => ({ data: { configuration: { categorias: [
+    { id: 'sedan', nombre: 'Sedán ejecutivo de categoría extendida', activo: true },
+  ] } } }),
+}));
 
 describe('filtros comunes de Rent a Car', () => {
   it('usa la categoría de Flota y admite vehículos sin categoría y tarifas heredadas', () => {
@@ -20,6 +27,28 @@ describe('filtros comunes de Rent a Car', () => {
     expect(validRentalFilterDates({ devolucionDesde: '2026-12-02', devolucionHasta: '2026-12-01' })).toBe(false);
     expect(validRentalFilterDates({ fechaDesde: '2026-12-02', fechaHasta: '2026-12-02' })).toBe(true);
     expect(validRentalFilterDates({ retiroDesde: '2026-12-02' })).toBe(true);
+  });
+
+  it('mantiene todos los filtros y acciones accesibles al editar categoría, fechas y búsqueda', () => {
+    const onChange = vi.fn();
+    const onClear = vi.fn();
+    render(<RentalFiltersPanel values={{ categoriaRentacar: 'sedan', fechaDesde: '2026-12-01', fechaHasta: '2026-12-31', q: 'ABC' }}
+      onChange={onChange} onClear={onClear} searchLabel="Buscar reserva" searchPlaceholder="Código o cliente">
+      <a href="/export-test">Excel</a>
+    </RentalFiltersPanel>);
+    const filters = within(screen.getByRole('group', { name: 'Filtros de Rent a Car' }));
+    expect(filters.getByLabelText('Categoría Rent a Car')).toHaveValue('sedan');
+    fireEvent.change(filters.getByLabelText('Categoría Rent a Car'), { target: { value: 'sin_categoria' } });
+    fireEvent.change(filters.getByLabelText('Desde'), { target: { value: '2026-12-05' } });
+    fireEvent.change(filters.getByLabelText('Hasta'), { target: { value: '2026-12-25' } });
+    fireEvent.change(filters.getByLabelText('Buscar reserva'), { target: { value: 'Otro cliente' } });
+    expect(onChange.mock.calls).toEqual([
+      ['categoriaRentacar', 'sin_categoria'], ['fechaDesde', '2026-12-05'],
+      ['fechaHasta', '2026-12-25'], ['q', 'Otro cliente'],
+    ]);
+    fireEvent.click(filters.getByRole('button', { name: 'Limpiar' }));
+    expect(onClear).toHaveBeenCalledTimes(1);
+    expect(filters.getByRole('link', { name: 'Excel' })).toBeInTheDocument();
   });
 
 });

@@ -1,0 +1,13 @@
+@media (max-width: 760px) {
+  .rental-list-filters[role='group'] {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  }
+  .rental-list-filters > label { width: 100%; grid-column: 1 / -1; }
+  .rental-list-filters > .rental-list-filter-date { grid-column: auto; }
+  .rental-list-filters :is(input, select) { min-height: 44px; font-size: 16px; }
+  .rental-list-filters input[type='date'] { padding-inline: 6px; }
+  .rental-list-filters > :is(button, a) { min-height: 44px; min-width: 0; white-space: normal; }
+}
+@media (max-width: 375px) {
+  .rental-list-filters > .rental-list-filter-date { grid-column: 1 / -1; }
+}

@@ -91,4 +91,21 @@ describe('RentalSignaturePad', () => {
     fireEvent.pointerUp(canvas, { pointerId: 1 });
     expect(onChange).toHaveBeenCalledTimes(1);
   });
+
+  it('permite desplazar sobre una firma deshabilitada y vuelve a capturar el trazo al editar', () => {
+    const onChange = vi.fn();
+    const view = render(<RentalSignaturePad value="" onChange={onChange} disabled />);
+    const canvas = screen.getByRole('img');
+    expect(canvas.style.touchAction).toBe('auto');
+    fireEvent.pointerDown(canvas, { pointerId: 1, button: 0, clientX: 40, clientY: 30 });
+    fireEvent.pointerUp(canvas, { pointerId: 1 });
+    expect(onChange).not.toHaveBeenCalled();
+
+    view.rerender(<RentalSignaturePad value="" onChange={onChange} />);
+    expect(canvas.style.touchAction).toBe('none');
+    fireEvent.pointerDown(canvas, { pointerId: 2, button: 0, clientX: 40, clientY: 30 });
+    fireEvent.pointerUp(canvas, { pointerId: 2 });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(png);
+  });
 });

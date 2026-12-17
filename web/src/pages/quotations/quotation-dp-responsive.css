@@ -1,0 +1,30 @@
+/* Dedicated D&P content; shared input typography and modal geometry live elsewhere. */
+.dp-quotation .dp-quote-workspace > *,
+.dp-quotation .dp-quote-heading > div,
+.dp-quotation .dp-quote-piece-editor > div,
+.dp-quotation .dp-quote-piece-footer > div { min-width: 0; }
+.dp-quotation .dp-quote-heading > span { flex-shrink: 0; }
+.dp-quotation .dp-quote-page-title,
+.dp-quotation .dp-quote-piece-editor h2 { overflow-wrap: anywhere; }
+.dp-quotation .dp-quote-piece-footer > div { flex-wrap: wrap; max-width: 100%; }
+.dp-quotation .dp-quote-piece-footer strong { overflow-wrap: anywhere; }
+.dp-quotation .dp-quote-acc-result > div { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.dp-vehicle-map .dp-available-pieces > button { min-width: 0; max-width: 100%; flex-wrap: wrap; overflow-wrap: anywhere; }
+.dp-quotation .dp-quote-budget { min-width: 0; }
+@media (max-width: 767px), (pointer: coarse) {
+  .dp-quotation :is(button, a).dp-quote-control,
+  .dp-quotation .dp-quote-heading > :is(button, a),
+  .dp-quotation .dp-quote-piece-footer button,
+  .dp-quotation .dp-quote-global-footer button,
+  .dp-quotation .dp-quote-budget article button,
+  .dp-quotation .dp-quote-acc-result button,
+  .dp-vehicle-map button { min-height: 44px; height: auto; }
+  .dp-quotation .dp-quote-budget article button { min-width: 44px; }
+  .dp-quotation .dp-quote-piece-editor select { min-height: 44px; height: auto; }
+}
+@media (max-width: 430px) {
+  .dp-quotation .dp-quote-piece-footer > div { flex: 1 1 100%; }
+  .dp-quotation .dp-quote-piece-footer > div:last-child { justify-content: space-between; }
+  .dp-quotation .dp-quote-piece-footer button { max-width: 100%; white-space: normal; }
+  .dp-quotation .dp-quote-acc-result > div:last-child { flex-wrap: wrap; }
+}

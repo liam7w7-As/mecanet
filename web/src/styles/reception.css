@@ -228,3 +228,17 @@
   .reception-items .reception-catalog { padding: 12px; }
   .reception-items [aria-label='Tipo de catálogo'] button { padding-inline: 8px; font-size: 11px; }
 }
+
+/* Wizard-only sizing: shared reception edit dialogs are owned separately. */
+.reception-create-page .reception-form,
+.reception-create-page .reception-form > fieldset { min-width: 0; }
+.reception-create-page .reception-footer > div { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+.reception-create-page .reception-footer :is(button, a) { max-width: 100%; white-space: normal; }
+.reception-create-page .reception-context-strip > span { min-width: 0; overflow-wrap: anywhere; }
+@container reception-form (max-width: 600px) {
+  .reception-create-page .reception-step-content .reception-client-picker .reception-client-results {
+    max-height: none;
+    overflow: visible;
+    overscroll-behavior: auto;
+  }
+}

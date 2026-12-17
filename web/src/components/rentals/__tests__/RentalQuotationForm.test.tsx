@@ -116,6 +116,39 @@ describe('formulario de cotización Rent a Car', () => {
     expect(screen.getByRole('button', { name: 'Guardar cotización' })).toBeEnabled();
   });
 
+  it('lleva el foco al inicio del paso nuevo y conserva los datos al avanzar y volver', async () => {
+    const scroll = vi.fn();
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll });
+    try {
+      mount(<RentalQuotationForm layout="page" vehicles={[quoteVehicle]} onClose={vi.fn()} />);
+      expect(document.getElementById('rental-quote-vehiculo')).not.toHaveFocus();
+      await fill(true);
+      expect(document.getElementById('rental-quote-servicios')).toHaveFocus();
+      expect(scroll).toHaveBeenLastCalledWith({ block: 'start' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cliente' }));
+      expect(document.getElementById('rental-quote-cliente')).toHaveFocus();
+      expect(screen.getByLabelText('Nombre completo')).toHaveValue('Cliente nuevo');
+      const navigation = within(screen.getByRole('navigation', { name: 'Pasos de la cotización' }));
+      fireEvent.click(navigation.getByRole('button', { name: /Atrás/ }));
+      expect(document.getElementById('rental-quote-servicios')).toHaveFocus();
+      fireEvent.click(navigation.getByRole('button', { name: /Continuar/ }));
+      expect(document.getElementById('rental-quote-cliente')).toHaveFocus();
+      expect(screen.getByLabelText('Correo')).toHaveValue('nuevo@example.com');
+      const sections = within(screen.getByRole('navigation', { name: 'Secciones de la cotización' }));
+      fireEvent.click(sections.getByRole('button', { name: /^Total / }));
+      expect(screen.getByRole('complementary', { name: 'Resumen de la cotización' })).toHaveFocus();
+      expect(scroll).toHaveBeenLastCalledWith({ block: 'start' });
+      expect(sections.getByRole('button', { name: 'Cliente' })).toHaveAttribute('aria-current', 'step');
+      expect(screen.getByLabelText('Correo')).toHaveValue('nuevo@example.com');
+      expect(api.post).not.toHaveBeenCalled();
+    } finally {
+      if (original) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', original);
+      else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+  });
+
   it('avisa cuando el vehículo ya está reservado en el rango elegido', async () => {
     vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/vehicles')
       ? [quoteVehicle]

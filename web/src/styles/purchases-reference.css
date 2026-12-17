@@ -68,7 +68,7 @@
 .workspace-purchases .purchases-search input { padding-left: 37px; }
 .workspace-purchases .purchases-table-frame { max-height: min(56vh, 520px); overflow: auto; overscroll-behavior: contain; }
 .workspace-purchases .purchases-table { display: table; width: 100%; min-width: 1040px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
-.workspace-purchases .purchases-table > thead { position: sticky; top: 0; z-index: 3; }
+.workspace-purchases .purchases-table > thead { position: sticky; top: 0; z-index: 3; width: auto; height: auto; overflow: visible; clip-path: none; }
 .workspace-purchases .purchases-table > thead th {
   position: sticky;
   top: 0;
@@ -87,6 +87,7 @@
 .workspace-purchases .purchases-table .purchases-record > td:first-child { position: sticky; left: 0; z-index: 2; background: #fff; }
 .workspace-purchases .purchases-table > thead th:first-child { z-index: 4; background: #f2f6fb; }
 .workspace-purchases .purchases-table > tbody { display: table-row-group; width: 100%; }
+.workspace-purchases .purchases-table > tbody > tr { display: table-row; }
 .workspace-purchases .purchases-table .purchases-record { display: table-row; background: #fff; }
 .workspace-purchases .purchases-table .purchases-record:hover,
 .workspace-purchases .purchases-table .purchases-record:focus-within { background: #f8faff; }
@@ -101,8 +102,11 @@
   font-size: 12px;
   line-height: 1.45;
   overflow-wrap: anywhere;
+  text-align: left;
   vertical-align: middle;
 }
+.workspace-purchases .purchases-table td[data-label]::before { content: none; }
+.workspace-purchases .purchases-table td:is([data-label='Precio de compra'], [data-label=Acciones]) { text-align: right; }
 .workspace-purchases .purchases-table td[colspan] { text-align: center; }
 .workspace-purchases .purchases-table th:nth-child(1) { width: 120px; }
 .workspace-purchases .purchases-table th:nth-child(2) { width: 110px; }
@@ -112,7 +116,7 @@
 .workspace-purchases .purchases-table th:nth-child(6) { width: 100px; }
 .workspace-purchases .purchases-table th:nth-child(7) { width: 130px; }
 .workspace-purchases .purchases-table th:nth-child(8) { width: 100px; }
-.workspace-purchases .purchases-table th:nth-child(9) { width: 80px; }
+.workspace-purchases .purchases-table th:nth-child(9) { width: 176px; }
 .workspace-purchases .purchases-table td[data-label=Compra] > a { color: #294d7b; font-family: inherit; font-size: 13px; font-weight: 600; }
 .workspace-purchases .purchases-table td[data-label=Registro],
 .workspace-purchases .purchases-table td[data-label=Comprobante] { color: #7185a3; font-size: 11px; }
@@ -258,7 +262,7 @@
 /* The sidebar also reduces the available content width on smaller tablets. */
 @container workspace (max-width: 720px) {
   .workspace-purchases .purchases-table th:nth-child(1) { width: 140px; }
-  .workspace-purchases .purchases-table th:nth-child(9) { width: 96px; }
+  .workspace-purchases .purchases-table th:nth-child(9) { width: 176px; }
   .workspace-purchases .purchases-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workspace-purchases .purchases-filter-grid > .purchases-search { grid-column: 1 / -1; }
   .workspace-purchases .purchases-filter-grid > .purchases-date-filter { grid-column: span 1; }

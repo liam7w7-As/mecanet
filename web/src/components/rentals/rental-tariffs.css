@@ -101,7 +101,7 @@
   background: var(--tariff-navy-soft);
   color: var(--tariff-navy);
 }
-.rental-tariffs-body { display: grid; gap: 14px; padding: 18px; }
+.rental-tariffs-body { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 14px; padding: 18px; }
 .rental-tariff-section { display: grid; gap: 12px; min-width: 0; }
 .rental-tariff-section-head {
   display: flex;
@@ -109,11 +109,14 @@
 }
 .rental-tariff-table-block { display: grid; gap: 10px; min-width: 0; }
 .rental-tariff-table-wrap {
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--rental-line);
   border-radius: 14px;
   background: white;
 }
+.rental-tariff-table-wrap:focus-visible { outline: 2px solid #9db7da; outline-offset: 2px; }
 .rental-tariff-table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; }
 .rental-tariff-table th {
   padding: 10px;
@@ -212,6 +215,14 @@
 .rental-tariffs-footer > span { color: var(--rental-muted); font-size: .75rem; }
 
 @media (max-width: 760px) {
+  .rental-tariff-table :is(input:not([type='checkbox']), select) { font-size: 16px; }
+  /* Keep a full price field visible beside the frozen name column on phones. */
+  .rental-tariff-table thead tr:first-child th:first-child:not([colspan]),
+  .rental-tariff-table tbody :is(th, td):first-child:not([colspan]) {
+    width: 132px; min-width: 132px; max-width: 132px; white-space: normal; overflow-wrap: anywhere;
+  }
+  .rental-tariffs-heading > div { min-width: 0; overflow-wrap: anywhere; }
+  .rental-tariff-uf { flex-wrap: wrap; }
   .rental-tariffs-header, .rental-tariffs-body { padding: 14px; }
   .rental-tariff-tabs { padding: 9px 14px; }
   .rental-tariffs-footer { align-items: flex-start; flex-direction: column; }

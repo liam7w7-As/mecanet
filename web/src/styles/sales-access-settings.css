@@ -97,4 +97,12 @@
   .sales-access-record-row { padding: 12px 10px; }
   .sales-access-role-note { font-size: 9px; }
   .sales-access-settings .reception-edit-footer > div:not(.reception-discard) { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .sales-access-record-tabs button, .sales-access-type-filter button, .sales-access-clear { min-height: 44px; }
+  .sales-access-selected-row button, .sales-access-picker-pagination button { width: 44px; height: 44px; }
+  .sales-access-search-field button { width: 40px; height: 44px; }
+  .sales-access-picker-pagination { flex-wrap: wrap; }
+}
+/* This file loads after the user directory's workspace breakpoints. */
+@container workspace (max-width: 760px) {
+  .users-sales-access-enabled.users-reference-page .administration-user-row { grid-template-columns: minmax(0, 1fr) auto; }
 }

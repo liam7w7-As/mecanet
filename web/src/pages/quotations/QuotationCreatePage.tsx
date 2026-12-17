@@ -210,7 +210,7 @@ const QuotationCreateForm = () => {
                 <QuickVehicleSearch mode="clients" allowCreateClient={canCreateClient}
                   placeholder="Buscar cliente por nombre, RUT o teléfono"
                   onSelectClient={(selectedClient) => { setClient(selectedClient); setErrors({}); }} />
-                {client && <div className="mt-4 flex items-start justify-between gap-3 rounded-xl border border-brand-line bg-brand-pale p-4" role="status">
+                {client && <div className="mt-4 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-brand-line bg-brand-pale p-4" role="status">
                   <div className="min-w-0">
                     <p className="break-words font-semibold text-brand-primaryInk">{client.nombre}</p>
                     {client.rut && <p className="text-sm text-brand-muted">{client.rut}</p>}

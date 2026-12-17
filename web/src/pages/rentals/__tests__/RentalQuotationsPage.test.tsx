@@ -4,13 +4,14 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configurationRecord, conflict, mount, quotation, quoteVehicle, response, signIn } from '../../../components/rentals/__tests__/rental-quotation-fixtures';
+import RentACarNavigation, { rentACarTabs } from '../../../components/rentals/RentACarNavigation';
 import { api } from '../../../lib/api';
 import RentalQuotationEditorPage from '../RentalQuotationEditorPage';
 import RentalQuotationsPage from '../RentalQuotationsPage';
 
 vi.mock('../../../lib/api', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn() }, getCookie: vi.fn(), setSessionExpiredHandler: vi.fn() }));
 
-function Location() { const location = useLocation(); return <output aria-label="Ruta actual">{location.pathname}{location.search}</output>; }
+function Location() { const location = useLocation(); return <output aria-label="Ruta actual">{location.pathname}{location.search}{location.hash}</output>; }
 
 function mountRoutes() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -33,6 +34,27 @@ describe('página de cotizaciones Rent a Car', () => {
       return response(quotation());
     });
     vi.mocked(api.post).mockResolvedValue(response({ id: 70, codigo: 'RAC-26-70', estado: 'pendiente' }));
+  });
+
+  it('el selector compacto conserva las siete secciones, la selección y los filtros al navegar', () => {
+    const onNavigate = vi.fn();
+    render(<MemoryRouter initialEntries={['/rent-a-car?tab=configuracion&q=ABC&categoriaRentacar=sedan&fechaDesde=2026-12-01#agenda']}>
+      <RentACarNavigation onNavigate={onNavigate} /><Location />
+    </MemoryRouter>);
+    const select = screen.getByRole('combobox', { name: 'Sección Rent a Car' });
+    expect(select).toHaveValue('configuracion');
+    expect(within(select).getAllByRole('option')).toHaveLength(7);
+    for (const { value, label, path } of rentACarTabs) {
+      fireEvent.change(select, { target: { value } });
+      expect(select).toHaveValue(value);
+      expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByLabelText('Ruta actual')).toHaveTextContent(
+        `${path}?q=ABC&categoriaRentacar=sedan&fechaDesde=2026-12-01#agenda`,
+      );
+    }
+    expect(onNavigate).toHaveBeenCalledTimes(7);
+    expect(api.post).not.toHaveBeenCalled();
+    expect(api.put).not.toHaveBeenCalled();
   });
 
   it('permite leer detalle con importes congelados y oculta acciones de escritura/exportación a solo lectura', async () => {
@@ -170,16 +192,22 @@ describe('página de cotizaciones Rent a Car', () => {
     expect(await screen.findByRole('heading', { name: 'Editar cotización' })).toBeInTheDocument();
     await screen.findByLabelText('Cantidad de Silla infantil');
     fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Edición protegida' } });
-    expect(screen.queryByLabelText('Precio por 24 horas')).not.toBeInTheDocument();
+    const price = screen.getByRole('textbox', { name: 'Precio por 24 horas' });
+    expect(price).toBeEnabled();
+    expect(price).toHaveValue('40.000');
     fireEvent.click(screen.getByRole('button', { name: 'Cliente' }));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Actualizar tarifa y presupuesto' }));
     await screen.findByText('No se pudo actualizar la tarifa. Conservamos tus datos.');
+    expect(price).toBeInTheDocument();
+    expect(price).toHaveValue('40.000');
     expect(screen.getByLabelText('Nombre completo')).toHaveValue('Edición protegida');
     expect(screen.getByLabelText('Cantidad de Silla infantil')).toHaveValue(2);
     expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Actualizar tarifa y presupuesto' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeEnabled());
+    expect(price).toBeEnabled();
+    expect(price).toHaveValue('40.000');
     expect(api.put).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(2));

@@ -1,4 +1,4 @@
-import { Ellipsis, House, Wrench } from 'lucide-react';
+import { CarFront, Ellipsis, House, Wrench } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
 
 import { useDashboardSummary } from '../../hooks/useDashboard';
@@ -13,6 +13,8 @@ interface MobileTabBarProps {
   onOpenMenu: () => void;
   isMenuOpen?: boolean;
 }
+
+const compactLabels: Record<string, string> = { '/quotations': 'COT', '/warehouses': 'Stock' };
 
 export const MobileTabBar = ({ onOpenMenu, isMenuOpen = false }: MobileTabBarProps) => {
   const user = useAuthStore((state) => state.user);
@@ -41,9 +43,9 @@ export const MobileTabBar = ({ onOpenMenu, isMenuOpen = false }: MobileTabBarPro
 
   return (
     <nav className="tabbar" aria-label="Navegación principal (móvil)" {...(isMenuOpen ? { inert: '', 'aria-hidden': true as const } : {})}>
-      <div className="tabbar-inner">
+      <div className={cn('tabbar-inner', tabs.length > 4 && 'tabbar-inner--expanded')}>
         {tabs.map((tab) => {
-          const Icon = tab.path === '/dashboard' ? House : ['/work-orders', '/work-orders/mine'].includes(tab.path) ? Wrench : tab.icon;
+          const Icon = tab.path === '/rent-a-car' ? CarFront : tab.path === '/dashboard' ? House : ['/work-orders', '/work-orders/mine'].includes(tab.path) ? Wrench : tab.icon;
           const badgeCount = tab.badge ? badgeCounts[tab.badge] : 0;
           const badgeId = `mobile-tab-badge-${tab.badge}`;
           return (
@@ -61,7 +63,10 @@ export const MobileTabBar = ({ onOpenMenu, isMenuOpen = false }: MobileTabBarPro
                   <span id={badgeId} className="tab-badge"><span aria-hidden="true">{badgeCount > 99 ? '99+' : badgeCount}</span><span className="sr-only">{badgeCount} pendientes</span></span>
                 )}
               </span>
-              <span className="tab-label">{tab.label}</span>
+              <span className="tab-label">
+                <span className={compactLabels[tab.path] ? 'tab-label-full' : undefined}>{tab.label}</span>
+                {compactLabels[tab.path] && <span className="tab-label-compact" aria-hidden="true">{compactLabels[tab.path]}</span>}
+              </span>
             </NavLink>
           );
         })}

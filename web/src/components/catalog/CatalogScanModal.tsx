@@ -276,14 +276,14 @@ export default function CatalogScanModal({ onClose }: CatalogScanModalProps) {
               </div>
 
               {photoUrl && file && (
-                <div className="flex items-center gap-3 rounded-xl border border-brand-line bg-white p-3">
+                <div className="catalog-scan-photo flex flex-wrap items-center gap-3 rounded-xl border border-brand-line bg-white p-3">
                   <img
                     src={photoUrl}
                     alt="Foto de la etiqueta o recibo"
-                    className="h-16 w-16 rounded-lg object-cover"
+                    className="h-16 w-16 shrink-0 rounded-lg object-cover"
                   />
-                  <div className="min-w-0 flex-1">
-                    <strong className="block truncate text-sm text-brand-ink">{file.name}</strong>
+                  <div className="min-w-0 flex-1 basis-32">
+                    <strong className="block break-all text-sm text-brand-ink">{file.name}</strong>
                     <small className="text-xs text-brand-muted">
                       {scanning ? 'Luna está leyendo la foto…' : 'Lectura terminada'}
                     </small>

@@ -98,6 +98,10 @@
 .dp-add-button { width: 100%; min-height: 42px; margin-top: 12px; border-radius: 12px; }
 
 /* Settings shell */
+.dp-settings-dialog > form,
+.dp-settings-dialog fieldset.reception-edit-body { min-width: 0; max-width: 100%; }
+.dp-settings-workspace .dp-settings-scroll > [role="tabpanel"] { min-width: 0; }
+.dp-settings-workspace :is(.dp-piece-section, .dp-location-section, .dp-editor-list) { grid-template-columns: minmax(0, 1fr); }
 .dp-settings-head { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 22px; border-bottom: 1px solid var(--dp-line); background: #fff; }
 .dp-settings-meta { display: grid; gap: 2px; min-width: 0; }
 .dp-settings-meta strong { color: var(--dp-ink); font-size: .8rem; font-weight: 600; }
@@ -200,7 +204,7 @@
 
 @media (max-width: 1000px) {
   .dp-catalog-layout { grid-template-columns: minmax(0, 1.2fr) minmax(320px, .9fr); }
-  .dp-pieces-layout { grid-template-columns: 1fr; }
+  .dp-pieces-layout { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) {
   .dp-dialog.reception-edit-dialog { height: auto; max-height: calc(100dvh - 32px); }
@@ -224,4 +228,15 @@
   .dp-tabs button { padding: .45rem .65rem; font-size: .7rem; }
   .catalog-heading-actions { width: 100%; }
   .catalog-heading-actions button { flex: 1 1 auto; }
+  .dp-settings-workspace :is(.dp-settings-meta, .dp-section-title, .dp-section-actions, .dp-history li, .dp-alert, .dp-confirm) { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .dp-settings-workspace .dp-section-title h3 { min-width: 0; flex-wrap: wrap; }
+  .dp-settings-workspace .dp-location-filters { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .dp-settings-workspace .dp-location-filters > .dp-secondary { width: 100%; }
+  .dp-settings-workspace :is(.dp-settings-head, .dp-section-title, .dp-section-actions) > button { min-width: 0; max-width: 100%; }
+  .dp-settings-workspace .dp-rate-table-wrapper { max-width: 100%; overscroll-behavior-x: contain; }
+  .dp-settings-dialog .reception-edit-footer > div:not(.reception-discard) { min-width: 0; flex-wrap: wrap; }
+  .dp-settings-dialog .reception-edit-footer button { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+}
+@media (max-width: 380px) {
+  .dp-settings-dialog .reception-edit-footer > div:not(.reception-discard) > button { flex-basis: 100%; }
 }

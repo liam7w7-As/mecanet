@@ -143,6 +143,9 @@
 .rental-range-calendar-column { display: grid; gap: 8px; min-width: 0; align-content: start; }
 .rental-range-side { display: grid; gap: 8px; min-width: 0; align-content: start; }
 .rental-range-calendar { border: 1px solid #e2e8f0; border-radius: 14px; padding: 8px; background: white; min-width: 0; }
+/* Seven fixed 38px cells do not fit inside a nested form at 320px. */
+.rental-range-calendar.unithor-calendar { --rdp-day-width: auto; width: 100%; }
+.rental-range-calendar .rdp-day_button { width: min(34px, 100%); }
 .rental-range-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; }
 .rental-range-times > label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; }
 .rental-range-time { display: inline-flex; align-items: center; gap: 3px; }
@@ -181,7 +184,7 @@
   border: 1px dashed #cbd9e9; border-radius: 12px; padding: 10px; background: #fbfdff;
 }
 .rental-quote-new-place legend { grid-column: 1 / -1; padding-inline: 5px; font-size: 12px; font-weight: 700; }
-.rental-quote-new-place-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+.rental-quote-new-place-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .rental-quote-duration-summary {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px;
   padding: 9px 12px; border: 1px solid #d7e3f2; border-radius: 12px; background: #eef4fc;
@@ -335,10 +338,25 @@
   .rental-quote-new-place { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 639px) {
+  /* Keep the amount on its own row so long step names have the full strip. */
+  .rental-quote-jump { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .rental-quote-jump-links { width: 100%; }
+  .rental-quote-jump-links > button { flex: none; }
+  .rental-quote-jump button.rental-quote-preview-link { justify-content: center; white-space: normal; overflow-wrap: anywhere; }
+  .rental-quote-page .rental-quote-vehicle-header { top: 88px; }
+  .rental-quote-section, .rental-quote-preview { scroll-margin-top: 104px; }
+  .rental-quote-page :is(input:not([type='checkbox']):not([type='file']), select, textarea) { font-size: 16px; }
+  .rental-quote-form :is(label, legend), .rental-quote-page-head > div { min-width: 0; overflow-wrap: anywhere; }
+  .rental-quote-page :is(.insights-primary, .insights-secondary) { max-width: 100%; white-space: normal; }
+  .rental-quote-page-foot > div { width: 100%; }
+  .rental-quote-page-foot > div > button { flex: 1 1 120px; }
   .rental-quote-page .rental-quote-vehicle-filters { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .rental-quote-page-foot > div { flex-wrap: wrap; }
   .rental-quote-grid, .rental-quote-facts, .rental-quote-vehicles { grid-template-columns: minmax(0, 1fr); }
-  .rental-quote-leg { grid-template-columns: minmax(0, 1fr); }
+  .rental-quote-leg, .rental-quote-places .rental-quote-leg { grid-template-columns: minmax(0, 1fr); }
+  .rental-range-times { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }
+  .rental-quote-selected-item { flex-wrap: wrap; }
+  .rental-quote-selected-item > div:not(.rental-quote-qty) { flex-basis: 100px; }
   .rental-quote-thumb { flex-basis: 52px; }
   .rental-quote-vehicles { max-height: 290px; }
   .rental-quote-budget { padding: 12px; }
@@ -348,4 +366,7 @@
   .rental-quote-table td:nth-child(4) { grid-column: 1 / -1; }
   .rental-quote-dialog .reception-edit-footer > div:not(.reception-discard) { width: 100%; }
   .rental-quote-dialog .reception-edit-footer > div > button { flex: 1; padding-inline: 12px; }
+}
+@media (max-width: 900px) and (max-height: 500px) {
+  .rental-quote-page .rental-quote-vehicle-header { position: static; }
 }

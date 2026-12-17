@@ -64,6 +64,7 @@
 .workspace-reports.reports-reference-page .report-summary-panel td { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; min-height: 100px; gap: 10px; padding: 18px; border: 0; border-radius: 20px; background: #fff; color: #003570; font-size: clamp(17px, 1.6vw, 23px); font-weight: 600; letter-spacing: -.5px; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .workspace-reports.reports-reference-page .report-summary-panel td::before { content: attr(data-label); display: block; color: #7185a3; font-size: 11px; font-weight: 400; letter-spacing: 0; line-height: 1.5; }
 .workspace-reports.reports-reference-page .report-summary-panel tr:hover > td { background: #fff; }
+.workspace-reports.reports-reference-page .report-summary-panel td { overflow-wrap: anywhere; }
 
 @container (max-width: 1000px) {
   .workspace-reports.reports-reference-page .report-summary-panel tbody > tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -76,6 +77,9 @@
   .reports-reference-page .report-filters > :is(div, label):has(.report-date-filters),
   .reports-reference-page .report-filters > .report-date-filters,
   .reports-reference-page .report-filters > .report-filter-search { grid-column: 1 / -1; }
+}
+@container workspace (max-width: 720px) {
+  .workspace-reports.reports-reference-page .report-table-panel td:is([data-label=Total], [data-label=Pagado], [data-label=Saldo], [data-label=Venta], [data-label=Cobrado], [data-label=Precio], [data-label=Stock]) { white-space: normal; overflow-wrap: anywhere; }
 }
 @media (max-width: 640px) {
   .workspace-reports.reports-reference-page .insights-page-heading h1 { font-size: 23px; }

@@ -9,7 +9,7 @@ import type { UserPublic } from '../stores/auth.store';
 const DESKTOP_QUERY = '(min-width: 1024px)';
 const STORAGE_KEY = 'unithor:sidebar-collapsed';
 
-/** Both mobile surfaces must partition the same permission-filtered links. */
+/** Quick links use the same permissions as the complete mobile menu. */
 export const getMobilePrimaryItems = (user: UserPublic | null): NavigationItem[] => {
   const items = new Map(getNavigationGroups(user).flatMap((group) => group.items).map((item) => [item.path, item]));
   const paths = user?.role === 'mecanico'
@@ -20,10 +20,13 @@ export const getMobilePrimaryItems = (user: UserPublic | null): NavigationItem[]
         '/vehicles',
         items.has('/purchases') ? '/purchases' : items.has('/quotations') ? '/quotations' : '/warehouses',
       ];
+  // Keep the rental entry visible without removing its submenu from More.
+  if (!user?.sidebarLayout?.hidden.includes('/rent-a-car')) paths.push('/rent-a-car');
   const labels: Record<string, string> = {
     '/dashboard': 'Inicio',
     '/work-orders': 'Taller',
     '/purchases': 'Compras Express',
+    '/rent-a-car': 'Rent a Car',
   };
 
   return paths.flatMap((path) => {

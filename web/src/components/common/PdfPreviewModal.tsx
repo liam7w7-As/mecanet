@@ -12,7 +12,9 @@ import { createPortal } from 'react-dom';
 
 import { useCompanyBranding } from './BrandingContext';
 import BrandLogo from './BrandLogo';
+import FitDocumentPreview from './FitDocumentPreview';
 import InspectionPhotoGallery from './InspectionPhotoGallery';
+import { useModalOverlay } from '../../hooks/useModalOverlay';
 import { useSalesAccessRecord } from '../../hooks/useSalesAccessRecord';
 import { groupDocumentItems } from '../../lib/document-divisions';
 import { formatClp, formatDateTime } from '../../lib/formatters';
@@ -626,6 +628,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
   const [page1Scale, setPage1Scale] = useState(1);
   const shareTriggeredRef = useRef(false);
   const shareInFlightRef = useRef(false);
+  const setPreviewPanel = useModalOverlay({ isOpen: true, onClose, isPending: isGeneratingPdf || isSharing });
   const company = useCompanyBranding();
 
   const isOT = type === 'work-order';
@@ -640,15 +643,6 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
     : (quotation ? getQuotationTotalPages(quotation) : 1);
   const photosSheet = !isOT && quotation && hasPhotos
     ? <QuotationInspectionPhotosSheet quotation={quotation} totalPages={totalPages} /> : null;
-
-  // Cerrar con Escape
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
 
   const inventorySet = new Set(workOrder?.inspection?.inventario ?? []);
 
@@ -829,6 +823,8 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
       {/* Contenedor Modal en Pantalla */}
       <motion.div
         id="unithor-pdf-preview-root"
+        ref={setPreviewPanel}
+        tabIndex={-1}
         initial={{ opacity: 0, scale: 0.96, y: 14 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 380, damping: 32 }}
@@ -974,11 +970,12 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
 
         {/* Lienzo con fondo oscuro de mesa de trabajo (Previsualización en Pantalla) */}
         <div
-          className="flex-1 overflow-auto bg-slate-800/80 p-4 sm:p-6"
+          className="pdf-preview-scroll min-h-0 min-w-0 flex-1 overflow-auto bg-slate-800/80 p-3 sm:p-6"
           style={{
             filter: isGrayscale ? 'grayscale(100%)' : 'none',
           }}
         >
+          <FitDocumentPreview>
           {activeTab === 'photos' && photosSheet}
           {activeTab !== 'photos' && isOT && workOrder && (
             <div className="pdf-print-wrapper mx-auto">
@@ -1001,6 +998,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
 <QuotationDocument quotation={quotation} totalPages={totalPages} />
             </div>
           )}
+          </FitDocumentPreview>
         </div>
       </motion.div>
 

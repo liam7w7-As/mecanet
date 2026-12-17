@@ -19,3 +19,18 @@
   .quotation-reception-page .reception-footer { flex-direction: row; }
   .quotation-reception-page .reception-footer > div { flex-direction: row; }
 }
+
+/* The optional-vehicle step has the longest primary action in either wizard. */
+@container reception-form (max-width: 430px) {
+  .reception-create-page.quotation-reception-page .reception-footer > div {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    margin-left: 0;
+  }
+  .reception-create-page.quotation-reception-page .reception-footer > div > button {
+    flex: 1 1 100px;
+    min-width: 0;
+    height: auto;
+    white-space: normal;
+  }
+}

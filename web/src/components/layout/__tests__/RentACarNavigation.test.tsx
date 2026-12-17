@@ -106,11 +106,11 @@ describe('mobile More groups and personal menu', () => {
     expect(navigation.getByRole('link', { name: 'Tarifas' })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('shows a separate default rental group without changing quick navigation or duplicating its links', () => {
+  it('offers a direct rental shortcut and preserves all grouped rental sections in More', () => {
     useAuthStore.setState({ user: { ...reader, role: 'admin' } });
     renderLayout();
     expect(pathsIn(screen.getByRole('navigation', { name: 'Navegación principal (móvil)' })))
-      .toEqual(['/dashboard', '/work-orders', '/vehicles', '/purchases']);
+      .toEqual(['/dashboard', '/work-orders', '/vehicles', '/purchases', '/rent-a-car']);
     const navigation = openMore();
     expect(navigation.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent))
       .toEqual(['Principal', 'Taller', 'Comercial', 'Rent a Car', 'Administración']);
@@ -123,6 +123,28 @@ describe('mobile More groups and personal menu', () => {
     expect(morePaths).toHaveLength(20);
     expect(new Set(morePaths).size).toBe(morePaths.length);
     expect(morePaths.filter((path) => ['/dashboard', '/work-orders', '/vehicles', '/purchases'].includes(path ?? ''))).toEqual([]);
+  });
+
+  it('opens reservations from the bottom bar and keeps the rental entry active in its child routes', () => {
+    renderLayout('/rent-a-car/contracts');
+    const quick = within(screen.getByRole('navigation', { name: 'Navegación principal (móvil)' }));
+    const rental = quick.getByRole('link', { name: /^Rent a Car$/ });
+    expect(rental).toHaveAttribute('href', '/rent-a-car');
+    expect(rental).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(rental);
+    expect(screen.getByLabelText('Ruta actual')).toHaveTextContent('/rent-a-car');
+    expect(openMore().getByRole('region', { name: 'Rent a Car' })).toBeInTheDocument();
+  });
+
+  it('updates the rental shortcut when permission changes without a page reload', () => {
+    renderLayout('/dashboard');
+    const quick = within(screen.getByRole('navigation', { name: 'Navegación principal (móvil)' }));
+    expect(quick.getByRole('link', { name: /^Rent a Car$/ })).toBeInTheDocument();
+    act(() => useAuthStore.setState({ user: { ...reader, permissions: [] } }));
+    expect(quick.queryByRole('link', { name: /^Rent a Car$/ })).not.toBeInTheDocument();
+    expect(openMore().queryByRole('region', { name: 'Rent a Car' })).not.toBeInTheDocument();
+    act(() => useAuthStore.setState({ user: reader }));
+    expect(within(screen.getByRole('navigation', { name: 'Otras secciones' })).getByRole('region', { name: 'Rent a Car' })).toBeInTheDocument();
   });
 
   it('respects saved headings, order, hidden links and the legacy reservation in Comercial', () => {

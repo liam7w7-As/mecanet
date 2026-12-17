@@ -70,7 +70,11 @@ describe('Contrato directo · integración de página', () => {
     expect(editor.getByLabelText('Domicilio')).toHaveValue('Domicilio del cliente');
     expect(editor.getByLabelText('Condiciones generales')).toHaveValue('Condiciones de la empresa');
     expect(editor.getByRole('button', { name: 'Guardar como borrador' })).toBeEnabled();
-    expect(editor.getByRole('link', { name: 'Imprimir PDF' })).toHaveAttribute('href', '/api/rent-a-car/reservations/14/contract/pdf');
+    const print = editor.getByRole('button', { name: 'Guardar e imprimir' });
+    expect(print).toBeEnabled();
+    expect(print).toHaveAttribute('type', 'submit');
+    expect(print).toHaveAttribute('value', 'print');
+    expect(editor.queryByRole('link', { name: 'Imprimir PDF' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('Rental URL')).toHaveTextContent('/rent-a-car/contracts');
     expect(screen.queryByRole('dialog', { name: 'Nuevo contrato' })).not.toBeInTheDocument();
     const directoryRow = screen.getByRole('button', { name: 'Abrir contrato' }).closest('li')!;

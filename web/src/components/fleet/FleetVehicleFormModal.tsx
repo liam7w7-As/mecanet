@@ -288,7 +288,7 @@ export const FleetVehicleFormModal = ({
                 />
               </label>
               <div className="mt-1.5 flex items-center justify-between">
-                <label className="flex cursor-pointer items-center gap-1.5 text-xs text-brand-muted hover:text-brand-ink select-none">
+                <label className="fleet-foreign-plate-toggle flex cursor-pointer items-center gap-1.5 text-xs text-brand-muted hover:text-brand-ink select-none">
                   <input
                     type="checkbox"
                     checked={form.esExtranjera}

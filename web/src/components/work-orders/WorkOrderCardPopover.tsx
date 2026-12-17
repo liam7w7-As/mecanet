@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import type { CSSProperties, FocusEventHandler, PointerEventHandler, ReactNode, RefObject } from 'react';
@@ -20,11 +20,23 @@ interface Props {
   children: ReactNode;
 }
 
-/** Anchored outside the animated grid, so expanding a card never moves its neighbours. */
+const INLINE_CARD_QUERY = '(max-width: 767px), (hover: none) and (pointer: coarse)';
+
+/** Desktop cards float outside the grid; touch cards expand in the page scroll. */
 export default function WorkOrderCardPopover({ anchorRef, id, label, role = 'region', minWidth = 0, className = '', connected = false, colourTier, onPlacementChange, onPointerEnter, onPointerLeave, onBlurCapture, onClose, children }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const [mobile, setMobile] = useState(() => window.matchMedia(INLINE_CARD_QUERY).matches);
+  const inline = connected && mobile;
   const [position, setPosition] = useState<CSSProperties>({ visibility: 'hidden' });
   const [placement, setPlacement] = useState<'above' | 'below'>('below');
+
+  useEffect(() => {
+    const media = window.matchMedia(INLINE_CARD_QUERY);
+    const update = () => setMobile(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
 
   useLayoutEffect(() => {
     const anchor = anchorRef.current;
@@ -32,6 +44,11 @@ export default function WorkOrderCardPopover({ anchorRef, id, label, role = 'reg
     if (!anchor || !panel) return;
     const trigger = document.activeElement;
     const update = () => {
+      if (inline) {
+        setPlacement('below');
+        onPlacementChange?.('below');
+        return;
+      }
       const bounds = anchor.getBoundingClientRect();
       const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
       const viewportHeight = window.innerHeight;
@@ -74,15 +91,17 @@ export default function WorkOrderCardPopover({ anchorRef, id, label, role = 'reg
       onClose();
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
     };
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    const observer = inline || typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
     observer?.observe(anchor);
     observer?.observe(panel);
     update();
     if (role === 'menu') panel.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', keyboard);
-    window.addEventListener('resize', update);
-    window.addEventListener('scroll', update, true);
+    if (!inline) {
+      window.addEventListener('resize', update);
+      window.addEventListener('scroll', update, true);
+    }
     return () => {
       observer?.disconnect();
       document.removeEventListener('pointerdown', outside);
@@ -90,12 +109,12 @@ export default function WorkOrderCardPopover({ anchorRef, id, label, role = 'reg
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', update, true);
     };
-  }, [anchorRef, minWidth, onClose, onPlacementChange, role]);
+  }, [anchorRef, inline, minWidth, onClose, onPlacementChange, role]);
 
-  return createPortal(
-    <div ref={panelRef} id={id} role={role} aria-label={label} data-connected={connected || undefined} data-placement={placement} data-colour={colourTier} className={`workshop-card-popover ${className}`} style={position} onPointerOver={onPointerEnter} onPointerOut={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) onPointerLeave?.(event); }} onBlurCapture={onBlurCapture}>
+  const content = (
+    <div ref={panelRef} id={id} role={role} aria-label={label} data-connected={connected || undefined} data-inline={inline || undefined} data-placement={placement} data-colour={colourTier} className={`workshop-card-popover ${className}`} style={inline ? undefined : position} onPointerOver={onPointerEnter} onPointerOut={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) onPointerLeave?.(event); }} onBlurCapture={onBlurCapture}>
       {children}
-    </div>,
-    document.body,
+    </div>
   );
+  return inline ? content : createPortal(content, document.body);
 }

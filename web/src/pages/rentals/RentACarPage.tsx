@@ -34,7 +34,7 @@ import type { RentalReservation } from '@unithor/shared';
 
 const columns = ['Reserva', 'Vehículo', 'Cliente', 'Retiro y devolución', 'Total', 'Estado', 'Acciones'];
 const actionClass = 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-pale text-brand-primaryInk hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary';
-const mobileLabel = 'mr-2 text-xs font-semibold text-brand-muted xl:hidden';
+const mobileLabel = 'mb-1 block text-xs font-semibold text-brand-muted xl:hidden';
 const lifecycleIcons = { deposito: Banknote, cancelar: X, entregar: KeyRound, devolver: RotateCcw };
 const userActions = (booking: RentalReservation): RentalAction[] => {
   if (booking.contratoEstado === 'finalizado' || booking.contratoEstado === 'anulado') return [];

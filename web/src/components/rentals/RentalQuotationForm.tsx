@@ -116,6 +116,16 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
   const [vehicleFilters, setVehicleFilters] = useState({ q: '', categoria: '' });
   const [expanded, setExpanded] = useState<RentalVehicle | null>(null);
   const [step, setStep] = useState('vehiculo');
+  const previousStep = useRef(step);
+  useEffect(() => {
+    const changed = previousStep.current !== step;
+    previousStep.current = step;
+    if (layout !== 'page' || !changed) return;
+    // The previous step's bottom controls can be far below the next heading on a phone.
+    const target = document.getElementById(`rental-quote-${step}`);
+    target?.scrollIntoView?.({ block: 'start' });
+    target?.focus({ preventScroll: true });
+  }, [layout, step]);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
   const [configurationChanged, setConfigurationChanged] = useState(false);

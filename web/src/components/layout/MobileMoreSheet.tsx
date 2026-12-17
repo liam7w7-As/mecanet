@@ -32,7 +32,8 @@ export default function MobileMoreSheet({ onClose, onProfile, panelRef }: Props)
     warehouses: (inbox?.counts.warehouseDeliveries ?? 0) + (inbox?.counts.stockAlerts ?? 0),
     vehicles: inbox?.counts.fleetDocumentAlerts ?? 0,
   };
-  const primaryPaths = new Set(getMobilePrimaryItems(user).map((item) => item.path));
+  const primaryPaths = new Set(getMobilePrimaryItems(user)
+    .filter((item) => item.path !== APP_ROUTES.rentACar.path).map((item) => item.path));
   const groups = getSidebarGroups(user).map((group) => ({
     ...group,
     items: group.items.filter((item) => !primaryPaths.has(item.path)),

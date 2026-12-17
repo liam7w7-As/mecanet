@@ -104,6 +104,7 @@
 .express-scan-status > svg, .express-scan-result > p > svg { margin-top: 2px; width: 16px; height: 16px; }
 .express-scan-cancel { min-height: 44px; color: #294d7b; font-size: 12px; text-decoration: underline; }
 .express-scan-result { display: grid; gap: 8px; }
+.express-scan-result, .express-scan-status, .express-error { min-width: 0; overflow-wrap: anywhere; }
 .express-scan-result > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 10px; border: 1px solid #c9d9ee; border-radius: 9px; background: #fff; color: #294d7b; font-size: 12px; text-align: left; }
 .express-scan-result > button span { min-width: 0; overflow-wrap: anywhere; }
 .express-scan-result > button strong { flex-shrink: 0; }
@@ -161,6 +162,8 @@
   }
 }
 @media (max-width: 650px) {
+  .express-photo > div { flex-basis: 130px; }
+  .express-photo > button { flex-basis: 100%; text-align: left; }
   .express-expense-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .express-expense-fields > :last-child { grid-column: 1 / -1; }
   .express-destination-panel { padding: 14px; }

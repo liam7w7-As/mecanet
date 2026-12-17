@@ -7,7 +7,7 @@
 .rental-act-header, .rental-act-preview { display: grid; gap: 8px; border-radius: 12px; padding: 12px; background: #f0f5fb; }
 .rental-act-header p, .rental-act-readonly dd, .rental-act-review pre { overflow-wrap: anywhere; white-space: pre-wrap; }
 .rental-act-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.rental-act-button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; gap: 6px; padding: 6px 12px; border: 1px solid #cad7e6; border-radius: 10px; background: white; font-size: 12px; font-weight: 600; cursor: pointer; }
+.rental-act-button { display: inline-flex; min-height: 40px; max-width: 100%; align-items: center; justify-content: center; gap: 6px; padding: 6px 12px; border: 1px solid #cad7e6; border-radius: 10px; background: white; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
 .rental-act-button:disabled { cursor: default; opacity: .5; }
 .rental-act-button svg { width: 16px; height: 16px; }
 .rental-act-file { position: relative; overflow: hidden; }
@@ -21,16 +21,19 @@
 .rental-act-photo img { width: 100%; height: 125px; object-fit: contain; }
 .rental-act-photo figcaption { overflow-wrap: anywhere; font-size: 12px; }
 .rental-act-photo .rental-act-toolbar { justify-content: start; }
-.rental-act-photo-error, .rental-act-error { color: #991b1b; font-size: 13px; }
+.rental-act-photo-error, .rental-act-error { color: #991b1b; font-size: 13px; overflow-wrap: anywhere; }
 .rental-act-error, .rental-act-review { border-radius: 12px; padding: 12px; background: #fff6eb; }
 .rental-act-review { display: grid; gap: 10px; }
 .rental-act-review pre { font: inherit; max-height: 160px; overflow: auto; }
 .rental-act-review details { border-bottom: 1px solid #d8e2ee; padding-bottom: 8px; }
 .rental-act-readonly { display: grid; gap: 10px; }
 .rental-act-readonly dt { font-weight: 700; }
-.rental-act-preview > div { display: flex; justify-content: space-between; gap: 12px; }
+.rental-act-preview > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
 @media (max-width: 600px) {
   .rental-act-content { padding: 14px; }
   .rental-act-grid { grid-template-columns: minmax(0, 1fr); }
   .rental-act-photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 375px) {
+  .rental-act-photos { grid-template-columns: minmax(0, 1fr); }
 }

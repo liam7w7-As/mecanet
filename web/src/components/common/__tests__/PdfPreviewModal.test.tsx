@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render as renderView, screen, waitFor, within } from '@testing-library/react';
 import { WORK_ORDER_INSPECTION_PHOTO_SLOTS } from '@unithor/shared';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useModalOverlay } from '../../../hooks/useModalOverlay';
 import { formatClp } from '../../../lib/formatters';
 import { getQuotationDocumentPages } from '../../quotations/QuotationDocument';
 import { BrandingSnapshotProvider } from '../BrandingContext';
@@ -412,8 +414,27 @@ describe('PdfPreviewModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar vista previa' }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
-    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('cierra solo la vista PDF y conserva abierta la ficha y su bloqueo de scroll', () => {
+    const Parent = () => {
+      const [showPreview, setShowPreview] = useState(false);
+      const panel = useModalOverlay({ isOpen: true, onClose });
+      return <section role="dialog" aria-label="Ficha" ref={panel} tabIndex={-1}>
+        <button onClick={() => setShowPreview(true)}>Ver PDF</button>
+        {showPreview && <PdfPreviewModal type="quotation" quotation={mockQuotation} onClose={() => setShowPreview(false)} />}
+      </section>;
+    };
+    render(<Parent />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ver PDF' }));
+    expect(screen.getAllByRole('dialog')).toHaveLength(2);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'Ficha' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.body.style.overflow).toBe('hidden');
   });
 
   it('incluye las nueve fotos dentro del anverso de la OT y mantiene solo dos hojas', () => {

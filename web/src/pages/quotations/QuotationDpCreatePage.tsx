@@ -98,7 +98,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   useEffect(() => {
     mounted.current = true;
     const warn = (event: BeforeUnloadEvent) => {
-      if (requestPending.current) { event.preventDefault(); event.returnValue = ''; }
+      if (requestPending.current || previewInFlight.current) { event.preventDefault(); event.returnValue = ''; }
     };
     window.addEventListener('beforeunload', warn);
     return () => { mounted.current = false; window.removeEventListener('beforeunload', warn); };
@@ -309,7 +309,8 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
 
   // Al seleccionar una pieza en el mapa
   const selectPieceOnMap = (pieceId: string, positionId: string) => {
-    if (!recovery.ready || submissionInFlight.current || createdQuotationId !== null) return;
+    // SVG buttons do not inherit a disabled fieldset; guard clicks and keyboard activation synchronously.
+    if (!recovery.ready || submissionInFlight.current || previewInFlight.current || createdQuotationId !== null) return;
     const key = `${pieceId}:${positionId}`;
     setSectionToShow('editor');
     if (workspaceMode === 'piece' && selectedPieceKey === key) return;
@@ -417,7 +418,11 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
     setPieceError('');
     try {
       const quote = await dpPreview.mutateAsync(currentSelectionInput);
-      if (!mounted.current || latestPreviewContext.current !== context || submissionInFlight.current) return;
+      if (!mounted.current || submissionInFlight.current) return;
+      if (latestPreviewContext.current !== context) {
+        setPieceError('La configuración cambió durante la validación. Revisa la selección y vuelve a agregarla al presupuesto.');
+        return;
+      }
       const targetLabel = quote.pieceLabel
         ? `${quote.pieceLabel}${quote.positionLabel ? ` · ${quote.positionLabel}` : ''}`
         : 'Vehículo completo';
@@ -592,6 +597,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
     <div className="dp-quotation min-w-0 space-y-4 pb-8" data-testid="quotation-dp-page">
       {preparingPhotos && <SavingOverlay message="Preparando fotos…" />}
       {!preparingPhotos && createMutation.isPending && <SavingOverlay message="Emitiendo cotización D&P…" />}
+      {dpPreview.isPending && <SavingOverlay message="Validando y agregando al presupuesto…" detail="Espera a que termine antes de cambiar de pieza o editar la selección." />}
 
       {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -599,6 +605,8 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
           {canReadQuotations ? (
             <Link
               to="/quotations/dp"
+              aria-disabled={dpPreview.isPending || undefined}
+              onClick={(event) => { if (previewInFlight.current) event.preventDefault(); }}
               aria-label="Volver a cotizaciones D&P"
               title="Volver a cotizaciones D&P"
               className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-brand-line bg-white px-3 text-sm font-semibold text-brand-muted transition-colors hover:bg-brand-pale hover:text-brand-ink"
@@ -611,6 +619,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
           ) : (
             <button
               type="button"
+              disabled={dpPreview.isPending}
               onClick={() => navigate(-1)}
               aria-label="Volver a cotizaciones D&P"
               title="Volver a cotizaciones D&P"
@@ -635,7 +644,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
         saving={recovery.saving} savedAt={recovery.savedAt} error={recovery.error} showSavedStatus={false}
         onRecover={recovery.recover} onDiscard={() => void recovery.discard()} onRetry={() => void recovery.retry()} />
 
-      <fieldset disabled={!recovery.ready || submissionInFlight.current || createMutation.isPending || createdQuotationId !== null} className="min-w-0 space-y-4">
+      <fieldset disabled={!recovery.ready || submissionInFlight.current || createMutation.isPending || dpPreview.isPending || createdQuotationId !== null} aria-busy={dpPreview.isPending} className="min-w-0 space-y-4">
         <section className="dp-quote-identity rounded-2xl border border-brand-line bg-white p-4 shadow-2xs" aria-label="Vehículo">
           <h2 className="dp-quote-section-title mb-2.5 text-brand-primaryInk">Vehículo</h2>
           <div className="dp-quote-vehicle-fields">
@@ -759,7 +768,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
 
           {workspaceMode === 'piece' && activeBody && (
             <>
-              <div ref={mapRef} tabIndex={-1} aria-label="Mapa de piezas" className="scroll-mt-24 rounded-2xl focus-visible:outline focus-visible:outline-purple-700">
+              <div ref={mapRef} tabIndex={-1} aria-label="Mapa de piezas" aria-disabled={dpPreview.isPending || undefined} className="scroll-mt-24 rounded-2xl focus-visible:outline focus-visible:outline-purple-700">
                 <div role="status" className={lastSavedPiece ? 'mb-2 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900' : 'sr-only'}>
                   {lastSavedPiece && <><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />{lastSavedPiece.message}</>}
                 </div>

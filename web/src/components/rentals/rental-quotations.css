@@ -32,7 +32,8 @@
 .rental-quote-selected-item .rental-quote-thumb { flex-basis: 52px; width: 52px; height: 44px; }
 .rental-quote-selected-item button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: #eef2f7; flex-shrink: 0; }
 .rental-quote-selected-item button svg { width: 15px; height: 15px; }
-.rental-quote-qty { display: inline-flex !important; flex: 0 !important; align-items: center; gap: 2px; }
+/* Reserve the complete stepper width so its buttons cannot overlap removal. */
+.rental-quote-selected-item > .rental-quote-qty { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px; }
 .rental-quote-qty span { min-width: 22px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 .rental-quote-form, .rental-quote-summary { display: grid; min-width: 0; gap: 10px; color: #18335c; font-size: 14px; }
 .rental-quote-page > .rental-quote-form { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }

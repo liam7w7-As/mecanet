@@ -328,6 +328,9 @@
   .reception-create-page .reception-footer :is(button, a) { min-height: 44px; }
 }
 @media (max-width: 767px) {
+  /* Replace the full label: the base 13px rule otherwise exposes both texts at 541–767px. */
+  .reception-create-page .reception-step-label strong { font-size: 0; }
+  .reception-create-page .reception-step-label strong::after { content: attr(data-short-label); font-size: 11px; }
   .reception-create-page .reception-workspace { max-height: none; }
   .reception-create-page :is(input:not([type='checkbox']):not([type='file']), select, textarea),
   .reception-create-page .reception-items .reception-item-row :is(input, select) { font-size: 16px; }

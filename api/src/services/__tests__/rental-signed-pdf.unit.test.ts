@@ -282,6 +282,23 @@ describe('Confirmed and draft act PDFs', () => {
     expect(text()).toContain('SEDAN guardado'); expect(text()).toContain('Daños y robo'); expect(db.booking).not.toHaveBeenCalled();
   });
 
+  it.each(['entrega', 'devolucion'] as const)('prints the frozen PICKUP category of %s without consulting the current booking', async (stage) => {
+    act.stage = stage;
+    Object.assign(act.snapshot!, { categoriaRentacar: 'pickup-28', categoriaRentacarNombre: 'PICKUP 2.8' });
+    delete act.snapshot!.detalle;
+    const original = JSON.stringify(act.snapshot);
+    signedAct();
+    db.booking.mockRejectedValue(new Error('Confirmed act must not read current booking'));
+    const result = await buildRentalActPdf(73, stage);
+    expect(text()).toContain('Categoría Rent a Car: PICKUP 2.8');
+    expect(text()).not.toContain('Sin categoría');
+    expect(db.booking).not.toHaveBeenCalled();
+    expect(db.configuration).not.toHaveBeenCalled();
+    expect(db.vehicle).not.toHaveBeenCalled();
+    expect(JSON.stringify(act.snapshot)).toBe(original);
+    await preview(`act-${stage}-pickup-category`, result.content);
+  });
+
   it.each([false, true])('keeps a pending preview marked Draft, including with a saved drawing (%s)', async (hasSignature) => {
     act.estado = 'pendiente'; act.snapshot = null; act.confirmedAt = null;
     if (hasSignature) signedAct();

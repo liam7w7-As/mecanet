@@ -23,6 +23,7 @@ import { preparePdfImages } from '../../lib/pdf-images';
 import { buildPdfShareText, sharePdfOnWhatsApp } from '../../lib/whatsapp';
 import { getWorkOrderPricing } from '../../lib/work-order-pricing';
 import QuotationDocument, { getQuotationDocumentPages } from '../quotations/QuotationDocument';
+import QuotationPhotoSheets, { getQuotationPhotoPages } from '../quotations/QuotationPhotoSheets';
 
 import type { PdfShareResult } from '../../lib/whatsapp';
 import type { Quotation, WorkOrder, WorkOrderInspectionPhoto } from '../../types/entities';
@@ -540,9 +541,10 @@ interface InspectionPhotosSheetProps {
   clientName: string;
   vehicle: string;
   totalPages: number;
+  pageNumber?: number;
 }
 
-const InspectionPhotosSheet = ({ photos, code, workOrderCode, clientName, vehicle, totalPages }: InspectionPhotosSheetProps) => {
+const InspectionPhotosSheet = ({ photos, code, workOrderCode, clientName, vehicle, totalPages, pageNumber = totalPages }: InspectionPhotosSheetProps) => {
   const company = useCompanyBranding();
 
   return (
@@ -565,14 +567,15 @@ const InspectionPhotosSheet = ({ photos, code, workOrderCode, clientName, vehicl
     </div>
     <div className="mt-3 flex justify-between border-t border-slate-200 pt-1 text-[9px] text-slate-500">
       <div>{company.nombreComercial} | Anexo fotográfico de recepción | {code}</div>
-      <div>Fotos de recepción ({photos.length}) · Página {totalPages} de {totalPages}</div>
+      <div>Fotos de recepción ({photos.length}) · Página {pageNumber} de {totalPages}</div>
     </div>
   </div>
   );
 };
 
 const getQuotationTotalPages = (quotation: Quotation): number =>
-  getQuotationDocumentPages(quotation).length + (quotation.workOrder?.inspectionPhotos?.length ? 1 : 0);
+  getQuotationDocumentPages(quotation).length + (quotation.workOrder?.inspectionPhotos?.length ? 1 : 0)
+    + getQuotationPhotoPages(quotation).length;
 
 const QuotationInspectionPhotosSheet = ({ quotation, totalPages }: { quotation: Quotation; totalPages: number }) => {
   const photos = quotation.workOrder?.inspectionPhotos ?? [];
@@ -582,8 +585,12 @@ const QuotationInspectionPhotosSheet = ({ quotation, totalPages }: { quotation: 
     clientName={quotation.client?.nombre ?? 'Sin cliente'}
     vehicle={[formatChilePatente(quotation.vehicle?.patente), quotation.vehicle?.marca, quotation.vehicle?.modelo]
       .filter(Boolean).join(' ') || 'Sin vehículo'}
-    totalPages={totalPages} />;
+    totalPages={totalPages} pageNumber={getQuotationDocumentPages(quotation).length + 1} />;
 };
+
+const QuotationAttachedPhotosSheets = ({ quotation, totalPages }: { quotation: Quotation; totalPages: number }) =>
+  <QuotationPhotoSheets quotation={quotation} totalPages={totalPages}
+    firstPage={getQuotationDocumentPages(quotation).length + (quotation.workOrder?.inspectionPhotos?.length ? 1 : 0) + 1} />;
 
 // ==========================================
 // COMPONENTE PRINCIPAL
@@ -608,6 +615,7 @@ export const OfficialDocumentSheets = ({
   return <div data-official-template="quotation">
     <QuotationDocument quotation={quotation} totalPages={totalPages} />
     <QuotationInspectionPhotosSheet quotation={quotation} totalPages={totalPages} />
+    <QuotationAttachedPhotosSheets quotation={quotation} totalPages={totalPages} />
   </div>;
 };
 
@@ -637,12 +645,15 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
     ? workOrder?.codigo ?? 'OT-S/N'
     : quotation?.codigo ?? 'COT-S/N';
   const photos = isOT ? workOrder?.inspection?.photos ?? [] : quotation?.workOrder?.inspectionPhotos ?? [];
-  const hasPhotos = photos.length > 0;
+  const attachedPhotos = !isOT && quotation ? getQuotationPhotoPages(quotation).flat() : [];
+  const photoCount = photos.length + attachedPhotos.length;
+  const hasPhotos = photoCount > 0;
   const totalPages = isOT
     ? 2
     : (quotation ? getQuotationTotalPages(quotation) : 1);
   const photosSheet = !isOT && quotation && hasPhotos
-    ? <QuotationInspectionPhotosSheet quotation={quotation} totalPages={totalPages} /> : null;
+    ? <><QuotationInspectionPhotosSheet quotation={quotation} totalPages={totalPages} />
+      <QuotationAttachedPhotosSheets quotation={quotation} totalPages={totalPages} /></> : null;
 
   const inventorySet = new Set(workOrder?.inspection?.inventario ?? []);
 
@@ -888,7 +899,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
               {!isOT && hasPhotos && <button type="button" onClick={() => setActiveTab('pag1')}
                 className={`rounded-md px-3 py-1 text-xs font-bold ${activeTab === 'pag1' ? 'bg-brand-blue text-white' : 'text-slate-400'}`}>Cotización</button>}
               {!isOT && hasPhotos && <button type="button" onClick={() => setActiveTab('photos')}
-                className={`rounded-md px-3 py-1 text-xs font-bold ${activeTab === 'photos' ? 'bg-brand-blue text-white' : 'text-slate-400'}`}>Fotos de recepción ({photos.length})</button>}
+                className={`rounded-md px-3 py-1 text-xs font-bold ${activeTab === 'photos' ? 'bg-brand-blue text-white' : 'text-slate-400'}`}>{attachedPhotos.length ? 'Fotos adjuntas' : 'Fotos de recepción'} ({photoCount})</button>}
 
               {/* Selector Color / B&N */}
               <div className="flex rounded-lg border border-slate-700 bg-slate-800/90 p-1">

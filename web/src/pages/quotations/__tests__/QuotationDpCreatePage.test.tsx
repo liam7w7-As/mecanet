@@ -618,7 +618,91 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     await flushDrafts();
   });
 
-  it.each(['size', 'body', 'piece', 'discount', 'size-roundtrip'])('ignora una tarifa asíncrona si cambia %s antes de confirmarla', async (change) => {
+  it('conserva Parachoque al pulsar Capó durante Agregar y permite agregar ambas piezas después', async () => {
+    let finish!: (value: AxiosResponse) => void;
+    let selection!: DpQuoteInput;
+    vi.mocked(api.post).mockImplementationOnce((_url, raw) => {
+      selection = dpQuoteInputSchema.parse(raw);
+      return new Promise((resolve) => { finish = resolve; });
+    });
+    renderPage();
+    await startPieceQuote();
+    choose('Patente', 'ZZQA17');
+    const map = screen.getByRole('group', { name: 'Diagrama interactivo del vehículo' });
+    fireEvent.click(within(map).getByRole('button', { name: 'Parachoque · Delantero' }));
+    choose('Reparación', 'repair_plastic');
+    choose('Nivel de daño', 'D2');
+    choose('Pintura', 'painting_full');
+    choose('Servicios adicionales', 'dismantling');
+    expect(within(screen.getByRole('region', { name: 'Configurar Parachoque · Delantero' })).getByText('$151.000')).toBeInTheDocument();
+    const add = screen.getByRole('button', { name: 'Agregar pieza' });
+    fireEvent.click(add);
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('combobox', { name: 'Carrocería' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Tamaño' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Emitir Cotización D&P' })).toBeDisabled();
+    const back = screen.getByRole('link', { name: 'Volver a cotizaciones D&P' });
+    expect(back).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(back);
+    const leave = new Event('beforeunload', { cancelable: true });
+    act(() => { window.dispatchEvent(leave); });
+    expect(leave.defaultPrevented).toBe(true);
+    const hood = within(map).getByRole('button', { name: 'Capó · Única' });
+    fireEvent.click(hood);
+    fireEvent.keyDown(hood, { key: 'Enter' });
+    fireEvent.keyDown(hood, { key: ' ' });
+    fireEvent.click(add);
+    await act(async () => { finish({ data: { quote: calculateDpWorkQuote(dpRecord().configuration, selection, 2) } } as AxiosResponse); });
+    await screen.findByText('Presupuesto (1)');
+    expect(within(screen.getByRole('complementary', { name: 'Presupuesto D&P' })).getByRole('heading', { name: 'Parachoque · Delantero' })).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(hood);
+    choose('Pintura', 'painting_full');
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar pieza' }));
+    await screen.findByText('Presupuesto (2)');
+    await flushDrafts();
+    const rows = (await readDraft())!.payload.items;
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ precioUnitario: '151000', dpPricing: { pieceId: 'parachoque', positionId: 'F', damageLevelId: 'D2' }, dpPricingSnapshot: { precioUnitario: 151000 } });
+    expect(rows[1]).toMatchObject({ precioUnitario: '117000', dpPricing: { pieceId: 'capo', positionId: 'UNICA' }, dpPricingSnapshot: { precioUnitario: 117000 } });
+    expect(rows[0].dpPricing?.operations.map(({ operationId }) => operationId)).toEqual(['repair_plastic', 'painting_full', 'dismantling']);
+    fireEvent.click(screen.getByRole('button', { name: 'Emitir Cotización D&P' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/quotations', expect.objectContaining({
+      dpVehicleRef: 'ZZQA-17', items: expect.arrayContaining([
+        expect.objectContaining({ precioUnitario: 151000, dpPricing: expect.objectContaining({ pieceId: 'parachoque' }) }),
+        expect.objectContaining({ precioUnitario: 117000, dpPricing: expect.objectContaining({ pieceId: 'capo' }) }),
+      ]),
+    })));
+  });
+
+  it('desbloquea el configurador tras fallar la validación y conserva la pieza y su descuento para reintentar', async () => {
+    let reject!: (reason: Error) => void;
+    vi.mocked(api.post).mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
+    await recoverDraft(recoveryDraft({ items: [], selectedPieceKey: 'retrovisor:L', opIds: ['painting_full'], pieceDiscountType: 'porcentaje', pieceDiscountValue: '10' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar pieza' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('combobox', { name: 'Pintura' })).toBeDisabled();
+    expect(screen.getByRole('tab', { name: 'Global / Completo' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cerrar editor' })).toBeDisabled();
+    expect(screen.getByRole('status', { name: 'Validando y agregando al presupuesto…' })).toBeInTheDocument();
+    await act(async () => { reject(new Error('Sin conexión')); });
+    await screen.findByRole('alert');
+    expect(screen.getByRole('combobox', { name: 'Pintura' })).toHaveValue('painting_full');
+    expect(screen.getByLabelText('Valor descuento pieza')).toHaveValue(10);
+    expect(screen.getByRole('combobox', { name: 'Pintura' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Cerrar editor' })).toBeEnabled();
+    expect(screen.queryByRole('status', { name: 'Validando y agregando al presupuesto…' })).not.toBeInTheDocument();
+    expect(screen.getByText('Sin piezas ni repuestos agregados')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar pieza' }));
+    await screen.findByText('Presupuesto (1)');
+    await flushDrafts();
+    expect((await readDraft())!.payload.items).toEqual([expect.objectContaining({
+      descuentoTipo: 'porcentaje', descuentoValor: '10', dpPricing: expect.objectContaining({ pieceId: 'retrovisor' }),
+    })]);
+  });
+
+  it.each(['size', 'body', 'discount', 'size-roundtrip'])('rechaza con aviso una tarifa obsoleta si el contexto %s cambia externamente', async (change) => {
     let finish!: (value: AxiosResponse) => void;
     let selection!: DpQuoteInput;
     vi.mocked(api.post).mockImplementation((_url, raw) => {
@@ -628,20 +712,20 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     await recoverDraft(recoveryDraft({ items: [], selectedPieceKey: 'retrovisor:L', opIds: ['painting_full'] }));
     fireEvent.click(screen.getByRole('button', { name: 'Agregar pieza' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    // Force a context change despite disabled native controls to retain the stale-response guard.
     if (change.startsWith('size')) {
       choose('Tamaño', 'S');
       if (change === 'size-roundtrip') choose('Tamaño', 'M');
     } else if (change === 'body') {
       choose('Carrocería', 'suv');
       choose('Tamaño', 'M');
-    } else if (change === 'piece') {
-      fireEvent.click(within(screen.getByRole('group', { name: 'Diagrama interactivo del vehículo' })).getByRole('button', { name: 'Capó · Única' }));
     } else {
       fireEvent.change(screen.getByLabelText('Tipo descuento pieza'), { target: { value: 'porcentaje' } });
       fireEvent.change(screen.getByLabelText('Valor descuento pieza'), { target: { value: '10' } });
     }
     await act(async () => { finish({ data: { quote: calculateDpWorkQuote(dpRecord().configuration, selection, 2) } } as AxiosResponse); });
     expect(screen.getByText('Sin piezas ni repuestos agregados')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('La configuración cambió durante la validación');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Emitir Cotización D&P' })).toBeEnabled());
     await flushDrafts();
     expect((await readDraft())!.payload.items).toEqual([]);

@@ -13,7 +13,8 @@ import { RentalContract } from '../models/RentalContract.js';
 import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 
-import type { RentalActDetail, RentalActExtra, RentalActFields, RentalActSignatureInput, RentalActSnapshot, RentalActStage, RentalActWrite } from '@unithor/shared';
+import type { RentalActPdfSnapshot } from './rental-pdf-snapshot.js';
+import type { RentalActDetail, RentalActExtra, RentalActFields, RentalActSignatureInput, RentalActStage, RentalActWrite } from '@unithor/shared';
 import type { Transaction } from 'sequelize';
 
 const actWhere = (reservationId: number, stage: RentalActStage) => ({ reservationId, stage });
@@ -63,7 +64,7 @@ const initialFields = async (booking: RentalBooking, stage: RentalActStage, tran
 };
 
 /** Also used for pending PDF previews; confirmed PDFs always use the saved snapshot. */
-export const getRentalActSnapshot = async (booking: RentalBooking, transaction?: Transaction): Promise<RentalActSnapshot> => {
+export const getRentalActSnapshot = async (booking: RentalBooking, transaction?: Transaction): Promise<RentalActPdfSnapshot> => {
   const contract = await RentalContract.findByPk(booking.id, { transaction });
   const fields = contract?.campos;
   const detail = booking.detalle;
@@ -77,6 +78,7 @@ export const getRentalActSnapshot = async (booking: RentalBooking, transaction?:
   return {
     codigo: `RAC-${toRentalLocalTime(booking.createdAt).slice(2, 4)}-${booking.id}`,
     patente: booking.patente, vehiculo: detail.vehiculo,
+    categoriaRentacar: detail.categoriaRentacar, categoriaRentacarNombre: detail.categoriaRentacarNombre,
     cliente: fields?.nombre ?? detail.nombre, rut: fields?.rut ?? detail.rut,
     email: fields?.email ?? detail.email, telefono: fields?.telefono ?? detail.telefono,
     retiroAt: booking.retiroAt.toISOString(), devolucionAt: booking.devolucionAt.toISOString(),
@@ -86,9 +88,11 @@ export const getRentalActSnapshot = async (booking: RentalBooking, transaction?:
 };
 
 const signatureBinding = async (booking: RentalBooking, act: RentalAct, transaction: Transaction, photos?: RentalActPhoto[]): Promise<string> => {
-  const snapshot = act.estado === 'confirmada' ? act.snapshot : await getRentalActSnapshot(booking, transaction);
+  const snapshot: RentalActPdfSnapshot | null = act.estado === 'confirmada' ? act.snapshot : await getRentalActSnapshot(booking, transaction);
   if (!snapshot) throw ApiError.conflict('Falta el snapshot del acta firmada.', 'RENTAL_ACT_SIGNATURE_INVALID');
-  const { recargo: _recargo, totalFinal: _totalFinal, ...header } = snapshot;
+  // Preserve the original signature payload: category is newly saved display metadata.
+  const { recargo: _recargo, totalFinal: _totalFinal,
+    categoriaRentacar: _category, categoriaRentacarNombre: _categoryName, ...header } = snapshot;
   return hashRentalSignedSnapshot({
     reservationId: booking.id, stage: act.stage, header, campos: act.campos,
     expectedPhotoSlots: [...act.expectedPhotoSlots].sort((a, b) => a - b),

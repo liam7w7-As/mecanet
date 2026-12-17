@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { errorHandler } from '../../middlewares/error-handler.js';
 import { buildRentalActPdf } from '../../services/rental-act-pdf.service.js';
 import { assertRentalActRevision, assertRentalActSigned, finalizeRentalActForBooking } from '../../services/rental-act.service.js';
+import { hashRentalSignedSnapshot } from '../../services/rental-signature.service.js';
 import { signAccessToken } from '../../utils/jwt.js';
 import { rentalRouter } from '../rental.routes.js';
 
@@ -242,19 +243,41 @@ describe('Rental acts: isolated routes and persistence', () => {
   });
 
   it('freezes the signed fields, contract snapshot and photos, is idempotent, and rejects even stale writes after confirmation', async () => {
+    Object.assign(state.booking!.detalle, { categoriaRentacar: 'pickup-28', categoriaRentacarNombre: 'PICKUP 2.8' });
     state.contract = { campos: { nombre: 'Contrato final', rut: 'RUT FINAL', email: 'final@example.com', telefono: '987', kilometrajeSalida: null } as RentalContractFields };
     let act = (await get()).body as RentalActDetail;
     act = (await save(input(act, { campos: { ...act.campos, fecha: '2025-01-01T00:00:00.000Z' } }))).body;
     await signCurrent();
     const confirmed = await seal(); expect(confirmed.campos.fecha).toBe('2025-01-01T00:00:00.000Z');
-    expect(confirmed.snapshot).toMatchObject({ cliente: 'Contrato final', email: 'final@example.com', totalFinal: 105000 });
+    expect(confirmed.snapshot).toMatchObject({ cliente: 'Contrato final', email: 'final@example.com', totalFinal: 105000,
+      categoriaRentacar: 'pickup-28', categoriaRentacarNombre: 'PICKUP 2.8' });
     state.contract.campos.nombre = 'Modificado después'; state.booking!.detalle.total = 999;
+    state.booking!.detalle.categoriaRentacarNombre = 'Categoría posterior';
     expect(await seal()).toEqual(confirmed);
     expect((await save(input(act))).body.error.code).toBe('RENTAL_ACT_CONFIRMED');
     const bytes = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#123456' } }).png().toBuffer();
     expect((await upload(1, 0, bytes)).body.error.code).toBe('RENTAL_ACT_CONFIRMED');
     expect((await as(request(app).delete(`${base}/entrega/photos/1`)).send({ revision: 0 })).body.error.code).toBe('RENTAL_ACT_CONFIRMED');
     expect((await sign(confirmed.revision, await signatureImage())).body.error.code).toBe('RENTAL_ACT_CONFIRMED');
+  });
+
+  it('keeps the original signature binding while freezing category metadata, including after confirmation', async () => {
+    Object.assign(state.booking!.detalle, { categoriaRentacar: 'pickup-28', categoriaRentacarNombre: 'PICKUP 2.8' });
+    await save(input((await get()).body as RentalActDetail));
+    await signCurrent();
+    const row = state.acts.get('1/entrega')!;
+    const originalBinding = hashRentalSignedSnapshot({
+      reservationId: 1, stage: 'entrega', header: {
+        codigo: 'RAC-26-1', patente: 'ACTA-01', vehiculo: 'Toyota Hilux', cliente: 'Cliente original',
+        rut: '123', email: 'cliente@example.com', telefono: '123', retiroAt: '2026-12-06T14:00:00.000Z',
+        devolucionAt: '2026-12-08T14:00:00.000Z', precioDiario: 50000, total: 105000,
+      }, campos: row.campos, expectedPhotoSlots: [], fotos: [],
+    });
+    expect(row.signatureStorageKey).toContain(`/signatures/${row.revision}/${originalBinding}/`);
+    await expect(transact((transaction) => assertRentalActSigned(1, 'entrega', transaction))).resolves.toBeUndefined();
+    const confirmed = await seal();
+    expect(confirmed.snapshot).toMatchObject({ categoriaRentacar: 'pickup-28', categoriaRentacarNombre: 'PICKUP 2.8' });
+    await expect(transact((transaction) => assertRentalActSigned(1, 'entrega', transaction))).resolves.toBeUndefined();
   });
 
   it('allows historical delivery preparation without repeating the actual delivery and rejects premature return/cancelled writes', async () => {

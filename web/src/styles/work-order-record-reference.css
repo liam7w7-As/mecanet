@@ -1,5 +1,5 @@
 /* Full OT record · designer handoff 2026-11-10, order-detail-organization-style.
-   Screen presentation only. The operational modals and approved documents remain independent. */
+   Screen presentation plus the isolated OT paper table below. Operational modals remain independent. */
 .workshop-record-page { width: 100%; max-width: 1240px; margin-inline: auto; color: #355279; }
 .workshop-record-page .workshop-record-back { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; margin-bottom: -8px; color: #7185a3; font-size: 12px; }
 .workshop-record-back svg { width: 15px; height: 15px; }
@@ -114,3 +114,14 @@
   .workshop-record-items-table td::before { display: block; content: attr(data-label); margin-bottom: 5px; color: #7185a3; font-size: 10px; font-weight: 400; }
   .workshop-record-items-table td:is([data-label='Descripción'],[data-label='Nota']) { grid-column: 1 / -1; }
 }
+
+/* Approved OT paper: long descriptions must wrap without displacing monetary columns.
+   Keep the sheet size, typography, density clamps and PDF raster resolution intact. */
+#pdf-sheet-page-1 table { width: 100%; min-width: 0; table-layout: fixed; }
+#pdf-sheet-page-1 table thead th:nth-child(1) { width: 4%; }
+#pdf-sheet-page-1 table thead th:nth-child(2) { width: 58%; }
+#pdf-sheet-page-1 table thead th:nth-child(3) { width: 8%; }
+#pdf-sheet-page-1 table thead th:nth-child(4) { width: 14%; }
+#pdf-sheet-page-1 table thead th:nth-child(5) { width: 16%; }
+#pdf-sheet-page-1 table [data-document-item] > td:nth-child(2),
+#pdf-sheet-page-1 table [data-document-item] > td:nth-child(2) > span { white-space: normal; overflow-wrap: anywhere; }

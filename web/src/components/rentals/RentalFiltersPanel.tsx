@@ -60,7 +60,7 @@ export function matchesRentalCategory(vehicle: RentalVehicle, category: string):
 export function RentalCategorySelect({ categories, value, onChange }: {
   categories: readonly RentalVehicleCategory[]; value: string; onChange: (value: string) => void;
 }) {
-  return <label className={`${field} w-48`}>Categoría Rent a Car
+  return <label className={`${field} w-full sm:w-48`}>Categoría Rent a Car
     <select className={rentalInput} value={value} onChange={(event) => onChange(event.target.value)}>
       <option value="">Todas las categorías</option>
       {categories.map(({ id, nombre, activo }) => <option key={id} value={id}>{nombre}{activo ? '' : ' (inactiva)'}</option>)}

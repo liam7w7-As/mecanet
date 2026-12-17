@@ -6,7 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useModalOverlay } from '../../../hooks/useModalOverlay';
 import { formatClp } from '../../../lib/formatters';
+import { preparePdfImages } from '../../../lib/pdf-images';
 import { getQuotationDocumentPages } from '../../quotations/QuotationDocument';
+import { getQuotationPhotoPages } from '../../quotations/QuotationPhotoSheets';
 import { BrandingSnapshotProvider } from '../BrandingContext';
 import PdfPreviewModal, { OfficialDocumentSheets } from '../PdfPreviewModal';
 
@@ -476,6 +478,68 @@ describe('PdfPreviewModal', () => {
     expect(within(screen.getByRole('dialog')).getAllByRole('img', { name: /^Foto / })).toHaveLength(9);
     expect(printPortal.querySelectorAll('img[alt^="Foto "]')).toHaveLength(9);
     expect(printPortal.querySelectorAll('.pdf-paper-sheet')).toHaveLength(2);
+  });
+
+  it.each([1, 2, 9, 10])('incluye %s adjuntos propios de una COT D&P sin OT en vista previa y exportación', (count) => {
+    const urls = Array.from({ length: count }, (_, index) => `/api/quotations/202/fotos/${index + 1}`);
+    const quotation: Quotation = { ...mockQuotation, origen: 'dp', workOrderId: null, workOrder: null,
+      fotoUrl: urls[0], fotoUrls: urls };
+    const original = JSON.stringify(quotation);
+    render(<PdfPreviewModal type="quotation" quotation={quotation} onClose={onClose} />);
+    const portal = document.getElementById('unithor-print-portal')!;
+    const totalPages = 1 + Math.ceil(count / 9);
+    expect(portal.querySelectorAll('.pdf-paper-sheet')).toHaveLength(totalPages);
+    expect(Array.from(portal.querySelectorAll('[data-quotation-photo]'), (image) => image.getAttribute('src'))).toEqual(urls);
+    expect(portal).toHaveTextContent(`Página 1 de ${totalPages}`);
+    expect(portal).toHaveTextContent(`Página ${totalPages} de ${totalPages}`);
+    expect(portal.querySelector('[data-quotation-photo-sheet]')).not.toHaveTextContent(mockQuotation.client!.nombre);
+
+    fireEvent.click(screen.getByRole('button', { name: `Fotos adjuntas (${count})` }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getAllByRole('img', { name: /^Foto adjunta / })).toHaveLength(count);
+    expect(dialog.getByRole('img', { name: `Foto adjunta ${count}` })).toHaveAttribute('src', urls[count - 1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Cotización' }));
+    expect(dialog.queryByRole('img', { name: /^Foto adjunta / })).not.toBeInTheDocument();
+    expect(portal.querySelectorAll('[data-quotation-photo]')).toHaveLength(count);
+    expect(JSON.stringify(quotation)).toBe(original);
+  });
+
+  it('conserva fotoUrl heredado y respeta la lista persistida de adjuntos sin duplicar la primera foto', () => {
+    const legacy = '/api/quotations/202/foto';
+    expect(getQuotationPhotoPages({ fotoUrl: legacy })).toEqual([[legacy]]);
+    expect(getQuotationPhotoPages({ fotoUrl: legacy, fotoUrls: [] })).toEqual([]);
+    expect(getQuotationPhotoPages({ fotoUrl: legacy, fotoUrls: ['/api/quotations/202/fotos/2'] }))
+      .toEqual([['/api/quotations/202/fotos/2']]);
+    const view = render(<OfficialDocumentSheets type="quotation" quotation={{ ...mockQuotation, fotoUrl: legacy }} />);
+    expect(view.container.querySelectorAll('[data-quotation-photo]')).toHaveLength(1);
+    expect(view.container.querySelector('[data-quotation-photo]')).toHaveAttribute('src', legacy);
+    expect(view.container.querySelectorAll('.pdf-paper-sheet')).toHaveLength(2);
+  });
+
+  it('mantiene ambos anexos y numera recepción y adjuntos en la misma exportación', () => {
+    const reception = { id: 1, slot: 'frontal' as const, mimeType: 'image/png', sizeBytes: 1024, uploadedBy: null,
+      createdAt: mockQuotation.createdAt, updatedAt: mockQuotation.updatedAt, url: '/api/quotations/202/inspection/photos/frontal' };
+    const quotation: Quotation = { ...mockQuotation, workOrder: { ...mockQuotation.workOrder!, inspectionPhotos: [reception] },
+      fotoUrls: ['/api/quotations/202/foto', '/api/quotations/202/fotos/2'] };
+    const manual = render(<PdfPreviewModal type="quotation" quotation={quotation} onClose={onClose} />);
+    const portal = document.getElementById('unithor-print-portal')!;
+    expect(portal.querySelectorAll('.pdf-paper-sheet')).toHaveLength(3);
+    expect(portal.querySelectorAll('[data-inspection-photo]')).toHaveLength(1);
+    expect(portal.querySelectorAll('[data-quotation-photo]')).toHaveLength(2);
+    expect(portal).toHaveTextContent('Fotos de recepción (1) · Página 2 de 3');
+    expect(portal).toHaveTextContent('Página 3 de 3');
+    const expected = portal.querySelector('[data-official-template]')!.innerHTML;
+    manual.unmount();
+    const official = render(<OfficialDocumentSheets type="quotation" quotation={quotation} measure={false} />);
+    expect(official.container.querySelector('[data-official-template]')!.innerHTML).toBe(expected);
+  });
+
+  it('bloquea la exportación si falla una foto adjunta en lugar de producir un PDF incompleto', async () => {
+    render(<PdfPreviewModal type="quotation" quotation={{ ...mockQuotation, fotoUrls: ['/api/quotations/202/foto'] }} onClose={onClose} />);
+    const portal = document.getElementById('unithor-print-portal')!;
+    fireEvent.error(portal.querySelector('[data-quotation-photo]')!);
+    expect(portal.querySelector('[data-pdf-image-error]')).toBeInTheDocument();
+    await expect(preparePdfImages(portal)).rejects.toThrow('Una foto no está disponible');
   });
 
   it('mantiene todos los servicios y solo dos hojas en una OT extensa', () => {

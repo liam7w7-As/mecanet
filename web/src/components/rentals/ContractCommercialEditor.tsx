@@ -38,9 +38,10 @@ const locations = [
   { fee: 'devolucion', name: 'lugarDevolucion', id: 'lugarDevolucionId', schedule: 'horarioDevolucion', title: 'devolución' },
 ] as const;
 
-export const contractRentalDraft = (booking: RentalReservation): ContractRentalDraft => ({
-  fleetVehicleId: booking.fleetVehicleId, retiro: toRentalLocalTime(new Date(booking.retiroAt)),
-  devolucion: toRentalLocalTime(new Date(booking.devolucionAt)),
+export const contractRentalDraft = (booking: RentalReservation, offsetMinutes = 0): ContractRentalDraft => ({
+  fleetVehicleId: booking.fleetVehicleId,
+  retiro: toRentalLocalTime(new Date(Date.parse(booking.retiroAt) + offsetMinutes * 60_000)),
+  devolucion: toRentalLocalTime(new Date(Date.parse(booking.devolucionAt) + offsetMinutes * 60_000)),
   lugarRetiro: booking.detalle.lugarRetiro, lugarDevolucion: booking.detalle.lugarDevolucion,
 });
 

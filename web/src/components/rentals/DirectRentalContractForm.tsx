@@ -97,9 +97,14 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   const [tariffChanged, setTariffChanged] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [trip, setTrip] = useState(() => {
-    const now = Math.ceil((Date.now() + 45 * 60_000) / 900_000) * 900_000;
+    const now = toRentalLocalTime(new Date());
+    // Advance calendar dates, not elapsed hours, across Chilean clock changes.
+    const day = new Date(now.slice(0, 10) + 'T00:00:00Z');
+    if (now.slice(11) > '09:00') day.setUTCDate(day.getUTCDate() + 1);
+    const retiro = day.toISOString().slice(0, 10) + 'T09:00';
+    day.setUTCDate(day.getUTCDate() + 1);
     return {
-      retiro: toRentalLocalTime(new Date(now)), devolucion: toRentalLocalTime(new Date(now + 86_400_000)),
+      retiro, devolucion: day.toISOString().slice(0, 10) + 'T09:00',
       lugarRetiro: 'Central', lugarDevolucion: 'Central', notas: '',
     };
   });

@@ -23,6 +23,22 @@ describe('Contrato directo · formulario', () => {
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
   });
 
+  it.each([
+    ['2026-12-15T11:15:00Z', '2026-12-15', '2026-12-16'],
+    ['2026-12-15T12:00:30Z', '2026-12-15', '2026-12-16'],
+    ['2026-12-31T12:01:00Z', '2027-01-01', '2027-01-02'],
+  ])('sin reserva propone las próximas 09:00 en Chile y devuelve a las 09:00 del día siguiente (%s)', async (now, start, end) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(now));
+      mount(<DirectRentalContractForm vehicles={[vehicle]} onClose={vi.fn()} onCreated={vi.fn()} />);
+      expect(await screen.findByLabelText('Fecha y hora de retiro')).toHaveValue(start + 'T09:00');
+      expect(screen.getByLabelText('Fecha y hora de devolución')).toHaveValue(end + 'T09:00');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('ofrece las cuatro pestañas sin crear registros y prepara el acta con un solo guardado', async () => {
     const onCreated = vi.fn();
     vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/resources') ? { items: [] } : record()));

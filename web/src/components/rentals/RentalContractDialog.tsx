@@ -82,7 +82,13 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose, pendingFiles,
     ...(detail.signedSnapshot?.campos ?? detail.campos),
     ...(!detail.firma && !detail.campos.condiciones ? { condiciones: DEFAULT_RENTAL_CONTRACT_CONDITIONS } : {}),
   }));
-  const [rental, setRental] = useState(() => contractRentalDraft(detail.signedSnapshot?.reserva ?? detail.reserva));
+  const [rental, setRental] = useState(() => {
+    // Revision zero means the reservation has no saved contract yet.
+    const firstDraft = canEdit && detail.revision === 0 && !detail.firma && !detail.signedSnapshot
+      && (detail.estado ?? 'borrador') === 'borrador' && detail.reserva.detalle.origen !== 'contrato_directo'
+      && !detail.reserva.entregadoAt && ['pendiente', 'activo'].includes(detail.reserva.estado);
+    return contractRentalDraft(detail.signedSnapshot?.reserva ?? detail.reserva, firstDraft ? 30 : 0);
+  });
   const [commercial, setCommercial] = useState<ContractCommercialDraft>({ lineas: {} });
   const [base, setBase] = useState(() => ({ revision: detail.revision, campos: detail.signedSnapshot?.campos ?? detail.campos,
     rental: contractRentalDraft(detail.signedSnapshot?.reserva ?? detail.reserva) }));
@@ -404,8 +410,8 @@ function ContractWorkspace({ detail, initialTab, canEdit, onClose, pendingFiles,
                 <strong>{isAgreement && !detail.firma ? (fields.tarifaMensual ? `${formatClp(fields.tarifaMensual)} al mes` : 'Mensualidad pendiente') : formatClp(getRentalPayableTotal(reserva.detalle))}</strong>
               </div>
               <div className="grid gap-2 text-xs sm:grid-cols-2">
-                <p><span className="block font-bold">Retiro</span>{formatRentalDate(reserva.retiroAt)} · {reserva.detalle.lugarRetiro}</p>
-                <p><span className="block font-bold">Devolución</span>{formatRentalDate(reserva.devolucionAt)} · {reserva.detalle.lugarDevolucion}</p>
+                <p><span className="block font-bold">Retiro</span>{formatRentalDate(fromRentalLocalTime(rental.retiro)?.toISOString() ?? reserva.retiroAt)} · {rental.lugarRetiro}</p>
+                <p><span className="block font-bold">Devolución</span>{formatRentalDate(fromRentalLocalTime(rental.devolucion)?.toISOString() ?? reserva.devolucionAt)} · {rental.lugarDevolucion}</p>
               </div>
               {!isAgreement && savedDiscount && savedDiscount.monto > 0 && <p className="text-xs">
                 Descuento del arriendo{savedDiscount.tipo === 'porcentaje' ? ` · ${savedDiscount.valor}%` : ''}: −{formatClp(savedDiscount.monto)}

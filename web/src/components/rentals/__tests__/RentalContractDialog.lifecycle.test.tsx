@@ -39,6 +39,30 @@ beforeEach(() => {
 const open = () => mount(<RentalContractDialog id={14} tab="contrato" canEdit onClose={vi.fn()} />);
 
 describe('Ciclo del contrato en la UI', () => {
+  it('conserva ambos horarios de un borrador guardado desde una reserva', async () => {
+    server.reserva.detalle = { ...server.reserva.detalle, origen: 'reserva' };
+    server.reserva.retiroAt = '2026-12-15T12:30:00Z';
+    server.reserva.devolucionAt = '2026-12-16T14:45:00Z';
+    open();
+    expect(await screen.findByLabelText('Fecha y hora de retiro')).toHaveValue('2026-12-15T09:30');
+    expect(screen.getByLabelText('Fecha y hora de devolución')).toHaveValue('2026-12-16T11:45');
+  });
+
+  it('desplaza solo el primer contrato 30 minutos, cruza medianoche y permite ajustar la hora', async () => {
+    server.revision = 0;
+    server.reserva.detalle = { ...server.reserva.detalle, origen: 'reserva' };
+    server.reserva.retiroAt = '2026-12-15T12:00:00Z';
+    server.reserva.devolucionAt = '2026-12-17T02:45:00Z';
+    open();
+    expect(await screen.findByLabelText('Fecha y hora de retiro')).toHaveValue('2026-12-15T09:30');
+    expect(screen.getByLabelText('Fecha y hora de devolución')).toHaveValue('2026-12-17T00:15');
+    fireEvent.change(screen.getByLabelText('Minutos de retiro'), { target: { value: '45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Documentos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Contrato' }));
+    expect(screen.getByLabelText('Fecha y hora de retiro')).toHaveValue('2026-12-15T09:45');
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
   it('envía el cargo actualizado de devolución fuera de horario al guardar, sin reutilizar el importe anterior', async () => {
     const config = record();
     config.configuration.horario = { dias: { martes: { desde: '09:00', hasta: '18:00' }, miercoles: { desde: '09:00', hasta: '18:00' } }, feriados: [] };

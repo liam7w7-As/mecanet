@@ -79,6 +79,7 @@ it('conserva los cambios del contrato al capturar un adjunto y guarda antes de i
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Guardar e imprimir' })); });
     expect(api.put).toHaveBeenLastCalledWith('/rent-a-car/reservations/14/contract', expect.objectContaining({
       revision: 0, campos: expect.objectContaining({ domicilio: 'Av. de prueba' }),
+      arriendo: expect.objectContaining({ retiroAt: '2026-12-03T12:30:00.000Z', devolucionAt: '2026-12-04T12:30:00.000Z' }),
     }));
     expect(printTab.location.href).toBe('/api/rent-a-car/reservations/14/contract/pdf');
   } finally {

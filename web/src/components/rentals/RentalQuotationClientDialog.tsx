@@ -1,5 +1,6 @@
-import { createRentalQuotationClientSchema } from '@unithor/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { createRentalQuotationClientSchema } from '@unithor/shared';
+import { UserRound } from 'lucide-react';
 import { useState } from 'react';
 
 import { rentalInput } from './rental-style';
@@ -12,7 +13,8 @@ import type { RentalQuotationClient } from '@unithor/shared';
 export const rentalQuotationClientsKey = ['rent-a-car', 'quotation-clients'] as const;
 export const rentalQuotationClientsPath = '/rent-a-car/quotations/clients';
 
-export default function RentalQuotationClientDialog({ initial, onClose, onCreated }: {
+export default function RentalQuotationClientDialog({ initial, onClose, onCreated, className }: {
+  className?: string;
   initial: Omit<RentalQuotationClient, 'id'>;
   onClose: () => void;
   onCreated: (client: RentalQuotationClient) => void;
@@ -29,6 +31,7 @@ export default function RentalQuotationClientDialog({ initial, onClose, onCreate
     },
   });
   return <FormDialog id="rent-a-car-new-client" title="Nuevo cliente" code="Rent a Car" headerVariant="brand"
+    className={className ?? 'rental-dialog rac-quote-dialog rac-quote-client'} headerIcon={<UserRound aria-hidden="true" />}
     dirty={draft.nombre !== initial.nombre || draft.rut !== (initial.rut ?? '') || draft.email !== initial.email || draft.telefono !== initial.telefono}
     pending={save.isPending} onClose={onClose} submitLabel="Guardar cliente" scrollBody onSubmit={(event) => {
       event.preventDefault(); event.stopPropagation();

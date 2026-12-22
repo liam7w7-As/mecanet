@@ -371,6 +371,8 @@ describe('ClientsPage', () => {
     fireEvent.click(await detail.findByRole('tab', { name: /Vehículos/ }));
     fireEvent.click(detail.getByRole('button', { name: 'Editar' }));
     expect(await screen.findByRole('dialog', { name: 'Editar cliente' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Dirección y notas' }));
+    expect(screen.getByRole('button', { name: 'Dirección y notas' })).toHaveAttribute('aria-expanded', 'true');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Editar cliente' })).not.toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Ficha del cliente' })).toBeInTheDocument();

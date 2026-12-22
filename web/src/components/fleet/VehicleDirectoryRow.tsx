@@ -1,10 +1,12 @@
 import { formatChilePatente } from '@unithor/shared';
-import { Car, ChevronDown, Eye, Pencil, Trash2 } from 'lucide-react';
+import { Car, Eye, Pencil, Trash2 } from 'lucide-react';
 
+import type { FleetVehicle } from '../../types/entities';
 import type { ReactNode } from 'react';
 
 interface Props {
   number: number;
+  fleet?: FleetVehicle;
   plate: string;
   fotoUrl?: string | null;
   privateSubline?: ReactNode;
@@ -33,60 +35,79 @@ interface Props {
 }
 
 /** The summary expands locally; embedded controls keep their own interaction. */
-export default function VehicleDirectoryRow({ number, plate, fotoUrl, privateSubline, name, categoryLabel, category, reference, owner, ownerLabel, facts, status, alerts, detailFacts, tone, open, onOpenChange, onOpen, onEdit, onDelete }: Props) {
+export default function VehicleDirectoryRow({ number, fleet, plate, fotoUrl, privateSubline, name, categoryLabel, category, reference, owner, ownerLabel, facts, status, alerts, detailFacts, tone, open, onOpenChange, onOpen, onEdit, onDelete }: Props) {
   const controlled = open !== undefined && onOpenChange !== undefined;
   const displayPlate = formatChilePatente(plate);
 
+  const photo = fotoUrl
+    ? <img src={fotoUrl} alt={displayPlate} loading="lazy" />
+    : <Car aria-hidden="true" />;
+  const actions = (
+    <span className="park-actions">
+      {onEdit && <button type="button" aria-label={`Editar ${displayPlate}`} title="Editar vehículo" onClick={onEdit}>
+        <Pencil aria-hidden="true" />{fleet && 'Editar'}
+      </button>}
+      <button type="button" aria-label={`Abrir ficha de ${displayPlate}`} title="Ver ficha completa" onClick={onOpen}>
+        <Eye aria-hidden="true" />{fleet && 'Ver ficha'}
+      </button>
+      {!fleet && onDelete && <button type="button" aria-label={`Eliminar ${displayPlate}`} title="Eliminar vehículo" onClick={onDelete}>
+        <Trash2 aria-hidden="true" />
+      </button>}
+    </span>
+  );
   return (
-    <article className="vehicle-directory-row vehicle-reference-row" data-tone={tone}>
-      <details className="vehicle-directory-accordion" open={controlled ? open : undefined}>
+    <article className="park-row" data-tone={tone}>
+      <details open={controlled ? open : undefined}>
         <summary
-          className="vehicle-directory-summary"
+          className={fleet ? 'vehicle-directory-summary park-fleet-row' : 'park-workshop-row'}
           aria-label={`Desplegar resumen de ${displayPlate}`}
           onClick={controlled ? (event) => {
-            if ((event.target as HTMLElement).closest('.fleet-status-control, .fleet-category-control')) return;
+            if ((event.target as HTMLElement).closest('button, .fleet-status-control, .fleet-category-control')) return;
             event.preventDefault();
             onOpenChange(!open);
           } : undefined}
         >
-          <span className="vehicle-directory-number">#{number}</span>
-          <span className="vehicle-directory-symbol" aria-hidden="true">
-            {fotoUrl ? (
-              <img
-                src={fotoUrl}
-                alt={displayPlate}
-                className="h-7 w-7 rounded object-cover border border-slate-200"
-                loading="lazy"
-              />
-            ) : (
-              <Car />
-            )}
-          </span>
-          <span className="vehicle-directory-identity">
-            <strong>{displayPlate}</strong>
-            {privateSubline && <small className="vehicle-directory-private">{privateSubline}</small>}
-            <span>{name}</span>
-            {category ?? (categoryLabel && <small className="max-w-full truncate" title={`Rent a Car: ${categoryLabel}`}>Rent a Car: {categoryLabel}</small>)}
-          </span>
-          <span className="vehicle-directory-owner"><small>{ownerLabel}</small><span>{owner}</span></span>
-          <span className="vehicle-directory-meta">
-            <span>{status}</span>
-            {alerts && <span className="vehicle-directory-alert">{alerts}</span>}
-          </span>
-          <span className="vehicle-directory-chevron" aria-hidden="true"><ChevronDown /></span>
+          {fleet ? (
+            <>
+              <span data-label="Código">{fleet.codigoInterno || `#${number}`}</span>
+              <span data-label="Patente">
+                <span className="park-plate">{photo}<span>{displayPlate}</span>
+                  {privateSubline && <small>{privateSubline}</small>}
+                </span>
+              </span>
+              <span data-label="Marca">{fleet.marca || '—'}</span>
+              <span data-label="Modelo">{fleet.modelo || '—'}</span>
+              <span data-label="Año">{fleet.ano ?? '—'}</span>
+              <span data-label="Color">{fleet.color || '—'}</span>
+              <span data-label="Kilometraje">{fleet.kilometraje?.toLocaleString('es-CL') ?? '—'}</span>
+              {actions}
+              <span className="park-controls">
+                {status}
+                {category ?? (categoryLabel && <span>Rent a Car: {categoryLabel}</span>)}
+                {alerts && <span>{alerts}</span>}
+              </span>
+            </>
+          ) : (
+            <>
+              <span>#{number}</span>
+              <span><strong>{displayPlate}</strong><small>{name}</small></span>
+              <span><small>{ownerLabel}</small>{owner}</span>
+              <span className="park-missing">{status}</span>
+            </>
+          )}
         </summary>
-        <div className="vehicle-directory-expanded">
-          <dl className="vehicle-directory-expanded-facts">
-            {detailFacts ? detailFacts.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>) : <div><dt>Información del vehículo</dt><dd>{facts}</dd></div>}
-          </dl>
-          {reference && <p className="vehicle-directory-expanded-reference">{reference}</p>}
-          <div className="vehicle-directory-expanded-footer">
-            <footer className="vehicle-directory-actions">
-              <button type="button" className="vehicle-directory-profile-action" aria-label={`Abrir ficha de ${displayPlate}`} title="Ver ficha completa" onClick={onOpen}><Eye aria-hidden="true" /><span>Ver ficha</span></button>
-              {onEdit && <button type="button" aria-label={`Editar ${displayPlate}`} title="Editar vehículo" onClick={onEdit}><Pencil aria-hidden="true" /></button>}
-              {onDelete && <button type="button" className="vehicle-directory-delete" aria-label={`Eliminar ${displayPlate}`} title="Eliminar vehículo" onClick={onDelete}><Trash2 aria-hidden="true" /></button>}
-            </footer>
+        <div className="park-expanded">
+          {!fleet && <span className="park-plate">{photo}</span>}
+          <div>
+            {reference && <p>{reference}</p>}
+            {fleet && <p><span>{ownerLabel}</span> · <span>{owner}</span></p>}
+            {detailFacts ? <dl>
+              {detailFacts.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+            </dl> : facts}
           </div>
+          {fleet ? onDelete && <button type="button" className="park-delete" aria-label={`Eliminar ${displayPlate}`} onClick={onDelete}>
+            <Trash2 aria-hidden="true" />Eliminar
+          </button> : actions}
         </div>
       </details>
     </article>

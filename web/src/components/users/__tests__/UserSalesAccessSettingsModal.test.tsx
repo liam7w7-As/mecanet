@@ -145,6 +145,31 @@ describe('Configuración de acceso comercial', () => {
     expect(api.delete).not.toHaveBeenCalled();
   });
 
+  it('permite revisar por teclado una selección vinculada sin guardar ni perder el foco', async () => {
+    renderUI();
+    fireEvent.click(await selectedMode());
+    const search = screen.getByRole('tab', { name: 'Buscar registros' });
+    const selected = screen.getByRole('tab', { name: /Seleccionadas/ });
+    search.focus();
+    fireEvent.keyDown(search, { key: 'ArrowRight' });
+    expect(selected).toHaveFocus();
+    expect(selected).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('1 selección · 2 registros')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Quitar OT-26-12 de la selección' })).toBeVisible();
+    fireEvent.keyDown(selected, { key: 'Home' });
+    expect(search).toHaveFocus();
+    expect(await screen.findByRole('checkbox', { name: 'Compartir OT-26-12' })).toBeChecked();
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it('no solicita registros ni habilita el guardado para una cuenta inactiva', () => {
+    renderUI(<UserSalesAccessSettingsModal user={{ ...seller, activo: false }} onClose={close} />);
+    expect(screen.getByRole('radio', { name: /Todas/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Guardar acceso' })).toBeDisabled();
+    expect(api.get).not.toHaveBeenCalled();
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
   it('quitar desde COT desmarca también su OT y evita guardar una selección vacía', async () => {
     renderUI();
     fireEvent.click(await selectedMode());

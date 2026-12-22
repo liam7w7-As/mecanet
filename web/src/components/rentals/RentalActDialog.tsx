@@ -27,6 +27,7 @@ import type { ChangeEvent, FormEvent } from 'react';
 
 import './rental-acts.css';
 import './rental-dialog.css';
+import '../../styles/rac-contracts-v38.css';
 
 interface Props {
   booking: RentalReservation;
@@ -336,12 +337,12 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
   const headerPlate = snapshot?.patente ?? booking.detalle.patente;
 
   return <FormDialog id={`rental-act-${stage}`} title={titleFor(stage)} code={headerCode} context={headerPlate}
-    className="rental-dialog rental-act-dialog" headerVariant="brand" headerIcon={<ClipboardCheck aria-hidden="true" />} scrollBody
+    className="rental-dialog rac-contract-modal rental-act-dialog" headerVariant="brand" headerIcon={<ClipboardCheck aria-hidden="true" />} scrollBody
     onClose={onClose} onSubmit={submit} dirty={dirty} pending={pending} pendingText={status}
     statusText={confirmed ? 'Acta confirmada' : status || undefined}
     submitLabel={stage === 'entrega' ? 'Confirmar entrega' : 'Confirmar devolución'} hideSubmit={!editable || alreadyRegistered}
     submitDisabled={!editable || !eligible || Boolean(timeError) || conflict || stale || Boolean(review)}>
-    <div className="rental-act-content">
+    <div className="rental-act-content rac-contract-content">
       <section className="rental-act-header" aria-label="Datos del acta">
         <div className="rental-act-toolbar"><strong>{snapshot?.cliente ?? booking.detalle.nombre} · {snapshot?.vehiculo ?? booking.detalle.vehiculo}</strong>
           {confirmed && canExport && <a className="rental-act-button" href={rentalActPdfUrl(booking.id, stage)} target="_blank" rel="noopener noreferrer"><Printer aria-hidden="true" />Imprimir PDF</a>}
@@ -494,7 +495,7 @@ export default function RentalActDialog(props: Props) {
   // Cached data remains rendered while queries invalidate; the workspace only seeds once.
   if (canRead && query.data) return <ActWorkspace key={`${props.booking.id}:${props.stage}`} {...props} detail={query.data} canWrite={canWrite} canExport={canExport} />;
   return <FormDialog id="rental-act-loading" title={titleFor(props.stage)} code={props.booking.codigo} context={props.booking.detalle.patente}
-    className="rental-act-dialog" headerVariant="brand" headerIcon={<ClipboardCheck aria-hidden="true" />} scrollBody
+    className="rental-dialog rac-contract-modal rental-act-dialog" headerVariant="brand" headerIcon={<ClipboardCheck aria-hidden="true" />} scrollBody
     dirty={false} pending={false} onClose={props.onClose} onSubmit={(event) => event.preventDefault()} submitLabel="" hideSubmit submitDisabled>
     <div className="rental-act-content">{!canRead ? <p role="alert">No tienes permiso para leer actas.</p> : query.isError ? <div role="alert">
       <p>{getApiErrorMessage(query.error, 'No se pudo cargar el acta.')}</p><button type="button" className="rental-act-button" onClick={() => { void query.refetch(); }}>Reintentar carga del acta</button>

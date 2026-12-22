@@ -1,82 +1,128 @@
-/* Configuration handoff: index.html, 2026-11-10. The reference measures
-   1050px for the company panel and 850px for its form content. Keep the live
-   company fields, logo storage and save/discard contracts intact. */
-.workspace-settings.settings-reference-page { container-type: inline-size; align-content: start; gap: 16px; }
-.workspace-settings.settings-reference-page > .administration-heading h1 { color: #303941; font-size: 26px; font-weight: 600; letter-spacing: -.6px; }
-.settings-reference-page .administration-heading > p { color: #8b9db8; font-size: 11px; }
-.workspace-settings.settings-reference-page > .administration-settings-panel { width: 100%; max-width: 1050px; min-width: 0; border: 0; border-radius: 24px; background: #fff; box-shadow: none; }
-.settings-reference-page .administration-panel-heading { display: flex; align-items: flex-start; gap: 12px; padding: 23px 24px 21px; }
-.settings-reference-page .administration-panel-heading > svg { width: 19px; height: 19px; flex-shrink: 0; margin-top: 1px; color: #8b9db8; }
-.settings-reference-page .administration-panel-heading h2 { color: #294d7b; font-size: 14px; font-weight: 600; }
-.settings-reference-page .administration-panel-heading p { max-width: 850px; margin-top: 5px; color: #8b9db8; font-size: 11px; line-height: 1.7; }
-.settings-reference-page .settings-company-form { width: 100%; max-width: 898px; min-width: 0; }
-.settings-reference-page .administration-settings-fields { padding: 0 24px 22px; }
-.settings-reference-page .administration-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 18px; }
-.settings-reference-page .administration-form-grid > label { color: #8097b7; font-size: 11px; font-weight: 500; }
-.workspace-settings.settings-reference-page .administration-settings-fields input { height: 43px; min-height: 43px; margin-top: 7px; padding: 10px 13px; border: 1px solid transparent; border-radius: 12px; background: #f3f6fa; color: #526f96; font-size: 12px; line-height: 1.4; }
-.workspace-settings.settings-reference-page .administration-settings-fields input:focus { border-color: #9db7da; box-shadow: 0 0 0 3px #1d396a12; outline: 0; }
-.workspace-settings.settings-reference-page .administration-settings-fields input[aria-invalid=true] { border-color: #bd6171; }
-.settings-reference-page .administration-settings-fields input::placeholder { color: #95a8c1; }
-.settings-reference-page .administration-settings-subtitle { margin: 22px 0 16px; padding-top: 18px; border-color: #e7edf5; color: #294d7b; font-size: 13px; font-weight: 500; }
-.settings-reference-page .administration-settings-footer { flex-wrap: wrap; gap: 12px; margin: 0 24px; padding: 16px 0 22px; border-color: #edf2f8; }
-.settings-reference-page .administration-settings-footer > div:first-child { color: #7185a3; font-size: 11px; }
-.settings-reference-page .administration-settings-footer small { color: #8b9db8; font-size: 10px; }
-.settings-reference-page :is(.administration-primary, .administration-secondary) { min-height: 42px; padding: 10px 17px; border: 0; border-radius: 999px; font-size: 11px; font-weight: 500; }
-.settings-reference-page .administration-primary { background: #003570; color: #fff; }
-.settings-reference-page .administration-primary:hover:not(:disabled) { background: #1d396a; }
-.settings-reference-page .administration-secondary { background: #edf3fa; color: #5b7da8; }
-.settings-reference-page .administration-secondary:hover:not(:disabled) { background: #e3ecf8; color: #003570; }
-.settings-reference-page button:disabled { cursor: not-allowed; opacity: .5; }
-.settings-reference-page :is(button, a):focus-visible { outline: 2px solid #91aed6; outline-offset: 3px; }
-.settings-reference-page .administration-branding-body { max-width: 940px; grid-template-columns: minmax(180px, 250px) minmax(0, 1fr); gap: 24px; padding: 0 24px 24px; }
-.settings-reference-page .administration-logo-preview { min-height: 140px; padding: 20px; border: 1px solid #e7edf5; border-radius: 16px; background: #f8faff; }
-.settings-reference-page .administration-logo-preview img { max-height: 80px; object-fit: contain; }
-.settings-reference-page .administration-logo-preview p { color: #8b9db8; font-size: 10px; }
-.settings-reference-page .administration-logo-controls { color: #7185a3; font-size: 11px; line-height: 1.8; }
-.settings-reference-page .administration-logo-controls > div { gap: 8px; margin-top: 15px; }
-.settings-reference-page .administration-logo-controls > small { color: #8b9db8; }
-.settings-reference-page .administration-field-error { color: #ad5366; }
-
-.reference-dialog.administration-form.settings-reference-dialog { --reference-dialog-width: 560px; width: min(560px, 100%); max-width: 560px; border: 0; border-radius: 24px; }
-.settings-reference-dialog .ui-modal-header { padding: 22px 24px 18px; border-bottom: 1px solid #e7edf5; background: #fff; }
-.settings-reference-dialog .ui-modal-header h2 { color: #294d7b; font-size: 17px; font-weight: 600; }
-.settings-reference-dialog .ui-modal-description { color: #8b9db8; font-size: 11px; }
-.settings-reference-dialog .ui-modal-close { width: 36px; height: 36px; border-radius: 11px; background: #f3f6fa; color: #8b9db8; }
-.settings-reference-dialog .reception-edit-body { padding: 22px 24px; }
-.settings-reference-dialog .reception-edit-body > p { color: #7185a3; font-size: 12px; line-height: 1.8; }
-.settings-reference-dialog .reception-edit-footer { padding: 16px 24px; border-color: #e7edf5; background: #fff; }
-.settings-reference-dialog .reception-edit-footer > span { color: #8b9db8; font-size: 10px; }
-.settings-reference-dialog .reception-edit-footer :is(.reception-primary-button, .reception-secondary-button) { min-height: 42px; border: 0; border-radius: 999px; font-size: 12px; font-weight: 400; }
-.settings-reference-dialog .reception-primary-button { background: #003570; color: #fff; }
-.settings-reference-dialog .reception-secondary-button { background: #f3f6fa; color: #7185a3; }
-.settings-reference-dialog button:disabled { cursor: not-allowed; opacity: .5; }
-
-@container (max-width: 720px) {
-  .settings-reference-page .administration-branding-body { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-  .settings-reference-page .administration-logo-preview { max-width: 300px; }
-  .settings-reference-page .administration-form-grid { grid-template-columns: minmax(0, 1fr); }
-  .settings-reference-page .administration-wide { grid-column: auto; }
-  .settings-reference-page .administration-settings-footer { align-items: stretch; flex-direction: column; }
-  .settings-reference-page .administration-settings-footer > div:last-child { flex-wrap: wrap; }
+/* Configuración v38 */
+.workspace-settings.settings-reference-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 15px;
+  color: #1a2637;
 }
-@media (max-width: 699px) {
-  .workspace-settings.settings-reference-page > .administration-heading h1 { font-size: 23px; }
-  .settings-reference-page .administration-heading > p { display: none; }
-  .settings-reference-page .administration-panel-heading { gap: 10px; padding: 20px 18px 18px; }
-  .settings-reference-page .administration-panel-heading p { font-size: 11px; }
-  .settings-reference-page .administration-settings-fields { padding: 0 18px 20px; }
-  .settings-reference-page .administration-form-grid { grid-template-columns: minmax(0, 1fr); gap: 15px; }
-  .settings-reference-page .administration-wide { grid-column: auto; }
-  .workspace-settings.settings-reference-page .administration-settings-fields input { height: 44px; min-height: 44px; font-size: 16px; }
-  .settings-reference-page .administration-settings-footer { align-items: stretch; gap: 14px; margin-inline: 18px; padding: 16px 0 20px; }
-  .settings-reference-page .administration-settings-footer > div:last-child { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 8px; }
-  .settings-reference-page .administration-settings-footer button { padding-inline: 10px; }
-  .settings-reference-page .administration-branding-body { padding: 0 18px 20px; }
-  .settings-reference-page .administration-logo-preview { max-width: none; }
-  .settings-reference-page .administration-logo-controls > div { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .settings-reference-dialog .ui-modal-header { padding: 18px 16px; }
-  .settings-reference-dialog .reception-edit-body { padding: 18px 16px; }
-  .settings-reference-dialog .reception-edit-footer { padding: 14px 16px; }
+.workspace-settings.settings-reference-page > .administration-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 62px;
+  padding: 0;
+  margin: 0 0 2px;
+  border: 0;
+}
+.redesign-shell .workspace-settings.settings-reference-page > .administration-heading h1 {
+  color: #1a2637;
+  font: 500 21px/1.4 Poppins, sans-serif;
+  letter-spacing: -.45px;
+}
+.workspace-settings.settings-reference-page > .administration-settings-panel {
+  width: 100%;
+  max-width: 1080px;
+  min-width: 0;
+  padding: 16px;
+  border: 0;
+  border-radius: 16px;
+  background: white;
+  box-shadow: none;
+}
+.settings-reference-page .administration-panel-heading { display: block; border: 0; padding: 0; }
+.workspace-settings.settings-reference-page .administration-settings-panel :is(h2,h3) {
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+  color: #1a2637;
+  font: 500 14px/1.5 Poppins, sans-serif;
+  letter-spacing: -.2px;
+}
+.settings-reference-page .settings-dp-link {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  color: #253249;
+  font-size: 14px;
+}
+.settings-dp-link strong { font-weight: 600; }
+.settings-dp-link p { margin-top: 3px; color: #7086a4; font-size: 11px; }
+.settings-reference-page .administration-settings-fields { margin: 0; padding: 0; }
+.settings-reference-page .administration-form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.settings-reference-page .administration-form-grid > label { min-width: 0; color: #425673; font: 400 12px/1.5 Poppins,sans-serif; }
+.settings-reference-page .administration-form-grid > .administration-wide { grid-column: 1 / -1; }
+.workspace-settings.administration-page.settings-reference-page .administration-settings-fields input {
+  height: 42px;
+  min-height: 42px;
+  margin: 5px 0 0;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 10px;
+  background: #f2f5f9;
+  font: 400 12px/1.5 Poppins,sans-serif;
+  color: #18335c;
+}
+.workspace-settings.settings-reference-page .administration-settings-panel h3 { margin-top: 24px; }
+.workspace-settings.settings-reference-page .administration-settings-footer {
+  margin: 12px 0;
+  padding: 0;
+  gap: 8px;
+  border: 0;
+}
+.settings-reference-page .administration-settings-footer small { color: #617793; font-size: 10px; }
+:is(.settings-reference-page,.settings-dialog-v38) :is(.administration-primary,.administration-secondary,.sidebar-editor-reset,.personnel-sections button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  min-width: 0;
+  width: auto;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 18px;
+  background: #edf3f9;
+  color: #1d3c67;
+  box-shadow: none;
+  font: 500 12px/1.5 Poppins,sans-serif;
+}
+:is(.settings-reference-page,.settings-dialog-v38) button.administration-primary,
+.settings-dialog-v38 .personnel-sections button[aria-pressed=true] { background: #18335c; color: #fff; font-weight: 600; }
+.settings-reference-page .administration-heading .administration-secondary,
+.settings-reference-page .administration-settings-footer .administration-secondary { background: white; }
+.settings-reference-page .settings-dp-link .administration-primary,
+.settings-reference-page .administration-settings-panel > .administration-secondary { border-radius: 9px; }
+:is(.settings-reference-page,.settings-dialog-v38) button:hover:enabled { filter: brightness(.95); }
+:is(.settings-reference-page,.settings-dialog-v38) button:disabled { cursor: not-allowed; opacity: .55; }
+:is(.settings-reference-page,.settings-dialog-v38) :is(button,a,input,select):focus-visible { outline: 2px solid #88abd0; outline-offset: -2px; }
+.workspace-settings.settings-reference-page .administration-settings-fields input[aria-invalid=true] { outline: 1px solid #ad324e; }
+.settings-reference-page .administration-branding-body { padding: 0; gap: 16px; }
+.settings-reference-page .administration-logo-preview { min-height: 90px; padding: 16px; border: 0; background: #f2f5f9; border-radius: 10px; }
+.settings-reference-page .administration-logo-preview img { max-height: 68px; object-fit: contain; }
+.settings-reference-page .administration-logo-controls { min-width: 0; color: #526783; font-size: 12px; }
+.settings-reference-page .administration-logo-controls > div { gap: 8px; margin-top: 10px; }
+.settings-reference-page .administration-logo-controls button svg { width: 15px; height: 15px; }
+@media (max-width: 1023.98px) {
+  .redesign-shell .shell-main > .container:has(.settings-reference-page:not(.personal-menu-page)) { padding-top: 0; }
+  .workspace-settings.settings-reference-page:not(.personal-menu-page) > .administration-heading {
+    justify-content: flex-end;
+    min-height: 36px;
+    margin: 0 0 12px;
+  }
+  .workspace-settings.settings-reference-page > .administration-heading:not(.sidebar-editor-heading):not(:has(button)) {
+    min-height: 0;
+    margin: 0;
+  }
+}
+@media (max-width: 700px) {
+  .settings-reference-page .administration-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .settings-reference-page .administration-settings-footer > div { flex-wrap: wrap; }
+  .settings-reference-page .administration-settings-footer > div:empty { display: none; }
+  .workspace-settings.administration-page.settings-reference-page .administration-settings-fields input:focus { font-size: 16px; }
 }
 
 /* ── Personal y jornadas del taller ───────────────────────────────────────
@@ -244,4 +290,265 @@
   .workshop-specialty-matrix-head, .workshop-specialty-option { grid-template-columns: minmax(0, 1fr) 62px 70px; gap: 4px; padding-inline: 11px; }
   .workshop-specialty-matrix-head { font-size: 8px; letter-spacing: .15px; }
   .workshop-schedule-form-times > label:not(.workshop-inline-check) { flex-basis: 100%; }
+}
+
+/* Paneles de administración */
+.reference-modal-overlay:has(> .settings-dialog-v38) { padding: 16px 12px; }
+.reference-modal-overlay:has(> .settings-dialog-v38) > .reception-edit-backdrop { background: #10203961; backdrop-filter: blur(2px); }
+.reference-dialog.settings-dialog-v38[role=dialog] {
+  --inset: 28px;
+  --panel: 820px;
+  width: min(100%, var(--panel));
+  max-width: var(--panel);
+  max-height: calc(var(--modal-visible-height,100dvh) - 32px);
+  margin: auto;
+  border: 0;
+  border-radius: 18px;
+  background: #fff;
+  color: #1a2637;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+.reference-dialog.settings-dialog-v38:is(.administration-confirm,.workshop-specialty-dialog,.workshop-rate-dialog,.workshop-exception-dialog) {
+  --panel: 560px;
+  --inset: 22px;
+}
+.reference-dialog.settings-dialog-v38[role=dialog] > .ui-modal-header {
+  flex: none;
+  align-items: flex-start;
+  padding: var(--inset) var(--inset) 20px;
+  border: 0;
+  background: white;
+}
+.reference-dialog.settings-dialog-v38[role=dialog] .ui-modal-header .ui-modal-badge {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 18px;
+  border-radius: 50%;
+  color: #264e7e;
+  background: #edf3f9;
+}
+.settings-dialog-v38 .ui-modal-badge svg { width: 22px; height: 22px; }
+.reference-dialog.settings-dialog-v38[role=dialog] .ui-modal-header .ui-modal-title-row h2 {
+  font: 500 20px/1.3 Poppins,sans-serif;
+  letter-spacing: -.4px;
+  color: #1a2637;
+}
+.reference-dialog.settings-dialog-v38[role=dialog] .ui-modal-header .ui-modal-close {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: #7185a3;
+  background: transparent;
+}
+.reference-dialog.settings-dialog-v38[role=dialog] .ui-modal-header .ui-modal-close:hover { background: #edf3f9; }
+.settings-dialog-v38.personal-menu-dialog .ui-modal-description { display: none; }
+.reference-dialog.settings-dialog-v38 > form { min-height: 0; display: flex; flex-direction: column; }
+.reference-dialog.settings-dialog-v38 :is(.reception-edit-scroll, .personnel-scroll) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: 0 var(--inset);
+}
+.reference-dialog.settings-dialog-v38 .personnel-scroll { padding-bottom: var(--inset); }
+.reference-dialog.settings-dialog-v38[role=dialog] .reception-edit-scroll > .reception-edit-body {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+  gap: 12px;
+  overflow: visible;
+}
+.reference-dialog.settings-dialog-v38[role=dialog] .reception-edit-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 16px var(--inset) var(--inset);
+  border: 0;
+  box-shadow: none;
+  background: white;
+}
+.settings-dialog-v38 .reception-edit-footer > span { font-size: 11px; font-weight: 400; color: #637894; }
+.settings-dialog-v38 .reception-edit-footer > span[data-idle],
+.settings-dialog-v38 .reception-edit-footer button > .lucide-save,
+.settings-dialog-v38 .reception-edit-footer:has(.reception-discard) > :not(.reception-discard) { display: none; }
+.reference-dialog.settings-dialog-v38 .reception-edit-footer > div:not(.reception-discard) { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.reference-dialog.settings-dialog-v38[role=dialog] .reception-edit-footer > div > button {
+  flex: 0 1 auto;
+  min-height: 38px;
+  padding: 9px 14px;
+  width: auto;
+  border-radius: 20px;
+  border: 0;
+  font: 500 12px/1.4 Poppins,sans-serif;
+  background: #eff3f8;
+  color: #18335c;
+}
+.reference-dialog.settings-dialog-v38[role=dialog] .reception-edit-footer > div > .reception-primary-button { background: #18335c; color: #fff; }
+.settings-dialog-v38 .reception-discard { max-height: 44dvh; overflow-y: auto; }
+.reference-dialog.settings-dialog-v38.administration-form .reception-edit-body :is(input:not([type=checkbox]):not([type=radio]), select, textarea) {
+  min-width: 0;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: #f2f5f8;
+  color: #1a2637;
+  font: 400 13px/1.45 Poppins,sans-serif;
+}
+@media(max-width: 700px) {
+  .reference-dialog.settings-dialog-v38[role=dialog] { --inset: 18px; border-radius: 16px; }
+  .reference-dialog.settings-dialog-v38[role=dialog] .ui-modal-header .ui-modal-title-row h2 { font-size: 18px; }
+  .reference-dialog.settings-dialog-v38 .reception-edit-footer > div:not(.reception-discard) { width: 100%; justify-content: space-between; }
+  .reference-dialog.settings-dialog-v38[role=dialog] .reception-edit-footer > div > button { padding: 9px 11px; }
+  .reference-dialog.settings-dialog-v38.administration-form .reception-edit-body :is(input:not([type=checkbox]):not([type=radio]),select,textarea):focus { font-size: 16px; }
+}
+@media(max-height: 540px) {
+  .reference-dialog.settings-dialog-v38[role=dialog] { display: block; overflow: auto; }
+  .reference-dialog.settings-dialog-v38[role=dialog] :is(form,.reception-edit-scroll,.personnel-scroll) { display: block; overflow: visible; }
+}
+
+/* Editor personal de bloques y accesos */
+:is(.personal-menu-dialog, .personal-menu-page) .sidebar-editor { min-width: 0; padding: 0; border: 0; }
+.sidebar-editor .sidebar-editor-block, .sidebar-editor .sidebar-editor-hidden {
+  min-width: 0;
+  border: 0;
+  padding: 14px 18px;
+  border-radius: 16px;
+}
+.personal-menu-dialog .sidebar-editor-grid { grid-template-columns: minmax(0,1fr); gap: 18px; }
+.sidebar-editor .sidebar-editor-block-header input {
+  width: min(185px,100%);
+  flex: 0 1 185px;
+  min-width: 0;
+  height: 42px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 0;
+  background: #f2f5f8;
+  color: #18335c;
+  font: 400 13px Poppins,sans-serif;
+}
+.sidebar-editor .sidebar-editor-icon { border: none; color: #47678e; background: transparent; }
+.sidebar-editor .sidebar-editor-grip { color: #91a0b4; }
+.sidebar-editor .sidebar-editor-icon:disabled { opacity: .35; }
+.sidebar-editor .sidebar-editor-items { margin: 0; gap: 0; }
+.sidebar-editor .sidebar-editor-item { background: transparent; padding: 4px 0; gap: 4px; min-height: 56px; }
+.sidebar-editor .sidebar-editor-item:focus-within, .sidebar-editor .sidebar-editor-item:hover { background: #f8fafc; }
+.sidebar-editor .sidebar-editor-item-label {
+  gap: 9px;
+  align-items: center;
+  padding: 6px 3px;
+  min-height: 38px;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: #405571;
+  font: 400 12px/1.5 Poppins,sans-serif;
+  overflow-wrap: anywhere;
+}
+.sidebar-editor .sidebar-editor-item-label svg { width: 19px; height: 19px; color: white; fill: #173c69; }
+.sidebar-editor .sidebar-editor-item-controls select {
+  min-width: 0;
+  padding: 6px;
+  border-radius: 9px;
+  border: 0;
+  background: #f2f5f8;
+  font-size: 12px;
+}
+.sidebar-editor .sidebar-editor-toolbar { flex-wrap: wrap; gap: 8px; }
+.sidebar-editor .sidebar-editor-hidden h2 { font-size: 14px; font-weight: 500; }
+@media (max-width: 700px) {
+  .personal-menu-dialog .sidebar-editor-block { padding: 8px 0; }
+  .sidebar-editor .sidebar-editor-grip { display: none; }
+  .sidebar-editor .sidebar-editor-block-header { gap: 2px; }
+  .sidebar-editor .sidebar-editor-block-header input { flex: 1 1 auto; }
+  .sidebar-editor .sidebar-editor-item-label { min-width: 84px; }
+  .sidebar-editor .sidebar-editor-item-controls { gap: 1px; }
+  .sidebar-editor .sidebar-editor-item-controls select { width: 84px; }
+  .sidebar-editor .sidebar-editor-icon { min-width: 34px; width: 34px; min-height: 38px; }
+}
+
+/* Personal y jornadas */
+.personnel-dialog .workshop-personnel-panel { padding: 0; margin: 0; border: 0; gap: 12px; }
+.personnel-dialog .personnel-sections { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+.personnel-dialog .workshop-personnel-body { padding: 0; }
+.personnel-dialog .workshop-personnel-card { border: none; border-radius: 0; }
+.personnel-dialog .workshop-personnel-card-head { padding: 8px 0 12px; border: 0; }
+.personnel-dialog .workshop-personnel-icon,
+.personnel-dialog .workshop-worker-avatar,
+.personnel-dialog .workshop-personnel-card:has(.workshop-team-toolbar) .workshop-personnel-card-heading :is(.workshop-personnel-icon, h3) { display: none; }
+.personnel-dialog .workshop-personnel-card:has(.workshop-team-toolbar) .workshop-personnel-card-heading p { margin: 0; font-size: 12px; }
+.personnel-dialog .workshop-team-toolbar { border: 0; padding: 0 0 12px; }
+.personnel-dialog .workshop-team-search input { border: 0; border-radius: 10px; background: #f2f5f8; height: 42px; }
+.personnel-dialog :is(.workshop-specialty-row,.workshop-exception-row) { padding-inline: 8px; border: 0; }
+.personnel-dialog :is(.workshop-specialty-list,.workshop-exception-list) > li:nth-child(even) { background: #f7f9fb; }
+.personnel-dialog .workshop-worker-list { --staff-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 92px; }
+.personnel-dialog .workshop-worker-list[data-rates] { --staff-columns: minmax(0,1.15fr) minmax(0,1.1fr) minmax(0,.8fr) minmax(0,1fr) 92px; }
+.personnel-dialog .workshop-worker-list > li {
+  display: grid;
+  grid-template-columns: var(--staff-columns);
+  padding: 12px 9px;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  color: #243348;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.personnel-dialog .workshop-worker-list .personnel-labels {
+  background: #f2f5f8;
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  min-height: 45px;
+}
+.personnel-dialog .workshop-worker-row > :is(.workshop-worker-identity,.workshop-worker-specialties,.personnel-cell) {
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f2f5f8;
+  line-height: 1.45;
+  align-content: center;
+}
+.personnel-dialog .workshop-worker-identity strong,
+.personnel-dialog .workshop-worker-specialties .workshop-badge { color: #1a2637; font-size: 12px; font-weight: 400; }
+.personnel-dialog .workshop-worker-specialties .workshop-badge { padding: 0; border-radius: 0; background: transparent; white-space: normal; }
+.personnel-dialog .workshop-worker-specialties .workshop-badge svg { flex: none; }
+.personnel-dialog .workshop-worker-specialties .workshop-badge:only-child svg, .personnel-cell small { display: none; }
+.personnel-dialog .workshop-worker-list .workshop-personnel-actions button { width: 100%; padding-inline: 8px; }
+.reference-dialog.settings-dialog-v38.workshop-profile-dialog.administration-form .reception-edit-body .workshop-team-search input:not([type=checkbox]):not([type=radio]) { margin: 0; padding-left: 36px; }
+@media(max-width: 800px) {
+  .personnel-dialog .workshop-worker-list .personnel-labels { display: none; }
+  .personnel-dialog .workshop-worker-list .workshop-worker-row { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; padding: 12px 0; }
+  .personnel-dialog .workshop-worker-row > :is(.workshop-worker-identity,.workshop-worker-specialties,.personnel-cell) { height: 100%; }
+  .personnel-dialog .personnel-cell small { display: block; color: #566c87; font-size: 10px; }
+  .personnel-dialog .workshop-personnel-actions { width: auto; justify-self: end; }
+  .personnel-dialog .workshop-worker-list[data-rates] .workshop-personnel-actions { grid-column: 1 / -1; }
+  .personnel-dialog .workshop-schedule-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,120px),1fr)); }
+}
+
+.settings-dialog-v38 .workshop-schedule-form-row { min-width: 0; border: 0; padding: 10px 12px; background: #f8fafc; }
+.settings-dialog-v38 .workshop-schedule-form-times > label { min-width: 0; }
+.settings-dialog-v38 .workshop-schedule-form-times label span { color: #4b6280; font-weight: 400; }
+@media(max-width: 700px) {
+  .settings-dialog-v38 .workshop-schedule-form-times { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .settings-dialog-v38 .workshop-schedule-form-times .workshop-inline-check { grid-column: 1 / -1; }
+  .settings-dialog-v38.administration-form .reception-edit-body .workshop-schedule-form-times input[type=time] { padding-inline: 5px; }
+}
+@media(max-width: 899.98px) {
+  /* En reposo respetamos la escala del prototipo. Al enfocar se conserva el tamaño táctil de iOS. */
+  .workspace-settings.settings-reference-page .administration-settings-fields input:not(:focus) { font-size: 12px !important; }
+  .settings-dialog-v38 .sidebar-editor-block-header input:not(:focus) { font-size: 13px !important; }
 }

@@ -30,6 +30,7 @@ import type { Client } from '../../types/entities';
 import type { ReactNode } from 'react';
 
 interface ClientFormModalProps {
+  fromDirectory?: boolean;
   client?: Client | null;
   /** Valores precargados al crear (p. ej. lo escrito en un buscador). */
   initialValues?: { nombre?: string; rut?: string };
@@ -97,7 +98,7 @@ const Field = ({
   </div>
 );
 
-export const ClientFormModal = ({ client, initialValues, onClose, onSaved }: ClientFormModalProps) => {
+export const ClientFormModal = ({ client, initialValues, onClose, onSaved, fromDirectory = false }: ClientFormModalProps) => {
   const [initial] = useState(() => getInitialState(client, initialValues));
   const [form, setForm] = useState(initial);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -242,6 +243,7 @@ export const ClientFormModal = ({ client, initialValues, onClose, onSaved }: Cli
         initial={{ opacity: 0, scale: 0.98, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+        data-client-directory={fromDirectory || undefined}
         className="workspace-dialog reference-dialog reference-form-dialog client-form-dialog relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[680px] flex-col overflow-hidden border border-brand-line bg-white shadow-2xl sm:max-h-[calc(100dvh-3rem)]"
         role="dialog"
         ref={setPanelNode}
@@ -376,6 +378,7 @@ export const ClientFormModal = ({ client, initialValues, onClose, onSaved }: Cli
                   type="button"
                   aria-expanded={showAdditional}
                   aria-controls="client-additional-fields"
+                  data-inline-panel={fromDirectory || undefined}
                   onClick={() => setShowAdditional((current) => !current)}
                   className="flex min-h-12 w-full items-center gap-2 text-left text-sm font-semibold text-brand-primaryInk"
                 >

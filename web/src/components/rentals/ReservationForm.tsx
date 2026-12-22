@@ -231,7 +231,7 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
   };
   return <>
     <FormDialog id="rental-create" title={title} code="Rent a Car" headerVariant="brand"
-      className={`rental-dialog rental-quote-dialog${addingClient ? ' [&_.reception-primary-button>svg]:hidden [&_.reception-edit-scroll]:!overflow-hidden' : ''}`}
+      className={`rental-dialog rental-quote-dialog rac-reservation-form${addingClient ? ' [&_.reception-primary-button>svg]:hidden [&_.reception-edit-scroll]:!overflow-hidden' : ''}`}
       headerIcon={<CalendarPlus aria-hidden="true" />} dirty={dirty} pending={mutation.isPending || addingClient} scrollBody
       pendingText={addingClient ? '' : undefined}
       onClose={onClose} onSubmit={submit} submitLabel={submitLabel}

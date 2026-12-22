@@ -114,7 +114,7 @@ export const CatalogItemDetailModal = ({
         initial={{ opacity: 0, scale: 0.98, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-        className="workspace-dialog reference-dialog inventory-profile-dialog catalog-detail-dialog relative flex w-full flex-col overflow-hidden bg-white shadow-2xl"
+        className="workspace-dialog reference-dialog inventory-profile-dialog catalog-detail-dialog inventory-v38 relative flex w-full flex-col overflow-hidden bg-white shadow-2xl"
         role="dialog"
         tabIndex={-1}
         ref={setPanelNode}
@@ -124,11 +124,11 @@ export const CatalogItemDetailModal = ({
         <ModalHeader
           id="catalog-detail-heading"
           title="Ficha técnica de catálogo"
+          badge={<TypeIcon aria-hidden="true" />}
           onClose={onClose}
           closeLabel="Cerrar detalle"
         />
         <div className="inventory-profile-hero">
-          <TypeIcon aria-hidden="true" />
           <div>
             <small>
               {DIVISION_LABELS[divisionKey]} · {item.codigo ?? 'SIN CÓDIGO'}
@@ -415,10 +415,7 @@ export const CatalogItemDetailModal = ({
               <button
                 type="button"
                 className="secondary-button"
-                onClick={() => {
-                  onClose();
-                  onAdjustStock();
-                }}
+                onClick={onAdjustStock}
               >
                 <Boxes className="h-4 w-4" aria-hidden="true" />
                 Ajustar stock
@@ -437,10 +434,7 @@ export const CatalogItemDetailModal = ({
               <button
                 type="button"
                 className="inventory-primary"
-                onClick={() => {
-                  onClose();
-                  onEdit();
-                }}
+                onClick={onEdit}
               >
                 <Pencil className="h-4 w-4" aria-hidden="true" />
                 Editar ítem

@@ -27,7 +27,7 @@ export default function RentalGuaranteesEditor({ configuration, edit, disabled, 
     <div className="rental-config-toolbar">
       <h3>Garantías</h3>
       {!disabled && <div className="rental-config-actions">
-        {onDiscard && <button type="button" className="rental-config-button" onClick={onDiscard}><RotateCcw aria-hidden="true" />Descartar edición</button>}
+        {onDiscard && <button type="button" className="rental-config-icon" aria-label="Descartar edición" title="Descartar edición" onClick={onDiscard}><RotateCcw aria-hidden="true" /></button>}
         <button type="button" className="rental-config-button" disabled={guarantees.length >= 60} onClick={() => {
           const guarantee: RentalGuaranteeSchedule = {
             id: `garantia-${crypto.randomUUID()}`, nombre: '', seguroId: null, activo: true, montosPorCategoria: {},
@@ -48,7 +48,7 @@ export default function RentalGuaranteesEditor({ configuration, edit, disabled, 
       <fieldset key={selected.id} disabled={disabled} className="rental-config-fields rental-guarantee-details">
         <div className="rental-rate-card-grid">
           <label className="rental-config-field">Nombre
-            <input aria-label="Nombre de la garantía" maxLength={100} value={selected.nombre} placeholder="Nombre de garantía"
+            <input autoFocus={!selected.nombre} aria-label="Nombre de la garantía" maxLength={100} value={selected.nombre} placeholder="Nombre de garantía"
               onChange={(event) => { const value = event.target.value; change(selected.id, (target) => { target.nombre = value; }); }} />
           </label>
           <label className="rental-config-field">Seguro vinculado
@@ -69,8 +69,8 @@ export default function RentalGuaranteesEditor({ configuration, edit, disabled, 
           <div className="rental-config-table-wrap"><table className="rental-config-table rental-guarantees-table" aria-label="Montos de garantía por categoría">
             <thead><tr><th scope="col">Categoría</th><th scope="col">Monto de garantía (CLP)</th></tr></thead>
             <tbody>{configuration.categorias.map((category) => <tr key={category.id} data-active={category.activo}>
-              <td>{category.nombre}{!category.activo && <span className="rental-config-badge">Inactiva</span>}</td>
-              <td><CurrencyInput aria-label={`Garantía de ${category.nombre}`} placeholder="Sin configurar"
+              <td data-label="Categoría">{category.nombre}{!category.activo && <span className="rental-config-badge">Inactiva</span>}</td>
+              <td data-label="Monto de garantía (CLP)"><CurrencyInput aria-label={`Garantía de ${category.nombre}`} placeholder="Sin configurar"
                 value={selected.montosPorCategoria[category.id] === undefined ? '' : String(selected.montosPorCategoria[category.id])}
                 onChange={(value) => change(selected.id, (target) => {
                   if (value === '') delete target.montosPorCategoria[category.id];

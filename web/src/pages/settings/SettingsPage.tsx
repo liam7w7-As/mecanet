@@ -1,12 +1,13 @@
 import { updateCompanySettingsSchema } from '@unithor/shared';
-import { AlertCircle, Building2, Image as ImageIcon, LoaderCircle, PanelLeft, RefreshCcw, RotateCcw, Save, Settings2, Trash2, Upload } from 'lucide-react';
+import { AlertCircle, Image as ImageIcon, LoaderCircle, RefreshCcw, Trash2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 
+import { SidebarSettingsDialog } from './SidebarSettingsPage';
 import FormDialog from '../../components/common/FormDialog';
 import { canReadDpSettings } from '../../components/settings/dp-configuration-ui';
 import DpConfigurationPanel from '../../components/settings/DpConfigurationPanel';
-import WorkshopPersonnelPanel from '../../components/settings/WorkshopPersonnelPanel';
+import { canReadPersonnel, WorkshopPersonnelDialog } from '../../components/settings/WorkshopPersonnelPanel';
 import { buildLogoUrl, useCompanySettings, useDeleteCompanyLogo, useUpdateCompanySettings, useUploadCompanyLogo } from '../../hooks/useSettings';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { getFieldErrors } from '../../lib/form-errors';
@@ -35,6 +36,7 @@ const toFormState = (data: CompanySettings): FormState => ({
 
 export const SettingsPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const [panel, setPanel] = useState<'menu' | 'personnel' | null>(null);
   const [dpOpen, setDpOpen] = useState(searchParams.get('tab') === 'dp');
   const user = useAuthStore((state) => state.user);
   const canView = Boolean(user && hasUserPermission(user, 'admin', 'read'));
@@ -133,18 +135,18 @@ export const SettingsPage = () => {
 
   return <div className="workspace-page workspace-settings administration-page settings-reference-page">
     <header className="administration-heading flex flex-wrap items-center justify-between gap-3">
-      <div><h1>Configuración</h1><p>Identidad y documentos de la empresa</p></div>
-      {user && hasRouteAccess(user, APP_ROUTES.sidebarSettings) && <Link to={APP_ROUTES.sidebarSettings.path} className="administration-secondary"><PanelLeft aria-hidden="true" />Mi menú</Link>}
+      <div><h1>Configuración</h1></div>
+      {user && hasRouteAccess(user, APP_ROUTES.sidebarSettings) && <button type="button" className="administration-secondary" aria-haspopup="dialog" disabled={busy} onClick={() => setPanel('menu')}>Mi menú</button>}
     </header>
     {canReadDpSettings(user) && <section className="administration-settings-panel" aria-labelledby="settings-dp-title">
-      <header className="administration-panel-heading"><Settings2 aria-hidden="true" /><div><h2 id="settings-dp-title">Desabolladura y pintura · D&P</h2></div></header>
-      <div className="dp-catalog-launcher"><div><strong>Catálogo, tarifas y pasos D&P</strong><p>Configura piezas, carrocerías, tamaños, precios base y factores.</p></div>
-        <button type="button" className="administration-primary" disabled={busy} onClick={() => setDpOpen(true)}><Settings2 aria-hidden="true" />Configurar D&P</button>
+      <header className="administration-panel-heading"><div><h2 id="settings-dp-title">Desabolladura y pintura · D&P</h2></div></header>
+      <div className="settings-dp-link"><div><strong>Catálogo, tarifas y pasos D&P</strong><p>Configura piezas, carrocerías, tamaños, precios base y factores.</p></div>
+        <button type="button" className="administration-primary" aria-haspopup="dialog" disabled={busy} onClick={() => setDpOpen(true)}>Configurar D&P</button>
       </div>
     </section>}
     {!canEdit && <p role="status" className="administration-notice">Configuración de solo lectura. Se necesita permiso de edición de Administración para guardar cambios.{dirty ? ' Los datos escritos se conservan.' : ''}</p>}
     <section className="administration-settings-panel" aria-labelledby="settings-company-title">
-      <header className="administration-panel-heading"><Building2 aria-hidden="true" /><div><h2 id="settings-company-title">Datos de la empresa</h2></div></header>
+      <header className="administration-panel-heading"><div><h2 id="settings-company-title">Datos de la empresa</h2></div></header>
       <form className="settings-company-form" onSubmit={submit} noValidate aria-busy={updateMutation.isPending}>
         {updateMutation.error && <div className="administration-alert" role="alert"><AlertCircle aria-hidden="true" />{getApiErrorMessage(updateMutation.error)}</div>}
         <fieldset disabled={busy || !canEdit} className="administration-settings-fields">
@@ -153,7 +155,11 @@ export const SettingsPage = () => {
             {renderField('nombreComercial', 'Nombre comercial', { placeholder: 'UNITHOR' })}
             {renderField('rut', 'R.U.T.', { placeholder: '77.374.788-1' })}
             {renderField('giro', 'Giro', { placeholder: 'Servicios de mantenimiento vehicular' })}
+          </div>
+          <div className="administration-form-grid">
             {renderField('direccion', 'Dirección', { wide: true, autoComplete: 'street-address' })}
+          </div>
+          <div className="administration-form-grid">
             {renderField('region', 'Región', { autoComplete: 'address-level1' })}
             {renderField('comuna', 'Comuna', { autoComplete: 'address-level2' })}
           </div>
@@ -161,23 +167,30 @@ export const SettingsPage = () => {
           <div className="administration-form-grid">
             {renderField('telefono', 'Teléfono', { type: 'tel', autoComplete: 'tel', placeholder: '+56 9 2375 7478' })}
             {renderField('email', 'Correo de contacto', { type: 'email', autoComplete: 'email', placeholder: 'contacto@unithor.cl' })}
+          </div>
+          <div className="administration-form-grid">
             {renderField('sitioWeb', 'Sitio web', { wide: true, autoComplete: 'url', placeholder: 'unithor.cl' })}
           </div>
         </fieldset>
         <footer className="administration-settings-footer"><div aria-live="polite">
-          <p>{busy ? 'Guardando cambios…' : dirty ? 'Hay cambios sin guardar' : updateMutation.isSuccess ? 'Configuración guardada' : 'Sin cambios pendientes'}</p>
-          <small>{settingsQuery.data?.lastEditor ? `Última edición: ${settingsQuery.data.lastEditor.nombre} · ${formatDateTime(settingsQuery.data.updatedAt)}` : 'Sin ediciones registradas'}</small>
+          {(busy || dirty || updateMutation.isSuccess) && <p>{busy ? 'Guardando cambios…' : dirty ? 'Hay cambios sin guardar' : 'Configuración guardada'}</p>}
+          {settingsQuery.data?.lastEditor && <small>Última edición: {settingsQuery.data.lastEditor.nombre} · {formatDateTime(settingsQuery.data.updatedAt)}</small>}
         </div><div>
           <button type="button" className="administration-secondary" disabled={!dirty || busy}
-            onClick={() => { setDraft(null); setFieldErrors({}); updateMutation.reset(); }}><RotateCcw aria-hidden="true" />Descartar</button>
+            onClick={() => { setDraft(null); setFieldErrors({}); updateMutation.reset(); }}>Descartar</button>
           <button type="submit" className="administration-primary" disabled={!canEdit || !dirty || busy}>
-            {updateMutation.isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}Guardar cambios
+            {updateMutation.isPending && <LoaderCircle className="animate-spin" aria-hidden="true" />}Guardar cambios
           </button>
         </div></footer>
       </form>
     </section>
+    {canReadPersonnel(user) && <section className="administration-settings-panel" aria-labelledby="settings-personnel-title">
+      <h2 id="settings-personnel-title">Personal y jornadas</h2>
+      <button type="button" className="administration-secondary" aria-haspopup="dialog" disabled={busy}
+        onClick={() => setPanel('personnel')}>Personal y jornadas</button>
+    </section>}
     <section className="administration-settings-panel" aria-labelledby="settings-logo-title">
-      <header className="administration-panel-heading"><ImageIcon aria-hidden="true" /><div><h2 id="settings-logo-title">Logo de la empresa</h2></div></header>
+      <header className="administration-panel-heading"><div><h2 id="settings-logo-title">Logo de la empresa</h2></div></header>
       <div className="administration-branding-body"><div className="administration-logo-preview">
         <img src={logoSrc} alt={settingsQuery.data?.logo.tieneLogo ? 'Logo configurado' : 'Logo original del sistema'} />
         {!settingsQuery.data?.logo.tieneLogo && <p>Logo original del sistema</p>}
@@ -196,11 +209,12 @@ export const SettingsPage = () => {
         {dirty && <p className="administration-logo-note">Los cambios de identidad pendientes se conservarán al actualizar el logo.</p>}
       </div></div>
     </section>
-    <WorkshopPersonnelPanel />
+    {panel === 'personnel' && canReadPersonnel(user) && <WorkshopPersonnelDialog onClose={() => setPanel(null)} />}
+    {panel === 'menu' && <SidebarSettingsDialog onClose={() => setPanel(null)} />}
     {dpOpen && canReadDpSettings(user) && <DpConfigurationPanel onClose={closeDp} />}
     {confirmRestore && <FormDialog id="restore-logo-title" title="Restaurar logo original" code="Identidad visual" context="Logo de la empresa"
       submitLabel="Restaurar logo" dirty={false} pending={deleteMutation.isPending} headerVariant="plain"
-      className="administration-form administration-confirm settings-reference-dialog" statusText="Confirmación de identidad visual"
+      className="administration-form administration-confirm settings-dialog-v38" headerIcon={<ImageIcon aria-hidden="true" />} scrollBody
       submitDisabled={!canEdit}
       onClose={() => setConfirmRestore(false)} onSubmit={(event) => { event.preventDefault(); removeLogo(); }}>
       <p>Se volverá a utilizar el logo original de UNITHOR en el sistema y en los documentos.</p>

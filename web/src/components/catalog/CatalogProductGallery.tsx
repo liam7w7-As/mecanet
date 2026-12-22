@@ -36,7 +36,7 @@ function ProductPhoto({ source, large = false, retryable = true }: { source: Gal
 }
 
 function Enlargement({ source, onClose }: { source: GallerySource; onClose: () => void }) {
-  return <FormDialog id="catalog-image-title" title={source.nombre} code="Imágenes del producto" className="catalog-image-preview-dialog" submitLabel="Cerrar" dirty={false} pending={false} hideSubmit onClose={onClose} onSubmit={(event) => event.preventDefault()} headerVariant="plain">
+  return <FormDialog id="catalog-image-title" title={source.nombre} code="Imágenes del producto" className="catalog-image-preview-dialog inventory-v38" scrollBody submitLabel="Cerrar" dirty={false} pending={false} hideSubmit onClose={onClose} onSubmit={(event) => event.preventDefault()} headerVariant="plain">
     <div className="flex h-[60vh] items-center justify-center"><ProductPhoto source={source} large /></div>
   </FormDialog>;
 }
@@ -76,7 +76,7 @@ export function CatalogProductGalleryEditor({ gallery }: { gallery: ReturnType<t
     ...gallery.files.map(({ id, file }) => ({ id, nombre: file.name, file })),
   ];
   const disabled = gallery.locked || gallery.isPending || !gallery.canEdit;
-  return <section aria-label="Imágenes del producto" className="mt-4 space-y-3 border-t border-brand-line pt-4">
+  return <section aria-label="Imágenes del producto" className="catalog-image-editor mt-4 space-y-3">
     <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-semibold text-brand-ink">Imágenes del producto</h3><span className="text-xs text-brand-muted">{sources.length}/{gallery.maxImages} · {gallery.maxFileSizeMb} MB</span></div>
     {gallery.query.isError && <p role="alert" className="text-sm text-brand-coralInk">No se pudieron cargar las imágenes. <button type="button" className="underline" onClick={() => void gallery.query.refetch()}>Reintentar</button></p>}
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{sources.map((source) => <div key={source.id} className="overflow-hidden rounded-lg border border-brand-line">

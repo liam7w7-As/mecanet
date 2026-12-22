@@ -1,0 +1,317 @@
+/* Rent a Car · Configuración y Tarifas. Las clases de edición no se aplican a la biblioteca. */
+.rac-settings-box,
+.rac-settings-content,
+.rac-editor-v38 {
+  --rental-ink: #344356;
+  --rental-muted: #72839a;
+  --rental-line: #edf0f4;
+  --tariff-navy: #18335c;
+  --tariff-surface: #f3f6f9;
+  min-width: 0;
+  color: var(--rental-ink);
+  font: 400 12px/1.5 Poppins, Arial, sans-serif;
+}
+.rac-settings-box:is(.rental-tariffs, .rental-config-inline) {
+  padding: 16px;
+  border: 0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 5px 20px rgb(26 43 68 / 2.5%);
+}
+.rac-settings-box > form, .rac-settings-content .rental-config-scroll,
+.rac-editor-v38 :is(fieldset, details, article, label, .grid, .rental-config-actions) { min-width: 0; }
+.rac-settings-content .rental-config-scroll, .rac-settings-box .rental-tariffs-body { padding: 0; }
+.rac-settings-content { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.rac-settings-content > *, .rac-settings-content .rental-config-scroll > * { grid-column: 1 / -1; }
+.rac-settings-content:has(.rac-editor-v38 .rental-config-toolbar) .rental-config-scroll,
+.rac-settings-content .rac-editor-v38:has(.rental-config-toolbar),
+.rac-settings-content .rac-editor-v38 > :is(.rental-categories, .rental-insurances, .rental-guarantees) { display: contents; }
+.rac-settings-content .rac-editor-v38 > *,
+.rac-settings-content .rac-editor-v38 > :is(.rental-categories, .rental-insurances, .rental-guarantees) > * { grid-column: 1 / -1; min-width: 0; }
+.rac-settings-content:has(.rac-editor-v38 .rental-config-toolbar button) .rental-config-tabs { grid-column: 1; }
+.rac-settings-content .rac-editor-v38 .rental-config-toolbar {
+  grid-area: 1 / 2;
+  margin: 0;
+  gap: 0;
+}
+.rac-settings-content .rac-editor-v38 .rental-config-toolbar h3 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.rac-settings-content .rac-editor-v38 .rental-config-toolbar .rental-config-button > svg { display: none; }
+
+.rac-settings-box .rental-tariffs-header,
+.rac-settings-box .rental-config-inline-footer,
+.rac-tariff-nav {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.rac-settings-box .rental-tariffs-header h2, .rac-editor-v38 h3 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: -.01em;
+  color: #1c2634;
+}
+.rac-tariff-nav, .rac-settings-box .rental-config-inline-footer { margin: 12px 0; }
+.rac-settings-box .rental-config-inline-footer { justify-content: flex-end; }
+.rac-settings-box .rental-config-inline-footer:has(> span:only-child:empty) { margin: 0; }
+.rac-settings-box .rental-config-inline-footer > span { margin-right: auto; color: #72839a; font-size: 11px; }
+.rac-settings-box .rental-config-inline-footer .rental-config-actions { justify-content: flex-end; }
+.rac-settings-box .rental-tariffs-meta { min-width: 0; gap: 5px; }
+.rac-settings-box .rental-tariff-chip, .rac-editor-v38 .rental-config-badge {
+  min-height: 0;
+  padding: 4px 8px;
+  background: #eff4fa;
+  color: #496888;
+  font-size: 11px;
+  font-weight: 400;
+  border: 0;
+  border-radius: 12px;
+}
+.rac-settings-box .rental-tariff-chip.is-dirty { color: #79521a; background: #fff6e6; }
+.rac-settings-box .rental-tariff-uf { background: transparent; border: 0; padding: 0; gap: 5px; }
+.rac-settings-box .rental-tariff-uf > div:not([hidden]) { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+.rac-settings-box .rental-tariff-uf :is(span, time, strong) { font-size: 11px; font-weight: 400; }
+.rac-settings-box .rental-tariff-uf strong { font-weight: 500; }
+.rac-settings-content .rental-config-tabs, .rac-editor-v38 .rental-tariff-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  gap: 5px;
+  border: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.rac-editor-v38 .rental-tariff-tabs { gap: 8px; }
+.rac-settings-content .rental-config-tabs button,
+.rac-editor-v38 .rental-tariff-tabs button,
+:is(.rac-editor-v38, .rac-settings-box :where(footer), .rac-settings-content :where(.rental-config-alert))
+  :is(.rental-config-button, .rental-config-icon, .rental-tariff-add-row) {
+  min-height: 0;
+  max-width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 18px;
+  background: #fff;
+  color: #18335c;
+  font: 500 12px/1.35 Poppins, Arial, sans-serif;
+  box-shadow: none;
+}
+.rac-settings-content .rental-config-tabs button { max-width: none; padding-inline: clamp(8px, .8vw, 14px); white-space: nowrap; }
+.rac-editor-v38 .rental-config-icon,
+.rac-editor-v38 .rental-config-table .rental-config-button,
+.rac-editor-v38 .rental-rate-card-header .rental-config-button {
+  padding: 8px;
+  border-radius: 10px;
+  background: #edf3f9;
+}
+.rac-editor-v38 .rental-config-icon { min-width: 31px; }
+.rac-editor-v38 .rental-category-image-tools .rental-config-button {
+  background: #eef3f9;
+  border-radius: 8px;
+  font-weight: 400;
+  color: #445469;
+}
+.rac-editor-v38 .rental-tariff-add-row { justify-self: start; width: auto; }
+.rac-editor-v38 .rental-config-button[aria-pressed], .rac-editor-v38 .rental-tariff-add-row { background: #f2f5f8; }
+.rac-editor-v38 .rental-config-button[aria-pressed="true"] { background: #e1ebf5; }
+:is(.rac-editor-v38, .rac-settings-content, .rac-settings-box) :is(.rental-config-button, .rental-config-icon, [role="tab"]):where(:enabled):hover { background: #dce9f5; }
+.rac-settings-content .rental-config-tabs button[aria-selected="true"],
+.rac-editor-v38 .rental-tariff-tabs button[aria-selected="true"],
+.rac-editor-v38 .rental-config-toolbar .rental-config-button:last-child,
+.rac-settings-box .rental-config-inline-footer button[type="submit"],
+:is(.rac-settings-content, .rac-editor-v38) .rental-config-alert[role="alertdialog"] button:last-child {
+  background: #18335c;
+  color: white;
+}
+.rac-editor-v38 .rental-config-toolbar .rental-config-button:last-child { border-radius: 24px; white-space: nowrap; }
+:is(.rac-editor-v38, .rac-settings-box, .rac-settings-content) button:disabled { cursor: not-allowed; opacity: .58; }
+.rac-settings-box .rental-config-inline-footer button[type="submit"]:disabled { opacity: 1; background: #304b70; }
+:is(.rac-editor-v38, .rac-settings-content) button:focus-visible { outline: 2px solid #7c9dbe; outline-offset: -2px; }
+:is(.rac-settings-content, .rac-editor-v38) .rental-config-alert { font-size: 12px; overflow-wrap: anywhere; }
+.rac-settings-content .rental-config-scroll > .rental-config-alert { margin: 0; }
+.rac-settings-content .rental-config-alert[role="alertdialog"] { background: #fff6e6; }
+
+/* La cabecera y las filas alternas se comparten con las tablas de los editores detallados. */
+.rac-editor-v38 :is(.rental-config-table-wrap, .rental-tariff-table-wrap) {
+  background: #fff;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: none;
+  overflow: auto;
+}
+.rac-editor-v38 :is(.rental-config-table, .rental-tariff-table) {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.rac-editor-v38 :is(.rental-config-table, .rental-tariff-table) thead tr th {
+  background: #f3f6f9;
+  padding: 11px 14px;
+  color: #72839a;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  border: 0;
+  box-shadow: none;
+}
+.rac-editor-v38 :is(.rental-config-table, .rental-tariff-table) tbody tr > :is(td, th) {
+  padding: 13px 12px;
+  border: 0;
+  box-shadow: none;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #344356;
+  font-weight: 400;
+  background: white;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.rac-editor-v38 :is(.rental-config-table, .rental-tariff-table) tbody tr:nth-child(even) > :is(td, th) { background: #f7f9fb; }
+.rac-editor-v38 .rental-categories-table td:first-child { width: 35%; }
+.rac-editor-v38 .rental-categories-table td:nth-child(3) { width: 11%; }
+.rac-editor-v38 .rental-categories-table td:last-child { width: 20%; }
+.rac-editor-v38 .rental-tariff-category-name { font-weight: 400; color: #344356; }
+.rac-editor-v38 .rental-tariff-table th.rental-tariff-money-col { max-width: 260px; white-space: normal; overflow-wrap: anywhere; }
+.rac-editor-v38 .rental-config-table .rental-config-actions { flex-wrap: nowrap; }
+.rac-editor-v38 .rental-config-table .rental-config-alert .rental-config-actions { flex-wrap: wrap; }
+.rac-editor-v38 .rental-reference-images.is-compact .rental-reference-item { width: 60px; }
+.rac-editor-v38 :is(.rental-config-field, .rental-config-check), .rac-tariff-assignment label {
+  color: #617793;
+  font-size: 12px;
+  font-weight: 500;
+  min-width: 0;
+}
+.rac-editor-v38 :is(.rental-config-table, .rental-tariff-table) td :is(input:not([type="checkbox"], [type="file"]), select),
+.rac-editor-v38 :is(.rental-config-field, .rental-rate-card-title) :is(input, select),
+.rac-editor-v38 :is(input:not([type="checkbox"], [type="file"]), select, .rental-config-price, .rental-tariff-output) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 42px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: #f2f5f8;
+  box-shadow: none;
+  color: #24344a;
+  font: 400 12px/18px Poppins, Arial, sans-serif;
+}
+.rac-editor-v38 :is(.rental-config-table, .rental-tariff-table) td :is(input:not([type="checkbox"], [type="file"]), select) { background: white; min-width: 108px; font-size: 12px; }
+.rac-editor-v38 .rental-config-table td .rental-time-select select { min-width: 52px; width: 56px; padding-inline: 5px; }
+.rac-editor-v38 :is(input:not([type="checkbox"]), select):is(:disabled, [readonly]) { color: #617793; background: #edf1f5; }
+.rac-editor-v38 :is(.rental-config-table, .rental-tariff-table) td input[type="checkbox"], .rac-editor-v38 input[type="checkbox"] { width: 14px; height: 14px; accent-color: #1478db; }
+.rac-editor-v38 :is(input, select):focus-visible { outline: 2px solid #95b3d1; outline-offset: 0; }
+.rac-editor-v38 .rental-rate-card { border: 0; background: #f7f9fb; border-radius: 16px; }
+.rac-editor-v38 .rental-rate-card :is(input:not([type="checkbox"]), select) { background-color: white; }
+.rac-editor-v38 .rental-rate-card-concepts { min-width: 0; overflow-wrap: anywhere; }
+.rac-editor-v38 .rental-rate-card-concepts summary { font-weight: 500; color: #18335c; }
+.rac-editor-v38 .rental-rate-card-concept { border: 0; background: #fff; }
+.rac-editor-v38 .rental-rate-card-concept[data-included="true"] { background: #eff9f6; }
+.rac-editor-v38 .rac-holiday { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rental-settings-dialog .rac-settings-content { padding: 16px; }
+.rac-tariff-assignment { overflow-wrap: anywhere; }
+.rac-tariff-assignment > section { min-width: 0; }
+.rac-tariff-assignment section button.underline { font-weight: 500; color: #18335c; }
+
+/* En iOS se mantiene la protección contra el zoom del formulario de la aplicación. */
+@supports not (-webkit-touch-callout: none) {
+  @media (max-width: 899.98px) {
+    .rac-editor-v38 :is(.rental-config-table, .rental-tariff-table, .rental-rate-card, .rental-config-field, label)
+      :is(input:not([type="file"]):not([type="checkbox"]):not([type="radio"]), select) { font-size: 12px !important; }
+  }
+}
+
+@media (max-width: 850px) {
+  .rac-settings-content .rental-config-tabs, .rac-editor-v38 .rental-tariff-tabs {
+    gap: 6px;
+    padding-bottom: 3px;
+    scrollbar-width: none;
+  }
+  .rac-tariff-nav > .rental-config-button { margin-left: auto; }
+  .rac-settings-content:has(.rac-editor-v38 .rental-config-toolbar .rental-config-icon) .rental-config-tabs { grid-column: 1 / -1; }
+  .rac-settings-content .rac-editor-v38 .rental-config-toolbar:has(.rental-config-icon) { grid-area: auto / 1 / auto / -1; justify-content: flex-end; }
+  .rac-editor-v38 :is(.rental-config-table, .rental-tariff-table) {
+    display: block;
+    min-width: 0;
+  }
+  .rac-editor-v38 :is(.rental-config-table, .rental-tariff-table) thead { display: none; }
+  .rac-editor-v38 :is(.rental-config-table, .rental-tariff-table) tbody {
+    display: grid;
+    gap: 10px;
+    background: #eff0f2;
+  }
+  .rac-editor-v38 :is(.rental-config-table, .rental-tariff-table) tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 10px;
+    padding: 14px;
+    border: 0;
+    border-radius: 14px;
+    background: white;
+  }
+  .rac-editor-v38 :is(.rental-config-table, .rental-tariff-table) tbody tr:nth-child(n) > :is(td, th):nth-child(n) {
+    display: block;
+    min-width: 0;
+    max-width: none;
+    width: auto;
+    padding: 0;
+    position: static;
+    background: none;
+    white-space: normal;
+    grid-column: auto;
+  }
+  .rac-editor-v38 :is(.rental-config-table, .rental-tariff-table) tbody tr > :is(td, th)[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 3px;
+    color: #68798d;
+    font-size: 10px;
+    line-height: 1.5;
+    font-weight: 400;
+  }
+  .rac-editor-v38 :is(.rental-config-table, .rental-tariff-table) tbody tr:nth-child(n) > :is(td, th):first-child,
+  .rac-editor-v38 .rental-config-table tbody tr:nth-child(n) > td:last-child,
+  .rac-editor-v38 .rental-categories-table tbody tr:has(.rental-reference-item, .rental-config-alert, [role="status"]) > td:nth-child(2),
+  .rac-editor-v38 .rac-hours tbody tr:nth-child(n) > td:nth-child(n+3) { grid-column: 1 / -1; }
+  .rac-editor-v38 .rac-hours tbody tr:nth-child(n) > td:first-child,
+  .rac-editor-v38 .rental-rate-discounts-table tbody tr:nth-child(n) > td:first-child { grid-column: auto; }
+  .rac-editor-v38 .rental-category-images { min-width: 0; }
+  .rac-editor-v38 .rental-config-table .rental-category-image-tools small { white-space: normal; }
+  .rac-editor-v38 .rental-config-table tbody tr > td[data-label="Orden"]::before { display: none; }
+  .rac-editor-v38 :is(.rental-config-table, .rental-tariff-table) tbody td :is(input:not([type="checkbox"], [type="file"]), select) {
+    min-width: 0;
+    background: #f3f6fa;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .rac-editor-v38 .rental-tariff-row-actions { justify-content: flex-start; }
+  .rac-editor-v38 .rental-config-table td .rental-time-select { max-width: 100%; }
+  .rac-editor-v38 .rental-config-table td .rental-time-select select { width: 58px; }
+}
+@media (max-width: 420px) {
+  .rac-settings-content { column-gap: 6px; }
+  .rac-settings-content .rental-config-tabs button { padding-inline: 7px; }
+  .rac-settings-content .rac-editor-v38 .rental-config-toolbar .rental-config-button { padding-inline: 10px; }
+  .rac-editor-v38 .rental-config-table tbody tr:nth-child(n) > td[data-label="Categoría"]:has(select) { grid-column: 1 / -1; }
+  .rac-settings-box .rental-tariffs-meta { gap: 4px; }
+  .rac-editor-v38 .rental-config-table .rental-config-actions { flex-wrap: wrap; }
+  .rac-editor-v38 .rental-rate-card-header .rental-config-actions { gap: 4px; }
+  .rac-editor-v38 .rental-rate-card-header .rental-config-button { padding: 7px; font-size: 11px; }
+}

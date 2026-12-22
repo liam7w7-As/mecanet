@@ -128,11 +128,11 @@ const CommercialReviews = ({ report }: { report: WorkshopPerformanceReport }) =>
     }
   };
   return (
-    <div className="space-y-4">
+    <div className="report-reviews">
       {mutation.allowed && (
         <form
           onSubmit={(event) => void submit(event)}
-          className="rounded-2xl border border-brand-line bg-white p-5 space-y-3"
+          className="report-analysis-card"
           aria-label="Guardar análisis comercial"
         >
           <h3>Guardar análisis de diferencias</h3>
@@ -230,7 +230,7 @@ const CommercialReviews = ({ report }: { report: WorkshopPerformanceReport }) =>
         </form>
       )}
       <div
-        className="rounded-2xl border border-brand-line bg-white p-5 space-y-3"
+        className="report-analysis-card"
         aria-label="Historial de análisis comerciales"
       >
         <h3>Historial de análisis · {reviews.length}</h3>
@@ -265,11 +265,11 @@ export default function WorkshopPerformanceAnalysis({
 }) {
   const { utilization, efficiency, quality, commercial, periods } = report.analysis;
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-3">
+    <div className="report-analysis">
+      <div className="report-performance-grid">
         <section
           aria-label="Productividad"
-          className="rounded-2xl border border-brand-line bg-white p-5 space-y-3"
+          className="report-analysis-card"
         >
           <h3>Productividad del período</h3>
           <dl className="grid grid-cols-2 gap-3">
@@ -292,7 +292,7 @@ export default function WorkshopPerformanceAnalysis({
         </section>
         <section
           aria-label="Calidad"
-          className="rounded-2xl border border-brand-line bg-white p-5 space-y-3"
+          className="report-analysis-card"
         >
           <h3>Calidad del período</h3>
           <dl className="grid grid-cols-2 gap-3">
@@ -306,7 +306,7 @@ export default function WorkshopPerformanceAnalysis({
         </section>
         <section
           aria-label="Comparación comercial acumulada"
-          className="rounded-2xl border border-brand-line bg-white p-5 space-y-3"
+          className="report-analysis-card"
         >
           <h3>Comparación comercial acumulada</h3>
           <Snapshot snapshot={commercial.totals} />
@@ -319,13 +319,13 @@ export default function WorkshopPerformanceAnalysis({
         reales. Margen comercial: cotizado neto menos costo de mano de obra; no representa beneficio
         contable.
       </p>
-      <div className="report-table-panel overflow-hidden rounded-2xl bg-white">
+      <div className="report-table-panel">
         <h3 className="border-b px-5 py-4">
           Períodos agrupados ·{' '}
           {({ day: 'Día', week: 'Semana', month: 'Mes' } as const)[report.filters.groupBy]}
         </h3>
-        <div className="data-scroll">
-          <table className="workspace-table data-table" aria-label="Períodos agrupados">
+        <div className="report-scroll">
+          <table className="report-cost-table" aria-label="Períodos agrupados">
             <thead>
               <tr>
                 <th>Período</th>
@@ -358,13 +358,13 @@ export default function WorkshopPerformanceAnalysis({
           </table>
         </div>
       </div>
-      <div className="report-table-panel overflow-hidden rounded-2xl bg-white">
+      <div className="report-table-panel">
         <h3 className="border-b px-5 py-4">
           Comparación por servicio · {commercial.services.length}
         </h3>
-        <div className="data-scroll">
+        <div className="report-scroll">
           <table
-            className="workspace-table data-table"
+            className="report-cost-table"
             aria-label="Comparación comercial por servicio"
           >
             <thead>

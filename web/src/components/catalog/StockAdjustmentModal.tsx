@@ -3,7 +3,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   Boxes,
-  Warehouse as WarehouseIcon,
+  Package,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -117,8 +117,10 @@ export const StockAdjustmentModal = ({ item, onClose }: StockAdjustmentModalProp
       pending={movementMutation.isPending}
       onClose={onClose}
       onSubmit={handleSubmit}
+      scrollBody
       headerVariant="plain"
-      className="inventory-form reference-form-dialog stock-form-dialog catalog-stock-dialog"
+      headerIcon={<Package aria-hidden="true" />}
+      className="inventory-form reference-form-dialog stock-form-dialog catalog-stock-dialog inventory-v38"
       submitDisabled={
         !canMove || warehousesQuery.isPending ||
         warehousesQuery.isError ||
@@ -167,17 +169,13 @@ export const StockAdjustmentModal = ({ item, onClose }: StockAdjustmentModalProp
         <label className="block text-sm font-semibold text-brand-ink">
           Almacén
           <span className="relative mt-1 block">
-            <WarehouseIcon
-              className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-brand-muted"
-              aria-hidden="true"
-            />
             <select
               value={warehouseId ?? ''}
               onChange={(event) => {
                 setWarehouseId(event.target.value ? Number(event.target.value) : null);
                 setFieldErrors({});
               }}
-              className="h-10 w-full rounded-lg border border-brand-line bg-white pl-9 pr-3 text-sm font-normal outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15"
+              className="inventory-field"
               aria-invalid={Boolean(fieldErrors.warehouseId)}
               disabled={warehousesQuery.isPending || activeWarehouses.length === 0}
             >

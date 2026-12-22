@@ -1,9 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { SIDEBAR_GROUP_TITLE_MAX, SIDEBAR_MAX_GROUPS, updateSidebarLayoutSchema } from '@unithor/shared';
-import { ArrowDown, ArrowLeft, ArrowUp, Eye, EyeOff, GripVertical, LoaderCircle, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Eye, FileText, SquareCheck, GripVertical, LoaderCircle, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import FormDialog from '../../components/common/FormDialog';
 import { completeSidebarLayout, getNavigationGroups, getNavigationItemKey } from '../../components/layout/navigation';
 import { api } from '../../lib/api';
 import { getApiErrorMessage } from '../../lib/api-error';
@@ -42,7 +43,7 @@ const OrderButtons = ({ label, canMoveUp, canMoveDown, onMove }: {
   </>
 );
 
-const SidebarEditor = ({ user }: { user: UserPublic }) => {
+const SidebarEditor = ({ user, onClose }: { user: UserPublic; onClose?: () => void }) => {
   const defaults = getNavigationGroups(user);
   const itemsByKey = new Map(defaults.flatMap((group) => group.items).map((item) => [getNavigationItemKey(item), item]));
   const [draft, setDraft] = useState<SidebarLayout | null | undefined>();
@@ -65,6 +66,7 @@ const SidebarEditor = ({ user }: { user: UserPublic }) => {
       setUser({ ...current, sidebarLayout: savedLayout ?? undefined });
       setDraft(undefined);
       notifySuccess('Guardaste el orden de tu menú.');
+      onClose?.();
     },
   });
 
@@ -101,7 +103,7 @@ const SidebarEditor = ({ user }: { user: UserPublic }) => {
   };
 
   const allowDrop = (event: DragEvent, target: DragTarget): void => {
-    if (!dragging || (target.item && !dragging.item)) return;
+    if (!canEdit || saveMutation.isPending || !dragging || (target.item && !dragging.item)) return;
     event.preventDefault();
     event.stopPropagation();
     event.dataTransfer.dropEffect = 'move';
@@ -109,7 +111,7 @@ const SidebarEditor = ({ user }: { user: UserPublic }) => {
   };
 
   const drop = (event: DragEvent, target: DragTarget): void => {
-    if (!dragging || (target.item && !dragging.item)) return;
+    if (!canEdit || saveMutation.isPending || !dragging || (target.item && !dragging.item)) return;
     event.preventDefault();
     event.stopPropagation();
     if (dragging.item) moveAccess(dragging.item, target.groupId, target.item);
@@ -164,22 +166,8 @@ const SidebarEditor = ({ user }: { user: UserPublic }) => {
     saveMutation.mutate(parsed.data);
   };
 
-  return (
-    <div className="workspace-page workspace-settings administration-page settings-reference-page">
-      <header className="administration-heading sidebar-editor-heading">
-        <div>
-          {hasRouteAccess(user, APP_ROUTES.settings) && (
-            <Link className="sidebar-editor-back" to={APP_ROUTES.settings.path}><ArrowLeft aria-hidden="true" />Configuración</Link>
-          )}
-          <h1>Mi menú</h1>
-          <p>Organiza los accesos del menú lateral de tu cuenta.</p>
-        </div>
-        {canEdit && <button className="administration-primary" type="button" onClick={save} disabled={!dirty || saveMutation.isPending}>
-          {saveMutation.isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
-          {saveMutation.isPending ? 'Guardando…' : 'Guardar menú'}
-        </button>}
-      </header>
-
+  const editor = (
+    <>
       {validationError && <p role="alert" className="administration-alert">{validationError}</p>}
       {saveMutation.error && <p role="alert" className="administration-alert">{getApiErrorMessage(saveMutation.error, 'No se pudo guardar tu menú.')}</p>}
 
@@ -222,7 +210,6 @@ const SidebarEditor = ({ user }: { user: UserPublic }) => {
                 <ul className="sidebar-editor-items">
                   {visibleKeys.map((key, itemIndex) => {
                     const item = itemsByKey.get(key)!;
-                    const Icon = item.icon;
                     const target = { groupId: group.id, item: key };
                     return (
                       <li key={key} className="sidebar-editor-item"
@@ -232,7 +219,10 @@ const SidebarEditor = ({ user }: { user: UserPublic }) => {
                         <span className="sidebar-editor-grip" draggable={canEdit} onDragStart={(event) => startDrag(event, target)} onDragEnd={endDrag}>
                           <GripVertical aria-hidden="true" />
                         </span>
-                        <span className="sidebar-editor-item-label"><Icon aria-hidden="true" />{item.label}</span>
+                        <button type="button" className="sidebar-editor-item-label" aria-label={`Ocultar ${item.label}`}
+                          title={`Ocultar ${item.label}`} onClick={() => moveAccess(key)}>
+                          <SquareCheck aria-hidden="true" />{item.label}
+                        </button>
                         <div className="sidebar-editor-item-controls">
                           <OrderButtons label={item.label} canMoveUp={itemIndex > 0} canMoveDown={itemIndex < visibleKeys.length - 1}
                             onMove={(step) => {
@@ -246,9 +236,6 @@ const SidebarEditor = ({ user }: { user: UserPublic }) => {
                             <option value="" disabled>Mover</option>
                             {layout.groups.filter((entry) => entry.id !== group.id).map((entry) => <option key={entry.id} value={entry.id}>{entry.title}</option>)}
                           </select>}
-                          <button type="button" className="sidebar-editor-icon" aria-label={`Ocultar ${item.label}`} onClick={() => moveAccess(key)}>
-                            <EyeOff aria-hidden="true" />
-                          </button>
                         </div>
                       </li>
                     );
@@ -269,9 +256,45 @@ const SidebarEditor = ({ user }: { user: UserPublic }) => {
           </div>
         </section>}
       </fieldset>
+    </>
+  );
+
+  if (onClose) {
+    return (
+      <FormDialog id="personal-menu-title" title="Mi menú" code="" headerIcon={<FileText aria-hidden="true" />}
+        className="settings-dialog-v38 personal-menu-dialog" headerVariant="plain" scrollBody
+        dirty={dirty} pending={saveMutation.isPending} onClose={onClose} submitLabel="Guardar cambios"
+        hideSubmit={!canEdit} submitDisabled={!canEdit || !dirty} onSubmit={(event) => { event.preventDefault(); save(); }}>
+        {editor}
+      </FormDialog>
+    );
+  }
+
+  return (
+    <div className="workspace-page workspace-settings administration-page settings-reference-page personal-menu-page">
+      <header className="administration-heading sidebar-editor-heading">
+        <div>
+          {hasRouteAccess(user, APP_ROUTES.settings) && (
+            <Link className="sidebar-editor-back" to={APP_ROUTES.settings.path}><ArrowLeft aria-hidden="true" />Configuración</Link>
+          )}
+          <h1>Mi menú</h1>
+        </div>
+        {canEdit && <button className="administration-primary" type="button" onClick={save} disabled={!dirty || saveMutation.isPending}>
+          {saveMutation.isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
+          {saveMutation.isPending ? 'Guardando…' : 'Guardar menú'}
+        </button>}
+      </header>
+
+      {editor}
     </div>
   );
 };
+
+export function SidebarSettingsDialog({ onClose }: { onClose: () => void }) {
+  const user = useAuthStore((state) => state.user);
+  return user && hasRouteAccess(user, APP_ROUTES.sidebarSettings)
+    ? <SidebarEditor key={user.id} user={user} onClose={onClose} /> : null;
+}
 
 export default function SidebarSettingsPage() {
   const user = useAuthStore((state) => state.user);

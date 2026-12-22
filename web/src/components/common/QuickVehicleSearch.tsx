@@ -21,6 +21,7 @@ interface QuickVehicleSearchProps {
   /** Ofrece abrir el formulario para crear el cliente con lo escrito si no existe. */
   allowCreateClient?: boolean;
   allowCreateVehicle?: boolean;
+  directoryInput?: { value: string; onChange: (value: string) => void };
   plateInput?: { value: string; onChange: (value: string) => void };
   presentation?: 'default' | 'reception' | 'dashboard';
 }
@@ -49,12 +50,13 @@ export const QuickVehicleSearch = ({
   allowCreateClient = false,
   allowCreateVehicle = true,
   plateInput,
+  directoryInput,
   presentation = 'default',
 }: QuickVehicleSearchProps) => {
   const resultsId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [searchTerm, setTerm] = useState('');
-  const term = plateInput?.value ?? searchTerm;
+  const term = plateInput?.value ?? directoryInput?.value ?? searchTerm;
   const [isFocused, setFocused] = useState(false);
   const [newVehiclePlate, setNewVehiclePlate] = useState<string | null>(null);
   const [newClientTerm, setNewClientTerm] = useState<string | null>(null);
@@ -110,11 +112,11 @@ export const QuickVehicleSearch = ({
   return (
     <div
       className={reception ? 'reception-vehicle-search relative' : dashboard ? 'dashboard-vehicle-search relative' : 'relative'}
-      onBlur={plateInput ? (event) => {
+      onBlur={plateInput || directoryInput ? (event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       } : undefined}
-      onKeyDown={plateInput ? (event) => {
-        if (event.key === 'Escape' && showResults) {
+      onKeyDown={plateInput || directoryInput ? (event) => {
+        if ((event.key === 'Escape' || (directoryInput && event.key === 'Enter' && event.target === inputRef.current)) && showResults) {
           event.stopPropagation();
           inputRef.current?.focus();
           setFocused(false);
@@ -130,16 +132,18 @@ export const QuickVehicleSearch = ({
           ref={inputRef}
           value={term}
           onChange={(event) => {
-            if (plateInput) {
-              plateInput.onChange(event.target.value);
+            const controlled = directoryInput ?? plateInput;
+            if (controlled) {
+              controlled.onChange(event.target.value);
               setFocused(true);
             } else {
               setTerm(event.target.value);
             }
           }}
           onFocus={() => setFocused(true)}
-          onBlur={plateInput ? undefined : () => setFocused(false)}
-          autoComplete={plateInput ? 'off' : undefined}
+          onBlur={plateInput || directoryInput ? undefined : () => setFocused(false)}
+          type={directoryInput ? 'search' : 'text'}
+          autoComplete={plateInput || directoryInput ? 'off' : undefined}
           autoCapitalize={plateInput ? 'characters' : undefined}
           spellCheck={plateInput ? false : undefined}
           className={`h-10 w-full rounded-lg border border-brand-line bg-white text-sm outline-none transition focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 ${

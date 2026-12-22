@@ -1,5 +1,5 @@
 import { calculateQuotationPricing, createQuotationSchema, getQuotationTaxBreakdown, QUOTATION_PAYMENT_LABELS } from '@unithor/shared';
-import { ArrowLeft, Car, ChevronLeft, ChevronRight, LoaderCircle, Plus, ReceiptText, Save, UserRound } from 'lucide-react';
+import { FileText, LoaderCircle, ReceiptText, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -31,8 +31,6 @@ import type { QuotationRecovery } from '../../lib/form-recovery.schemas';
 import type { QuickSearchClient, QuickSearchVehicle } from '../../types/entities';
 import type { CreateQuotationInput } from '@unithor/shared';
 
-import './quotation-reception.css';
-
 const quotationSteps = ['Cliente', 'Vehículo', 'Servicios'] as const;
 
 const QuotationCreateForm = () => {
@@ -49,6 +47,17 @@ const QuotationCreateForm = () => {
   }, []);
   const [client, setClient] = useState<Pick<QuickSearchClient, 'id' | 'nombre' | 'rut'> | null>(null);
   const [activeStep, setActiveStep] = useState<0 | 1 | 2>(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const setWizardPanel = useModalOverlay({
+    isOpen: true,
+    isPending: createMutation.isPending,
+    onClose: () => navigate('/quotations'),
+  });
+  useEffect(() => {
+    const panel = heading.current?.closest('[role="dialog"]');
+    if (panel) panel.scrollTop = 0;
+    heading.current?.focus({ preventScroll: true });
+  }, [activeStep]);
   const [vehicle, setVehicle] = useState<QuickSearchVehicle | null>(null);
   const [showVehicleModal, setShowVehicleModal] = useState(false);
   const vehicleQuery = useVehicle(vehicle?.id ?? null);
@@ -168,114 +177,124 @@ const QuotationCreateForm = () => {
     })();
   };
 
-
-  return (
-    <div className="reception-page reception-create-page quotation-reception-page space-y-4" data-form-active="true" aria-busy={createMutation.isPending}>
-      {createMutation.isPending && <SavingOverlay message="Guardando cotización…" detail="El correo se preparará automáticamente después de guardar." />}
-      <header className="reception-page-heading flex items-center gap-3">
-        <Link to="/quotations" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-brand-muted" aria-label="Volver a cotizaciones">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+  const wizard = (
+    <div className="quotation-wizard" data-step={activeStep} role="dialog" aria-modal="true"
+      aria-labelledby="quotation-create-title" aria-busy={createMutation.isPending} tabIndex={-1} ref={setWizardPanel}>
+      <header className="quotation-wizard-header">
+        <span className="quotation-wizard-badge"><FileText aria-hidden="true" /></span>
+        <h1 id="quotation-create-title" ref={heading} tabIndex={-1}>Nuevo registro · Cotización</h1>
+        <Link to="/quotations" aria-label="Volver a cotizaciones" title="Cerrar">
+          <X aria-hidden="true" />
         </Link>
-        <h1 className="text-2xl font-bold text-brand-primaryInk">Nueva cotización</h1>
+        <FormRecoveryBanner
+          candidateAt={recovery.candidate?.updatedAt ?? null}
+          ready={recovery.ready}
+          saving={recovery.saving}
+          savedAt={recovery.savedAt}
+          error={recovery.error}
+          onRecover={recovery.recover}
+          onDiscard={() => void recovery.discard()}
+          onRetry={() => void recovery.retry()}
+        />
       </header>
-      <FormRecoveryBanner candidateAt={recovery.candidate?.updatedAt ?? null} ready={recovery.ready} saving={recovery.saving} savedAt={recovery.savedAt} error={recovery.error} onRecover={recovery.recover} onDiscard={() => void recovery.discard()} onRetry={() => void recovery.retry()} />
       <form onSubmit={(event) => {
         if (activeStep < 2) { event.preventDefault(); goStep(activeStep === 0 ? 1 : 2); }
         else submit(event);
-      }} className="reception-form bg-white">
+      }}>
         <fieldset disabled={!recovery.ready || createMutation.isPending} className="min-w-0">
-          <nav className="reception-navigation" aria-label="Etapas de cotización">
-            <ol data-active-step={activeStep}>
+          <nav className="quotation-wizard-steps" aria-label="Etapas de cotización">
+            <ol>
               {quotationSteps.map((label, index) => (
                 <li key={label}>
                   <button type="button" aria-label={`${index + 1}. ${label}`}
-                    aria-current={activeStep === index ? 'step' : undefined} data-complete={index < activeStep}
+                    aria-current={activeStep === index ? 'step' : undefined}
                     onClick={() => goStep(index as 0 | 1 | 2)}>
-                    <span className="reception-step-icon" aria-hidden="true">{index + 1}</span>
-                    <span className="reception-step-label"><strong data-short-label={label}>{label}</strong></span>
+                    <span>{index + 1}</span>{label}
                   </button>
                 </li>
               ))}
             </ol>
           </nav>
-          <div className="reception-workspace">
-            <div className="reception-step-content">
-              {activeStep === 0 && <section className="quotation-reception-client rounded-2xl bg-white p-4 sm:p-5">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="flex items-center gap-2 font-bold text-brand-primaryInk"><UserRound className="h-5 w-5" aria-hidden="true" />Cliente</h2>
-                  {canCreateClient && <button type="button" onClick={() => setShowClientModal(true)} className="reception-secondary-button">
-                    <Plus className="h-4 w-4" aria-hidden="true" /> Nuevo cliente
-                  </button>}
-                </div>
-                <QuickVehicleSearch mode="clients" allowCreateClient={canCreateClient}
-                  placeholder="Buscar cliente por nombre, RUT o teléfono"
-                  onSelectClient={(selectedClient) => { setClient(selectedClient); setErrors({}); }} />
-                {client && <div className="mt-4 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-brand-line bg-brand-pale p-4" role="status">
-                  <div className="min-w-0">
-                    <p className="break-words font-semibold text-brand-primaryInk">{client.nombre}</p>
-                    {client.rut && <p className="text-sm text-brand-muted">{client.rut}</p>}
-                  </div>
-                  <button type="button" className="reception-secondary-button" onClick={() => setClient(null)}>Cambiar cliente</button>
-                </div>}
-              </section>}
-              {activeStep === 1 && <section className="quotation-reception-vehicle rounded-2xl bg-white p-4 sm:p-5">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="flex items-center gap-2 font-bold text-brand-primaryInk"><Car className="h-5 w-5" aria-hidden="true" />Vehículo</h2>
-                  {canCreateVehicle && <button type="button" className="reception-secondary-button" onClick={() => setShowVehicleModal(true)}>
-                    <Plus className="h-4 w-4" aria-hidden="true" /> Nuevo vehículo
-                  </button>}
-                </div>
-                <QuickVehicleSearch mode="vehicles" suggestedClient={client} allowCreateVehicle={canCreateVehicle}
-                  placeholder="Buscar vehículo por patente"
-                  onSelectVehicle={selectVehicle} />
-                {vehicle ? <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-line bg-brand-pale p-4" role="status">
-                  <div className="min-w-0">
-                    <p className="text-lg font-bold text-brand-primaryInk">{vehicle.patente}</p>
-                    <p className="text-sm text-brand-muted">{[vehicle.marca, vehicle.modelo, vehicle.ano].filter(Boolean).join(' · ')}</p>
-                  </div>
-                  <button type="button" className="reception-secondary-button" onClick={() => selectVehicle(null)}>Quitar vehículo</button>
-                </div> : <p className="mt-4 text-sm text-brand-muted">Puedes cotizar repuestos sin vehículo.</p>}
-              </section>}
-              {activeStep === 2 && <section className="reception-services-step" aria-label="Servicios de la cotización">
-                <WorkOrderItemsEditor presentation="reception" serviceWorkspace divisionOrder={['ACC', 'DP', 'MEC']}
-                  vehicle={vehicleQuery.data ?? vehicle} items={items} onChange={setItems} errors={errors}
-                  title="Servicios y repuestos" emptyMessage="Sin servicios ni repuestos seleccionados."
-                  showExecution={false} showDiscounts showTotal={false}
-                  catalogFooter={<>
-                    <QuotationDiscountSummary variant="controls" items={items} value={commercial} onChange={setCommercial} />
-                    <div className="mt-5 space-y-4 border-t border-brand-line pt-4">
-                      <QuotationCommercialFields value={commercial} onChange={setCommercial} errors={errors} />
-                      <label className="block text-sm font-semibold text-brand-primaryInk">Notas comerciales o garantía
-                        <textarea rows={3} value={notas} onChange={(event) => setNotas(event.target.value)}
-                          className="mt-2 w-full rounded-xl border border-brand-line bg-white px-3 py-2 font-normal" />
-                      </label>
-                    </div>
-                  </>}
-                  selectionFooter={<QuotationDiscountSummary variant="totals" items={items} value={commercial} onChange={setCommercial} />}
-                />
-              </section>}
-              {errors._form && <p role="alert" className="mt-3 text-sm text-brand-coralInk">{errors._form}</p>}
-              {Object.entries(errors).filter(([key]) => key !== '_form').map(([key, message]) => (
-                <p key={key} role="alert" className="mt-2 text-sm text-brand-coralInk">{message}</p>
-              ))}
-              {createMutation.isError && <p role="alert" className="mt-3 text-sm text-brand-coralInk">{getApiErrorMessage(createMutation.error)}</p>}
-            </div>
-          </div>
-          <footer className="reception-footer flex flex-wrap items-center justify-between gap-3 border-t border-brand-line bg-white p-4">
-            <Link to="/quotations" className="reception-secondary-button">Cancelar</Link>
-            <div className="flex flex-wrap gap-2">
-              {activeStep > 0 && <button type="button" className="reception-secondary-button"
-                onClick={() => goStep(activeStep === 2 ? 1 : 0)}><ChevronLeft className="h-4 w-4" aria-hidden="true" />Anterior</button>}
-              {activeStep < 2 ? <button type="submit" className="reception-primary-button">
-                {activeStep === 1 && !vehicle ? 'Continuar sin vehículo' : 'Siguiente'}<ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </button> : <button type="submit" className="reception-primary-button" disabled={!recovery.ready || createMutation.isPending}>
-                {createMutation.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
-                Crear cotización
+          {activeStep === 0 && <section>
+            <div className="quotation-wizard-search">
+              {canCreateClient && <button type="button" onClick={() => setShowClientModal(true)}>
+                <span aria-hidden="true">+</span> Nuevo cliente
               </button>}
+              <div>
+                <h2>Cliente *</h2>
+                <QuickVehicleSearch mode="clients" allowCreateClient={canCreateClient}
+                  placeholder={client ? 'Buscar otro cliente' : 'Nombre, RUT o teléfono'}
+                  onSelectClient={(selectedClient) => { setClient(selectedClient); setErrors({}); }} />
+              </div>
             </div>
+            {client && <div className="quotation-wizard-detail" role="status">
+              <div>
+                <strong>{client.nombre}</strong>
+                {client.rut && <p>{client.rut}</p>}
+              </div>
+              <button type="button" onClick={() => setClient(null)}>Cambiar cliente</button>
+            </div>}
+          </section>}
+          {activeStep === 1 && <section>
+            <div className="quotation-wizard-search">
+              {canCreateVehicle && <button type="button" onClick={() => setShowVehicleModal(true)}>
+                <span aria-hidden="true">+</span> Nuevo vehículo
+              </button>}
+              <p className="quotation-wizard-hint">Puedes cotizar repuestos sin vehículo.</p>
+              <div>
+                <h2>Vehículo</h2>
+                <QuickVehicleSearch mode="vehicles" suggestedClient={client} allowCreateVehicle={canCreateVehicle}
+                  placeholder={vehicle ? 'Buscar otro vehículo' : 'Patente'}
+                  onSelectVehicle={selectVehicle} />
+              </div>
+            </div>
+            {vehicle && <div className="quotation-wizard-detail" role="status">
+              <div>
+                <strong>{vehicle.patente}</strong>
+                <p>{[vehicle.marca, vehicle.modelo, vehicle.ano].filter(Boolean).join(' · ')}</p>
+              </div>
+              <button type="button" onClick={() => selectVehicle(null)}>Quitar vehículo</button>
+            </div>}
+          </section>}
+          {activeStep === 2 && <section aria-label="Servicios de la cotización">
+            <WorkOrderItemsEditor presentation="reception" serviceWorkspace divisionOrder={['ACC', 'DP', 'MEC']}
+              vehicle={vehicleQuery.data ?? vehicle} items={items} onChange={setItems} errors={errors}
+              title="Servicios y repuestos" emptyMessage=""
+              showExecution={false} showDiscounts showTotal={false}
+              selectionFooter={<>
+                {!items.length && <p className="quotation-wizard-hint">Sin servicios ni repuestos seleccionados.</p>}
+                <QuotationDiscountSummary variant="controls" items={items} value={commercial} onChange={setCommercial} />
+                <QuotationCommercialFields value={commercial} onChange={setCommercial} errors={errors} />
+                <label className="quotation-wizard-notes">Notas comerciales o garantía
+                  <textarea rows={2} value={notas} onChange={(event) => setNotas(event.target.value)} />
+                </label>
+                <h2>Resumen de importes</h2>
+                <QuotationDiscountSummary variant="totals" items={items} value={commercial} onChange={setCommercial} />
+              </>}
+            />
+          </section>}
+          {errors._form && <p role="alert" className="mt-3 text-sm text-brand-coralInk">{errors._form}</p>}
+          {Object.entries(errors).filter(([key]) => key !== '_form').map(([key, message]) => (
+            <p key={key} role="alert" className="mt-2 text-sm text-brand-coralInk">{message}</p>
+          ))}
+          {createMutation.isError && <p role="alert" className="mt-3 text-sm text-brand-coralInk">{getApiErrorMessage(createMutation.error)}</p>}
+          <footer className="quotation-wizard-actions">
+            <Link to="/quotations">Cancelar</Link>
+            {activeStep > 0 && <button type="button" onClick={() => goStep(activeStep === 2 ? 1 : 0)}>Anterior</button>}
+            <button type="submit">
+              {createMutation.isPending && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              {activeStep === 2 ? 'Crear cotización' : activeStep === 1 && !vehicle ? 'Continuar sin vehículo' : 'Siguiente'}
+            </button>
           </footer>
         </fieldset>
       </form>
+    </div>
+  );
+
+  return createPortal(
+    <>
+      <div className="quotation-wizard-overlay">{wizard}</div>
+      {createMutation.isPending && <SavingOverlay message="Guardando cotización…" detail="El correo se preparará automáticamente después de guardar." />}
       {showClientModal && (
         <ClientFormModal
           onClose={() => setShowClientModal(false)}
@@ -308,7 +327,8 @@ const QuotationCreateForm = () => {
           onConfirm={confirmCreate}
         />
       )}
-    </div>
+    </>,
+    document.body,
   );
 };
 
@@ -358,7 +378,7 @@ const QuotationCreateConfirm = ({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 380, damping: 32 }}
         tabIndex={-1}
-        className="reference-dialog commercial-confirm-dialog relative w-full max-w-md overflow-hidden rounded-2xl border border-brand-line bg-white shadow-2xl"
+        className="reference-dialog commercial-confirm-dialog quotation-create-confirm relative w-full overflow-hidden bg-white"
         role="dialog"
         ref={setPanelNode}
         aria-modal="true"
@@ -368,7 +388,7 @@ const QuotationCreateConfirm = ({
           id="confirm-quotation-title"
           badge={<ReceiptText className="h-6 w-6" aria-hidden="true" />}
           tone="primary"
-          variant="plain"
+          variant="brand"
           eyebrow="Nueva cotización"
           title="Confirmar emisión"
           description="Revisa el resumen antes de crear la cotización."
@@ -377,10 +397,10 @@ const QuotationCreateConfirm = ({
           closeLabel="Volver"
         />
         <div className="commercial-confirm-body">
-        <dl className="commercial-confirm-summary space-y-2.5 text-sm tabular-nums">
+        <dl className="commercial-confirm-summary tabular-nums">
           <div className="flex items-center justify-between gap-3">
             <dt className="text-brand-muted">Cliente</dt>
-            <dd className="min-w-0 truncate font-semibold text-brand-ink">{clientName}</dd>
+            <dd className="min-w-0 break-words font-semibold text-brand-ink">{clientName}</dd>
           </div>
           <div className="flex items-center justify-between gap-3">
             <dt className="text-brand-muted">Vehículo</dt>

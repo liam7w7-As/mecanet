@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { getRentalPayableAmount, RENTAL_RETURN_GRACE_MS } from '@unithor/shared';
-import { Banknote, FileCheck2, FileSpreadsheet, FileText, KeyRound, Plus, RotateCcw, Timer, X } from 'lucide-react';
+import { Coins, FilePlus2, FileText, KeyRound, RotateCcw, X } from 'lucide-react';
 import { useState } from 'react';
 import { matchPath, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 
@@ -33,9 +33,8 @@ import type { RentalContractTab } from '../../components/rentals/RentalContractD
 import type { RentalReservation } from '@unithor/shared';
 
 const columns = ['Reserva', 'Vehículo', 'Cliente', 'Retiro y devolución', 'Total', 'Estado', 'Acciones'];
-const actionClass = 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-pale text-brand-primaryInk hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary';
-const mobileLabel = 'mb-1 block text-xs font-semibold text-brand-muted xl:hidden';
-const lifecycleIcons = { deposito: Banknote, cancelar: X, entregar: KeyRound, devolver: RotateCcw };
+const actionClass = 'rac-row-button';
+const lifecycleIcons = { deposito: Coins, cancelar: X, entregar: KeyRound, devolver: RotateCcw };
 const userActions = (booking: RentalReservation): RentalAction[] => {
   if (booking.contratoEstado === 'finalizado' || booking.contratoEstado === 'anulado') return [];
   if (booking.contratoEstado === 'activo' || booking.contratoEstado === 'devuelto_por_cobrar')
@@ -66,7 +65,7 @@ export default function RentACarPage() {
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState<'reserva' | 'contrato' | null>(null);
   const [action, setAction] = useState<{ booking: RentalReservation; action: RentalAction } | null>(null);
-  const [contract, setContract] = useState<{ id: number; tab: RentalContractTab; pendingFiles?: ContractFiles } | null>(null);
+  const [contract, setContract] = useState<{ id: number; tab: RentalContractTab; pendingFiles?: ContractFiles; prepareDelivery?: boolean } | null>(null);
   const [simulation, setSimulation] = useState<RentalReservation | null>(null);
   const { q = '', ...directoryFilters } = filters;
   const calendar = tab === 'calendario';
@@ -84,17 +83,17 @@ export default function RentACarPage() {
     return <Navigate replace to={{ pathname: formerVehiclesTab ? APP_ROUTES.rentACar.path : APP_ROUTES.rentACarQuotations.path, search: nextParams.toString(), hash: location.hash }} />;
   }
   return (
-    <section aria-label="Rent a Car" className="insights-page grid min-w-0 content-start gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-brand-primaryInk sm:text-3xl">Rent a Car</h1>
+    <section aria-label="Rent a Car" data-section={tab} className="insights-page rac-v38 rac-directory">
+      <div className="rac-heading">
+        <h1>Rent a Car</h1>
+        <RentACarNavigation activeTab={tab} onNavigate={() => { setPage(1); setDocumentView('biblioteca'); }} />
         {canCreate && tab === 'reservas' && <button type="button" className="insights-primary" onClick={() => setCreating('reserva')}>
-          <Plus aria-hidden="true" /> Nueva reserva
+          Nueva reserva
         </button>}
         {canRead && canCreate && canUpdate && tab === 'contratos' && <button type="button" className="insights-primary" onClick={() => setCreating('contrato')}>
-          <Plus aria-hidden="true" /> Nuevo contrato
+          Nuevo contrato
         </button>}
       </div>
-      <RentACarNavigation activeTab={tab} onNavigate={() => { setPage(1); setDocumentView('biblioteca'); }} />
       {tab === 'documentos' && <nav aria-label="Vistas de documentos" className="insights-tabs">
         {([
           ['biblioteca', 'Biblioteca general'],
@@ -111,7 +110,7 @@ export default function RentACarPage() {
         onClear={() => { clear(!calendar); setPage(1); }}>
         {tab === 'reservas' && canExport && validDates && (
           <a className="insights-secondary" href={`/api${rentalPath}/reservations/excel?${exportParams}`}
-            download="reservas-rent-a-car.xlsx" aria-label="Exportar reservas a Excel"><FileSpreadsheet aria-hidden="true" /> Excel</a>
+            download="reservas-rent-a-car.xlsx" aria-label="Exportar reservas a Excel">Excel</a>
         )}
       </RentalFiltersPanel>}
       {tab === 'tarifas' ? (
@@ -137,37 +136,37 @@ export default function RentACarPage() {
           {[0, 1, 2].map((row) => <div key={row} className="h-14 animate-pulse rounded-2xl bg-white" />)}
         </div>
       ) : (
-        <div className="rounded-2xl border border-brand-line bg-white">
+        <div className="rac-reservations">
           {reservations.data?.items.length ? (
-            <table className="block w-full text-left text-sm xl:table">
-              <thead className="sr-only bg-brand-pale text-xs text-brand-primaryInk xl:not-sr-only">
-                <tr>{columns.map((column) => <th key={column} scope="col" className="px-3 py-3 first:rounded-tl-2xl last:rounded-tr-2xl">{column}</th>)}</tr>
+            <table className="rac-table">
+              <thead>
+                <tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr>
               </thead>
-              <tbody className="block divide-y divide-brand-line xl:table-row-group">
+              <tbody>
                 {reservations.data.items.map((booking) => (
-                  <tr key={booking.id} className="grid grid-cols-2 items-start gap-x-3 gap-y-2 p-3 text-brand-primaryInk hover:bg-slate-50 sm:grid-cols-3 xl:table-row xl:p-0">
-                    <th scope="row" className="min-w-0 text-left font-bold xl:px-3 xl:py-3">
-                      {booking.codigo}<span className="block text-xs font-normal text-brand-muted">{formatRentalDate(booking.createdAt)}</span>
+                  <tr key={booking.id}>
+                    <th scope="row" data-label="Reserva">
+                      <strong>{booking.codigo}</strong><small>{formatRentalDate(booking.createdAt)}</small>
                     </th>
-                    <td className="min-w-0 break-words xl:px-3 xl:py-3">
-                      <span className="font-semibold">{booking.detalle.patente}</span>
-                       <span className="block text-xs text-brand-muted">{booking.detalle.vehiculo || booking.detalle.tipoVehiculo}</span>
-                       {booking.detalle.categoriaRentacarNombre && <span className="block text-xs text-brand-muted">{booking.detalle.categoriaRentacarNombre}</span>}
+                    <td data-label="Vehículo">
+                      <strong>{booking.detalle.patente}</strong>
+                      <small>{[booking.detalle.vehiculo || booking.detalle.tipoVehiculo, booking.detalle.categoriaRentacarNombre].filter(Boolean).join(' ')}</small>
                     </td>
-                    <td className="col-span-2 min-w-0 break-words sm:col-span-1 xl:px-3 xl:py-3"><span className={mobileLabel}>Cliente</span>{booking.detalle.nombre}</td>
-                    <td className="col-span-2 min-w-0 text-xs sm:col-span-1 xl:px-3 xl:py-3">
-                      <span className="block"><span className="text-brand-muted">Retiro </span>{formatRentalDate(booking.retiroAt)}</span>
-                      <span className="block"><span className="text-brand-muted">Dev. </span>{formatRentalDate(booking.devolucionAt)}</span>
-                      {booking.devueltoAt && <span className="block">
-                        <span className="text-brand-muted">Recibido </span>{formatRentalDate(booking.devueltoAt)}
-                      </span>}
+                    <td data-label="Cliente">
+                      <strong>{booking.detalle.nombre}</strong>
+                      {booking.detalle.email && <small>{booking.detalle.email}</small>}
                     </td>
-                    <td className="min-w-0 font-semibold xl:px-3 xl:py-3">
-                      <span className={mobileLabel}>Total</span>{formatClp(getRentalPayableAmount(booking.detalle, booking.detalle.total + (booking.cierreDevolucion?.recargo ?? 0)))}
+                    <td data-label="Retiro y devolución">
+                      <span><span className="sr-only">Retiro </span>{formatRentalDate(booking.retiroAt)}</span>
+                      <small><span className="sr-only">Devolución </span>{formatRentalDate(booking.devolucionAt)}</small>
+                      {booking.devueltoAt && <small>Recibido {formatRentalDate(booking.devueltoAt)}</small>}
+                    </td>
+                    <td data-label="Total">
+                      <strong>{formatClp(getRentalPayableAmount(booking.detalle, booking.detalle.total + (booking.cierreDevolucion?.recargo ?? 0)))}</strong>
                       {Boolean(booking.cierreDevolucion?.recargo) &&
                         <span className="mt-1 block text-xs text-amber-900">Recargo {formatClp(booking.cierreDevolucion?.recargo ?? 0)}</span>}
                     </td>
-                    <td className="min-w-0 xl:px-3 xl:py-3">
+                    <td data-label="Estado">
                       <RentalStatusBadge state={booking.estado} />
                       {booking.estado === 'pendiente' && booking.deposito && !booking.depositoRechazado &&
                         <span className="mt-1 block text-xs text-brand-muted">Depósito por verificar</span>}
@@ -178,8 +177,8 @@ export default function RentACarPage() {
                           {Date.now() > Date.parse(booking.devolucionAt) + RENTAL_RETURN_GRACE_MS ? 'Devolución atrasada' : 'Entregado'}
                         </span>}
                     </td>
-                    <td className="min-w-0 xl:px-3 xl:py-3">
-                      <div className="flex flex-wrap gap-1.5">
+                    <td className="rac-actions-cell">
+                      <div className="rac-row-actions">
                         <a className={actionClass} href={`/api${rentalPath}/reservations/${booking.id}/pdf`} target="_blank"
                           rel="noopener noreferrer" aria-label={`Abrir PDF de ${booking.codigo}`} title="Abrir PDF">
                           <FileText className="h-4 w-4" aria-hidden="true" />
@@ -187,7 +186,7 @@ export default function RentACarPage() {
                         <button type="button" className={actionClass} title="Abrir contrato"
                           aria-label={`Abrir contrato de ${booking.codigo}`}
                           onClick={() => setContract({ id: booking.id, tab: 'contrato' })}>
-                          <FileCheck2 className="h-4 w-4" aria-hidden="true" />
+                          <FilePlus2 className="h-4 w-4" aria-hidden="true" />
                         </button>
                         {booking.estado === 'devuelto' && <button type="button" className={actionClass} title="Ver devolución"
                           aria-label={`Ver devolución de ${booking.codigo}`}
@@ -200,10 +199,10 @@ export default function RentACarPage() {
                             aria-label={`${ACTION_LABELS[value]} · ${booking.codigo}`}
                             onClick={() => setAction({ booking, action: value })}><Icon className="h-4 w-4" aria-hidden="true" /></button>;
                         })}
-                        {canSimulate && <button type="button" className="insights-secondary" title="Simular horarios"
+                        {canSimulate && <button type="button" className={actionClass} title="Simular horarios"
                           aria-label={`Simular horarios · ${booking.codigo}`}
                           onClick={() => setSimulation(booking)}>
-                          <Timer aria-hidden="true" /> Simular
+                          Simular
                         </button>}
                       </div>
                     </td>
@@ -219,13 +218,13 @@ export default function RentACarPage() {
       {creating === 'reserva' && canCreate && !vehicles.isPending && !vehicles.isError &&
         <ReservationForm vehicles={vehicles.data ?? []} onClose={() => setCreating(null)} />}
       {creating === 'contrato' && canRead && canCreate && canUpdate && !vehicles.isPending && !vehicles.isError &&
-        <DirectRentalContractForm vehicles={vehicles.data ?? []} onClose={() => setCreating(null)} onCreated={(detail, pendingFiles, toSignature) => {
+        <DirectRentalContractForm vehicles={vehicles.data ?? []} onClose={() => setCreating(null)} onCreated={(detail, pendingFiles, nextTab) => {
           queryClient.setQueryData(rentalContractKey(detail.reserva.id), detail);
           if (detail.documentos.some(({ tipo }) => tipo === 'garantia_voucher')) {
             void queryClient.invalidateQueries({ queryKey: rentalContractKey(detail.reserva.id) });
           }
           setCreating(null);
-          setContract({ id: detail.reserva.id, tab: pendingFiles ? 'documentos' : toSignature ? 'firma' : 'contrato', pendingFiles });
+          setContract({ id: detail.reserva.id, tab: pendingFiles ? 'documentos' : nextTab ?? 'contrato', pendingFiles, prepareDelivery: !pendingFiles && nextTab === 'entrega' });
         }} />}
       {creating && vehicles.isPending && <p role="status" className="text-sm text-brand-muted">Cargando patentes…</p>}
       {creating && vehicles.isError && (

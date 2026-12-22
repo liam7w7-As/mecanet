@@ -12,10 +12,7 @@ import {
 } from '@unithor/shared';
 import {
   AlertCircle,
-  Package,
-  Settings2,
-  Wrench,
-  ShoppingBag,
+  FileText,
   Warehouse,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -299,8 +296,9 @@ export const CatalogItemModal = ({
       onClose={onClose}
       onSubmit={handleSubmit}
       headerVariant="plain"
+      headerIcon={<FileText aria-hidden="true" />}
       scrollBody
-      className="inventory-form reference-form-dialog catalog-form-dialog"
+      className="inventory-form reference-form-dialog catalog-form-dialog inventory-v38"
     >
       <fieldset disabled={!canSave || savedProductId !== null} className="inventory-form-fields catalog-editor-fields min-w-0">
         {!canSave && (
@@ -310,37 +308,25 @@ export const CatalogItemModal = ({
         )}
 
         {/* Selector de División: solo ACC y MEC (D&P se configura en Tarifas D&P) */}
-        <fieldset className="catalog-division-selector mb-4">
+        <fieldset className="catalog-division-selector">
           <legend className="mb-2 text-sm font-semibold text-brand-ink">
             División
           </legend>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="catalog-options">
             <button
               type="button"
               aria-label="Repuesto"
-              className={`flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold transition ${
-                form.division === 'ACC'
-                  ? 'border-amber-600 bg-amber-600 text-white shadow-sm'
-                  : 'border-brand-line bg-white text-brand-muted hover:border-amber-300'
-              }`}
               onClick={() => selectDivision('ACC')}
               aria-pressed={form.division === 'ACC'}
             >
-              <Package className="h-4 w-4" aria-hidden="true" />
               ACC · Repuestos
             </button>
             <button
               type="button"
-              className={`flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold transition ${
-                form.division === 'MEC'
-                  ? 'border-brand-primaryInk bg-brand-primaryInk text-white shadow-sm'
-                  : 'border-brand-line bg-white text-brand-muted hover:border-brand-primary/40'
-              }`}
               onClick={() => selectDivision('MEC')}
               disabled={Boolean(!item && user && !hasUserPermission(user, 'taller', 'create') && !hasUserPermission(user, 'admin', 'create'))}
               aria-pressed={form.division === 'MEC'}
             >
-              <Wrench className="h-4 w-4" aria-hidden="true" />
               MEC · Mecánica
             </button>
           </div>
@@ -348,33 +334,21 @@ export const CatalogItemModal = ({
 
         {/* Subtipo según División */}
         {form.division === 'MEC' && (
-          <div className="mb-4 grid gap-2 sm:grid-cols-2">
+          <div className="catalog-options" role="group" aria-label="Tipo de ítem">
             <button
               type="button"
               aria-label="Servicio estándar"
-              className={`flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold transition ${
-                form.subtipo === 'estandar'
-                  ? 'border-brand-primary bg-brand-pale text-brand-primaryInk'
-                  : 'border-brand-line bg-white text-brand-muted hover:bg-brand-pale/40'
-              }`}
               onClick={() => selectSubtipo('estandar')}
               aria-pressed={form.subtipo === 'estandar'}
             >
-              <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
               Estándar (precio fijo)
             </button>
             <button
               type="button"
               aria-label="Servicio específico"
-              className={`flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold transition ${
-                form.subtipo === 'especifico'
-                  ? 'border-brand-primary bg-brand-pale text-brand-primaryInk'
-                  : 'border-brand-line bg-white text-brand-muted hover:bg-brand-pale/40'
-              }`}
               onClick={() => selectSubtipo('especifico')}
               aria-pressed={form.subtipo === 'especifico'}
             >
-              <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
               Específico (diagnóstico)
             </button>
           </div>
@@ -382,38 +356,26 @@ export const CatalogItemModal = ({
 
         {form.division === 'ACC' && (
           <>
-            <div className="mb-4 grid gap-2 sm:grid-cols-2">
+            <div className="catalog-options" role="group" aria-label="Tipo de ítem">
               <button
                 type="button"
                 aria-label="En stock físico"
-                className={`flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold transition ${
-                  form.subtipo === 'en_stock'
-                    ? 'border-amber-600 bg-amber-50 text-amber-900'
-                    : 'border-brand-line bg-white text-brand-muted hover:bg-amber-50/40'
-                }`}
                 onClick={() => selectSubtipo('en_stock')}
                 aria-pressed={form.subtipo === 'en_stock'}
               >
-                <Package className="h-3.5 w-3.5" aria-hidden="true" />
                 En stock
               </button>
               <button
                 type="button"
                 aria-label="A pedido"
-                className={`flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold transition ${
-                  form.subtipo === 'a_pedido'
-                    ? 'border-blue-600 bg-blue-50 text-blue-900'
-                    : 'border-brand-line bg-white text-brand-muted hover:bg-blue-50/40'
-                }`}
                 onClick={() => selectSubtipo('a_pedido')}
                 aria-pressed={form.subtipo === 'a_pedido'}
               >
-                <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
                 A pedido
               </button>
             </div>
 
-            <label className="mb-4 block text-sm font-medium text-brand-ink">
+            <label className="block text-sm font-medium text-brand-ink">
               Subcategoría ACC
               <select
                 className={inputClassName}
@@ -511,7 +473,7 @@ export const CatalogItemModal = ({
 
           {/* HH solo en servicios (MEC / DP legacy), nunca en ACC */}
           {form.division !== 'ACC' && (
-            <label className="text-sm font-medium text-brand-ink sm:col-span-2">
+            <label className="text-sm font-medium text-brand-ink">
               Horas hombre (HH)
               <input
                 className={inputClassName}

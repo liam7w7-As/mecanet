@@ -1,0 +1,368 @@
+/* Portalled account dialogs and the two account confirmations on UsersPage. */
+.reference-modal-overlay:has(> :is(.user-dialog-v38, .users-reference-confirm)) {
+  --user-gutter: 20px;
+  z-index: 180;
+  padding: max(var(--user-gutter), env(safe-area-inset-top)) max(var(--user-gutter), env(safe-area-inset-right))
+    max(var(--user-gutter), env(safe-area-inset-bottom)) max(var(--user-gutter), env(safe-area-inset-left));
+}
+.reference-modal-overlay:has(> :is(.user-dialog-v38, .users-reference-confirm)) > button {
+  background: rgb(20 35 55 / 40%);
+  backdrop-filter: blur(4px);
+}
+.reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) {
+  --user-inset: 28px;
+  --user-top: 28px;
+  --user-title: 20px;
+  --user-width: 820px;
+  --user-action: #123b6b;
+  --user-muted: #647488;
+  --user-field: #f2f5f8;
+  --user-soft: #eef3f9;
+  --user-ink: #18335c;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: min(100%, var(--user-width));
+  max-width: var(--user-width);
+  max-height: calc(var(--modal-visible-height, 100dvh) - 2 * var(--user-gutter));
+  overflow: hidden;
+  padding: 0;
+  background: #fff;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  color: #253143;
+  box-shadow: none;
+  font: 400 14px/1.5 Poppins, Arial, sans-serif;
+}
+.reference-dialog[role=dialog].users-reference-confirm { --user-width: 560px; }
+.reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) .ui-modal-header {
+  position: relative;
+  align-items: start;
+  padding: var(--user-top) var(--user-inset) 16px;
+  max-height: 40dvh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  border: 0;
+  background: white;
+}
+.reference-dialog:is(.user-dialog-v38, .users-reference-confirm) .ui-modal-header > div:first-child { width: 100%; }
+.reference-dialog:is(.user-dialog-v38, .users-reference-confirm) .ui-modal-header .ui-modal-badge {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin: 0 0 18px;
+  border-radius: 50%;
+  background: #edf3f9;
+  color: #294e77;
+}
+.reference-dialog:is(.user-dialog-v38, .users-reference-confirm) .ui-modal-badge svg { width: 24px; height: 24px; stroke-width: 1.75; }
+.reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) .ui-modal-header .ui-modal-title-row h2 {
+  margin: 0;
+  color: #1b2635;
+  font: 500 var(--user-title)/1.3 Poppins, Arial, sans-serif;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+.reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) .ui-modal-header .ui-modal-description {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--user-muted);
+  overflow-wrap: anywhere;
+}
+.user-form-v38 .ui-modal-header .ui-modal-description { display: none; }
+.reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) .ui-modal-header .ui-modal-close {
+  position: absolute;
+  top: var(--user-top);
+  right: var(--user-inset);
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: transparent;
+  color: #7c8da2;
+  border: 0;
+  border-radius: 50%;
+}
+.reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) .ui-modal-header .ui-modal-close:hover:enabled {
+  background: var(--user-soft);
+  color: var(--user-ink);
+}
+:is(.user-dialog-v38, .users-reference-confirm) button:disabled { opacity: .5; cursor: not-allowed; }
+:is(.user-dialog-v38, .users-reference-confirm) button:focus-visible { outline: 2px solid #7299c4; outline-offset: 2px; }
+.user-dialog-v38.reception-edit-dialog > form { flex: 1 1 auto; overflow: hidden; }
+.user-dialog-v38 :is(.reception-edit-scroll, .user-detail-content) { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.user-dialog-v38.reception-edit-dialog .reception-edit-scroll > fieldset.reception-edit-body,
+.reference-dialog[role=dialog].users-reference-confirm fieldset.reception-edit-body {
+  display: grid;
+  gap: 14px;
+  padding: 5px var(--user-inset);
+  margin: 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  color: var(--user-muted);
+}
+.reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) .reception-edit-footer,
+.user-detail-v38 .user-detail-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+  padding: 15px var(--user-inset) var(--user-top);
+  background: white;
+  box-shadow: none;
+}
+.reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) .reception-edit-footer > div:not(.reception-discard) {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  flex-wrap: nowrap;
+}
+.reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) .reception-edit-footer > span {
+  color: #73859a;
+  font-size: 11px;
+  text-align: center;
+  width: 100%;
+}
+.reference-dialog:is(.user-dialog-v38, .users-reference-confirm) .reception-edit-footer > span[data-idle],
+.reference-dialog.users-reference-confirm .reception-edit-footer > span,
+.reference-dialog:is(.user-dialog-v38, .users-reference-confirm) .reception-edit-footer .reception-primary-button svg:not(.animate-spin),
+.reference-dialog[role=dialog].user-dialog-v38 .reception-edit-footer:has(.reception-discard) > :not(.reception-discard) { display: none; }
+/* The shared focus trap checks the computed visibility of each button. */
+.user-dialog-v38 .reception-discard ~ div button { visibility: hidden; }
+.reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) .reception-edit-footer > div > button,
+.user-detail-v38 .user-detail-actions button {
+  width: auto;
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 10px 14px;
+  background: var(--user-soft);
+  color: #334d6b;
+  border: 0;
+  box-shadow: none;
+  border-radius: 9px;
+  font: 500 13px/1.35 Poppins, Arial, sans-serif;
+  white-space: nowrap;
+}
+.reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) .reception-edit-footer > div > button[type=submit] {
+  background: var(--user-action);
+  color: #fff;
+}
+.reference-dialog[role=dialog].users-reference-confirm.administration-confirm-danger { --user-action: #a53e47; }
+:is(.user-dialog-v38, .users-reference-confirm) footer button:hover:enabled { filter: brightness(.95); }
+.reference-dialog.user-dialog-v38 .reception-discard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0;
+  color: #445469;
+  background: white;
+  border: 0;
+}
+.reference-dialog[role=dialog].user-dialog-v38 .reception-edit-footer > .reception-discard > button:last-child {
+  color: #a53e47;
+  background: #fff0f1;
+}
+.user-detail-v38 .user-detail-content { padding: 5px var(--user-inset); color: var(--user-muted); }
+.user-detail-v38 dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; }
+.user-detail-v38 dl > div { margin: 14px 0; overflow-wrap: anywhere; }
+.user-detail-v38 dd { margin: 0; font-weight: 600; }
+.user-detail-v38 .user-detail-actions button:last-child { margin-left: auto; }
+
+/* User account fields */
+.user-form-v38.reception-edit-dialog fieldset.user-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 18px;
+  align-items: start;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.reference-dialog.user-form-v38 .reception-edit-body .user-fields :is(label, .user-password-field) {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font: 400 12px/1.45 Poppins, Arial, sans-serif;
+  color: #445469;
+}
+.reference-dialog[role=dialog].user-form-v38 .user-fields :is(input:not([type=checkbox]), select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  box-shadow: none;
+  background: var(--user-field);
+  color: #17212e;
+  font: 400 13px/1.45 Poppins, Arial, sans-serif;
+}
+.reference-dialog[role=dialog].user-form-v38 .user-fields [aria-invalid=true]:not([type=checkbox]) { border-color: #bd4051; }
+.user-form-v38 .user-password { position: relative; display: block; }
+.reference-dialog[role=dialog].user-form-v38 .user-fields .user-password input:not([type=checkbox]) { padding-right: 46px; }
+.user-form-v38 .user-password input::-ms-reveal { display: none; }
+.user-form-v38 .user-password button {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 42px;
+  color: var(--user-muted);
+  border-radius: 10px;
+}
+.user-form-v38 .user-password button svg { width: 18px; height: 18px; }
+.user-form-v38 .user-password button:hover { color: var(--user-ink); }
+.user-form-v38 .user-rental-option { display: grid; gap: 5px; }
+.reference-dialog.user-form-v38 .reception-edit-body .user-fields label.user-rental-staff {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px;
+  background: var(--user-field);
+  color: var(--user-ink);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.user-form-v38 .user-rental-staff input { margin: 0; flex: none; width: 16px; height: 16px; accent-color: var(--user-ink); }
+.user-form-v38 .user-rental-option small, .user-form-v38 .user-role-note { font-size: 11px; line-height: 1.55; }
+.user-form-v38 .user-role-note strong { color: var(--user-ink); font-weight: 500; }
+.user-dialog-v38 .administration-field-error { color: #a53e47; font-size: 11px; }
+.user-dialog-v38 :is(.administration-alert, .administration-notice) { border: 0; border-radius: 10px; padding: 12px; font-size: 12px; }
+
+/* OT / COT picker. Reuse the existing selection and search semantics. */
+.user-access-v38.reception-edit-dialog fieldset:is(.sales-access-modes, .sales-access-picker) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.user-access-v38 .sales-access-modes legend { color: #1c2634; font-size: 14px; margin-bottom: 10px; }
+.user-access-v38 .sales-access-modes > div { gap: 10px; }
+.user-access-v38 .sales-access-modes label {
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 8px;
+  padding: 13px 10px;
+  min-height: 76px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--user-field);
+}
+.user-access-v38 .sales-access-modes label:hover { background: #e6eef7; }
+.user-access-v38 .sales-access-modes label[data-selected=true] { background: var(--user-ink); }
+.user-access-v38 .sales-access-modes label > svg:not(.sales-access-mode-check) { background: white; color: #294e77; border-radius: 50%; }
+.user-access-v38 .sales-access-modes strong { font-size: 12px; font-weight: 500; color: var(--user-ink); }
+.user-access-v38 .sales-access-modes small { color: var(--user-muted); font-size: 11px; line-height: 1.4; }
+.user-access-v38 .sales-access-modes label[data-selected=true] :is(strong, .sales-access-mode-check) { color: #fff; }
+.user-access-v38 .sales-access-modes label[data-selected=true] small { color: #dbe6f3; }
+.user-access-v38 .sales-access-explanation { align-items: center; background: #f3f6f9; padding: 14px; border-radius: 12px; }
+.user-access-v38 .sales-access-explanation p { margin: 0; color: #445469; font-size: 12px; line-height: 1.5; }
+.user-access-v38 .sales-access-picker-intro strong { color: #1c2634; font-size: 13px; }
+.user-access-v38 :is(.sales-access-picker-intro p, .sales-access-role-note, .sales-access-selection-hint,
+  .sales-access-feedback, .sales-access-picker-pagination) {
+  color: var(--user-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.user-access-v38 :is(.sales-access-record-tabs, .sales-access-type-filter) button {
+  font: 500 12px/1.35 Poppins, Arial, sans-serif;
+  min-height: 36px;
+  padding: 9px 13px;
+  color: var(--user-ink);
+  background: var(--user-soft);
+  border: 0;
+  border-radius: 18px;
+}
+.user-access-v38 .sales-access-record-tabs button[aria-selected=true],
+.user-access-v38 .sales-access-type-filter button[aria-pressed=true] { color: white; background: var(--user-ink); }
+.user-access-v38 .sales-access-record-tabs b { font-size: 11px; }
+.user-access-v38 .sales-access-clear { color: #a53e47; font-size: 12px; }
+.user-access-v38 .sales-access-search-field { position: relative; border: 0; background: var(--user-field); border-radius: 10px; }
+.reference-dialog[role=dialog].user-access-v38 .reception-edit-body .sales-access-search-field input[type=search] {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #17212e;
+  font-size: 13px;
+}
+.user-access-v38 .sales-access-record-list { max-height: min(300px, 32dvh); border: 0; border-radius: 14px; }
+.user-access-v38 :is(.sales-access-record-row, .sales-access-selected-row) { border: 0; padding: 12px 14px; background: white; }
+.user-access-v38 :is(.sales-access-record-row, .sales-access-selected-row):nth-child(even) { background: #f7f9fb; }
+.user-access-v38 .sales-access-record-list .sales-access-record-row[data-selected=true] { background: #edf3f9; }
+.user-access-v38 .sales-access-record-row input[type=checkbox] { accent-color: var(--user-ink); }
+.user-access-v38 .sales-access-record-row em { color: #496888; border-radius: 12px; font-size: 10px; }
+.user-access-v38 :is(.sales-access-record-info, .sales-access-selected-row) strong { color: var(--user-ink); font-size: 12px; font-weight: 500; }
+.user-access-v38 .sales-access-selected-row strong span,
+.user-access-v38 .sales-access-record-info strong small { display: inline-block; }
+.user-access-v38 :is(.sales-access-record-info, .sales-access-selected-row) :is(span, small) { color: var(--user-muted); font-size: 11px; }
+.user-access-v38 .sales-access-picker-pagination > div { margin-left: auto; }
+.user-access-v38 .sales-access-picker-pagination button { color: var(--user-ink); background: var(--user-soft); }
+.user-access-v38 .sales-access-picker button:hover:enabled { filter: brightness(.94); }
+@media (max-width: 850px) {
+  .reference-modal-overlay:has(> :is(.user-dialog-v38, .users-reference-confirm)) { --user-gutter: 12px; }
+  .reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) {
+    --user-inset: 17px;
+    --user-top: 20px;
+    --user-title: 18px;
+    border-radius: 16px;
+  }
+  .user-form-v38.reception-edit-dialog fieldset.user-fields { gap: 12px; }
+  .user-detail-v38 dl { gap: 12px; }
+  .user-detail-v38 dl > div { margin: 6px 0; }
+  .user-access-v38 .sales-access-record-list { max-height: none; overflow: visible; }
+  .user-access-v38 .sales-access-record-list[aria-labelledby="sales-access-selected-tab"] { max-height: 55dvh; overflow-y: auto; }
+}
+@media (max-width: 700px) {
+  .user-access-v38 .sales-access-modes > div { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+  .user-access-v38 .sales-access-modes label { padding: 9px 12px; min-height: 56px; }
+  .user-access-v38 .sales-access-modes label > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding-right: 14px; }
+  .user-access-v38 .sales-access-modes small { margin: 0; }
+  .user-access-v38 .sales-access-mode-check { top: 50%; right: 12px; transform: translateY(-50%); }
+}
+@media (max-width: 600px) {
+  .user-detail-v38 dl, .user-form-v38.reception-edit-dialog fieldset.user-fields { grid-template-columns: minmax(0, 1fr); }
+  .user-detail-v38 dl > div { margin-block: 2px; }
+  .reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) .reception-edit-footer > div > button,
+  .user-detail-v38 .user-detail-actions button { padding-inline: 11px; min-height: 40px; font-size: 12px; }
+  .reference-dialog[role=dialog].user-dialog-v38 .reception-discard p { flex-basis: 100%; }
+  .user-access-v38 :is(.sales-access-record-tabs, .sales-access-type-filter) { width: 100%; flex-wrap: nowrap; }
+  .user-access-v38 :is(.sales-access-record-tabs, .sales-access-type-filter) button {
+    padding: 8px;
+    flex: 1 1 auto;
+    gap: 4px;
+    justify-content: center;
+    font-size: 11px;
+  }
+  .user-access-v38 .sales-access-clear { margin-left: auto; }
+  .user-access-v38 .sales-access-type-filter svg { display: none; }
+  .user-access-v38 :is(.sales-access-record-row, .sales-access-selected-row) { padding: 10px 8px; gap: 8px; }
+}
+@media (max-width: 899px) {
+  .reference-dialog[role=dialog].user-form-v38 .user-fields :is(input:not([type=checkbox]), select):not(:focus),
+  .reference-dialog[role=dialog].user-access-v38 .sales-access-search-field input[type=search]:not(:focus) { font-size: 13px !important; }
+}
+@media (max-width: 360px) {
+  .reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) .reception-edit-footer > div > button,
+  .user-detail-v38 .user-detail-actions button { padding-inline: 8px; font-size: 11px; }
+  .user-access-v38 :is(.sales-access-record-tabs, .sales-access-type-filter) button { padding-inline: 5px; font-size: 10.5px; }
+}
+@media (max-height: 580px) {
+  .reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) { --user-top: 12px; --user-title: 16px; }
+  .reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) .ui-modal-header { padding-bottom: 6px; }
+  .reference-dialog:is(.user-dialog-v38, .users-reference-confirm) .ui-modal-header .ui-modal-badge { display: none; }
+  .reference-dialog:is(.user-dialog-v38, .users-reference-confirm) .ui-modal-header > div:first-child { padding-right: 42px; min-height: 40px; }
+  .reference-dialog[role=dialog]:is(.user-dialog-v38, .users-reference-confirm) .reception-edit-footer { padding-block: 8px; }
+}

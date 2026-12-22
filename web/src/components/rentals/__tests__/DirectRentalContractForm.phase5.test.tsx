@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,6 +21,58 @@ describe('Contrato directo · formulario', () => {
     vi.mocked(api.post).mockResolvedValue(response(detail));
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:ci-preview') });
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+  });
+
+  it('ofrece las cuatro pestañas sin crear registros y prepara el acta con un solo guardado', async () => {
+    const onCreated = vi.fn();
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/resources') ? { items: [] } : record()));
+    mount(<DirectRentalContractForm vehicles={[vehicle]} onClose={vi.fn()} onCreated={onCreated} />);
+    fillDirectForm();
+    const nav = within(screen.getByRole('group', { name: 'Ficha del arriendo' }));
+    expect(nav.getAllByRole('button').map((item) => item.textContent)).toEqual(['Contrato', 'Documentos', 'Entrega', 'Devolución']);
+    fireEvent.click(nav.getByText('Documentos'));
+    expect(await screen.findByText('Cédula de identidad · Frente')).toBeVisible();
+    expect(screen.getByText('Licencia de conducir · Reverso')).toBeVisible();
+    fireEvent.click(nav.getByText('Devolución'));
+    expect(screen.getByText('Primero confirma el acta de entrega.')).toBeVisible();
+    fireEvent.click(nav.getByText('Contrato'));
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('Cliente directo');
+    fireEvent.click(nav.getByText('Entrega'));
+    expect(api.post).not.toHaveBeenCalled();
+    const prepare = screen.getByRole('button', { name: 'Guardar y preparar entrega' });
+    await waitFor(() => expect(prepare).toBeEnabled());
+    fireEvent.click(prepare);
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(detail, undefined, 'entrega'));
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('lee las licencias en cada conductor, conserva fotos entre pestañas y sincroniza al quitar una', async () => {
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/identity/scanner')
+      ? { configured: true, maxFileSizeMb: 8 } : url.endsWith('/resources') ? { items: [] } : record()));
+    const licence = { documento: 'licencia', nombre: 'Ana', licencia: 'LIC-1', clase: 'B', vencimiento: '2031-03-12', advertencias: [] };
+    vi.mocked(api.post).mockResolvedValueOnce(response(licence))
+      .mockResolvedValueOnce(response({ ...licence, nombre: 'José', licencia: 'LIC-2' }));
+    mount(<DirectRentalContractForm vehicles={[vehicle]} onClose={vi.fn()} onCreated={vi.fn()} />);
+    const primary = within(screen.getByRole('region', { name: 'Licencia de conducir · Frente' }));
+    expect(primary.getByText('Tomar foto')).toBeVisible();
+    expect(primary.getByText('Elegir imagen')).toBeVisible();
+    fireEvent.change(primary.getByLabelText(/Cámara/), { target: { files: [new File(['foto'], 'principal.jpg', { type: 'image/jpeg' })] } });
+    await screen.findByDisplayValue('LIC-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar conductor' }));
+    fireEvent.change(screen.getByLabelText('Archivo · Licencia del conductor adicional 1'), {
+      target: { files: [new File(['segunda'], 'adicional.jpg', { type: 'image/jpeg' })] },
+    });
+    await screen.findByDisplayValue('LIC-2');
+    expect(screen.getAllByLabelText('Nombre del conductor').map((node) => (node as HTMLInputElement).value)).toEqual(['Ana', 'José']);
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Documentos' }));
+    expect(screen.getByText('principal.jpg')).toBeVisible();
+    const extra = screen.getByText('adicional.jpg').closest('li')!;
+    fireEvent.click(within(extra).getByText('Quitar selección'));
+    fireEvent.click(screen.getByRole('button', { name: 'Contrato' }));
+    expect(screen.getAllByRole('link', { name: /Ampliar/ })).toHaveLength(1);
+    expect(screen.getByDisplayValue('LIC-2')).toBeVisible();
+    expect(api.post).toHaveBeenCalledTimes(2);
   });
 
   it('cobra fuera de horario en Central aunque el lugar provenga del texto inicial y no de seleccionar una opción', async () => {

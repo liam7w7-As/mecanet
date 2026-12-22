@@ -154,9 +154,12 @@ describe('Compras express mobile flow', () => {
       },
     ];
     setup();
-    expect(screen.queryByText('Filtro solicitado')).not.toBeInTheDocument();
+    expect(await screen.findByText('Filtro solicitado')).toBeInTheDocument();
     expect(screen.queryByLabelText('Elegir imagen o PDF')).not.toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: /Solicitudes del taller 2/ }));
+    const toggle = screen.getByRole('button', { name: /Solicitudes del taller 2/ });
+    fireEvent.click(toggle);
+    expect(screen.queryByText('Filtro solicitado')).not.toBeInTheDocument();
+    fireEvent.click(toggle);
     expect(await screen.findByText('Filtro solicitado')).toBeInTheDocument();
     expect(screen.getByText('Por autorizar')).toBeInTheDocument();
     const button = screen.getByRole('button', { name: 'Registrar compra' });
@@ -166,6 +169,36 @@ describe('Compras express mobile flow', () => {
     expect(screen.getByLabelText('Accesorio', { exact: true })).toHaveValue('Filtro solicitado');
     expect(screen.getByLabelText('Cantidad')).toHaveValue(2);
     expect(screen.getByText('OT-26-7 · Toyota Yaris')).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+  it('opens the destination dialog and preserves the draft when leaving a new purchase', async () => {
+    setup();
+    await startPurchase();
+    expect(screen.getByRole('dialog', { name: 'Destino de la compra' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Oficina' }));
+    const form = screen.getByRole('dialog', { name: /Compra · Oficina/ });
+    expect(form).toHaveFocus();
+    fireEvent.change(within(form).getByLabelText('Concepto'), { target: { value: 'Papel' } });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Volver y conservar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar compra' }));
+    expect(screen.getByLabelText('Concepto')).toHaveValue('Papel');
+    expect(api.post).not.toHaveBeenCalled();
+  });
+  it('shows recent purchases and retains links to the full history and purchase detail', async () => {
+    vi.mocked(api.get).mockImplementation(async (url) => ({
+      data: { items: url === '/purchases' ? [saved] : [], totalPages: 1 },
+    }) as AxiosResponse);
+    setup();
+    const trigger = screen.getByRole('link', { name: 'Historial' });
+    expect(trigger).toHaveAttribute('href', '/purchases/history');
+    fireEvent.click(trigger);
+    const history = within(screen.getByRole('dialog', { name: 'Historial de compras' }));
+    expect(await history.findByRole('link', { name: /23\.800/ })).toHaveAttribute('href', '/purchases/45');
+    expect(history.getByRole('link', { name: 'Ver historial completo' })).toHaveAttribute('href', '/purchases/history');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
   });
   it('supports a manual purchase, proposes +25% and sends only after confirmation', async () => {
@@ -196,7 +229,7 @@ describe('Compras express mobile flow', () => {
     vi.mocked(api.post).mockResolvedValueOnce({ data: { ...multipleReading, totalComprobante: 96000 } });
     setup();
     await startPurchase();
-    const picker = screen.getByRole('region', { name: 'Destino de la compra' });
+    const picker = screen.getByRole('dialog', { name: 'Destino de la compra' });
     expect(within(picker).getAllByRole('button').map((button) => button.textContent?.trim()).filter(Boolean))
       .toEqual(['OT', 'Flota', 'Múltiple', 'Oficina', 'Taller']);
     fireEvent.click(within(picker).getByRole('button', { name: destination }));
@@ -556,7 +589,6 @@ describe('Compras express mobile flow', () => {
       requestItems = [source];
       vi.mocked(api.post).mockResolvedValueOnce({ data: multiple ? multipleReading : reading });
       setup();
-      fireEvent.click(await screen.findByRole('button', { name: /Solicitudes del taller/ }));
       const register = await screen.findByRole('button', { name: 'Registrar compra' });
       await waitFor(() => expect(register).not.toBeDisabled());
       fireEvent.click(register);

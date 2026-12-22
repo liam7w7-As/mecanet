@@ -1,5 +1,6 @@
+import { getFleetRequiredDocumentType } from '@unithor/shared';
 import { AlertCircle, Download, Eye, FileClock, FileText, LoaderCircle } from 'lucide-react';
-import { motion } from 'motion/react';
+import { createPortal } from 'react-dom';
 
 import {
   fleetDocumentFileUrl,
@@ -32,19 +33,15 @@ export const FleetDocumentVersionsModal = ({
   const versionsQuery = useFleetDocumentVersions(vehicleId, document.id);
   const setPanelNode = useModalOverlay({ isOpen: true, onClose });
 
-  return (
-    <div className="reference-modal-overlay fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto px-4 py-4 sm:items-center sm:py-6">
+  return createPortal(
+    <div className="reference-modal-overlay fleet-overlay fixed inset-0 z-[70] flex items-center justify-center">
       <button
         type="button"
         className="fixed inset-0 bg-[#18273c55] backdrop-blur-sm transition-opacity"
         aria-label="Cerrar historial de versiones"
         onClick={onClose}
       />
-      <motion.section
-        initial={{ opacity: 0, scale: 0.96, y: 12 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-        className="workspace-dialog reference-dialog fleet-document-versions-dialog relative max-h-full w-full max-w-[680px] rounded-2xl border border-brand-line bg-white shadow-2xl"
+      <section className="reference-dialog fleet-panel fleet-versions"
         role="dialog"
         ref={setPanelNode}
         tabIndex={-1}
@@ -59,7 +56,7 @@ export const FleetDocumentVersionsModal = ({
           onClose={onClose}
         />
 
-        <div className="fleet-document-versions-body space-y-4 px-5 pb-6 pt-0 sm:px-6">
+        <div className="fleet-scroll space-y-4">
           {versionsQuery.isPending && (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-brand-muted" role="status">
               <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -77,6 +74,7 @@ export const FleetDocumentVersionsModal = ({
                 versionsQuery.error,
                 'No fue posible cargar el historial de versiones.',
               )}
+              <button type="button" onClick={() => void versionsQuery.refetch()}>Reintentar</button>
             </div>
           )}
 
@@ -97,16 +95,16 @@ export const FleetDocumentVersionsModal = ({
                     <p className="mt-2 break-words text-sm font-medium text-brand-ink">
                       {versionsQuery.data.current.archivoNombre ?? 'Sin archivo adjunto'}
                     </p>
-                    <p className="mt-1 text-xs text-brand-muted">
-                      {versionsQuery.data.current.fechaEmision
-                        ? `Emitido: ${formatDate(versionsQuery.data.current.fechaEmision)} · `
-                        : ''}
-                      {versionsQuery.data.current.fechaVencimiento
-                        ? `Vence: ${formatDate(versionsQuery.data.current.fechaVencimiento)}`
-                        : 'Sin vencimiento'}
-                      {versionsQuery.data.current.sizeBytes !== null
-                        ? ` · ${formatBytes(versionsQuery.data.current.sizeBytes)}`
-                        : ''}
+                    <p className="fleet-version-dates">
+                      {versionsQuery.data.current.fechaEmision && (
+                        <span>Emitido: {formatDate(versionsQuery.data.current.fechaEmision)}</span>
+                      )}
+                      {versionsQuery.data.current.fechaVencimiento ? (
+                        <span>Vence: {formatDate(versionsQuery.data.current.fechaVencimiento)}</span>
+                      ) : getFleetRequiredDocumentType(document.nombre) ? 'Fecha de vencimiento pendiente' : 'Sin vencimiento'}
+                      {versionsQuery.data.current.sizeBytes !== null && (
+                        <span>{formatBytes(versionsQuery.data.current.sizeBytes)}</span>
+                      )}
                     </p>
                   </div>
                   {versionsQuery.data.current.tieneArchivo && (
@@ -154,11 +152,10 @@ export const FleetDocumentVersionsModal = ({
                           <span className="block truncate text-sm font-medium text-brand-ink">
                             {version.archivoNombre}
                           </span>
-                          <span className="block text-xs text-brand-muted">
-                            {formatDate(version.createdAt)} · {formatBytes(version.sizeBytes)}
-                            {version.fechaVencimiento
-                              ? ` · Vencía: ${formatDate(version.fechaVencimiento)}`
-                              : ''}
+                          <span className="fleet-version-dates">
+                            <span>{formatDate(version.createdAt)}</span>
+                            <span>{formatBytes(version.sizeBytes)}</span>
+                            {version.fechaVencimiento && <span>Vencía: {formatDate(version.fechaVencimiento)}</span>}
                           </span>
                         </span>
                         <span className="flex shrink-0 items-center gap-1.5">
@@ -190,9 +187,9 @@ export const FleetDocumentVersionsModal = ({
             </>
           )}
         </div>
-        <footer className="reference-dialog-footer"><button type="button" className="secondary-button" onClick={onClose}>Cerrar</button></footer>
-      </motion.section>
-    </div>
+        <footer className="fleet-footer"><button type="button" onClick={onClose}>Cerrar</button></footer>
+      </section>
+    </div>, window.document.body,
   );
 };
 

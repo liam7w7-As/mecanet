@@ -10,19 +10,6 @@
   --users-soft: #f3f6fa;
 }
 
-.workspace-page.users-reference-page { gap: 18px; }
-.workspace-users.users-reference-page > .administration-heading h1 { color: #303941; font-size: 26px; line-height: 1.3; font-weight: 650; }
-.users-reference-page .administration-heading > p { margin: 0; color: var(--users-muted); }
-.users-reference-page .administration-tabs { gap: 7px; }
-.users-reference-page :is(.administration-tabs, .administration-filter-pills, .administration-role-tabs) > button { font-size: 11px; }
-.users-reference-page :is(.administration-tabs, .administration-role-tabs) > button[aria-selected=true],
-.users-reference-page .administration-filter-pills > button[aria-pressed=true] { background: var(--users-navy); color: #fff; }
-.users-reference-page .administration-accounts:not([hidden]) { gap: 12px; }
-.users-reference-page .administration-toolbar { display: grid; grid-template-columns: minmax(180px, 1fr) auto auto; gap: 8px; }
-.users-reference-page .administration-search { width: 100%; }
-.users-reference-page .administration-search input { color: #4a6b95; font-family: inherit; }
-.users-reference-page .administration-filter-pills { flex-wrap: nowrap; gap: 6px; }
-.users-reference-page .administration-filter-pills > button { min-width: 90px; min-height: 46px; padding: 10px 13px; }
 .users-reference-page .administration-primary,
 .users-reference-detail .administration-primary,
 .users-reference-form .reception-primary-button,
@@ -31,53 +18,424 @@
 .users-reference-detail .administration-primary:hover:not(:disabled),
 .users-reference-form .reception-primary-button:hover:not(:disabled),
 .users-reference-confirm .reception-primary-button:hover:not(:disabled) { background: #174b83; }
-.users-reference-page .users-reference-list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-width: 0; }
-.users-reference-page .administration-role-filter { width: 180px; }
-.users-reference-page .administration-role-filter select { height: 38px; padding-inline: 13px; color: #6b82a0; background-color: #ffffffb3; }
-.users-reference-page .administration-clear { margin-left: 0; }
-.users-reference-page .users-reference-exports { margin-left: auto; }
-.users-reference-page .administration-result-count { margin: 1px 2px 0; color: #8b9db7; font-size: 11px; }
-.users-reference-page .administration-result-count strong { color: #5477a3; font-size: 12px; font-weight: 600; }
-.users-reference-page .administration-directory { border-radius: 22px; box-shadow: none; }
-.users-reference-page .administration-user-row { grid-template-columns: minmax(0, 1.6fr) minmax(110px, 1fr) minmax(70px, .6fr) 136px; gap: 16px; min-height: 85px; padding: 16px 20px; border-color: #eff3f8; }
-.users-reference-page .administration-user-identity { gap: 12px; }
-.users-reference-page .administration-user-identity strong { color: var(--users-ink); font-size: 13px; font-weight: 600; line-height: 1.55; }
-.users-reference-page .administration-user-identity small { margin-top: 3px; color: #8193ac; font-size: 11px; line-height: 1.6; }
-.users-reference-page .administration-user-identity .users-reference-user-contact { display: flex; flex-wrap: wrap; gap: 2px 10px; }
-.users-reference-page .users-reference-user-contact > span { min-width: 0; overflow-wrap: anywhere; }
-.users-reference-page .users-reference-avatar { width: 32px; height: 32px; border-radius: 11px; background: #eff4fa; background-image: none; color: #6484ad; box-shadow: none; font-weight: 500; }
-.users-reference-page .users-reference-avatar img { border-radius: 11px; }
-.users-reference-page .administration-user-role > small { color: #8c9db5; font-size: 10px; }
-.users-reference-page .administration-user-role > strong { color: #6480a2; font-size: 12px; }
-.users-reference-page .administration-status { gap: 6px; font-size: 11px; background: transparent; padding: 0; }
-.users-reference-page .administration-status::before { width: 5px; height: 5px; flex: none; }
-.users-reference-page .administration-status.is-active { color: #668f7b; }
-.users-reference-page .administration-status.is-inactive { color: #8a97aa; }
-.users-reference-page .administration-row-actions > button { height: 36px; color: #8198b8; }
-.users-reference-page .administration-row-actions > button:hover:not(:disabled) { background: #edf2fa; color: var(--users-navy); }
-.users-reference-page .administration-row-actions > .administration-danger-action:hover:not(:disabled) { color: #b45b69; background: #fff0f3; }
-.users-reference-page .administration-row-skeleton { min-height: 85px; padding: 22px 20px; }
 
-/* The role editor uses the same white panels and navy pill controls. */
-.users-reference-page .users-reference-permissions { border-radius: 22px; }
-.users-reference-permissions .administration-panel-heading { padding: 22px 24px; }
-.users-reference-permissions .administration-panel-heading h2 { margin: 0; color: var(--users-ink); font-size: 17px; }
-.users-reference-permissions .administration-role-tabs { gap: 7px; }
-.users-reference-permissions .administration-role-tabs > button { min-height: 40px; padding: 9px 14px; background: var(--users-soft); }
-.users-reference-permissions .administration-role-summary { padding: 14px 16px; border-radius: 14px; background: var(--users-soft); }
-.users-reference-permissions .administration-role-summary > strong { color: var(--users-ink); }
-.users-reference-permissions .administration-permission-count { margin: 0 0 12px; }
-.users-reference-permissions .administration-module-grid { gap: 14px; }
-.users-reference-permissions .administration-module { padding: 16px; border-color: #e9eff6; border-radius: 16px; }
-.users-reference-permissions .administration-module > header { flex-wrap: wrap; }
-.users-reference-permissions .administration-module h3 { color: #47658c; font-weight: 600; }
-.users-reference-permissions .administration-module header > button { min-height: 34px; color: #59789d; font-size: 10px; }
-.users-reference-permissions .administration-module > div { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-.users-reference-permissions .administration-module label { min-width: 0; min-height: 42px; font-size: 11px; overflow-wrap: anywhere; }
-.users-reference-permissions .administration-module label.is-selected { background: #edf3fb; border-color: #d8e5f4; color: #3f608b; }
-.users-reference-permissions .administration-module input { width: 15px; height: 15px; accent-color: var(--users-navy); }
-.users-reference-permissions .administration-permission-footer { flex-wrap: wrap; background: #fff; }
+.workspace-page.users-reference-page {
+  --users-text: #18335c;
+  --users-primary: #123b6b;
+  --users-control: #edf3f9;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 26px;
+}
+.workspace-page.users-reference-page > .administration-heading { min-height: 38px; }
+.redesign-shell .workspace-users.users-reference-page > .administration-heading h1 {
+  margin: 0;
+  color: #182131;
+  font-size: 21px;
+  line-height: 1.35;
+  font-weight: 500;
+  letter-spacing: -.025em;
+}
+.users-reference-page .administration-heading > p { margin: 0; color: #647488; font-size: 12px; }
+
+/* The toolbar shares the same surface as the directory and its pagination. */
+.users-reference-page .users-directory {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px 7px;
+  min-width: 0;
+  padding: 22px 24px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: #fff;
+}
+.users-reference-page .users-accounts:not([hidden]) { display: contents; }
+.users-reference-page .users-accounts > * { grid-column: 1 / -1; min-width: 0; }
+.users-reference-page .users-tabs,
+.users-reference-page .users-states,
+.users-reference-page .users-tools,
+.users-reference-page .users-tools > [role=group] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+.users-reference-page .users-directory .users-tabs { grid-area: 2 / 1; }
+.users-reference-page .users-directory .users-tools { grid-area: 1 / 3; justify-self: end; }
+.users-reference-page .users-directory .administration-search { grid-area: 1 / 1 / 2 / 3; width: min(320px, 100%); }
+.users-reference-page .users-directory .administration-role-filter { grid-area: 2 / 2 / 3 / -1; width: min(201px, 100%); }
+.users-reference-page .users-directory .users-states { grid-row: 3; }
+.users-reference-page .users-directory .administration-clear {
+  justify-self: end;
+  margin: 0;
+  color: var(--users-text);
+  font-size: 12px;
+}
+.workspace-page.workspace-users.users-reference-page :is(.users-tabs, .users-states, .users-tools, .administration-role-tabs) button,
+.workspace-page.workspace-users.users-reference-page .administration-permission-footer button {
+  min-height: 36px;
+  border: 0;
+  border-radius: 18px;
+  padding: 10px 14px;
+  background: #fff;
+  color: var(--users-text);
+  font: 500 13px/1.35 Poppins, sans-serif;
+  box-shadow: none;
+  gap: 6px;
+}
+.workspace-page.users-reference-page .users-directory .users-states button { min-height: 32px; padding: 8px 12px; font-size: 12px; }
+.workspace-page.workspace-users.users-reference-page :is(.users-tabs, .users-states, .users-tools, .administration-role-tabs) button:where(:hover:not(:disabled)) {
+  background: var(--users-control);
+}
+.workspace-page.workspace-users.users-reference-page :is(.users-tabs, .users-states, .administration-role-tabs) button:is([aria-pressed=true], [aria-selected=true]) {
+  background: var(--users-text);
+  color: #fff;
+}
+.workspace-page.workspace-users.users-reference-page :is(.users-tools, .administration-permission-footer) .administration-primary { color: #fff; background: var(--users-primary); }
+.workspace-page.workspace-users.users-reference-page :is(.users-tools, .administration-permission-footer) .administration-primary:hover:not(:disabled) { background: #174b83; }
+.users-reference-page .users-tools svg { width: 16px; height: 16px; }
+
+.users-reference-page #accounts-panel :is(input[type=search], select) {
+  height: 43px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background-color: #fff;
+  color: #17212e;
+  font: 400 13px/1.5 Poppins, sans-serif;
+  box-shadow: none;
+}
+.users-reference-page #accounts-panel input[type=search] {
+  min-height: 42px;
+  height: 42px;
+  padding-right: 38px;
+  background: #fafbfd;
+}
+.users-reference-page .administration-search input::placeholder { color: #8b99ab; }
+.users-reference-page .administration-search > button { top: 7px; }
+.users-reference-page .users-list { overflow-x: auto; border-radius: 16px; }
+.users-reference-page .users-rows { display: grid; gap: 2px; }
+.users-reference-page .users-rows:has(.users-entry) {
+  grid-template-columns: 50px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  min-width: 580px;
+}
+.users-reference-page .users-entry {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 48px;
+  padding: 7px 10px;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--users-text);
+  font-size: 13px;
+}
+.users-reference-page .users-entry:nth-child(even) { background: #f6f8fb; }
+.users-reference-page .users-entry:is(:hover, :focus-within) { background: #f0f5fa; }
+.users-reference-page .users-number { color: #8692a3; font-size: 12px; white-space: nowrap; }
+.users-reference-page .users-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: #72839a;
+  font: inherit;
+  line-height: 24px;
+  text-align: left;
+}
+.users-reference-page .users-identity strong { color: #172c44; font-weight: 500; }
+.users-reference-page .users-identity em { white-space: nowrap; margin-left: 7px; color: #647488; font: 400 10px/1.4 Poppins, sans-serif; }
+.users-reference-page .users-meta { display: flex; gap: 4px; }
+.users-reference-page .users-meta > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.users-reference-page .users-contact { display: grid; line-height: 18px; }
+.users-reference-page .users-contact small { font-size: 11px; line-height: 16px; }
+.users-reference-page .users-identity > *,
+.users-reference-page .users-contact > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.users-reference-page .users-row-actions {
+  position: sticky;
+  right: 0;
+  display: flex;
+  justify-content: end;
+  gap: 4px;
+  border-radius: 16px;
+  background: inherit;
+}
+.users-reference-page .users-row-actions > button {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  width: 29px;
+  height: 34px;
+  padding: 6px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--users-control);
+  color: var(--users-text);
+}
+.users-reference-page .users-row-actions svg { width: 16px; height: 16px; }
+.users-reference-page .users-row-actions button:hover:not(:disabled) { background: #dce9f5; }
+.users-reference-page .users-row-actions .administration-danger-action:hover:not(:disabled) { background: #fff0f3; color: #a34050; }
+.users-reference-page .administration-row-skeleton { padding: 7px 10px; border: 0; }
+.users-reference-page .administration-row-skeleton > span { height: 34px; }
+
+.users-reference-page .users-pagination { margin-top: -14px; }
+.users-reference-page .users-pagination > div {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 0;
+}
+.users-reference-page .users-pagination :is(p, label) { color: #697789; font-size: 13px; }
+.users-reference-page .users-pagination button {
+  min-width: 0;
+  min-height: 0;
+  width: 34px;
+  height: 32px;
+  border: 0;
+  border-radius: 9px;
+  background: #eef3f9;
+  color: var(--users-text);
+}
+.users-reference-page .users-pagination select { width: 62px; }
+
+.users-matrix-overlay.reference-modal-overlay {
+  padding: max(16px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+.workspace-page.users-reference-page.users-matrix-container {
+  display: flex;
+  position: relative;
+  max-height: 100%;
+  width: min(820px, 100%);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+.users-reference-page .users-editor {
+  width: 100%;
+  min-width: 0;
+  padding: 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  background: #fff;
+}
+.users-editor .users-matrix-close {
+  display: grid;
+  place-items: center;
+  float: right;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: #8094af;
+}
+.users-editor .users-matrix-close:hover { background: var(--users-control); }
+.users-editor .users-matrix-close svg { width: 17px; height: 17px; }
+.users-reference-page .users-reference-permissions { overflow: visible; border-radius: 0; }
+.users-reference-permissions .administration-panel-heading {
+  display: block;
+  padding: 0 0 36px;
+}
+.users-reference-permissions .administration-panel-heading > svg {
+  width: 52px;
+  height: 52px;
+  margin: 0 0 18px;
+  padding: 14px;
+  color: #294e77;
+  background: var(--users-control);
+  border-radius: 50%;
+}
+.users-reference-permissions .administration-panel-heading h2 {
+  margin: 0;
+  color: #1b2635;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -.025em;
+}
+.users-reference-permissions .administration-permission-content {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 0;
+}
+.users-reference-permissions :is(.administration-role-summary, .administration-notice) {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: #647488;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.users-reference-permissions .administration-role-summary strong { color: var(--users-text); font-weight: 500; }
+.users-reference-permissions .users-permissions-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.users-reference-permissions .administration-permission-count { margin: 0; color: #1b2635; font-size: 14px; font-weight: 600; }
+.users-reference-permissions .users-permissions-tools > [role=group] { display: contents; }
+.workspace-page.users-reference-page .users-reference-permissions .users-permissions-tools button {
+  min-height: 38px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: #eef3f9;
+  color: var(--users-text);
+  font: 500 13px/1.35 Poppins, sans-serif;
+}
+.workspace-page.users-reference-page .users-reference-permissions .users-permissions-tools button svg:not(.animate-spin) { display: none; }
+.workspace-page.users-reference-page .users-reference-permissions .users-permissions-tools button:hover:not(:disabled) { background: #dce9f5; }
+.users-reference-permissions .administration-module-grid { gap: 16px; }
+.users-reference-permissions .administration-module {
+  margin-block: 5px;
+  padding: 14px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: #f8fafd;
+}
+.users-reference-permissions .administration-module > header { flex-wrap: wrap; margin: 20px 0 12px; }
+.users-reference-permissions .administration-module h3 { color: #1b2635; font-size: 15px; font-weight: 500; line-height: 21px; }
+.users-reference-permissions .administration-module header > button { color: #294e77; font-size: 11px; }
+.users-reference-permissions .administration-module > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.users-reference-permissions .administration-module label {
+  min-width: 0;
+  min-height: 56px;
+  gap: 8px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: #445469;
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.users-reference-permissions .administration-module label:hover:has(input:enabled) { background: var(--users-control); }
+.users-reference-permissions .administration-module input[type=checkbox] {
+  width: 17px;
+  height: 17px;
+  margin: 3px;
+  accent-color: var(--users-text);
+}
+.users-reference-permissions .administration-permission-footer {
+  flex-wrap: wrap;
+  padding: 16px 0 0;
+  border: 0;
+}
+.users-reference-permissions .administration-permission-footer > div:first-child { color: #647488; font-size: 12px; }
 .users-reference-permissions .administration-permission-footer > div:last-child { flex-wrap: wrap; }
+.users-reference-page .users-reference-permissions .administration-permission-footer button.administration-secondary { background: #eef3f9; }
+
+@media (min-width: 1350px) {
+  .users-reference-page .users-directory {
+    grid-template-columns: minmax(125px, 1fr) auto auto auto auto;
+    gap: 12px 7px;
+    padding: 14px;
+  }
+  .users-reference-page .users-directory .administration-search { grid-area: 1 / 1; width: 100%; }
+  .users-reference-page .users-directory .users-states { grid-area: 1 / 2; }
+  .users-reference-page .users-directory .users-tabs { grid-area: 1 / 3; }
+  .users-reference-page .users-directory .administration-role-filter { grid-area: 1 / 4; width: clamp(175px, 100vw - 1190px, 201px); }
+  .users-reference-page .users-directory .users-tools { grid-area: 1 / 5; }
+  .users-reference-page .users-directory :is(.users-tabs, .users-states, .users-tools, .users-tools > [role=group]) { gap: 5px; }
+  .workspace-page.users-reference-page .users-directory :is(.users-tabs, .users-states, .users-tools) button {
+    min-height: 36px;
+    padding: 0 clamp(7px, .72vw, 13px);
+    font-size: clamp(11px, .85vw, 13px);
+  }
+  .users-reference-page .users-pagination { margin-top: -12px; }
+}
+
+@media (max-width: 899.98px) {
+  .users-reference-page #accounts-panel :is(input[type=search], select):not(:focus) { font-size: 13px !important; }
+}
+
+@media (max-width: 850px) {
+  .users-reference-page .users-directory {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 18px 16px;
+    gap: 14px;
+  }
+  .users-reference-page .users-directory .administration-search { grid-area: 1 / 1; width: 100%; }
+  .users-reference-page .users-directory .users-tools { grid-area: 2 / 1; justify-self: start; }
+  .users-reference-page .users-directory .users-tools:not(:empty) { margin-bottom: 16px; }
+  .users-reference-page .users-directory .users-tabs { grid-area: 3 / 1; }
+  .users-reference-page .users-directory .administration-role-filter { grid-area: 4 / 1; margin-top: -8px; }
+  .users-reference-page .users-directory .users-states { grid-row: 5; }
+  .workspace-page.workspace-users.users-reference-page :is(.users-tabs, .users-tools, .administration-role-tabs, .administration-permission-footer) button {
+    min-height: 34px;
+    padding: 9px 11px;
+    font-size: 12px;
+  }
+  .users-reference-page .users-row-actions { border-radius: 0; justify-self: end; }
+  .users-reference-page .users-identity em { display: inline-block; margin-left: 4px; }
+  .users-reference-page .users-editor { padding: 18px; border-radius: 16px; }
+  .users-reference-page .users-editor .administration-role-tabs { gap: 6px; }
+  .users-reference-permissions .administration-panel-heading h2 { font-size: 18px; }
+  .users-reference-permissions .administration-module-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (min-width: 481px) and (max-width: 1349px) {
+  .users-reference-page .users-rows:has(.users-row-actions > :nth-child(3)) { min-width: 660px; }
+  .users-reference-page .users-identity strong { line-height: 18px; }
+  .users-reference-page .users-identity strong em { display: block; margin: 0; }
+}
+
+@media (max-width: 480px) {
+  /* Accounts with extra administration actions need a second line of controls. */
+  .users-reference-page .users-rows:has(.users-row-actions > :nth-child(3)) {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+  .users-reference-page .users-rows:has(.users-row-actions > :nth-child(3)) .users-entry {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    padding-inline: 4px 0;
+    column-gap: 6px;
+  }
+  .users-reference-page .users-rows:has(.users-row-actions > :nth-child(3)) .users-identity {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    line-height: 18px;
+  }
+  .users-reference-page .users-rows:has(.users-row-actions > :nth-child(3)) .users-meta { display: block; font-size: 11px; }
+  .users-reference-page .users-rows:has(.users-row-actions > :nth-child(3)) :is(strong, .users-meta) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .users-reference-page .users-row-actions:has(> :nth-child(3)) {
+    display: grid;
+    grid-template-columns: repeat(2, 30px);
+    gap: 3px;
+  }
+  .users-reference-page .users-row-actions:has(> :nth-child(5)) { grid-template-columns: repeat(3, 30px); }
+  .users-reference-page .users-row-actions button { width: 30px; height: 30px; }
+  .users-reference-page .users-row-actions:has(> :only-child) { padding-left: 5px; }
+  .users-reference-page .users-pagination > div { padding-inline: clamp(0px, 50% - 118px, 18px); }
+  .users-reference-permissions .users-permissions-tools { justify-content: flex-start; }
+  .users-reference-permissions .administration-permission-count { width: 100%; }
+}
+
+@media (max-width: 350px) {
+  .users-reference-page .users-rows:not(:has(.users-row-actions > :nth-child(3))) .users-identity {
+    grid-template-columns: minmax(165px, 1fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+  .workspace-page.workspace-users.users-reference-page .users-editor .users-tabs button { padding-inline: 8px; }
+  .users-reference-page .users-directory .users-tools,
+  .users-reference-page .users-directory .users-tools > [role=group] { gap: 4px; }
+  .workspace-page.users-reference-page .users-directory .users-tools button { padding-inline: 8px; }
+  .users-reference-page .users-pagination > div > div,
+  .users-reference-page .users-pagination label { gap: 5px; }
+}
 
 /* These classes live on the portal dialogs, independent of the page scope. */
 .reference-dialog.users-reference-form,
@@ -134,37 +492,7 @@
 .users-reference-detail button:focus-visible,
 .users-reference-confirm button:focus-visible { outline: 2px solid #7096c8; outline-offset: 3px; }
 
-@media (max-width: 1100px) {
-  .users-reference-page .administration-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
-  .users-reference-page .administration-search { grid-column: 1; grid-row: 1; }
-  .users-reference-page .administration-toolbar > .administration-primary { grid-column: 2; grid-row: 1; }
-  .users-reference-page .administration-filter-pills { grid-column: 1 / -1; grid-row: 2; flex-wrap: wrap; }
-  .users-reference-page .administration-filter-pills > button { min-height: 42px; }
-  .users-reference-page .administration-user-row { grid-template-columns: minmax(0, 1.4fr) minmax(90px, .8fr) 65px 136px; gap: 12px; padding-inline: 16px; }
-}
-
 @media (max-width: 680px) {
-  .workspace-page.users-reference-page { gap: 14px; }
-  .workspace-users.users-reference-page > .administration-heading h1 { color: #303941; font-size: 26px; }
-  .users-reference-page .administration-heading > p { display: none; }
-  .users-reference-page .administration-search input { font-size: 16px; }
-  .users-reference-page .administration-toolbar > .administration-primary { padding-inline: 13px; font-size: 10px; }
-  .users-reference-page .administration-filter-pills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .users-reference-page .administration-filter-pills > button { min-width: 0; padding: 9px 6px; }
-  .users-reference-page .administration-role-filter { width: 155px; max-width: 100%; }
-  .users-reference-page .administration-role-filter select { font-size: 16px; }
-  .users-reference-page .users-reference-exports { max-width: 100%; }
-  .users-reference-page .administration-user-row { grid-template-columns: minmax(0, 1fr) auto; gap: 12px 8px; min-height: 0; padding: 15px; }
-  .users-reference-page .administration-user-identity { grid-column: 1 / -1; }
-  .users-reference-page .administration-user-role { grid-column: 1; padding-left: 44px; }
-  .users-reference-page .administration-user-state { grid-column: 2; }
-  .users-reference-page .administration-row-actions { grid-column: 1 / -1; gap: 8px; border-top: 1px solid #f0f3f8; padding-top: 8px; }
-  .users-reference-page .administration-row-actions > button { width: 44px; height: 40px; background: #f5f8fc; }
-  .users-reference-permissions .administration-panel-heading { padding: 20px 16px; }
-  .users-reference-permissions .administration-permission-content { padding-inline: 16px; }
-  .users-reference-permissions .administration-module-grid { grid-template-columns: minmax(0, 1fr); }
-  .users-reference-permissions .administration-role-tabs > button { flex: 1 1 130px; }
-  .users-reference-permissions .administration-permission-footer { align-items: stretch; padding: 16px; }
   .users-reference-form .ui-modal-header,
   .users-reference-detail .ui-modal-header,
   .users-reference-confirm .ui-modal-header { padding: 16px; }
@@ -180,17 +508,5 @@
 }
 
 @media (max-width: 380px) {
-  .users-reference-page .administration-toolbar { grid-template-columns: minmax(0, 1fr); }
-  .users-reference-page .administration-toolbar > .administration-primary { grid-column: 1; grid-row: 3; justify-self: end; }
-  .users-reference-page .administration-user-role { padding-left: 0; }
   .users-reference-detail .administration-facts { grid-template-columns: minmax(0, 1fr); }
-  .users-reference-permissions .administration-module > div { grid-template-columns: minmax(0, 1fr); }
-}
-@container workspace (max-width: 760px) {
-  .users-reference-page .administration-user-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .users-reference-page .administration-user-identity { grid-column: 1 / -1; }
-  .users-reference-page .administration-user-role { grid-column: 1; }
-  .users-reference-page .administration-user-state { grid-column: 2; }
-  .users-reference-page .administration-row-actions { grid-column: 1 / -1; flex-wrap: wrap; }
-  .users-reference-permissions .administration-module-grid { grid-template-columns: minmax(0, 1fr); }
 }

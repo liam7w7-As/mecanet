@@ -76,7 +76,7 @@ export default function RentalRateCardsEditor({ configuration, edit, disabled, o
         return <article key={card.id} className="rental-rate-card" data-active={card.activa}>
           <header className="rental-rate-card-header">
             <div className="rental-rate-card-title">
-              <input aria-label={`Nombre de ${prefix}`} maxLength={120} value={card.nombre}
+              <input autoFocus={!card.nombre} aria-label={`Nombre de ${prefix}`} maxLength={120} value={card.nombre}
                 placeholder="Nombre de tarifa"
                 onChange={(event) => edit((next) => { next.tarifas[index].nombre = event.target.value; })} />
               <p>{rentalRateGroupLabel(card, configuration.categorias)} · {card.activa ? 'Activa' : 'Inactiva'}</p>

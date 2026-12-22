@@ -9,7 +9,7 @@ import {
   Boxes,
   PackageCheck,
   Search,
-  Warehouse as WarehouseIcon,
+  Package,
   X,
 } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -237,9 +237,10 @@ export function WarehouseFormModal({
       pending={pending}
       submitDisabled={!canSave}
       onClose={onClose}
-      headerVariant="brand"
-      headerIcon={<WarehouseIcon aria-hidden="true" />}
-      className="inventory-form reference-form-dialog warehouse-form-dialog warehouse-reference-dialog"
+      scrollBody
+      headerVariant="plain"
+      headerIcon={<Package aria-hidden="true" />}
+      className="inventory-form reference-form-dialog warehouse-form-dialog warehouse-reference-dialog inventory-v38"
       onSubmit={(event) => {
         event.preventDefault();
         if (!canSave || pending) return;
@@ -381,8 +382,10 @@ export function StockMovementModal({
       }
       pending={mutation.isPending}
       onClose={onClose}
+      scrollBody
       headerVariant="plain"
-      className="inventory-form reference-form-dialog stock-form-dialog warehouse-reference-dialog"
+      headerIcon={<Package aria-hidden="true" />}
+      className="inventory-form reference-form-dialog stock-form-dialog warehouse-reference-dialog inventory-v38"
       submitDisabled={unavailable}
       onSubmit={(event) => {
         event.preventDefault();
@@ -444,17 +447,29 @@ export function StockMovementModal({
           </label>
         </div>
         <PartPicker selected={part} onChange={setPart} />
-        <label>
-          {tipo === 'ajuste' ? 'Nuevo saldo' : 'Cantidad'}
-          <input
-            className={inputClass}
-            type="number"
-            min={tipo === 'ajuste' ? 0 : 1}
-            step="1"
-            value={cantidad}
-            onChange={(event) => setCantidad(event.target.value)}
-          />
-        </label>
+        <div className="inventory-form-grid">
+          <label>
+            {tipo === 'ajuste' ? 'Nuevo saldo' : 'Cantidad'}
+            <input
+              className={inputClass}
+              type="number"
+              min={tipo === 'ajuste' ? 0 : 1}
+              step="1"
+              value={cantidad}
+              onChange={(event) => setCantidad(event.target.value)}
+            />
+          </label>
+          <label>
+            Motivo
+            <input
+              className={inputClass}
+              value={motivo}
+              onChange={(event) => setMotivo(event.target.value)}
+              placeholder="Compra proveedor, conteo físico…"
+              maxLength={255}
+            />
+          </label>
+        </div>
         {part && (
           <BalancePreview
             loading={balances.isPending}
@@ -463,16 +478,6 @@ export function StockMovementModal({
             next={next}
           />
         )}
-        <label>
-          Motivo
-          <input
-            className={inputClass}
-            value={motivo}
-            onChange={(event) => setMotivo(event.target.value)}
-            placeholder="Compra proveedor, conteo físico…"
-            maxLength={255}
-          />
-        </label>
         {!warehouse.activo && (
           <p className="inventory-alert" role="alert">
             Active el almacén antes de registrar movimientos.
@@ -532,8 +537,10 @@ export function StockTransferModal({
       }
       pending={mutation.isPending}
       onClose={onClose}
+      scrollBody
       headerVariant="plain"
-      className="inventory-form reference-form-dialog stock-form-dialog warehouse-reference-dialog"
+      headerIcon={<Package aria-hidden="true" />}
+      className="inventory-form reference-form-dialog stock-form-dialog warehouse-reference-dialog inventory-v38"
       submitDisabled={unavailable}
       onSubmit={(event) => {
         event.preventDefault();
@@ -609,6 +616,29 @@ export function StockTransferModal({
           </label>
         </div>
         <PartPicker selected={part} onChange={setPart} />
+        <div className="inventory-form-grid">
+          <label>
+            Cantidad
+            <input
+              className={inputClass}
+              type="number"
+              min="1"
+              step="1"
+              value={cantidad}
+              onChange={(event) => setCantidad(event.target.value)}
+            />
+          </label>
+          <label>
+            Motivo
+            <input
+              className={inputClass}
+              value={motivo}
+              onChange={(event) => setMotivo(event.target.value)}
+              placeholder="Reposición de sucursal…"
+              maxLength={255}
+            />
+          </label>
+        </div>
         {part && (
           <BalancePreview
             loading={balances.isPending}
@@ -617,27 +647,6 @@ export function StockTransferModal({
             next={next}
           />
         )}
-        <label>
-          Cantidad
-          <input
-            className={inputClass}
-            type="number"
-            min="1"
-            step="1"
-            value={cantidad}
-            onChange={(event) => setCantidad(event.target.value)}
-          />
-        </label>
-        <label>
-          Motivo
-          <input
-            className={inputClass}
-            value={motivo}
-            onChange={(event) => setMotivo(event.target.value)}
-            placeholder="Reposición de sucursal…"
-            maxLength={255}
-          />
-        </label>
         {error && (
           <p className="inventory-alert" role="alert">
             {error}
@@ -684,8 +693,10 @@ export function WarehouseDeliveryModal({
       dirty={comentario !== '' || warehouseId !== initialWarehouseId}
       pending={mutation.isPending}
       onClose={onClose}
+      scrollBody
       headerVariant="plain"
-      className="inventory-form reference-form-dialog stock-form-dialog warehouse-reference-dialog"
+      headerIcon={<Package aria-hidden="true" />}
+      className="inventory-form reference-form-dialog stock-form-dialog warehouse-reference-dialog inventory-v38"
       submitDisabled={
         unavailable
       }

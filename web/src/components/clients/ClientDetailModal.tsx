@@ -150,13 +150,16 @@ export const ClientDetailModal = ({
           transition={{ type: 'spring', stiffness: 380, damping: 32 }}
           className="workspace-dialog reference-dialog client-profile-dialog relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[850px] flex-col overflow-hidden border border-brand-line bg-white shadow-2xl outline-none sm:max-h-[calc(100dvh-2.5rem)]"
           role="dialog"
+          data-client-directory
           aria-modal={!childOpen}
           aria-label="Ficha del cliente"
           tabIndex={-1}
         >
           <ModalHeader
             id="client-detail-title"
-            title="Detalle de cliente"
+            title={client ? `Ficha · ${client.nombre}` : 'Ficha del cliente'}
+            badge={<ClientIcon aria-hidden="true" />}
+            description={client && (client.tipo === 'empresa' ? 'Empresa' : 'Persona natural')}
             onClose={close}
             closeDisabled={deleteMutation.isPending}
             closeLabel="Cerrar ficha"
@@ -176,13 +179,6 @@ export const ClientDetailModal = ({
 
           {client && (
             <>
-              <div className="client-profile-identity">
-                <span><ClientIcon aria-hidden="true" /></span>
-                <div>
-                  <p>{client.tipo === 'empresa' ? 'Empresa' : 'Persona natural'}</p>
-                  <h3>{client.nombre}</h3>
-                </div>
-              </div>
               <div
                 className="reference-dialog-tabs"
                 style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
@@ -567,7 +563,7 @@ export const ClientDetailModal = ({
         </motion.section>
       </div>
       {client && isEditing && (
-        <ClientFormModal client={client} onClose={() => setIsEditing(false)} />
+        <ClientFormModal fromDirectory client={client} onClose={() => setIsEditing(false)} />
       )}
       {client && isVehicleFormOpen && (
         <VehicleFormModal

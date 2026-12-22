@@ -317,7 +317,7 @@ describe('FinancePage', () => {
     expect(api.get).not.toHaveBeenCalledWith('/finance/analytics', expect.anything());
   });
 
-  it('consulta Caja solo en su pestaña y muestra el motivo de una fecha rechazada', async () => {
+  it('difiere la consulta de caja hasta abrir su pestaña y muestra el motivo de una fecha rechazada', async () => {
     const baseGet = vi.mocked(api.get).getMockImplementation()!;
     const dateError = Object.assign(new Error('Request failed'), {
       isAxiosError: true,
@@ -514,10 +514,35 @@ describe('FinancePage', () => {
     );
   });
 
+  it('comprueba la jornada a demanda al registrar desde Abonos y conserva los filtros', async () => {
+    renderPage('/finance?paymentSearch=TRX');
+    expect(api.get).not.toHaveBeenCalledWith('/finance/day', expect.anything());
+    fireEvent.click(await screen.findByRole('button', { name: 'Movimiento de caja' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Registrar movimiento de caja' });
+    expect(api.get).toHaveBeenCalledWith('/finance/day', { params: { fecha: dailySummary.fecha } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByRole('searchbox', { name: 'Buscar abonos' })).toHaveValue('TRX');
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('impide registrar desde Abonos si la caja ya está cerrada', async () => {
+    const baseGet = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((url, config) => url === '/finance/day'
+      ? Promise.resolve({ data: { ...dailySummary, isClosed: true } } as AxiosResponse)
+      : baseGet(url, config));
+    renderPage();
+    const button = await screen.findByRole('button', { name: 'Movimiento de caja' });
+    fireEvent.click(button);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/finance/day', expect.anything()));
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
   it('registra un egreso manual desde el libro diario', async () => {
     renderPage();
     fireEvent.click(screen.getByRole('tab', { name: 'Caja' }));
-    const open = await screen.findByRole('button', { name: 'Nuevo movimiento' });
+    const open = await screen.findByRole('button', { name: 'Movimiento de caja' });
     await waitFor(() => expect(open).toBeEnabled());
     fireEvent.click(open);
     fireEvent.change(screen.getByLabelText('Monto'), { target: { value: '5000' } });
@@ -626,7 +651,7 @@ describe('FinancePage', () => {
     renderPage('/finance?tab=cash');
     expect(screen.getByTestId('export-cash-day')).toBeDisabled();
     await waitFor(() => expect(screen.getByTestId('export-cash-day')).toBeEnabled());
-    expect(screen.queryByRole('button', { name: 'Nuevo movimiento' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Movimiento de caja' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('export-payments')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Fecha del arqueo'), { target: { value: '2026-09-21' } });
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/finance/day', { params: { fecha: '2026-09-21' } }));
@@ -695,7 +720,7 @@ describe('FinancePage', () => {
     expect(screen.queryByRole('button', { name: 'Rechazar' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Movimiento de caja' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Caja' }));
-    expect(screen.queryByRole('button', { name: 'Nuevo movimiento' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Movimiento de caja' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cerrar caja del día' })).not.toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
     expect(api.patch).not.toHaveBeenCalled();
@@ -703,7 +728,7 @@ describe('FinancePage', () => {
 
   it('abre todas las transferencias pendientes desde el indicador aunque existan filtros previos', async () => {
     renderPage('/finance?paymentSearch=anterior&paymentMethod=efectivo&paymentFrom=2026-01-01');
-    fireEvent.click(await screen.findByRole('button', { name: '1 abono(s) por verificar' }));
+    fireEvent.click(await screen.findByRole('button', { name: '1 abono por verificar' }));
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/payments', { params: expect.objectContaining({ page: 1, estado: 'por_verificar', search: undefined, metodo: undefined, fechaDesde: undefined }) }));
     expect(screen.getByRole('searchbox', { name: 'Buscar abonos' })).toHaveValue('');
     expect(screen.getByLabelText('Método de los abonos')).toHaveValue('');
@@ -712,7 +737,7 @@ describe('FinancePage', () => {
   it('conserva un movimiento fallido y confirma antes de descartar para poder reintentar', async () => {
     vi.mocked(api.post).mockRejectedValueOnce(new Error('Sin conexión'));
     renderPage('/finance?tab=cash');
-    const open = await screen.findByRole('button', { name: 'Nuevo movimiento' });
+    const open = await screen.findByRole('button', { name: 'Movimiento de caja' });
     await waitFor(() => expect(open).toBeEnabled());
     fireEvent.click(open);
     const dialog = within(screen.getByRole('dialog', { name: 'Registrar movimiento de caja' }));
@@ -737,7 +762,7 @@ describe('FinancePage', () => {
 
   it.each(['review', 'movement', 'closure'] as const)('conserva %s al retirar permisos y bloquea incluso el envío directo del formulario', async (kind) => {
     renderPage(kind === 'review' ? '/finance' : '/finance?tab=cash');
-    const buttonName = kind === 'review' ? 'Aprobar' : kind === 'movement' ? 'Nuevo movimiento' : 'Cerrar caja del día';
+    const buttonName = kind === 'review' ? 'Aprobar' : kind === 'movement' ? 'Movimiento de caja' : 'Cerrar caja del día';
     const open = await screen.findByRole('button', { name: buttonName });
     await waitFor(() => expect(open).toBeEnabled());
     fireEvent.click(open);
@@ -759,7 +784,7 @@ describe('FinancePage', () => {
     let resolve: ((response: AxiosResponse) => void) | undefined;
     vi.mocked(api.post).mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
     renderPage('/finance?tab=cash');
-    const open = await screen.findByRole('button', { name: 'Nuevo movimiento' });
+    const open = await screen.findByRole('button', { name: 'Movimiento de caja' });
     await waitFor(() => expect(open).toBeEnabled());
     fireEvent.click(open);
     const dialog = within(screen.getByRole('dialog'));
@@ -783,7 +808,7 @@ describe('FinancePage', () => {
         }),
     );
     renderPage('/finance?tab=cash');
-    const open = await screen.findByRole('button', { name: 'Nuevo movimiento' });
+    const open = await screen.findByRole('button', { name: 'Movimiento de caja' });
     await waitFor(() => expect(open).toBeEnabled());
     fireEvent.click(open);
     const dialog = within(screen.getByRole('dialog', { name: 'Registrar movimiento de caja' }));

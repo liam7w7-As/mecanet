@@ -37,7 +37,7 @@ export default function RentalQuotationDialog({ quote, mode, onClose }: {
   const allowed = mode === 'convert' ? canConvert : canUpdate;
   return <FormDialog id="rental-quotation-review" title={title} code={reviewed.codigo}
     context={reviewed.detalle.patente} headerVariant="brand" headerIcon={<FileText aria-hidden="true" />}
-    className="rental-quote-dialog" scrollBody dirty={false} pending={pending} onClose={onClose}
+    className="rental-dialog rental-quote-dialog rac-quote-dialog rac-quote-review" scrollBody dirty={false} pending={pending} onClose={onClose}
     hideSubmit={!isAction} submitLabel={mode === 'convert' ? 'Confirmar y crear reserva' : 'Confirmar cancelación'}
     statusText={mode === 'convert' ? 'Se creará una reserva pendiente de depósito.' : undefined}
     submitDisabled={!allowed || reviewed.estado !== 'cotizada' || conflict || latest.isFetching}

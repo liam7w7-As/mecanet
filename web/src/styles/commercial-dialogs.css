@@ -1,0 +1,584 @@
+/* Cotizaciones v38. Los diálogos viven en portales, fuera de la página y del visor PDF. */
+:is(.quote-record, .quote-dialog) {
+  --quote-ink: #18335c;
+  --quote-title: #1b2635;
+  --quote-muted: #647488;
+  --quote-soft: #f3f6f9;
+  --quote-field: #f2f5f8;
+  --quote-action: #edf3f9;
+  min-width: 0;
+  color: #253143;
+  font: 400 14px/1.5 Poppins, Arial, sans-serif;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+:is(.quote-record, .quote-dialog) :is(button, input, textarea, select) { font-family: inherit; }
+:is(.quote-record, .quote-dialog) :is(h1, h2, h3) {
+  color: var(--quote-title);
+  font-weight: 500;
+  letter-spacing: -.015em;
+  line-height: 1.4;
+}
+:is(.quote-record, .quote-dialog) :is(h2, h3) { font-size: 15px; }
+:is(.quote-record, .quote-dialog) strong { font-weight: 500; color: var(--quote-ink); }
+:is(.quote-record, .quote-dialog) small { display: block; font-size: 11px; color: var(--quote-muted); font-weight: 400; }
+:is(.quote-record, .quote-dialog) :is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid #7299c4;
+  outline-offset: 2px;
+}
+:is(.quote-record, .quote-dialog) button:disabled { opacity: .48; cursor: not-allowed; }
+:is(.quote-record, .quote-dialog) :is(p, div)[role=alert] {
+  padding: 12px;
+  border-radius: 10px;
+  background: #fff1f0;
+  color: #963b3b;
+  font-size: 12px;
+}
+:is(.quote-record, .quote-dialog) span[role=alert] { color: #963b3b; font-weight: 400; }
+
+.quote-row, .quote-toolbar, .quote-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.quote-toolbar { justify-content: space-between; gap: 12px; }
+.quote-row > *, .quote-toolbar > * { min-width: 0; }
+:is(.quote-record, .quote-dialog) :is(.quote-button, .quote-icon, .quote-delivery, .quote-filters button),
+.quote-record [aria-label="Correo al cliente"] button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  gap: 6px;
+  border: 0;
+  box-shadow: none;
+  background: var(--quote-action);
+  color: var(--quote-ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: normal;
+  transition: background-color .4s, color .4s;
+}
+.quote-button, .quote-filters button, .quote-record [aria-label="Correo al cliente"] button {
+  border-radius: 18px;
+  padding: 10px 14px;
+}
+.quote-record :is(.quote-page-actions, .quote-actions) .quote-button { background: white; }
+.quote-icon { width: 34px; height: 34px; border-radius: 10px; }
+:is(.quote-row, .quote-button, .quote-icon, .quote-delivery, .quote-work, .quote-work-toggle, .quote-receipt) svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+:is(.quote-record, .quote-dialog) :is(.quote-button, .quote-icon, .quote-delivery, .quote-filters button):hover:not(:disabled),
+.quote-record [aria-label="Correo al cliente"] button:enabled:hover { background: #dce9f5; }
+:is(.quote-record, .quote-dialog) :is(.quote-button, .quote-icon).quote-primary,
+.quote-record :is(.quote-page-actions, .quote-actions) .quote-primary,
+.quote-record :is(.quote-filters button, .quote-delivery)[aria-pressed=true] {
+  background: var(--quote-ink);
+  color: white;
+}
+:is(.quote-record, .quote-dialog) .quote-primary:is(button, a):hover:not(:disabled),
+.quote-record :is(.quote-filters button, .quote-delivery)[aria-pressed=true]:enabled:hover { background: #205992; }
+.quote-record :is(.quote-icon, .quote-button).quote-danger { background: #fff1f0; color: #993e3e; }
+.quote-record :is(.quote-icon, .quote-button).quote-danger:enabled:hover { background: #fbe2e1; }
+
+/* Encabezado, zona desplazable y controles persistentes. */
+[role=dialog].reference-dialog.quote-dialog {
+  --modal-inset: 29px;
+  width: min(820px, 100%);
+  max-width: 100%;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 18px;
+  box-shadow: none;
+  background: white;
+}
+[role=dialog].quote-dialog.quote-void-dialog { --modal-inset: 22px; width: min(560px, 94vw); border-radius: 22px; }
+[role=dialog].quote-dialog.reference-dialog > .ui-modal-header {
+  padding: var(--modal-inset) var(--modal-inset) 14px;
+  align-items: flex-start;
+  border: 0;
+}
+[role=dialog].quote-dialog.reference-dialog .ui-modal-header .ui-modal-title-row h2 {
+  font: 500 20px/1.3 Poppins, Arial, sans-serif;
+  letter-spacing: -.015em;
+  color: var(--quote-title);
+}
+[role=dialog].quote-dialog .ui-modal-header > div:first-child { display: block; }
+[role=dialog].quote-dialog .ui-modal-header .ui-modal-badge {
+  display: flex;
+  width: 52px;
+  height: 52px;
+  margin: 0 0 18px;
+  border-radius: 50%;
+  background: var(--quote-action);
+  color: #294e77;
+}
+[role=dialog].quote-dialog .ui-modal-header .ui-modal-badge svg { width: 24px; height: 24px; }
+[role=dialog].quote-dialog.reference-dialog .ui-modal-header .ui-modal-close {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  min-width: 40px;
+  border-radius: 50%;
+  background: transparent;
+  color: #7c8da2;
+}
+[role=dialog].quote-dialog .ui-modal-header .ui-modal-close:hover { background: var(--quote-action); color: #21426a; }
+.quote-dialog.quote-detail-dialog, .quote-dialog .reception-edit-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd7e4 transparent;
+}
+.quote-dialog.reception-edit-dialog fieldset.reception-edit-body {
+  padding: 6px var(--modal-inset);
+}
+.quote-body { padding: 28px var(--modal-inset) var(--modal-inset); }
+.quote-body > * + * { margin-top: 16px; }
+.quote-body .quote-customer .quote-status, .quote-payments p > span:last-child {
+  display: inline;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  box-shadow: none;
+}
+.quote-totals, .quote-payments p { margin-top: 12px; color: var(--quote-muted); }
+.quote-totals { display: flex; flex-wrap: wrap; column-gap: 18px; }
+.quote-totals span, .quote-payments p > span { white-space: nowrap; }
+.quote-body .quote-concepts { margin-top: 14px; }
+.quote-actions { margin: 16px 0; gap: 7px; }
+.quote-actions .reception-discard { flex-basis: 100%; }
+.quote-dialog .quote-actions .quote-button { border-radius: 18px; }
+.quote-dialog .quote-actions .quote-button:not(.quote-primary) { background: white; }
+.quote-dialog .quote-actions .quote-button:not(.quote-primary):hover { background: var(--quote-action); }
+.quote-body .quote-payments { margin-top: 20px; }
+.quote-dialog .quote-identity { padding-top: 4px; }
+.quote-identity strong { font-weight: 500; }
+[role=dialog].reference-dialog.quote-dialog .reception-edit-footer {
+  flex-shrink: 0;
+  gap: 8px;
+  margin: 0;
+  padding: 16px var(--modal-inset) var(--modal-inset);
+  background: white;
+  border: 0;
+}
+.quote-dialog .reception-edit-footer > span { color: #72839a; font-size: 11px; }
+[role=dialog].quote-dialog .reception-edit-footer > div > :is(.reception-secondary-button, .reception-primary-button) {
+  border-radius: 24px;
+  padding: 10px 16px;
+  background: #eff3f8;
+  color: var(--quote-ink);
+  font-size: 13px;
+}
+[role=dialog].quote-dialog .reception-edit-footer > div > .reception-primary-button { color: white; background: var(--quote-ink); }
+[role=dialog].quote-void-dialog .reception-edit-footer > div > .reception-primary-button { background: #a4443d; }
+[role=dialog].quote-void-dialog .reception-edit-footer > div > .reception-primary-button:enabled:hover { background: #89352f; }
+.quote-dialog .reception-discard { border: 0; color: #684917; }
+.quote-dialog .reception-discard button { border: 0; font-weight: 500; }
+.quote-dialog .reception-discard button:hover { background: #f5efdf; }
+
+
+/* Ficha y resumen */
+.quote-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; container-type: inline-size; }
+.quote-page > header p { font-size: 12px; color: var(--quote-muted); }
+.quote-page > header h1 { color: var(--quote-title); font-size: 21px; font-weight: 500; letter-spacing: -.015em; }
+.quote-page > header .quote-icon { width: 40px; height: 40px; background: white; }
+.quote-page > section { min-width: 0; background: white; padding: 20px 22px; border-radius: 16px; border: 0; box-shadow: none; }
+.quote-page h2 { margin-bottom: 14px; }
+.quote-record [aria-label="Fotos adjuntas"],
+.quote-record [aria-label="Correo al cliente"] { border: 0; box-shadow: none; }
+.quote-record [aria-label="Correo al cliente"] :is(button, p) { font-size: 12px; font-weight: 400; }
+.quote-record [aria-label="Correo al cliente"] p:first-child { font-weight: 500; }
+.quote-record [aria-label="Correo al cliente"] button { padding: 9px 12px; }
+.quote-body > :is([aria-label="Fotos adjuntas"], [aria-label="Correo al cliente"]) { padding: 0; }
+.quote-identity { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--quote-muted); font-size: 12px; }
+.quote-identity a, .quote-info a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+  color: var(--quote-ink);
+}
+.quote-identity a:hover, .quote-info a:hover { text-decoration: underline; }
+.quote-record .quote-status, .quote-payment-status > span, .quote-work h3 span {
+  display: inline-block;
+  min-height: 0;
+  padding: 4px 8px;
+  border-radius: 12px;
+  border: 0;
+  background: #eff4fa;
+  color: #496888;
+  box-shadow: none;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.quote-payment-status[data-status=confirmado] > span { background: #e8f5ee; color: #25684d; }
+.quote-payment-status[data-status=rechazado] > span { background: #fff1f0; color: #993e3e; }
+.quote-info, .quote-amounts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.quote-info { font-size: 13px; white-space: pre-wrap; }
+.quote-info dt, .quote-amounts dt { font-size: 12px; margin-bottom: 3px; color: var(--quote-muted); }
+.quote-info .quote-notes { grid-column: 1 / -1; }
+.quote-notes p { white-space: pre-wrap; margin-top: 6px; color: var(--quote-muted); font-size: 13px; }
+.quote-amounts { padding: 14px 16px; background: #f7f9fb; border-radius: 12px; }
+.quote-info + .quote-amounts { margin-top: 16px; }
+.quote-amounts dd { color: var(--quote-ink); font-size: 16px; font-weight: 500; }
+.quote-empty { display: flex; justify-content: center; padding: 24px 10px; font-size: 13px; color: var(--quote-muted); }
+
+/* Conceptos y movimientos. El orden visual de las divisiones no altera sus líneas. */
+.quote-body { container-type: inline-size; }
+.quote-filters { display: flex; align-items: center; gap: 0; flex-wrap: wrap; }
+.quote-record .quote-filters button { border-radius: 9px; padding: 10px 14px; background: #eef3f9; }
+.quote-record .quote-filters button[aria-pressed=true] { background: #123b6b; }
+.quote-scroll { overflow-x: auto; scrollbar-width: thin; overscroll-behavior-inline: contain; }
+.quote-table { width: 100%; table-layout: auto; border-collapse: collapse; text-align: left; margin-top: 14px; }
+.quote-record .quote-table :is(th, td) {
+  padding: 12px 14px;
+  border: 0;
+  color: var(--quote-ink);
+  font: 400 12px/1.5 Poppins, Arial, sans-serif;
+  white-space: normal;
+  vertical-align: middle;
+  text-transform: none;
+}
+.quote-record .quote-table th {
+  background: var(--quote-soft);
+  color: #72839a;
+  font-size: 11px;
+  font-weight: 500;
+  padding-block: 11px;
+  letter-spacing: normal;
+}
+.quote-table tbody tr:nth-child(even) { background: #f7f9fb; }
+.quote-record .quote-table .quote-group th { color: var(--quote-ink); background: #edf3f9; }
+.quote-record .quote-table .quote-subtotal > * {
+  text-align: right;
+  font-weight: 500;
+  color: var(--quote-ink);
+  background: #f3f6f9;
+}
+.quote-record .quote-table .quote-number, .quote-record .quote-table .quote-subtotal td { white-space: nowrap; }
+.quote-table .quote-number { text-align: right; }
+.quote-record .quote-lines { margin: 0; }
+.quote-detail-dialog .quote-lines :is(th, td) { padding: 13px 9px; color: #253143; text-align: left; font-size: 14px; }
+.quote-detail-dialog .quote-lines :is(th, .quote-group th) {
+  background: #f3f6fa;
+  color: #253143;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.quote-detail-dialog .quote-lines tr:nth-child(even), .quote-detail-dialog .quote-lines .quote-subtotal > * {
+  text-align: left;
+  background: transparent;
+}
+.quote-detail-dialog .quote-lines .quote-subtotal th { background: transparent; font-size: 14px; text-transform: none; font-weight: 600; }
+.quote-detail-dialog .quote-lines .quote-subtotal td, .quote-detail-dialog .quote-description strong { font-weight: 400; color: #253143; }
+.quote-detail-dialog .quote-price > div { justify-content: start; }
+.quote-price-editor { min-width: 96px; width: 106px; }
+.quote-description { min-width: 96px; }
+.quote-line-actions:empty { display: none; }
+.quote-history td { overflow-wrap: anywhere; }
+.quote-history td:nth-child(2) { max-width: 220px; }
+.quote-record .quote-table .quote-price { overflow-wrap: normal; }
+
+.quote-lines thead th:first-child { width: 6%; }
+.quote-lines thead th:nth-child(2) { width: 41%; }
+.quote-lines thead th:nth-child(3) { width: 12%; }
+.quote-lines thead th:nth-child(4) { width: 16%; }
+.quote-lines thead th:nth-child(5) { width: 10%; }
+.quote-history thead th:last-child:nth-child(6) { width: 11%; }
+.quote-record .quote-table .quote-description { text-align: left; }
+.quote-description small { margin-top: 4px; white-space: pre-wrap; }
+.quote-price > div, .quote-line-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.quote-line-actions { margin-top: 6px; color: var(--quote-muted); font-size: 11px; }
+.quote-line-actions .quote-rejected { text-decoration: line-through; }
+.quote-record .quote-line-actions button { padding: 6px 9px; border-radius: 10px; font-size: 11px; min-height: 32px; }
+.quote-record .quote-line-actions svg { width: 13px; height: 13px; }
+.quote-price > div { justify-content: flex-end; }
+.quote-price-editor input { text-align: right; }
+.quote-general-discount { margin-top: 12px; text-align: right; color: var(--quote-muted); font-size: 12px; }
+.quote-work-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  color: var(--quote-title);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  letter-spacing: -.015em;
+}
+.quote-work-toggle svg:last-child { margin-left: auto; color: var(--quote-muted); }
+.quote-work-toggle[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+
+/* Campos de edición y abono, incluidos los del editor compartido de servicios. */
+[role=dialog].quote-dialog.reference-dialog :is(.reception-edit-body, .quote-body)
+  :is(input:not([type=checkbox], [type=radio], [type=file], [type=hidden]), select, textarea):not(.sr-only) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--quote-field);
+  color: var(--quote-ink);
+  box-shadow: none;
+  font: 400 13px/1.4 Poppins, Arial, sans-serif;
+}
+[role=dialog].quote-dialog.reference-dialog :is(.quote-body, .reception-edit-body) :is(input, select, textarea)[aria-invalid=true] {
+  outline: 1px solid #bd4051;
+}
+[role=dialog].quote-dialog :is(.reception-edit-body, .quote-suggest) label {
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #617793;
+}
+.quote-dialog :is(.quote-payment-fields, .quote-suggest) label, .quote-dialog .commercial-notes-field {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+}
+.quote-suggest, .quote-payment-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 12px; }
+.quote-suggest { margin-top: 16px; }
+.quote-suggest > :is(h3, .quote-row, .quote-suggest-note), .quote-payment-fields > :not(label), .quote-payment-fields .quote-date {
+  grid-column: 1 / -1;
+}
+.quote-suggest > .quote-row { justify-content: end; }
+.quote-matches { max-height: 140px; overflow: auto; }
+.quote-matches button { display: flex; justify-content: space-between; width: 100%; gap: 8px; border-radius: 9px; padding: 9px; font-size: 12px; text-align: left; }
+.quote-matches button:hover { background: var(--quote-action); }
+
+.quote-dialog.commercial-editor-dialog {
+  --quotation-heading: var(--quote-ink);
+  --quotation-text: #253143;
+  --quotation-field: var(--quote-field);
+  --quotation-line: transparent;
+  --quotation-muted: #617793;
+  --reception-line: transparent;
+  --reception-primary: var(--quote-ink);
+}
+.quote-edit-context { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.quote-edit-context div { padding: 9px 12px; background: #eef3f9; color: #566f8a; font-size: 12px; border-radius: 9px; }
+.quote-edit-context dt { font-weight: 500; }
+.quote-edit-context div:last-child { background: #e8f1fc; color: #174e87; }
+.quote-dialog .commercial-editor-content > p, .quote-dialog .reception-edit-body > [role=status] {
+  padding: 10px;
+  background: #f7f9fb;
+  color: var(--quote-muted);
+  font-size: 12px;
+  border-radius: 10px;
+}
+.quote-dialog .commercial-editor-content, .quote-dialog .commercial-editor-items { align-items: stretch; width: 100%; }
+.quote-dialog .reception-catalog [aria-label="Modalidad MEC"] { flex-wrap: wrap; border: 0; background: transparent; padding-inline: 0; }
+.quote-dialog .reception-catalog [aria-label="Modalidad MEC"] button { padding: 7px 10px; border-radius: 18px; font-size: 12px; font-weight: 500; }
+.quote-dialog .reception-catalog [aria-label="Modalidad MEC"] button[aria-pressed=true] { background: var(--quote-ink); }
+.quote-dialog .reception-item-row > div:last-child > span:last-child { font-size: 13px; font-weight: 500; overflow-wrap: normal; }
+.quote-dialog .reception-item-row > div:first-child label > span > span { font-weight: 500; }
+.quote-dialog .reception-item-row > div:first-child label > span > span[class*="bg-"] {
+  background: #eff4fa;
+  color: #496888;
+  border-radius: 12px;
+}
+.quote-dialog.commercial-editor-dialog :is(.reception-catalog, .reception-item-row, .commercial-create-terms, .reception-selection-heading) {
+  border: 0;
+  box-shadow: none;
+}
+.quote-dialog.commercial-editor-dialog .commercial-create-terms { padding: 0; }
+.quote-dialog.commercial-editor-dialog .reception-catalog { background: #f7f9fb; border-radius: 12px; }
+.quote-dialog.commercial-editor-dialog :is(.reception-items h2, .quotation-section-title, .reception-selection-heading h3, .reception-catalog h3) {
+  color: var(--quote-title);
+  font-weight: 500;
+  font-size: 14px;
+}
+.quote-dialog.commercial-editor-dialog :is(.reception-selection-heading button, [aria-label="Tipo de catálogo"] button) {
+  border-radius: 18px;
+  font-size: 12px;
+  background: white;
+  color: var(--quote-ink);
+  box-shadow: none;
+}
+.quote-dialog.commercial-editor-dialog .reception-selection-heading button { background: var(--quote-action); }
+.quote-dialog.commercial-editor-dialog [aria-label="Tipo de catálogo"] button[aria-pressed=true] { background: var(--quote-ink); color: white; }
+.quote-dialog.commercial-editor-dialog [aria-label="Resultados del catálogo"] > button { border: 0; box-shadow: none; }
+.quote-dialog.commercial-editor-dialog .reception-item-values > div > div { height: 44px; }
+[role=dialog].quote-dialog.reference-dialog .reception-edit-body .reception-item-values div > div > input[type=number] { padding: 0; }
+[role=dialog].quote-dialog.reference-dialog .reception-edit-body .reception-catalog input[aria-label^="Buscar"] { padding-inline: 36px 58px; }
+.quote-dialog.commercial-editor-dialog .quotation-pricing-breakdown { color: var(--quote-muted); font-size: 12px; }
+.quote-dialog.commercial-editor-dialog .quotation-pricing-total { background: #eff4fa; color: var(--quote-ink); }
+.quote-dialog.commercial-editor-dialog .quotation-pricing-total dd { font-size: 18px; }
+
+/* Abonos */
+.quote-payment-dialog.reception-edit-dialog .quote-payment-grid {
+  display: grid;
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+  align-items: start;
+  gap: 22px;
+}
+.quote-payment-grid, .quote-payment-grid small { color: var(--quote-muted); font-size: 12px; }
+.quote-payment-grid > *, .quote-payment-fields > * { min-width: 0; }
+.quote-payment-work { border-radius: 12px; padding: 16px; background: #f7f9fb; }
+.quote-work-toggle { display: none; }
+.quote-work { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+.quote-work > div > strong, .quote-available strong { display: block; font-size: 15px; }
+.quote-work dl > div, .quote-work li { display: flex; align-items: start; flex-wrap: wrap; gap: 4px 8px; padding-block: 6px; }
+.quote-work :is(dt, li div) { flex: 1 1 125px; }
+.quote-work :is(dd, li > span) { margin-left: auto; color: var(--quote-ink); text-align: right; font-weight: 500; white-space: nowrap; }
+.quote-work :is(h3, summary) { display: flex; align-items: center; gap: 6px; min-height: 36px; font-size: 13px; }
+.quote-work h3 span, .quote-work summary::after { margin-left: auto; }
+.quote-work summary { color: var(--quote-ink); cursor: pointer; }
+.quote-work summary::after { content: '+'; font-size: 18px; }
+.quote-work details[open] summary::after { content: '−'; }
+.quote-work ul { max-height: 230px; overflow-y: auto; scrollbar-width: thin; }
+.quote-work li { font-size: 11px; }
+.quote-work li svg { margin-top: 2px; }
+.quote-work li:nth-child(even) { background: white; }
+.quote-payment-fields { align-items: start; }
+.quote-payment-fields .quote-payment-wide { grid-column: 1 / -1; }
+.quote-payment-fields .quote-button { padding: 9px 12px; font-size: 12px; }
+.quote-payment-fields time { font-size: 13px; color: var(--quote-ink); }
+.quote-payment-fields input[type=datetime-local] { cursor: pointer; color-scheme: light; }
+.quote-payment-fields .quote-receipt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; font-size: 11px; }
+.quote-payment-fields .quote-receipt label { display: flex; align-items: center; cursor: pointer; }
+.quote-receipt input { width: 100%; min-width: 0; background: var(--quote-field); padding: 6px; border-radius: 10px; text-overflow: ellipsis; }
+.quote-receipt input::file-selector-button {
+  cursor: pointer;
+  margin-right: 8px;
+  padding: 7px 10px;
+  border: 0;
+  background: white;
+  color: var(--quote-ink);
+  border-radius: 18px;
+  font: 500 12px Poppins, Arial, sans-serif;
+}
+.quote-receipt-preview { display: flex; align-items: center; gap: 10px; }
+.quote-receipt-preview img { width: 50px; height: 50px; border-radius: 8px; object-fit: contain; }
+.quote-receipt-preview div { flex: 1; min-width: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  [role=dialog].quote-dialog { animation: quote-enter .72s cubic-bezier(.2,.75,.27,1); }
+  @keyframes quote-enter {
+    from { opacity: 0; transform: translateY(8px) scale(.992); }
+    to { opacity: 1; transform: none; }
+  }
+}
+@media (max-width: 850px) {
+  .reference-modal-overlay:has(> .quote-dialog) { padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+  .quote-detail-dialog .ui-modal-header { position: relative; }
+  .quote-detail-dialog .ui-modal-close { position: absolute; top: 21px; right: var(--modal-inset); }
+  .quote-detail-dialog .ui-modal-header > div { width: 100%; }
+  .quote-detail-dialog .quote-body { padding-top: 12px; }
+  [role=dialog].reference-dialog.quote-dialog { --modal-inset: 18px; border-radius: 16px; }
+  [role=dialog].quote-dialog.reference-dialog > .ui-modal-header { padding-top: 21px; }
+  [role=dialog].quote-dialog.reference-dialog .ui-modal-header .ui-modal-title-row h2 { font-size: 18px; }
+  .quote-dialog .quote-actions .quote-button { font-size: 12px; padding: 9px 11px; }
+  .quote-dialog .quote-actions, .quote-page-actions { gap: 7px; }
+  .quote-record .quote-icon { min-width: 40px; min-height: 40px; }
+  .quote-record .quote-line-actions button { min-height: 38px; }
+  .quote-page > section { padding: 16px; }
+}
+@media (max-width: 760px) {
+  .quote-payment-dialog.reception-edit-dialog .quote-payment-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .quote-payment-work { padding: 4px 12px; }
+  .quote-work-toggle { display: flex; font-size: 13px; }
+  .quote-work-body:not(.is-expanded) { display: none; }
+  .quote-work-body.is-expanded { padding-block: 10px; }
+  .quote-work ul { max-height: none; }
+  .quote-dialog.commercial-editor-dialog .commercial-create-terms { grid-template-columns: minmax(0, 1fr); }
+  [role=dialog].quote-dialog.reference-dialog :is(.reception-edit-body, .quote-body)
+    :is(input:not([type=checkbox], [type=radio], [type=file], [type=hidden]), select, textarea):not(.sr-only) { font-size: 16px; }
+  [role=dialog].quote-dialog.reference-dialog .reception-edit-footer { padding-block: 12px max(14px, env(safe-area-inset-bottom)); }
+  .quote-dialog .quote-available { gap: 6px; }
+  [role=dialog].quote-detail-dialog[data-modal-viewport-panel] {
+    max-height: calc(var(--modal-visible-height, 100dvh) - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+@container (max-width: 670px) {
+  .quote-record .quote-history, .quote-history tbody { display: block; }
+  .quote-record .quote-history thead th { padding: 0; }
+  .quote-history thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .quote-record .quote-history tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px 6px; gap: 10px; }
+  .quote-record .quote-history td { display: block; padding: 0; text-align: left; }
+  .quote-history td::before { display: block; content: attr(data-label); font-size: 11px; color: var(--quote-muted); }
+  .quote-info, .quote-amounts { grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); }
+  .quote-page .quote-page-actions { width: 100%; }
+  .quote-page .quote-page-actions .quote-button { flex: 1 1 140px; padding-inline: 9px; font-size: 12px; min-height: 42px; }
+  .quote-record .quote-lines :is(th, td) { padding-inline: 4px; }
+  .quote-detail-dialog .quote-lines .quote-number { font-size: 13px; }
+  .quote-detail-dialog .quote-lines thead .quote-number { font-size: 11px; }
+  .quote-detail-dialog .quote-lines .quote-subtotal td { font-size: 13px; }
+  .quote-detail-dialog .quote-lines .quote-price .quote-icon { min-height: 34px; height: 34px; }
+  .quote-detail-dialog .quote-price > div { flex-direction: column; align-items: start; }
+  .quote-detail-dialog .quote-price > .quote-price-editor { flex-direction: row; }
+  .quote-detail-dialog .quote-description:has(.quote-line-actions button) { min-width: 101px; }
+  .quote-detail-dialog .quote-line-actions button { padding-inline: 6px; gap: 4px; }
+  .quote-record .quote-lines thead th { white-space: nowrap; }
+  .quote-record .quote-lines thead th:nth-child(2) { width: auto; }
+  .quote-record .quote-lines thead th:not(:nth-child(2)) { width: 1%; }
+}
+/* Keep each concept with its four amounts when six table columns no longer fit. */
+@container (max-width: 390px) {
+  .quote-record .quote-lines, .quote-lines tbody { display: block; }
+  .quote-lines thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .quote-record .quote-lines .quote-group th { display: block; padding: 10px 6px; }
+  .quote-lines .quote-group { display: block; }
+  .quote-lines .quote-line {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 8px 12px;
+    position: relative;
+    padding: 12px 6px;
+  }
+  .quote-lines .quote-line .quote-line-index { position: absolute; left: 6px; top: 12px; }
+  .quote-record .quote-lines .quote-line td { min-width: 0; padding: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  .quote-record .quote-lines .quote-line .quote-description { grid-column: 1 / -1; padding-left: 24px; }
+  .quote-lines .quote-number::before { display: block; content: attr(data-label); font-size: 11px; color: var(--quote-muted); }
+  .quote-lines .quote-price > div { flex-direction: row; align-items: center; justify-content: start; }
+  .quote-lines .quote-price-editor { max-width: 100%; min-width: 0; }
+  .quote-lines .quote-subtotal { display: flex; align-items: baseline; justify-content: space-between; }
+  .quote-record .quote-lines .quote-subtotal > * { padding-inline: 6px; }
+}
+@media (max-width: 470px) {
+  .quote-payment-fields, .quote-suggest, .quote-edit-context { grid-template-columns: minmax(0, 1fr); }
+  .quote-edit-context div { display: flex; align-items: baseline; gap: 10px; }
+  .quote-edit-context dt { flex: 0 0 80px; }
+  .quote-dialog .reception-edit-footer > span { display: none; }
+  .quote-dialog.reference-dialog .reception-edit-footer > div:not(.reception-discard) {
+    display: grid;
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+    width: 100%;
+  }
+  [role=dialog].quote-dialog .reception-edit-footer > div > :is(.reception-secondary-button, .reception-primary-button) {
+    padding-inline: 5px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .quote-dialog .reception-edit-footer .reception-discard { padding: 6px; }
+  .quote-dialog .reception-edit-footer .reception-discard button { width: auto; flex: 1; }
+  .quote-dialog .reception-edit-footer .reception-discard p { flex-basis: 100%; }
+  .quote-dialog.commercial-editor-dialog .quotation-pricing-summary .quotation-discount-inputs { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .quote-dialog.commercial-editor-dialog .reception-item-row > .grid:not(.reception-item-values) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 620px) {
+  [role=dialog].quote-dialog.reception-edit-dialog > .ui-modal-header { padding-block: 10px 6px; flex-wrap: nowrap; }
+  [role=dialog].quote-dialog.reception-edit-dialog .ui-modal-badge { display: none; }
+  [role=dialog].quote-dialog.reference-dialog .reception-edit-footer { padding-block: 8px; }
+  .quote-dialog .reception-edit-footer > span { display: none; }
+  .quote-dialog .reception-edit-footer:has(.reception-discard) > div:not(.reception-discard) { display: none; }
+}

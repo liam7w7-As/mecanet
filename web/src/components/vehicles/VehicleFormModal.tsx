@@ -251,7 +251,7 @@ export const VehicleFormModal = ({
         initial={{ opacity: 0, scale: 0.96, y: 14 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-        className="workspace-form-dialog workspace-dialog reference-dialog reference-form-dialog vehicle-form-dialog relative max-h-full w-full max-w-[720px] border border-brand-line bg-white shadow-2xl"
+        className="vehicle-editor-v38 workspace-form-dialog workspace-dialog reference-dialog reference-form-dialog vehicle-form-dialog relative max-h-full w-full max-w-[720px] border border-brand-line bg-white shadow-2xl"
         role="dialog" ref={setPanelNode}
         aria-modal="true"
         aria-labelledby="vehicle-form-title"
@@ -284,28 +284,26 @@ export const VehicleFormModal = ({
                   placeholder={form.esExtranjera ? 'Ej: 1234-XYZ, ABC-123...' : 'AB1234 o ABCD12'}
                 />
               </label>
-              <div className="mt-1.5 flex items-center justify-between">
-                <label className="flex cursor-pointer items-center gap-1.5 text-xs text-brand-muted hover:text-brand-ink select-none">
-                  <input
-                    type="checkbox"
-                    checked={form.esExtranjera}
-                    onChange={(event) => {
-                      const checked = event.target.checked;
-                      setValue('esExtranjera', checked);
-                      if (checked) {
-                        setValue('patente', form.patente.toUpperCase().slice(0, 15));
-                      } else {
-                        setValue('patente', normalizeChilePatente(form.patente).slice(0, 8));
-                      }
-                    }}
-                    className="h-3.5 w-3.5 rounded border-brand-line text-brand-primaryInk focus:ring-brand-primary"
-                  />
-                  <span className="font-semibold text-brand-primaryInk">Patente extranjera</span>
-                  <span className="text-[11px] text-slate-400 font-normal">(sin restricción ni guiones)</span>
-                </label>
-              </div>
               {fieldErrors.patente && <span className="mt-1 block text-xs text-brand-coralInk">{fieldErrors.patente}</span>}
             </div>
+            <label className="vehicle-foreign-toggle flex cursor-pointer items-center gap-1.5 text-xs text-brand-muted hover:text-brand-ink select-none">
+              <input
+                type="checkbox"
+                checked={form.esExtranjera}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setValue('esExtranjera', checked);
+                  if (checked) {
+                    setValue('patente', form.patente.toUpperCase().slice(0, 15));
+                  } else {
+                    setValue('patente', normalizeChilePatente(form.patente).slice(0, 8));
+                  }
+                }}
+                className="h-3.5 w-3.5 rounded border-brand-line text-brand-primaryInk focus:ring-brand-primary"
+              />
+              <span className="font-semibold text-brand-primaryInk">Patente extranjera</span>
+              <span className="text-[11px] text-slate-400 font-normal">(sin restricción ni guiones)</span>
+            </label>
             <label className="text-sm font-medium text-brand-ink">
               Marca
               <input className={inputClassName} value={form.marca} onChange={(event) => setValue('marca', event.target.value)} aria-invalid={Boolean(fieldErrors.marca)} placeholder="Toyota" />

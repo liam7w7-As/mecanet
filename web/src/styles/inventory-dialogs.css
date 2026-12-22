@@ -1,0 +1,328 @@
+/* Catálogo y Almacenes. Los formularios conservan un único cuerpo desplazable. */
+.reference-dialog.inventory-v38 {
+  --space: 28px;
+  --panel-width: 820px;
+  --field: #f2f5f8;
+  --ink: #18335c;
+  --caption: #617793;
+  --reference-dialog-width: var(--panel-width);
+  width: min(100%, var(--panel-width));
+  max-width: 94vw;
+  max-height: min(94dvh, calc(100dvh - 24px));
+  border: 0;
+  border-radius: 20px;
+  background: white;
+  color: var(--ink);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.reference-dialog.inventory-v38:is(.warehouse-reference-dialog, .stock-form-dialog) {
+  --space: 22px;
+  --panel-width: 560px;
+  --field: #f2f5f9;
+  border-radius: 22px;
+}
+.reference-dialog.inventory-v38 > .ui-modal-header {
+  padding: var(--space) var(--space) 13px;
+  border: 0;
+  background: white;
+}
+.reference-dialog.inventory-v38 .ui-modal-header:not(.ui-modal-header--brand) h2 {
+  color: #1a2637;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -.4px;
+  overflow-wrap: anywhere;
+}
+.reference-dialog.inventory-v38 .ui-modal-header .ui-modal-badge {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 18px;
+  color: #244f80;
+  background: #edf3f9;
+  border-radius: 50%;
+}
+.inventory-v38 .ui-modal-badge svg { width: 22px; height: 22px; }
+.reference-dialog.inventory-v38 .ui-modal-header .ui-modal-description {
+  margin-top: 20px;
+  font-size: 12px;
+  color: #6c8099;
+  line-height: 1.5;
+}
+.reference-dialog.inventory-v38 .ui-modal-close {
+  width: 40px;
+  height: 40px;
+  background: transparent;
+  border-radius: 50%;
+  color: #748ba8;
+}
+.reference-dialog.inventory-v38 .ui-modal-close:hover { background: #f0f4f9; }
+.reference-dialog.inventory-v38 > form { display: flex; flex-direction: column; min-height: 0; }
+.reference-dialog.inventory-v38 :is(.reception-edit-scroll, .catalog-scan-body, .inventory-profile-body) {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px;
+  padding: 0 var(--space) 4px;
+}
+.inventory-v38.reception-edit-dialog .reception-edit-scroll > .reception-edit-body {
+  display: block;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  background: white;
+}
+.reference-dialog.inventory-v38.inventory-form .inventory-form-fields { display: grid; gap: 13px; }
+.inventory-v38.reference-dialog .inventory-form-fields .inventory-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+.reference-dialog.inventory-v38.inventory-form .inventory-form-fields label {
+  font-size: 12px;
+  color: var(--caption);
+  font-weight: 500;
+  line-height: 1.5;
+}
+.reference-dialog.inventory-v38.inventory-form .inventory-form-fields :is(input:not([type=checkbox],[type=radio],[type=file]),select,textarea),
+.inventory-v38 .catalog-scan-body :is(input:not([type=file],[type=checkbox]),textarea,select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin-top: 5px;
+  padding: 9px 12px;
+  background: var(--field);
+  border: 0;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 400;
+  color: #1b2a3b;
+  box-shadow: none;
+}
+.inventory-v38.reference-dialog :is(input,textarea,select):focus-visible { outline: 2px solid #8eafd3; outline-offset: -2px; }
+.inventory-v38.reference-dialog [aria-invalid=true] { outline: 1px solid #b42338; }
+.inventory-v38.reference-dialog .inventory-form-fields :is(input,select):disabled { opacity: .7; }
+.reference-dialog.inventory-v38.inventory-form .inventory-form-fields .inventory-picker-input input {
+  padding-inline: 38px 40px;
+}
+.inventory-v38 .inventory-picker-results { overflow-wrap: anywhere; }
+.inventory-v38 .inventory-active-control { background: var(--field); }
+.inventory-v38 .inventory-active-control strong { margin: 0; font-size: inherit; color: inherit; }
+
+.reference-dialog.inventory-v38.catalog-form-dialog .ui-modal-description { display: none; }
+.inventory-v38.catalog-form-dialog .catalog-division-selector legend {
+  color: #1a2637;
+  font-size: 15px;
+  font-weight: 500;
+}
+.inventory-v38 .catalog-options { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.reference-dialog.inventory-v38 .inventory-form-fields .catalog-options button {
+  display: inline-flex;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  min-height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--caption);
+  font-size: 12px;
+  font-weight: 500;
+}
+.inventory-v38 .catalog-options button::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  flex: none;
+  border: 1px solid #a9b8c8;
+}
+.inventory-v38 .catalog-options button[aria-pressed=true]::before {
+  box-shadow: inset 0 0 0 3px white;
+  border-color: #1674df;
+  background: #1674df;
+}
+.inventory-v38 .catalog-options button:hover:enabled::before { border-color: var(--ink); }
+.inventory-v38.catalog-form-dialog .catalog-field-grid { gap: 15px 18px; }
+.inventory-v38.catalog-form-dialog .catalog-field-grid textarea { min-height: 60px; }
+.inventory-v38 .catalog-image-editor > div:first-child { flex-wrap: wrap; gap: 5px; }
+.inventory-v38 .catalog-image-editor > button { border: 0; background: #eef3f9; border-radius: 10px; }
+.inventory-v38 .catalog-capture { display: flex; flex-wrap: wrap; gap: 10px; }
+.inventory-v38 .catalog-capture-option {
+  flex: 1 1 215px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px;
+  align-items: center;
+  color: var(--ink);
+  background: var(--field);
+  border-radius: 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.inventory-v38 .catalog-capture-option:hover { background: #e8eff7; }
+.inventory-v38 .catalog-capture-option:focus-within { outline: 2px solid #638bc0; }
+.inventory-v38 .catalog-capture-option svg { width: 18px; height: 18px; }
+.inventory-v38 .catalog-capture-option small { font-size: 11px; color: var(--caption); }
+.inventory-v38.catalog-scan-dialog .catalog-scan-body fieldset { border: 0; background: var(--field); }
+.inventory-v38.catalog-scan-dialog .catalog-scan-body fieldset :is(input:not([type=checkbox]),select,textarea) {
+  background: white;
+}
+.inventory-v38.catalog-scan-dialog .catalog-scan-body fieldset :disabled { opacity: .65; }
+.inventory-v38 .catalog-scan-photo { overflow-wrap: anywhere; }
+
+.reference-dialog.inventory-v38.catalog-detail-dialog .inventory-profile-hero {
+  margin: 0 var(--space);
+  padding: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+.inventory-v38.catalog-detail-dialog .inventory-detail-tabs {
+  margin: 0;
+  padding: 14px var(--space);
+  background: white;
+  gap: 6px;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+}
+.inventory-v38.catalog-detail-dialog .inventory-detail-tabs button {
+  border: 0;
+  background: #eff3f8;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 24px;
+  padding-inline: 14px;
+}
+.inventory-v38.catalog-detail-dialog .inventory-detail-tabs button[aria-pressed=true] { background: var(--ink); color: white; }
+.inventory-v38.catalog-detail-dialog :is(.catalog-warehouse-row,.inventory-profile-facts > div) {
+  border: 0;
+  background: var(--field);
+  overflow-wrap: anywhere;
+}
+.reference-dialog.inventory-v38 :is(.reception-edit-footer,.reference-dialog-footer),
+.reference-dialog.inventory-v38.catalog-scan-dialog > footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px var(--space) var(--space);
+  border: 0;
+  background: white;
+  box-shadow: none;
+}
+.reference-dialog.inventory-v38 .reception-edit-footer > span {
+  color: #748aa3;
+  font-size: 11px;
+  font-weight: 400;
+  flex: 1 1 105px;
+}
+.reference-dialog.inventory-v38 .reception-edit-footer > div:not(.reception-discard) {
+  width: auto;
+  display: flex;
+  margin-left: auto;
+  gap: 8px;
+}
+.reference-dialog.inventory-v38 :is(.reception-edit-footer > div:not(.reception-discard),.reference-dialog-footer,footer:not(.reception-edit-footer)) button {
+  min-height: 38px;
+  border: 0;
+  padding: 9px 14px;
+  border-radius: 24px;
+  background: #eff3f8;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.reference-dialog.inventory-v38 :is(.reception-edit-footer > div,.reference-dialog-footer,footer) button:is(.reception-primary-button,.inventory-primary,.primary-button,.catalog-scan-save) {
+  background: var(--ink);
+  color: white;
+}
+.inventory-v38 .reception-edit-footer button > .lucide-save { display: none; }
+.reference-dialog.inventory-v38 .reception-edit-footer:has(.reception-discard) > :not(.reception-discard) { display: none; }
+.reference-dialog.inventory-v38 .reception-discard { max-height: 46dvh; overflow-y: auto; }
+.inventory-v38 footer button:hover:enabled { filter: brightness(.95); }
+.reference-dialog.import-dialog[data-directory-entry][data-catalog] .import-warehouse {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
+  padding: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  border: 0;
+  border-radius: 10px;
+  background: #f2f5f9;
+}
+.import-dialog[data-catalog] .import-warehouse p { color: #536d8c; overflow-wrap: anywhere; }
+.import-dialog[data-catalog] .import-warehouse select { max-width: 100%; min-width: 0; background: white; }
+
+@media (max-width: 640px), (max-height: 650px) {
+  .reference-dialog.inventory-v38,
+  .reference-dialog.inventory-v38:is(.warehouse-reference-dialog, .stock-form-dialog) {
+    --space: 16px;
+    border-radius: 16px;
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .reference-dialog.inventory-v38 .ui-modal-header .ui-modal-badge { width: 38px; height: 38px; margin-bottom: 8px; }
+  .reference-dialog.inventory-v38 .ui-modal-header .ui-modal-description { margin-top: 6px; }
+  .reference-dialog.inventory-v38 .ui-modal-header:not(.ui-modal-header--brand) h2 { font-size: 17px; }
+  .reference-dialog.inventory-v38 :is(.reception-edit-footer,.reference-dialog-footer),
+  .reference-dialog.inventory-v38.catalog-scan-dialog > footer { padding-top: 10px; }
+  .reference-dialog.inventory-v38.inventory-form .inventory-form-fields :is(input:not([type=checkbox],[type=radio],[type=file]),select,textarea),
+  .inventory-v38 .catalog-scan-body :is(input:not([type=file],[type=checkbox]),textarea,select) { font-size: 16px; }
+  .inventory-v38.catalog-detail-dialog .inventory-detail-tabs { gap: 4px; }
+  .inventory-v38.catalog-detail-dialog .inventory-detail-tabs button { padding-inline: 9px; font-size: 11px; }
+  .inventory-v38.catalog-detail-dialog .inventory-detail-tabs svg { display: none; }
+  .reference-dialog.inventory-v38 .reception-edit-footer > div:not(.reception-discard) > button {
+    width: auto;
+    flex: 0 1 auto;
+    min-height: 42px;
+    padding-inline: 10px;
+  }
+  .reference-dialog.inventory-v38.catalog-detail-dialog .reference-dialog-footer {
+    display: flex;
+    flex-direction: row;
+    justify-content: end;
+    gap: 6px;
+  }
+  .reference-dialog.inventory-v38.catalog-detail-dialog .reference-dialog-footer > div {
+    width: auto;
+    display: flex;
+    gap: 6px;
+  }
+  .reference-dialog.inventory-v38.catalog-detail-dialog .reference-dialog-footer button {
+    width: auto;
+    flex: none;
+    min-height: 40px;
+    padding: 8px 9px;
+    font-size: 11px;
+  }
+  .inventory-v38.catalog-detail-dialog .reference-dialog-footer svg { display: none; }
+}
+@media (max-width: 470px) {
+  .inventory-v38.reference-dialog .inventory-form-fields .inventory-form-grid { grid-template-columns: minmax(0,1fr); }
+  .reference-dialog.inventory-v38 .reception-edit-footer > span { flex-basis: 100%; }
+  .reference-dialog.inventory-v38 .reception-edit-footer > span[data-idle] { display: none; }
+  .reference-dialog.inventory-v38 .reception-edit-footer > div:not(.reception-discard) {
+    width: 100%;
+    justify-content: end;
+    flex-wrap: nowrap;
+  }
+  .inventory-v38 .catalog-options { gap: 2px 12px; }
+  .inventory-v38 .catalog-options button { min-height: 38px; }
+}
+@media (max-height: 500px) {
+  .reference-dialog.inventory-v38 .ui-modal-header .ui-modal-badge { display: none; }
+  .reference-dialog.inventory-v38 .ui-modal-header { padding-block: 8px; }
+}

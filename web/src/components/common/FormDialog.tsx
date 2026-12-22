@@ -25,6 +25,7 @@ interface Props {
   submitDisabled?: boolean;
   hideSubmit?: boolean;
   statusText?: ReactNode;
+  footerAction?: ReactNode;
   pendingText?: string;
 }
 
@@ -69,9 +70,11 @@ export default function FormDialog(props: Props) {
               <button type="button" disabled={props.pending} onClick={() => setConfirmLeave(false)}>Seguir editando</button>
               <button type="button" disabled={props.pending} onClick={props.onClose}>Descartar cambios</button>
             </div>}
-            <span role="status">{props.pending ? (props.pendingText ?? 'Guardando cambios…') : props.statusText ?? (props.dirty ? 'Cambios sin guardar' : 'Sin cambios pendientes')}</span>
+            <span role="status" data-idle={!props.pending && !props.dirty && !props.statusText || undefined}>{props.pending ? (props.pendingText ?? 'Guardando cambios…') : props.statusText ?? (props.dirty ? 'Cambios sin guardar' : 'Sin cambios pendientes')}</span>
             <div><button type="button" disabled={props.pending} onClick={requestClose} className="reception-secondary-button">Cancelar</button>
-              {!props.hideSubmit && <button type="submit" disabled={props.pending || props.submitDisabled} className="reception-primary-button">{props.pending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}{props.submitLabel}</button>}</div>
+              {!props.hideSubmit && <button type="submit" disabled={props.pending || props.submitDisabled} className="reception-primary-button">{props.pending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}{props.submitLabel}</button>}
+              {!confirmLeave && props.footerAction}
+            </div>
           </footer>
       </form>
     </section>

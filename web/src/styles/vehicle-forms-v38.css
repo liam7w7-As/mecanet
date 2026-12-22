@@ -1,0 +1,303 @@
+/* Vehículos v38. Plantilla de alta y edición compartida por Taller y Flota. */
+.reference-modal-overlay:has(> .vehicle-editor-v38) {
+  padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
+  align-items: center;
+}
+.reference-dialog.vehicle-editor-v38[role=dialog],
+.vehicle-profile.vehicle-profile--workshop {
+  --vehicle-inset: 28px;
+  --vehicle-ink: #1b2635;
+  --vehicle-navy: #18335c;
+  --vehicle-muted: #647488;
+  --vehicle-soft: #f2f5f8;
+  --ui-font-size-step: 0pt;
+  --ui-font-weight-normal: 400;
+  border: 0;
+  border-radius: 18px;
+  color: var(--vehicle-ink);
+  background: white;
+  box-shadow: none;
+  font: 400 13px/1.45 Poppins, Arial, sans-serif;
+}
+.reference-dialog.vehicle-editor-v38[role=dialog] {
+  --modal-inset: var(--vehicle-inset);
+  max-height: calc(100dvh - 32px);
+  width: min(820px, 100%);
+}
+.reference-dialog.vehicle-editor-v38.vehicle-dp-dialog[role=dialog] {
+  --vehicle-inset: 22px;
+  width: min(560px, 100%);
+  border-radius: 22px;
+}
+.reference-dialog.vehicle-editor-v38[role=dialog] > .ui-modal-header {
+  padding: var(--vehicle-inset) var(--vehicle-inset) 37px;
+  align-items: flex-start;
+}
+.reference-dialog.vehicle-editor-v38.vehicle-dp-dialog[role=dialog] > .ui-modal-header { padding-bottom: 20px; }
+.reference-dialog.vehicle-editor-v38 .ui-modal-header > div:first-child { display: block; }
+.reference-dialog.vehicle-editor-v38[role=dialog] .ui-modal-header .ui-modal-badge,
+.vehicle-profile.vehicle-profile--workshop .ui-modal-header .ui-modal-badge {
+  width: 52px;
+  height: 52px;
+  margin: 0 0 18px;
+  border-radius: 50%;
+  background: #edf3f9;
+  color: #294e77;
+  flex: none;
+}
+.reference-dialog.vehicle-editor-v38[role=dialog] .ui-modal-header .ui-modal-badge svg,
+.vehicle-profile.vehicle-profile--workshop .ui-modal-header .ui-modal-badge svg { width: 24px; height: 24px; }
+.reference-dialog.vehicle-editor-v38[role=dialog] .ui-modal-header .ui-modal-title-row h2,
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-header .ui-modal-title-row :is(h1,h2) {
+  font: 500 20px/1.3 Poppins, Arial, sans-serif;
+  letter-spacing: -.015em;
+  color: var(--vehicle-ink);
+}
+.reference-dialog.vehicle-editor-v38[role=dialog] .ui-modal-header .ui-modal-close,
+.vehicle-profile.vehicle-profile--workshop .ui-modal-header .ui-modal-close {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  color: #7c8da2;
+  background: transparent;
+}
+.reference-dialog.vehicle-editor-v38[role=dialog] .ui-modal-header .ui-modal-close:hover,
+.vehicle-profile.vehicle-profile--workshop .ui-modal-header .ui-modal-close:hover { background: #edf3f9; color: #21426a; }
+
+.reference-dialog.vehicle-editor-v38 .reference-form-body,
+.reference-dialog.vehicle-editor-v38 .reception-edit-body {
+  padding: 4px var(--vehicle-inset) 12px;
+  scroll-padding-block: 12px;
+  scrollbar-width: thin;
+}
+.vehicle-editor-v38 .reference-form-body > fieldset { display: block; min-width: 0; }
+.vehicle-editor-v38 .reference-form-body .vehicle-form-section-heading { margin: 0 0 12px; }
+.vehicle-editor-v38 .reference-form-body .vehicle-form-section-heading h3,
+.vehicle-editor-v38 .reference-form-body .vehicle-owner-selector > legend,
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-body h2 {
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--vehicle-ink);
+  letter-spacing: -.015em;
+}
+.reference-dialog.vehicle-editor-v38 .reference-form-body :is(.vehicle-technical-form-grid,.vehicle-fleet-form-grid),
+.reference-dialog.vehicle-editor-v38 .dp-service-operation-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 18px;
+  margin-top: 0;
+  align-items: start;
+}
+.reference-dialog.vehicle-editor-v38 .reference-form-body :is(.vehicle-technical-form-grid,.vehicle-fleet-form-grid) > :not(.vehicle-form-field-wide) {
+  grid-column: auto;
+  min-width: 0;
+}
+.reference-dialog.vehicle-editor-v38[role=dialog] :is(.reference-form-body,.reception-edit-body) label,
+.reference-dialog.vehicle-editor-v38 .vehicle-photo-section > legend {
+  color: #445469;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.reference-dialog.vehicle-editor-v38 .vehicle-foreign-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: center;
+  gap: 4px 7px;
+  padding-inline: 8px;
+}
+.vehicle-editor-v38 .vehicle-foreign-toggle > span { font-weight: 400; color: inherit; }
+.vehicle-editor-v38 .vehicle-foreign-toggle > span:last-child { color: var(--vehicle-muted); }
+.reference-dialog.vehicle-editor-v38 .reference-form-body input[type=checkbox] {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--vehicle-navy);
+}
+.reference-dialog.vehicle-editor-v38[role=dialog] :is(.reference-form-body,.reception-edit-body) :is(input:not([type=file],[type=checkbox]),select,textarea):not(.sr-only) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  min-height: 42px;
+  margin: 6px 0 0;
+  padding: 9px 12px;
+  font: 400 13px/1.45 Poppins, Arial, sans-serif;
+  color: #17212e;
+  background: var(--vehicle-soft);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.reference-dialog.vehicle-editor-v38[role=dialog] .reference-form-body .vehicle-owner-selector input:not([type=checkbox]):not(.sr-only) {
+  margin-top: 0;
+  padding-left: 35px;
+}
+.vehicle-editor-v38 .vehicle-owner-selector .relative > svg { top: 50%; transform: translateY(-50%); }
+.reference-dialog.vehicle-editor-v38[role=dialog] :is(.reference-form-body,.reception-edit-body) :is(input,textarea,select):not(.sr-only)[aria-invalid=true] { border-color: #bd4051; }
+.reference-dialog.vehicle-editor-v38[role=dialog] :is(.reference-form-body,.reception-edit-body) :is(input,textarea,select):not(.sr-only):focus-visible,
+.reference-dialog.vehicle-editor-v38 button:focus-visible,
+.vehicle-profile.vehicle-profile--workshop :is(button,a):focus-visible {
+  outline: 2px solid #3468a0;
+  outline-offset: 1px;
+}
+.reference-dialog.vehicle-editor-v38 .reference-form-body :is(.vehicle-photo-section,.vehicle-owner-selector,.vehicle-fleet-private,.vehicle-fleet-responsible) {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  min-width: 0;
+}
+.vehicle-editor-v38 .reference-form-body :is(.vehicle-owner-selector,.vehicle-photo-section) { margin-top: 20px; }
+.vehicle-editor-v38 .reference-form-body .vehicle-owner-selector > legend { padding: 0; margin-bottom: 10px; }
+.vehicle-editor-v38 .vehicle-owner-selected,
+.vehicle-editor-v38 .vehicle-fleet-baja { border: 0; background: #f7f9fb; border-radius: 10px; }
+.vehicle-editor-v38 .vehicle-owner-results button { background: #f7f9fb; }
+.vehicle-editor-v38 .vehicle-owner-results .truncate { white-space: normal; overflow-wrap: anywhere; }
+.vehicle-editor-v38 .vehicle-photo-section > div { gap: 12px; flex-wrap: wrap; }
+.vehicle-editor-v38 .vehicle-photo-section > div > div:first-child { border: 0; background: var(--vehicle-soft); border-radius: 10px; }
+.vehicle-editor-v38 .vehicle-photo-section button[title] { min-height: 32px; min-width: 32px; display: grid; place-items: center; border-radius: 9px; }
+.vehicle-editor-v38 .reference-form-body :is([role=alert],[role=status],p) { font-size: 12px; overflow-wrap: anywhere; }
+.vehicle-editor-v38 .reference-form-body [role=alert] { border: 0; }
+.vehicle-editor-v38.vehicle-dp-dialog .reception-edit-body p { font-size: 12px; line-height: 1.55; }
+.vehicle-editor-v38.vehicle-dp-dialog .dp-service-operation-grid { margin-top: 14px; gap: 12px; }
+.vehicle-editor-v38.vehicle-dp-dialog .service-field { display: block; }
+.vehicle-editor-v38.vehicle-dp-dialog .reception-edit-footer { flex-wrap: wrap; }
+.vehicle-editor-v38.vehicle-dp-dialog .reception-edit-footer > [role=status] { font-size: 11px; color: var(--vehicle-muted); }
+.vehicle-editor-v38.vehicle-dp-dialog .reception-edit-footer > div { margin-left: auto; }
+.vehicle-editor-v38.vehicle-dp-dialog .reception-edit-footer .reception-discard {
+  border: 0;
+  background: #fff6e6;
+  border-radius: 12px;
+}
+.vehicle-editor-v38.vehicle-dp-dialog .reception-discard button { border: 0; border-radius: 9px; }
+.reference-dialog.vehicle-editor-v38[role=dialog] :is(.reference-dialog-footer,.reception-edit-footer) {
+  padding: 14px var(--vehicle-inset) var(--vehicle-inset);
+  border: 0;
+  gap: 8px;
+}
+.reference-dialog.vehicle-editor-v38[role=dialog] :is(.reference-dialog-footer,.reception-edit-footer,.vehicle-photo-section) :is(.secondary-button,.primary-button,.reception-primary-button,.reception-secondary-button),
+.vehicle-profile.vehicle-profile--workshop :is(.vehicle-profile-actions > *, .secondary-button) {
+  border: 0;
+  padding: 10px 14px;
+  min-height: 38px;
+  border-radius: 9px;
+  background: #eef3f9;
+  color: #334d6b;
+  box-shadow: none;
+  font: 500 13px/1.35 Poppins, Arial, sans-serif;
+  white-space: normal;
+}
+.reference-dialog.vehicle-editor-v38[role=dialog] :is(.reference-dialog-footer,.reception-edit-footer) button:is(.primary-button,.reception-primary-button),
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-actions > a {
+  color: white;
+  background: #123b6b;
+}
+.vehicle-editor-v38 .reference-dialog-footer button:hover:enabled,
+.vehicle-editor-v38 .vehicle-photo-section button:hover:enabled,
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-actions > :hover { filter: brightness(.95); }
+.vehicle-editor-v38 button:disabled { opacity: .48; }
+
+/* Ficha Taller, tanto en la ruta propia como dentro del diálogo. */
+.vehicle-profile-pending { background: white; border-radius: 18px; }
+.vehicle-profile-pending > header { border: 0; background: white; }
+.vehicle-profile.vehicle-profile--workshop { --vehicle-inset: 22px; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-header,
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-header .ui-modal-header { background: white; color: var(--vehicle-ink); border: 0; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-header .ui-modal-header { padding: var(--vehicle-inset) var(--vehicle-inset) 14px; }
+.vehicle-profile.vehicle-profile--workshop .ui-modal-header .ui-modal-badge { margin: 0; }
+.vehicle-profile--workshop .ui-modal-badge img { width: 100%; height: 100%; border: 0; }
+.vehicle-profile.vehicle-profile--workshop .ui-modal-header :is(.ui-modal-description,.ui-modal-eyebrow) {
+  font-size: 12px;
+  color: var(--vehicle-muted);
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.vehicle-profile.vehicle-profile--workshop .ui-modal-header .reference-header-kind {
+  color: var(--vehicle-navy);
+  background: #edf3f9;
+  border: 0;
+}
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-actions { padding: 0 var(--vehicle-inset) 14px; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-tabs[role=tablist] {
+  display: flex;
+  flex-wrap: wrap;
+  border: 0;
+  padding: 0 var(--vehicle-inset) 14px;
+  gap: 6px;
+}
+.vehicle-profile--workshop.vehicle-profile .vehicle-profile-tabs[role=tablist] > button {
+  background: #eff3f8;
+  color: var(--vehicle-navy);
+  border-radius: 18px;
+  min-height: 36px;
+  padding: 8px 13px;
+}
+.vehicle-profile--workshop.vehicle-profile .vehicle-profile-tabs[role=tablist] > button[aria-selected=true] { background: #18335c; color: white; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-metrics { background: white; padding: 0 var(--vehicle-inset) 12px; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-metrics > div { background: var(--vehicle-soft); }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-metrics p:first-child { color: var(--vehicle-muted); font-size: 11px; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-metrics p:last-child {
+  color: var(--vehicle-navy);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-body { background: white; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-details { padding: 10px var(--vehicle-inset) 18px; gap: 22px; }
+.vehicle-profile.vehicle-profile--workshop :is(.vehicle-profile-owner,.vehicle-profile-technical) { padding: 0; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-owner > div { border: 0; padding-top: 0; margin-top: 14px; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-owner .relative { background: #f7f9fb; border: 0; border-radius: 12px; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-owner label:focus-within { outline: 2px solid #3468a0; outline-offset: 1px; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-owner label { background: var(--vehicle-navy); padding: 8px 11px; box-shadow: none; border-radius: 9px; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-technical dt { color: var(--vehicle-muted); font-size: 12px; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-technical dd { color: var(--vehicle-ink); font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-history-row { border: 0; background: #f7f9fb; color: var(--vehicle-navy); }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-history-row:hover { background: #edf2f8; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-history-row p { font: 400 12px/1.5 Poppins, Arial, sans-serif; }
+.vehicle-profile.vehicle-profile--workshop .vehicle-profile-history-row p:first-child { font-weight: 500; color: var(--vehicle-navy); }
+.vehicle-profile.vehicle-profile--workshop > footer.reference-dialog-footer { border: 0; padding: 12px var(--vehicle-inset); background: white; color: var(--vehicle-muted); flex-wrap: wrap; gap: 8px; }
+
+@media (max-width: 850px) {
+  .reference-dialog.vehicle-editor-v38[role=dialog],
+  .reference-dialog.vehicle-editor-v38.vehicle-dp-dialog[role=dialog],
+  .vehicle-profile.vehicle-profile--workshop { --vehicle-inset: 17px; border-radius: 16px; }
+  .reference-dialog.vehicle-editor-v38[role=dialog] .ui-modal-header .ui-modal-title-row h2 { font-size: 18px; }
+  .reference-dialog.vehicle-editor-v38 .reference-form-body :is(.vehicle-technical-form-grid,.vehicle-fleet-form-grid),
+  .reference-dialog.vehicle-editor-v38 .dp-service-operation-grid { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .reference-dialog.vehicle-editor-v38 .vehicle-foreign-toggle { min-height: 44px; }
+  .reference-dialog.vehicle-editor-v38[role=dialog] :is(.reference-form-body,.reception-edit-body) :is(input:not([type=file],[type=checkbox]),select,textarea):not(.sr-only) { min-height: 44px; font-size: 16px; }
+  .reference-dialog.vehicle-editor-v38[role=dialog] :is(.reference-dialog-footer,.reception-edit-footer,.vehicle-photo-section) button:not([hidden]),
+  .vehicle-profile.vehicle-profile--workshop .vehicle-profile-tabs[role=tablist] > button,
+  .vehicle-profile.vehicle-profile--workshop .vehicle-profile-owner :is(button,label),
+  .vehicle-profile.vehicle-profile--workshop .vehicle-profile-actions > * { min-height: 44px; }
+  .vehicle-profile.vehicle-profile--workshop .vehicle-profile-details { grid-template-columns: minmax(0, 1fr); }
+  .vehicle-profile.vehicle-profile--workshop .vehicle-profile-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-height: 640px) {
+  .reference-dialog.vehicle-editor-v38[role=dialog] .ui-modal-header > div:first-child { display: flex; align-items: center; gap: 10px; }
+  .reference-dialog.vehicle-editor-v38[role=dialog] .ui-modal-header .ui-modal-badge { width: 38px; height: 38px; margin: 0; }
+  .reference-dialog.vehicle-editor-v38[role=dialog] > .ui-modal-header { padding-block: 12px; }
+}
+@media (max-width: 580px), (max-height: 640px) {
+  .reference-dialog.vehicle-editor-v38[role=dialog] :is(.reference-dialog-footer,.reception-edit-footer) { padding-block: 10px max(12px, env(safe-area-inset-bottom)); }
+  .vehicle-profile.vehicle-profile--workshop .vehicle-profile-tabs[role=tablist] > button { padding-inline: 9px; font-size: 12px; }
+  .vehicle-profile.vehicle-profile--workshop .vehicle-profile-actions { display: flex; }
+  .vehicle-profile.vehicle-profile--workshop .vehicle-profile-actions > * { min-width: 0; padding-inline: 9px; }
+  .vehicle-profile.vehicle-profile--workshop .vehicle-profile-metrics p:last-child { font-size: 16px; }
+  .vehicle-profile-dialog .vehicle-profile.vehicle-profile--workshop,
+  .reference-dialog.vehicle-editor-v38.vehicle-dp-dialog[role=dialog] { overflow-y: auto; }
+  .vehicle-profile-dialog .vehicle-profile.vehicle-profile--workshop .vehicle-profile-body,
+  .reference-dialog.vehicle-editor-v38.vehicle-dp-dialog[role=dialog] > form { flex: none; overflow: visible; }
+  .reference-dialog.vehicle-editor-v38 .reference-dialog-footer > button { min-width: 0; }
+}
+@media (max-width: 355px) {
+  .reference-dialog.vehicle-editor-v38 .reference-dialog-footer > button { flex: 1 1 100%; }
+  .vehicle-editor-v38 .vehicle-foreign-toggle > span:last-child { flex-basis: 100%; padding-left: 22px; }
+}
+@media (max-height: 450px) {
+  .reference-dialog.vehicle-editor-v38[role=dialog] { overflow-y: auto; }
+  .reference-dialog.vehicle-editor-v38 .reference-form { flex: none; overflow: visible; }
+}

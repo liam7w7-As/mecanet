@@ -1,5 +1,5 @@
 import { getQuotationGrossTotal, RENTAL_QUOTATION_STATE_LABELS } from '@unithor/shared';
-import { CalendarPlus, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, Pencil, Plus, X } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, Eye, FileText, Pencil, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 
@@ -18,6 +18,7 @@ import { APP_ROUTES } from '../../lib/route-access';
 import { useAuthStore } from '../../stores/auth.store';
 
 import '../../components/rentals/rental-quotations.css';
+import '../../styles/rac-quotes-v38.css';
 
 import type { RentalQuotationDialogMode } from '../../components/rentals/RentalQuotationDialog';
 
@@ -27,6 +28,7 @@ function QuotationSelection({ selection, onClose }: { selection: Selection; onCl
   const quote = useRentalQuotation(selection.id);
   if (selection.mode === 'edit') return <Navigate replace to={`/rent-a-car/quotations/${selection.id}/edit`} />;
   if (quote.isPending || quote.isError || !quote.data) return <FormDialog id="rental-quotation-loading" title="Cotización" code="Rent a Car"
+    className="rental-dialog rac-quote-dialog" headerIcon={<FileText aria-hidden="true" />}
     dirty={false} pending={false} onClose={onClose} headerVariant="brand" scrollBody hideSubmit submitLabel="Cerrar"
     onSubmit={(event) => event.preventDefault()}>
     {quote.isError ? <div className="grid gap-3">
@@ -54,17 +56,17 @@ export default function RentalQuotationsPage() {
   const pages = Math.max(1, Math.ceil(total / (quotes.data?.pageSize || 20)));
   const columns = ['Cotización', 'Vehículo', 'Cliente', 'Retiro y devolución', 'Total', 'Estado', ...(hasActions ? ['Acciones'] : [])];
   if (!canRead) return <p role="alert" className="rental-quote-error">No tienes acceso a las cotizaciones de Rent a Car.</p>;
-  return <section className="insights-page grid min-w-0 content-start gap-4" aria-label="Cotizaciones Rent a Car">
-    <div className="flex flex-wrap items-center justify-between gap-3">
+  return <section className="insights-page rac-v38 rac-quotes-v38 grid min-w-0 content-start gap-4" aria-label="Cotizaciones Rent a Car">
+    <div className="rac-heading rac-quotes-heading flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-bold text-brand-primaryInk sm:text-3xl">Cotizaciones Rent a Car</h1>
-      {canCreate && <Link className="insights-primary" to={APP_ROUTES.rentACarQuotationNew.path}><Plus aria-hidden="true" /> Nueva cotización</Link>}
+      <RentACarNavigation activeTab="cotizaciones" />
+      {canCreate && <Link className="insights-primary" to={APP_ROUTES.rentACarQuotationNew.path}>Nueva cotización</Link>}
     </div>
-    <RentACarNavigation activeTab="cotizaciones" />
     <RentalFiltersPanel values={values} searchLabel="Buscar cotización" searchPlaceholder="Código, patente o cliente"
       onChange={(key, value) => { setFilter(key, value); setPage(1); }} onClear={() => { clear(); setPage(1); }}>
-      {canExport && validDates && <div className="flex flex-wrap gap-2">
-        <a className="insights-secondary" href={rentalQuotationExportUrl(filters, 'pdf')} target="_blank" rel="noopener noreferrer"><FileText aria-hidden="true" /> PDF</a>
-        <a className="insights-secondary" href={rentalQuotationExportUrl(filters, 'excel')}><FileSpreadsheet aria-hidden="true" /> Excel</a>
+      {canExport && validDates && <div className="rac-quotes-exports">
+        <a className="insights-secondary" href={rentalQuotationExportUrl(filters, 'excel')}>Excel</a>
+        <a className="insights-secondary" href={rentalQuotationExportUrl(filters, 'pdf')} target="_blank" rel="noopener noreferrer">PDF</a>
       </div>}
     </RentalFiltersPanel>
     {!validDates ? <p role="alert" className="rental-quote-error">La fecha final debe ser igual o posterior a la inicial.</p>
@@ -77,13 +79,12 @@ export default function RentalQuotationsPage() {
             <thead><tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr></thead>
             <tbody>{quotes.data.items.map((quote) => <tr key={quote.id}>
               <td><span className="rental-quote-row-label">Cotización</span>
-                <button type="button" className="text-left font-bold underline decoration-transparent hover:decoration-current"
+                <button type="button" className="rac-quotes-code"
                   aria-label={`Ver detalle · ${quote.codigo}`} onClick={() => setSelection({ id: quote.id, mode: 'detail' })}>{quote.codigo}</button>
                 <small>{formatRentalDate(quote.createdAt)}</small></td>
               <td><span className="rental-quote-row-label">Vehículo</span><strong>{quote.detalle.patente}</strong>
-                 <small>{quote.detalle.vehiculo}</small>
-                 <small>{quote.detalle.categoriaRentacarNombre ?? quote.detalle.categoriaRentacar ?? 'Sin categoría'}</small></td>
-              <td><span className="rental-quote-row-label">Cliente</span>{quote.detalle.nombre}<small className="break-all">{quote.detalle.email}</small></td>
+                 <small>{quote.detalle.vehiculo} {quote.detalle.categoriaRentacarNombre ?? quote.detalle.categoriaRentacar ?? 'Sin categoría'}</small></td>
+              <td><span className="rental-quote-row-label">Cliente</span><strong>{quote.detalle.nombre}</strong><small>{quote.detalle.email}</small></td>
               <td><span className="rental-quote-row-label">Retiro y devolución · Chile</span>
                 <span>{formatRentalDate(quote.input.retiroAt)}</span><small>{formatRentalDate(quote.input.devolucionAt)}</small></td>
               <td><span className="rental-quote-row-label">Total</span><strong>{formatClp(getQuotationGrossTotal(quote.detalle.total))}</strong></td>

@@ -68,6 +68,25 @@ describe('QuotationDetailPage action access', () => {
     expect(gallery.getByRole('link', { name: 'Ver foto adjunta 2' })).toHaveAttribute('href', quotation.fotoUrls[1]);
   });
 
+  it('conserva la referencia D&P, los descuentos y las notas al filtrar el detalle completo', async () => {
+    quotation.origen = 'dp';
+    quotation.dpVehicleRef = 'Sedán de prueba';
+    quotation.descuentoTipo = 'porcentaje';
+    quotation.descuentoValor = 5;
+    quotation.items![0].division = 'DP';
+    renderPage('');
+    expect(await screen.findByText('Sedán de prueba')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Volver a cotizaciones' })).toHaveAttribute('href', '/quotations/dp');
+    fireEvent.click(screen.getByRole('button', { name: 'MEC' }));
+    expect(screen.getByText('No hay conceptos en esta categoría.')).toBeInTheDocument();
+    expect(screen.getByText('5%')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'D&P' }));
+    expect(screen.getByText('Subtotal D&P (neto)')).toBeInTheDocument();
+    expect(screen.getByText(/Nota original/)).toBeInTheDocument();
+    expect(screen.queryByTitle('Guardar precio')).not.toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
   it.each<[Role, boolean]>([
     ['desarrollador', true], ['admin', true], ['jefe', true], ['vendedor', true],
     ['mecanico', false], ['bodeguero', false], ['finanzas', false],

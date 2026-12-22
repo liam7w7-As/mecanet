@@ -247,6 +247,62 @@ describe('WarehousesPage', () => {
       .filter(([url]) => url === '/warehouses/requests').at(-1)![1]!.params);
   });
 
+  it('pagina el inventario y vuelve a la primera página al buscar por código', async () => {
+    const baseGet = vi.mocked(api.get).getMockImplementation();
+    const balances = Array.from({ length: 21 }, (_, index) => ({
+      ...balance,
+      catalogItemId: index + 1,
+      nombre: `Producto ${index + 1}`,
+      codigo: `REP-${100 + index}`,
+    }));
+    vi.mocked(api.get).mockImplementation((url, config) => {
+      if (url === '/warehouses/1/balances') {
+        return Promise.resolve({ data: { balances } } as AxiosResponse);
+      }
+      return baseGet?.(url, config) ?? Promise.reject(new Error('GET inesperado'));
+    });
+    renderPage();
+    const stock = within(await screen.findByRole('region', { name: 'Stock de CENTRAL' }));
+    expect(await stock.findByText('21 registros')).toBeInTheDocument();
+    expect(stock.queryByText('Producto 21')).not.toBeInTheDocument();
+    fireEvent.click(stock.getByRole('button', { name: 'Página siguiente' }));
+    expect(stock.getByText('Producto 21')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en stock' }), {
+      target: { value: 'rep-100' },
+    });
+    expect(stock.getByRole('button', { name: 'Ver producto Producto 1' })).toBeInTheDocument();
+    expect(stock.getByText('1 registro')).toBeInTheDocument();
+    expect(stock.queryByRole('button', { name: 'Página siguiente' })).not.toBeInTheDocument();
+    expect(exportProps('stock-balances').filters).toEqual({ warehouseId: 1, search: 'rep-100' });
+  });
+
+  it('muestra el origen y el responsable de una entrega sin permitir repetirla', async () => {
+    const baseGet = vi.mocked(api.get).getMockImplementation();
+    const delivered: WarehouseWorkOrderRequest = {
+      ...approvedRequest,
+      estado: 'entregada',
+      deliveredAt: '2026-09-23T12:00:00.000Z',
+      deliveredWarehouse: warehouse,
+      deliverer: { id: 8, nombre: 'Bodeguero Uno' },
+    };
+    vi.mocked(api.get).mockImplementation((url, config) => {
+      const params: unknown = config?.params;
+      if (url === '/warehouses/requests' && typeof params === 'object' && params !== null &&
+        'estado' in params && params.estado === 'entregada') {
+        return Promise.resolve({
+          data: { ...emptyRequests, items: [delivered], total: 1, totalPages: 1 },
+        } as AxiosResponse);
+      }
+      return baseGet?.(url, config) ?? Promise.reject(new Error('GET inesperado'));
+    });
+    renderPage('/warehouses?tab=requests');
+    const dispatch = within(screen.getByLabelText('Solicitudes de repuestos para órdenes de trabajo'));
+    fireEvent.click(dispatch.getByRole('button', { name: 'Entregados' }));
+    expect(await dispatch.findByText(/CENTRAL · Bodeguero Uno/)).toBeInTheDocument();
+    expect(dispatch.getByRole('link', { name: 'Ver OT' })).toHaveAttribute('href', '/work-orders/9');
+    expect(dispatch.queryByRole('button', { name: 'Entregar' })).not.toBeInTheDocument();
+  });
+
   it('reutiliza el filtro del kardex y deshabilita exportar rangos inválidos', async () => {
     renderPage();
     await within(await screen.findByRole('region', { name: 'Stock de CENTRAL' })).findByText('Kit Hilux GR');
@@ -315,6 +371,14 @@ describe('WarehousesPage', () => {
     await screen.findByText('Filtro aceite');
 
     expect(screen.getAllByText('Bajo mínimo').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('desplaza la vista al despacho solicitado cuando ya se han cargado las existencias', async () => {
+    renderPage('/warehouses?tab=requests');
+    const dispatch = screen.getByLabelText('Solicitudes de repuestos para órdenes de trabajo');
+    dispatch.scrollIntoView = vi.fn();
+    await screen.findByRole('button', { name: 'Ver producto Kit Hilux GR' });
+    await waitFor(() => expect(dispatch.scrollIntoView).toHaveBeenCalledWith({ block: 'start' }));
   });
 
   it('abre y enfoca el despacho desde tab=requests y permite volver a plegarlo', async () => {

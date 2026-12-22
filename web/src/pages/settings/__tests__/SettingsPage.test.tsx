@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -110,6 +110,54 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('button', { name: 'Subir logo' })).toBeDisabled();
     fireEvent.submit(screen.getByRole('button', { name: 'Guardar cambios' }).closest('form')!);
     expect(api.patch).not.toHaveBeenCalled();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('abre Mi menú sin descartar la edición de empresa y confirma antes de salir de un menú modificado', async () => {
+    renderPage();
+    const name = await screen.findByLabelText('Razón social *');
+    fireEvent.change(name, { target: { value: 'Edición local' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Mi menú' }));
+    const menu = within(screen.getByRole('dialog', { name: 'Mi menú' }));
+    fireEvent.change(menu.getByLabelText('Nombre del bloque 1'), { target: { value: 'Ventas' } });
+    fireEvent.click(menu.getByRole('button', { name: 'Cancelar' }));
+    expect(menu.getByRole('alertdialog')).toBeInTheDocument();
+    fireEvent.click(menu.getByRole('button', { name: 'Descartar cambios' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(name).toHaveValue('Edición local');
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it('no ofrece accesos personales ni de taller sin los permisos correspondientes', async () => {
+    useAuthStore.getState().setUser({ id: 11, nombre: 'Consulta', email: 'consulta@unithor.local', role: 'jefe',
+      permissions: [{ modulo: 'admin', accion: 'read' }] });
+    renderPage();
+    await screen.findByLabelText('Razón social *');
+    expect(screen.queryByRole('button', { name: 'Mi menú' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Personal y jornadas' })).not.toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalledWith('/workshop-personnel/config', expect.anything());
+  });
+
+  it('abre personal a demanda y permite volver del horario al equipo sin modificar la jornada', async () => {
+    const baseGet = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((url, config) => url === '/workshop-personnel/config'
+      ? Promise.resolve({ data: {
+        workers: [{ id: 5, nombre: 'Mecánico de prueba', role: 'mecanico', activo: true }],
+        specialties: [], rates: [], profiles: [], exceptions: [], schedule: { weekly: [], timezone: 'America/Santiago' },
+      } } as AxiosResponse)
+      : baseGet(url, config));
+    renderPage();
+    const open = await screen.findByRole('button', { name: 'Personal y jornadas' });
+    expect(api.get).not.toHaveBeenCalledWith('/workshop-personnel/config', expect.anything());
+    fireEvent.click(open);
+    const personnel = within(screen.getByRole('dialog', { name: 'Personal y jornadas del taller' }));
+    expect(await personnel.findByText('Mecánico de prueba')).toBeVisible();
+    fireEvent.click(personnel.getByRole('button', { name: 'Horario' }));
+    fireEvent.click(personnel.getByRole('button', { name: 'Configurar horario' }));
+    const schedule = within(screen.getByRole('dialog', { name: 'Horario semanal del taller' }));
+    fireEvent.click(schedule.getByRole('button', { name: 'Cancelar' }));
+    fireEvent.click(personnel.getByRole('button', { name: 'Equipo' }));
+    expect(personnel.getByText('Mecánico de prueba')).toBeVisible();
     expect(api.post).not.toHaveBeenCalled();
   });
 

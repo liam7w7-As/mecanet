@@ -175,15 +175,15 @@ export default function RentalAgreementsPanel() {
   const [adding, setAdding] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
-  return <section aria-labelledby="rental-agreements-title" className="insights-page grid min-w-0 content-start gap-4">
-    <header className="flex flex-wrap items-center justify-between gap-3">
+  return <section aria-labelledby="rental-agreements-title" className="insights-page rac-v38 rac-agreements">
+    <header className="rac-heading">
       <h1 id="rental-agreements-title" className="text-2xl font-bold text-brand-primaryInk sm:text-3xl">Clientes de convenio</h1>
       {canCreate && !adding && <button type="button" className="insights-primary" onClick={() => setAdding(true)}>
         <Plus aria-hidden="true" /> Nuevo cliente
       </button>}
     </header>
     {adding && <AddCompany onCancel={() => setAdding(false)} onAdded={(id) => { setAdding(false); setSelectedId(id); }} />}
-    <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)]">
+    <div className="rac-company-columns">
       <section aria-label="Empresas con convenio" className={agreementCard}>
         <h2 className="font-bold text-brand-primaryInk">Empresas</h2>
         {agreements.isPending && <p role="status" className="text-sm text-brand-muted">Cargando convenios…</p>}

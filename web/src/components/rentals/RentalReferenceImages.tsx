@@ -53,7 +53,7 @@ export default function RentalReferenceImages({ images, compact = false, actions
       {actions?.(image)}
     </div>)}</div>
     {expanded && <FormDialog id="rental-reference-preview" title="Imágenes referenciales" code={expanded.nombre}
-      headerVariant="brand" className="rental-reference-dialog" dirty={false} pending={false} hideSubmit scrollBody
+      headerVariant="brand" className="rental-dialog rental-reference-dialog" dirty={false} pending={false} hideSubmit scrollBody
       submitLabel="Cerrar" onClose={() => setExpandedId(null)} onSubmit={(event) => event.preventDefault()}>
       <div className="rental-reference-large"><ReferenceImage image={expanded} /></div>
     </FormDialog>}

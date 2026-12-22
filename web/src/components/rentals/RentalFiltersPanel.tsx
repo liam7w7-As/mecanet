@@ -94,6 +94,6 @@ export default function RentalFiltersPanel({ values, onChange, onClear, dates = 
     {configuration.isError && <button type="button" className="insights-secondary" onClick={() => void configuration.refetch()}>
       Reintentar categorías
     </button>}
-    <span className="col-span-full text-xs text-brand-muted md:ml-auto md:py-3">{rentalTimeLabel}</span>
+    <span className="sr-only">{rentalTimeLabel}</span>
   </div>;
 }

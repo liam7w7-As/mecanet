@@ -32,8 +32,8 @@ export default function RentalDiscountRulesEditor({ rules: explicitRules, legacy
           <table className="rental-config-table rental-rate-discounts-table" aria-label={`Sugerencias heredadas de ${tariffLabel}`}>
             <thead><tr><th scope="col">Desde día</th><th scope="col">Hasta día</th><th scope="col">Descuento por día</th></tr></thead>
             <tbody>{legacy.map((tier, index) => <tr key={index}>
-              <td>{tier.desdeDias}</td><td>{tier.hastaDias ?? 'Sin límite'}</td>
-              <td>{tier.precioDiario < dailyPrice ? formatClp(dailyPrice - tier.precioDiario) : 'Sin descuento'}</td>
+              <td data-label="Desde día">{tier.desdeDias}</td><td data-label="Hasta día">{tier.hastaDias ?? 'Sin límite'}</td>
+              <td data-label="Descuento por día">{tier.precioDiario < dailyPrice ? formatClp(dailyPrice - tier.precioDiario) : 'Sin descuento'}</td>
             </tr>)}</tbody>
           </table>
         </div>
@@ -53,15 +53,15 @@ export default function RentalDiscountRulesEditor({ rules: explicitRules, legacy
           <tbody>{rules.map((rule, index) => {
             const label = `descuento ${index + 1} de ${tariffLabel}`;
             return <tr key={index}>
-              <td><input type="number" min={1} max={3650} step={1} aria-label={`Desde día del ${label}`} value={rule.desdeDias}
+              <td data-label="Desde día"><input type="number" min={1} max={3650} step={1} aria-label={`Desde día del ${label}`} value={rule.desdeDias}
                 onChange={(event) => change(index, { desdeDias: Number(event.target.value) })} /></td>
-              <td><input type="number" min={1} max={3650} step={1} aria-label={`Hasta día del ${label}`} value={rule.hastaDias ?? ''}
+              <td data-label="Hasta día"><input type="number" min={1} max={3650} step={1} aria-label={`Hasta día del ${label}`} value={rule.hastaDias ?? ''}
                 placeholder="Sin límite" onChange={(event) => change(index, { hastaDias: event.target.value === '' ? null : Number(event.target.value) })} /></td>
-              <td><select aria-label={`Tipo del ${label}`} value={rule.tipo}
+              <td data-label="Tipo"><select aria-label={`Tipo del ${label}`} value={rule.tipo}
                 onChange={(event) => change(index, { tipo: event.target.value as RentalDiscountRule['tipo'] })}>
                 <option value="porcentaje">%</option><option value="monto">Monto</option>
               </select></td>
-              <td>{rule.tipo === 'porcentaje'
+              <td data-label="Valor">{rule.tipo === 'porcentaje'
                 ? <input type="number" min={0} max={100} step="0.01" aria-label={`Valor del ${label}`} value={rule.valor}
                   onChange={(event) => change(index, { valor: Number(event.target.value) })} />
                 : <CurrencyInput aria-label={`Valor del ${label}`} value={String(rule.valor)} placeholder="0"

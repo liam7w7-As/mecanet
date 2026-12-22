@@ -1,5 +1,5 @@
 import { WORK_ORDER_STATUS, WORK_ORDER_STATUS_LABELS } from '@unithor/shared';
-import { FileSpreadsheet, FileText, LoaderCircle } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import WorkshopPerformanceAnalysis from './WorkshopPerformanceAnalysis';
@@ -54,7 +54,7 @@ const WorkshopCostReportContent = ({
   const totals = report?.totals;
   const inputClass = 'mt-1 w-full px-3 text-sm';
   return (
-    <section className="min-w-0 space-y-4" aria-label="Costos y horas de mano de obra">
+    <section className="report-area report-costs" aria-label="Costos y horas de mano de obra">
       <div className="report-panel-heading">
         <div>
           <h2>Costos y desempeño del taller</h2>
@@ -66,34 +66,37 @@ const WorkshopCostReportContent = ({
             role="group"
             aria-label="Exportar costos internos"
           >
-            {(['excel', 'pdf'] as const).map((format) => {
-              const Icon =
-                download.isPending && download.variables?.format === format
-                  ? LoaderCircle
-                  : format === 'excel'
-                    ? FileSpreadsheet
-                    : FileText;
+            {(['pdf', 'excel'] as const).map((format) => {
+              const pending = download.isPending && download.variables?.format === format;
               return (
                 <button
                   key={format}
                   type="button"
-                  className="secondary-button"
+                  className={format === 'excel' ? 'primary-button' : 'secondary-button'}
+                  aria-busy={pending}
                   disabled={!query.valid || query.isPending || query.isError || download.isPending}
                   onClick={() => download.download(format, filters)}
                   aria-label={format === 'pdf' ? 'Abrir PDF de costos' : 'Exportar costos a Excel'}
                 >
-                  <Icon
-                    className={`h-4 w-4${download.isPending && download.variables?.format === format ? ' animate-spin' : ''}`}
-                    aria-hidden="true"
-                  />
-                  {format === 'pdf' ? 'PDF' : 'Excel'}
+                  {pending && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                  {format === 'pdf' ? 'Abrir PDF' : 'Excel'}
                 </button>
               );
             })}
           </div>
         )}
       </div>
-      <div className="report-filters grid gap-3">
+      <div className="report-filters">
+        <label className="report-filter-search">
+          Buscar
+          <input
+            aria-label="Buscar costos"
+            value={searchValue}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="OT, patente, servicio o persona"
+            className={inputClass}
+          />
+        </label>
         <label>
           Desde
           <input
@@ -238,16 +241,6 @@ const WorkshopCostReportContent = ({
             ))}
           </select>
         </label>
-        <label>
-          Buscar
-          <input
-            aria-label="Buscar costos"
-            value={searchValue}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="OT, patente, servicio o persona"
-            className={inputClass}
-          />
-        </label>
       </div>
       {!query.valid && (
         <p role="alert" className="text-sm text-brand-coralInk">
@@ -279,7 +272,7 @@ const WorkshopCostReportContent = ({
       {report && <WorkshopPerformanceAnalysis report={report} />}
       {totals && (
         <>
-          <div className="report-summary-panel report-table-panel">
+          <div className="report-summary-panel">
             <table>
               <thead>
                 <tr>
@@ -317,15 +310,15 @@ const WorkshopCostReportContent = ({
         </>
       )}
       {report && (
-        <div className="report-table-panel overflow-hidden rounded-2xl bg-white">
+        <div className="report-table-panel">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
             <h3>Detalle por asignación · {report.rows.length} filas</h3>
             <span className="text-xs text-brand-muted">
               Corte: {formatDateTime(report.generadoEn)}
             </span>
           </div>
-          <div className="data-scroll">
-            <table className="workspace-table data-table">
+          <div className="report-scroll">
+            <table className="report-cost-table">
               <thead>
                 <tr>
                   <th>OT / servicio</th>

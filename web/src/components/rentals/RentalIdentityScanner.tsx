@@ -37,6 +37,11 @@ export function rentalIdentityAttachment({ tipo, attachmentType }: RentalIdentit
 type IdentityFields = Pick<RentalContractFields, 'nombre' | 'rut' | 'domicilio' | 'conductor'>;
 interface Props {
   reservationId?: number;
+  inline?: boolean;
+  licenseLabel?: string;
+  attachments?: Partial<Record<RentalDocumentType, File>>;
+  licenseSlot?: RentalDocumentType;
+  onRemove?: (capture: RentalIdentityCapture) => void;
   disabled: boolean;
   fields: IdentityFields;
   conductorOnly?: boolean;
@@ -149,7 +154,7 @@ export default function RentalIdentityScanner(props: Props) {
   return <IdentityReader key={props.reservationId} {...props} />;
 }
 
-function IdentityReader({ reservationId, disabled, fields, conductorOnly = false,
+function IdentityReader({ reservationId, disabled, fields, inline, licenseLabel, attachments, licenseSlot, onRemove, conductorOnly = false,
   documentTypes = defaultTypes, expectedName, expectedDocument, attachByDefault = false,
   autoFill = false, incomingCapture, onApply, onBusyChange, onDirtyChange }: Props) {
   const config = useRentalIdentityScan(reservationId);
@@ -160,6 +165,9 @@ function IdentityReader({ reservationId, disabled, fields, conductorOnly = false
   const capture = selection?.capture;
   const file = capture?.file;
   const isPdf = file?.type === 'application/pdf';
+  const slot = licenseSlot ?? (capture ? rentalIdentityAttachment(capture) : tipo === 'pasaporte' ? 'pasaporte' : 'ci_frente');
+  const staged = attachments?.[slot];
+  const previewFile = file ?? staged;
   const [preview, setPreview] = useState('');
   const [rows, setRows] = useState<Review[]>([]);
   const [result, setResult] = useState<RentalIdentityScanResult>();
@@ -193,11 +201,13 @@ function IdentityReader({ reservationId, disabled, fields, conductorOnly = false
     if (live.current.selection) live.current.onDirtyChange?.(false);
   }, [cancelRequest]);
   useEffect(() => {
-    if (!file || typeof URL.createObjectURL !== 'function') return;
-    const url = URL.createObjectURL(file);
+    if (!previewFile || typeof URL.createObjectURL !== 'function') {
+      setPreview(''); return;
+    }
+    const url = URL.createObjectURL(previewFile);
     setPreview(url);
     return () => URL.revokeObjectURL(url);
-  }, [file]);
+  }, [previewFile]);
 
   const choose = useCallback((next?: RentalIdentityCapture, fromDocuments = false) => {
     cancelRequest();
@@ -211,6 +221,11 @@ function IdentityReader({ reservationId, disabled, fields, conductorOnly = false
     setAttach(Boolean(next && !fromDocuments && live.current.attachByDefault));
     live.current.onDirtyChange?.(Boolean(next));
   }, [cancelRequest]);
+
+  // A replacement or removal in Documentos invalidates the previous inline review.
+  useEffect(() => {
+    if (inline && attachments && attached && completed && file !== staged) choose();
+  }, [inline, attachments, attached, completed, file, staged, choose]);
 
   // Documentos ya conserva la foto. La misma selección puede llegar en un objeto nuevo en cada render.
   const incomingFile = incomingCapture?.file;
@@ -282,7 +297,8 @@ function IdentityReader({ reservationId, disabled, fields, conductorOnly = false
       const proposed = reviewRows(data, capture.tipo, current.fields, conductorOnly);
       const issues = identityIssues(data, current.fields, conductorOnly, current.expectedName, current.expectedDocument);
       setResult(data);
-      if (autoFill && proposed.length && !issues.length && proposed.every((row) => row.value.length <= row.max)) {
+      const conflict = inline && proposed.some((row) => row.target.startsWith('conductor.') && differentValue(row.target, currentValue(current.fields, row.target), row.value));
+      if (autoFill && data.documento === capture.tipo && proposed.length && !conflict && !issues.length && proposed.every((row) => row.value.length <= row.max)) {
         const selected = proposed.filter((row) => row.selected);
         const next = applyRows(current.fields, selected);
         if (selected.length || current.attach) current.onApply(next, current.attach ? capture : undefined, data);
@@ -313,7 +329,7 @@ function IdentityReader({ reservationId, disabled, fields, conductorOnly = false
   const issues = result && result.documento === capture?.tipo
     ? identityIssues(result, fields, conductorOnly, expectedName, expectedDocument) : [];
   const selected = rows.filter((row) => row.selected && row.value.trim());
-  const canApply = selected.length > 0 || (attach && !issues.length);
+  const canApply = result?.documento === capture?.tipo && (selected.length > 0 || (attach && !issues.length));
   const apply = () => {
     if (locked || !capture || !result || !canApply) return;
     const stale = (row: Review) => {
@@ -346,9 +362,12 @@ function IdentityReader({ reservationId, disabled, fields, conductorOnly = false
   const showReview = !compact || expanded || (!completed && !pending && !config.isLoading);
   const showPicker = !compact || changing;
   const label = capture?.attachmentType ? RENTAL_DOCUMENT_LABELS[capture.attachmentType] : documentLabels[capture?.tipo ?? tipo];
-  return <section aria-label="Escanear documento de identidad" className="rental-identity-scanner text-sm text-brand-primaryInk">
+  return <section aria-label={licenseLabel ?? 'Escanear documento de identidad'} className="rental-identity-scanner text-sm text-brand-primaryInk" data-inline={inline || undefined}>
     <fieldset disabled={locked} className="rental-identity-fields">
       {compact && <div className="rental-identity-toolbar">
+        {inline && preview && !expanded && <a href={preview} target="_blank" rel="noopener noreferrer" aria-label={`Ampliar ${label}`}>
+          {isPdf ? 'Ver PDF' : <img className="h-12 w-20 rounded-lg object-contain" alt={label} src={preview} />}
+        </a>}
         <div className="rental-identity-summary" role="status">
           <strong>{label}</strong>
           {pending ? <span><LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />Leyendo documento…</span>
@@ -371,12 +390,17 @@ function IdentityReader({ reservationId, disabled, fields, conductorOnly = false
         }}>
           {changing ? 'Cancelar cambio' : 'Cambiar'}
         </button>
-        {configured && !tooLarge && <button type="button" className={button} onClick={() => void read()}>
+        {inline && completed && capture && onRemove && <button type="button" className={button}
+          onClick={() => { if (attached) onRemove(capture); choose(); }}>Quitar</button>}
+        {configured && !tooLarge && (!inline || !completed || expanded) && <button type="button" className={button} onClick={() => void read()}>
           <RefreshCw className="h-4 w-4" aria-hidden="true" /> Reintentar
         </button>}
       </div>}
       {showPicker && <div className="rental-identity-toolbar">
-        {!compact && <h3 className="font-bold">Leer documento con IA</h3>}
+        {inline && !file && staged && preview && <a href={preview} target="_blank" rel="noopener noreferrer" aria-label={`Ampliar ${label}`}>
+          {staged.type === 'application/pdf' ? 'Ver PDF' : <img className="h-12 w-20 rounded-lg object-contain" alt={label} src={preview} />}
+        </a>}
+        {!inline && !compact && <h3 className="font-bold">Leer documento con IA</h3>}
         {documentTypes.length > 1 ? <select aria-label="Tipo de documento" className={rentalInput} value={tipo}
           onChange={(event) => {
             if (locked) return;
@@ -386,16 +410,17 @@ function IdentityReader({ reservationId, disabled, fields, conductorOnly = false
           }}>{documentTypes.map((type) => <option key={type} value={type}>{documentLabels[type]}</option>)}</select>
           : <span>{documentLabels[tipo]}</span>}
         <button type="button" className={button} onClick={() => camera.current?.click()}>
-          <Camera className="h-4 w-4" aria-hidden="true" /> Cámara
+          <Camera className="h-4 w-4" aria-hidden="true" /> {inline ? 'Tomar foto' : 'Cámara'}
         </button>
         <button type="button" className={button} onClick={() => gallery.current?.click()}>
-          <ImagePlus className="h-4 w-4" aria-hidden="true" /> Galería o PDF
+          <ImagePlus className="h-4 w-4" aria-hidden="true" /> {inline ? 'Elegir imagen' : 'Galería o PDF'}
         </button>
-        <span className="rental-identity-limit">Máx. {maxMb} MB</span>
+        {inline && !file && staged && onRemove && <button type="button" className={button} onClick={() => onRemove({ file: staged, tipo })}>Quitar</button>}
+        {!inline && <span className="rental-identity-limit">Máx. {maxMb} MB</span>}
       </div>}
-      <input ref={camera} type="file" aria-label="Capturar documento con cámara" hidden accept={accept} capture="environment"
+      <input ref={camera} type="file" aria-label={licenseLabel ? `Cámara · ${licenseLabel}` : 'Capturar documento con cámara'} hidden accept={accept} capture="environment"
         onChange={(event) => { pick(event.target.files?.[0]); event.target.value = ''; }} />
-      <input ref={gallery} type="file" aria-label="Elegir documento de galería" hidden accept={identityAccept}
+      <input ref={gallery} type="file" aria-label={licenseLabel ? `Archivo · ${licenseLabel}` : 'Elegir documento de galería'} hidden accept={identityAccept}
         onChange={(event) => { pick(event.target.files?.[0]); event.target.value = ''; }} />
       {showReview && file && <div className="rental-identity-layout" id={reviewId}>
         <div className="rental-identity-photo">
@@ -452,9 +477,9 @@ function IdentityReader({ reservationId, disabled, fields, conductorOnly = false
         </div>
       </div>}
     </fieldset>
-    {config.isLoading && <p role="status">Cargando lector…</p>}
-    {configured === false && <p role="status">IA no disponible. Puedes adjuntar la foto y completar los datos manualmente.</p>}
-    {config.isError && <p role="alert">No se pudo consultar la IA. <button type="button" className={button} disabled={locked}
+    {(!inline || file) && config.isLoading && <p role="status">Cargando lector…</p>}
+    {(!inline || file) && configured === false && <p role="status">IA no disponible. Puedes adjuntar la foto y completar los datos manualmente.</p>}
+    {(!inline || file) && config.isError && <p role="alert">No se pudo consultar la IA. <button type="button" className={button} disabled={locked}
       onClick={() => void config.refetch()}>Reintentar</button></p>}
     {tooLarge && <p role="alert">El archivo supera el máximo de {maxMb} MB.</p>}
     {error && <p role="alert" className="text-red-800">{error}</p>}

@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarRange, CircleDollarSign, FileCheck2, FileText, FolderOpen, Settings } from 'lucide-react';
+import { CalendarDays, CalendarRange, CircleDollarSign, FileCheck2, FileText, FolderOpen, Menu, Settings } from 'lucide-react';
 import { matchPath, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { APP_ROUTES } from '../../lib/route-access';
@@ -34,8 +34,8 @@ export default function RentACarNavigation({ activeTab, onNavigate }: { activeTa
 
   return (
     <div className="rental-navigation">
-      <label className="rental-navigation-select">Sección Rent a Car
-        <select value={selectedTab} onChange={(event) => goTo(event.target.value)}>
+      <label className="rental-navigation-select"><Menu aria-hidden="true" /><span>Sección Rent a Car</span>
+        <select title="Sección Rent a Car" value={selectedTab} onChange={(event) => goTo(event.target.value)}>
           {rentACarTabs.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>

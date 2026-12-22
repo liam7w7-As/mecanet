@@ -49,7 +49,7 @@ describe('Vehicle park refresh without losing permissions', () => {
     vi.mocked(api.get).mockImplementation(async (url, options) => {
       if (disconnected) throw new Error('Sin conexión');
       if (url === '/fleet-vehicles/rentacar-categories') return { data: { items: [] } };
-      if (url === '/search/quick') return { data: { clients: [], vehicles: [] } };
+      if (url === '/search/quick') return { data: { clients: [{ id: 73, nombre: 'Cliente seleccionado', rut: '11111111-1' }], vehicles: [] } };
       const params = options?.params as { page?: number } | undefined;
       if (url === '/vehicles' || url === '/fleet-vehicles') return { data: {
         items: url === '/vehicles' ? [{ ...workshop, modelo: workshopModel }] : [fleet],
@@ -73,16 +73,39 @@ describe('Vehicle park refresh without losing permissions', () => {
     expect(api.delete).not.toHaveBeenCalled();
   });
 
+  it.each([['taller', 'ABCD-12'], ['flota', 'FLAB-12']])('cancelar desde la fila de %s conserva el vehículo', async (tab, plate) => {
+    mount(`/vehicles?tab=${tab}`);
+    fireEvent.click(await screen.findByLabelText(`Desplegar resumen de ${plate}`));
+    fireEvent.click(screen.getByRole('button', { name: `Eliminar ${plate}` }));
+    const dialog = await screen.findByRole('dialog', { name: `Eliminar vehículo ${plate}` });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(screen.getByText(plate)).toBeInTheDocument();
+    expect(api.delete).not.toHaveBeenCalled();
+  });
+
+  it('filtra por el ID del cliente elegido y vuelve a la búsqueda de vehículos al escribir', async () => {
+    mount('/vehicles?tab=taller');
+    await screen.findByText('ABCD-12');
+    const input = screen.getByRole('combobox', { name: 'Búsqueda rápida de vehículos y clientes' });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'Cliente' } });
+    fireEvent.click(await screen.findByText('Cliente seleccionado'));
+    await waitFor(() => expect(requests('/vehicles').at(-1)?.[1]?.params).toEqual({ page: 1, pageSize: 20, clientId: 73 }));
+    fireEvent.change(input, { target: { value: 'Corolla' } });
+    await waitFor(() => expect(requests('/vehicles').at(-1)?.[1]?.params).toEqual({ page: 1, pageSize: 20, search: 'Corolla' }));
+  });
+
   it('clears workshop search, expanded rows and pagination before refreshing page one', async () => {
     mount('/vehicles?tab=taller');
     await screen.findByText('ABCD-12');
-    fireEvent.change(screen.getByLabelText('Filtrar vehículos de taller'), { target: { value: 'Toyota' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Búsqueda rápida de vehículos y clientes' }), { target: { value: 'Toyota' } });
     await waitFor(() => expect(requests('/vehicles').at(-1)?.[1]?.params).toMatchObject({ search: 'Toyota' }));
     fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
     await waitFor(() => expect(requests('/vehicles').at(-1)?.[1]?.params).toMatchObject({ page: 2 }));
     fireEvent.click(screen.getByText('ABCD-12').closest('summary')!);
     fireEvent.click(screen.getByRole('tab', { name: 'Taller' }));
-    expect(screen.getByLabelText('Filtrar vehículos de taller')).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Búsqueda rápida de vehículos y clientes' })).toHaveValue('');
     expect(screen.getByLabelText('Seleccionar página')).toHaveValue('1');
     expect(screen.getByText('ABCD-12').closest('details')).not.toHaveAttribute('open');
     await waitFor(() => expect(requests('/vehicles').at(-1)?.[1]?.params).toEqual({ page: 1, pageSize: 20, search: undefined }));
@@ -116,7 +139,7 @@ describe('Vehicle park refresh without losing permissions', () => {
   it('does not restore a pending search after switching parks and starts both parks clean', async () => {
     mount('/vehicles?tab=taller');
     await screen.findByText('ABCD-12');
-    fireEvent.change(screen.getByLabelText('Filtrar vehículos de taller'), { target: { value: 'Borrador' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Búsqueda rápida de vehículos y clientes' }), { target: { value: 'Borrador' } });
     fireEvent.click(screen.getByRole('tab', { name: 'Flota' }));
     await screen.findByText('FLAB-12');
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)); });
@@ -127,7 +150,6 @@ describe('Vehicle park refresh without losing permissions', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Taller' }));
     await screen.findByText('ABCD-12');
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)); });
-    expect(screen.getByLabelText('Filtrar vehículos de taller')).toHaveValue('');
     expect(screen.getByRole('combobox', { name: 'Búsqueda rápida de vehículos y clientes' })).toHaveValue('');
     expect(screen.getByLabelText('Ruta actual')).not.toHaveTextContent('search=');
   });

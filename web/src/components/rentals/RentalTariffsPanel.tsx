@@ -1,9 +1,7 @@
 import {
   rentalConfigurationSchema,
 } from '@unithor/shared';
-import {
-  CarFront, CircleDollarSign, Eye, EyeOff, MapPin, PackagePlus, RotateCcw, ShieldCheck,
-} from 'lucide-react';
+import { Eye, EyeOff, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import RentalInsuranceEditor from './RentalInsuranceEditor';
@@ -22,12 +20,13 @@ import type { FormEvent } from 'react';
 
 import './rental-configuration.css';
 import './rental-tariffs.css';
+import '../../styles/rac-settings-v38.css';
 
 const sections = [
-  { id: 'vehiculos', label: 'Vehículos', icon: CarFront },
-  { id: 'seguros', label: 'Seguros', icon: ShieldCheck },
-  { id: 'entrega', label: 'Entrega y devolución', icon: MapPin },
-  { id: 'extras', label: 'Extras', icon: PackagePlus },
+  { id: 'vehiculos', label: 'Vehículos' },
+  { id: 'seguros', label: 'Seguros' },
+  { id: 'entrega', label: 'Entrega y devolución' },
+  { id: 'extras', label: 'Extras' },
 ] as const;
 type Section = typeof sections[number]['id'];
 
@@ -131,13 +130,10 @@ export default function RentalTariffsPanel() {
     } finally { setReloading(false); }
   };
 
-  return <section className="rental-tariffs" aria-label="Tarifas de Rent a Car">
+  return <section className="rental-tariffs rac-settings-box rac-editor-v38" aria-label="Tarifas de Rent a Car">
     <form onSubmit={(event) => void submit(event)}>
       <header className="rental-tariffs-header">
-        <div className="rental-tariffs-heading">
-          <span className="rental-tariffs-icon"><CircleDollarSign aria-hidden="true" /></span>
-           <h2>Tarifas Rent a Car</h2>
-        </div>
+        <h2>Tarifas Rent a Car</h2>
         <div className="rental-tariffs-meta">
           {record && <span className="rental-tariff-chip">Versión {record.revision}</span>}
           {draft && <span className="rental-tariff-chip is-dirty">Cambios sin guardar</span>}
@@ -149,11 +145,17 @@ export default function RentalTariffsPanel() {
       {!canRead ? <div className="rental-tariffs-body">
         <p role="alert" className="rental-config-alert">No tienes permiso para consultar las tarifas.</p>
       </div> : <>
-        <div className="rental-tariff-tabs" role="tablist" aria-label="Tablas de tarifas">
-          {sections.map(({ id, label, icon: Icon }) => <button key={id} type="button" role="tab" id={`rental-tariff-tab-${id}`}
-            aria-selected={section === id} aria-controls={`rental-tariff-panel-${id}`} onClick={() => changeSection(id)}>
-            <Icon aria-hidden="true" />{label}
-          </button>)}
+        <div className="rac-tariff-nav">
+          <div className="rental-tariff-tabs" role="tablist" aria-label="Tablas de tarifas">
+            {sections.map(({ id, label }) => <button key={id} type="button" role="tab" id={`rental-tariff-tab-${id}`}
+              aria-selected={section === id} aria-controls={`rental-tariff-panel-${id}`} onClick={() => changeSection(id)}>
+              {label}
+            </button>)}
+          </div>
+          {showsDetailToggle && record && <button type="button" className="rental-config-button"
+            aria-pressed={detail} onClick={() => setDetail((current) => !current)}>
+            {detail ? 'Vista de tabla' : 'Vista detallada'}
+          </button>}
         </div>
         <div className="rental-tariffs-body">
           {conflict && <div role="alert" className="rental-config-alert">
@@ -176,12 +178,6 @@ export default function RentalTariffsPanel() {
           </ul>}
           <section className="rental-tariff-section" role="tabpanel" id={`rental-tariff-panel-${section}`}
             aria-labelledby={`rental-tariff-tab-${section}`}>
-            {showsDetailToggle && record && <div className="rental-tariff-section-head">
-              <button type="button" className="rental-config-button"
-                aria-pressed={detail} onClick={() => setDetail((current) => !current)}>
-                {detail ? 'Vista de tabla' : 'Vista detallada'}
-              </button>
-            </div>}
             {!record ? <div className="rental-config-state">
               {query.isPending ? <p role="status">Cargando tarifas…</p> : <div role="alert" className="rental-config-alert">
                 <p>{getApiErrorMessage(query.error, 'No se pudieron cargar las tarifas.')}</p>

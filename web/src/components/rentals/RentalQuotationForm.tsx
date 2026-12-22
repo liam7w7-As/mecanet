@@ -33,6 +33,7 @@ import FormDialog from '../common/FormDialog';
 
 import './rental-quotations.css';
 import './rental-dialog.css';
+import '../../styles/rac-quotes-v38.css';
 
 import type {
   RentalBookingDetails, RentalConfiguration, RentalExtraSelection, RentalFee, RentalLocationSchedule, RentalQuotation, RentalQuotationClient, RentalVehicle,
@@ -117,11 +118,13 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
   const [vehicleFilters, setVehicleFilters] = useState({ q: '', categoria: '' });
   const [expanded, setExpanded] = useState<RentalVehicle | null>(null);
   const [step, setStep] = useState('vehiculo');
+  const activeStep = useRef<HTMLButtonElement>(null);
   const previousStep = useRef(step);
   useEffect(() => {
     const changed = previousStep.current !== step;
     previousStep.current = step;
     if (layout !== 'page' || !changed) return;
+    activeStep.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     // The previous step's bottom controls can be far below the next heading on a phone.
     const target = document.getElementById(`rental-quote-${step}`);
     target?.scrollIntoView?.({ block: 'start' });
@@ -395,7 +398,7 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
         {chargeError && <p role="alert" className="rental-quote-error">{chargeError}</p>}
          <nav className="rental-quote-jump" aria-label="Secciones de la cotización">
            <div className="rental-quote-jump-links">
-             {quoteSections.map(([id, label, Icon], index) => <button key={id} type="button" onClick={() => goTo(id)}
+             {quoteSections.map(([id, label, Icon], index) => <button key={id} type="button" ref={step === id ? activeStep : null} onClick={() => goTo(id)}
                aria-current={step === id ? 'step' : undefined} aria-controls={`rental-quote-${id}`} data-complete={completedSections[id]}>
                <span className="rental-quote-jump-index" aria-hidden="true">{index + 1}</span>
                <Icon aria-hidden="true" />{label}
@@ -705,17 +708,18 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
          </div>
       </div>;
   const photoDialog = expanded ? <FormDialog id="rental-quote-photo" title="Foto del vehículo" code={expanded.patente} headerVariant="brand"
-      className="rental-quote-photo-dialog" dirty={false} pending={false} onClose={() => setExpanded(null)} hideSubmit scrollBody
+      headerIcon={<CarFront aria-hidden="true" />} className="rental-dialog rental-quote-photo-dialog rac-quote-dialog" dirty={false} pending={false} onClose={() => setExpanded(null)} hideSubmit scrollBody
       submitLabel="Cerrar" onSubmit={(event) => event.preventDefault()}>
       <img className="rental-quote-expanded-photo" src={photoUrl(expanded) ?? ''} alt={`${vehicleName(expanded)} · ${expanded.patente}`} />
     </FormDialog> : null;
 
-  if (layout === 'page') return <form className="rental-quote-page" onSubmit={submit}>
+  if (layout === 'page') return <form className="rental-quote-page rac-quote-editor" onSubmit={submit}>
     <header className="rental-quote-page-head">
       <button type="button" className="insights-secondary" onClick={requestClose} disabled={pending}>
         <ArrowLeft aria-hidden="true" /> Volver
       </button>
-      <div>
+      <div className="rac-quote-title">
+        <span className="rac-quote-icon"><FileText aria-hidden="true" /></span>
         <h1>{quote ? 'Editar cotización' : 'Nueva cotización'}</h1>
         <p>{quote?.codigo ?? 'Rent a Car'}</p>
       </div>
@@ -732,13 +736,13 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
       </div>
     </footer>}
     {photoDialog}
-    {addingClient && <RentalQuotationClientDialog initial={{ nombre: contact.nombre || search.trim(), rut: contact.rut,
+    {addingClient && <RentalQuotationClientDialog className="rental-dialog rac-quote-dialog rac-quote-client" initial={{ nombre: contact.nombre || search.trim(), rut: contact.rut,
       email: contact.email, telefono: contact.telefono }} onClose={() => setAddingClient(false)} onCreated={applyRentalClient} />}
   </form>;
 
   return <>
     <FormDialog id="rental-quotation-form" title={quote ? 'Editar cotización' : 'Nueva cotización'} code={quote?.codigo ?? 'Rent a Car'}
-      headerVariant="brand" headerIcon={<FileText aria-hidden="true" />} className="rental-dialog rental-quote-dialog" scrollBody
+      headerVariant="brand" headerIcon={<FileText aria-hidden="true" />} className="rental-dialog rental-quote-dialog rac-quote-dialog rac-quote-editor" scrollBody
       dirty={dirty} pending={pending} onClose={onClose} onSubmit={submit}
       submitLabel={quote ? 'Guardar cambios' : 'Guardar cotización'} submitDisabled={disabled}>
       {body}

@@ -175,6 +175,27 @@ describe('ReportsPage', () => {
     expect(await screen.findByRole('columnheader', { name: 'Ventas' })).toBeInTheDocument();
   });
 
+  it('mantiene agrupación y comparación al filtrar el informe financiero y permite restablecerlas', async () => {
+    loginAs('admin');
+    renderPage('/reports?section=finance');
+    await screen.findByRole('columnheader', { name: 'Venta neta' });
+    const grouping = screen.getByRole('combobox', { name: 'Agrupar finanzas' });
+    const comparison = screen.getByRole('checkbox', { name: 'Comparar período' });
+    fireEvent.change(grouping, { target: { value: 'mes' } });
+    fireEvent.click(comparison);
+    await screen.findByRole('option', { name: 'Vendedor Uno' });
+    fireEvent.change(screen.getByLabelText('Vendedor financiero'), { target: { value: '1' } });
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith('/finance/analytics', expect.objectContaining({
+        params: expect.objectContaining({ agruparPor: 'mes', comparar: false, asesorId: 1 }),
+      })),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    expect(grouping).toHaveValue('dia');
+    expect(comparison).toBeChecked();
+    expect(screen.getByLabelText('Vendedor financiero')).toHaveValue('');
+  });
+
   it('aplica el filtro de vínculo con OT también a la descarga comercial', async () => {
     loginAs('vendedor');
     const createObjectUrl = vi.fn(() => 'blob:report-test');

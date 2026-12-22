@@ -1,13 +1,3 @@
-import {
-  BookOpen,
-  ClipboardList,
-  RotateCcw,
-  Landmark,
-  PackageSearch,
-  ReceiptText,
-  Users,
-  Warehouse,
-} from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 
 import {
@@ -26,7 +16,6 @@ import { canReadWorkshopCosts } from '../../lib/workshop-cost-report-access';
 import { useAuthStore } from '../../stores/auth.store';
 
 import type { UserPublic } from '../../stores/auth.store';
-import type { LucideIcon } from 'lucide-react';
 
 type ReportSection =
   'finance' | 'commercial' | 'workshop' | 'workshop-cost' | 'inventory' | 'catalog' | 'fleet' | 'administration';
@@ -34,7 +23,6 @@ type ReportSection =
 interface ReportTab {
   id: ReportSection;
   label: string;
-  icon: LucideIcon;
   allowed: (user: UserPublic) => boolean;
 }
 
@@ -42,49 +30,41 @@ const TABS: ReportTab[] = [
   {
     id: 'finance',
     label: 'Finanzas',
-    icon: Landmark,
     allowed: (user) => canReadReport(user, 'finance'),
   },
   {
     id: 'commercial',
     label: 'Comercial',
-    icon: ReceiptText,
     allowed: (user) => canReadReport(user, 'commercial'),
   },
   {
     id: 'workshop',
     label: 'Taller',
-    icon: ClipboardList,
     allowed: (user) => canReadReport(user, 'workshop'),
   },
   {
     id: 'workshop-cost',
     label: 'Costos de mano de obra',
-    icon: ClipboardList,
     allowed: canReadWorkshopCosts,
   },
   {
     id: 'inventory',
     label: 'Almacenes',
-    icon: Warehouse,
     allowed: (user) => canReadReport(user, 'inventory'),
   },
   {
     id: 'catalog',
     label: 'Catálogo',
-    icon: PackageSearch,
     allowed: (user) => canReadReport(user, 'catalog'),
   },
   {
     id: 'fleet',
     label: 'Clientes y vehículos',
-    icon: BookOpen,
     allowed: (user) => canReadReport(user, 'fleet'),
   },
   {
     id: 'administration',
     label: 'Cuentas',
-    icon: Users,
     allowed: (user) => canReadReport(user, 'administration'),
   },
 ];
@@ -145,31 +125,29 @@ export const ReportsPage = () => {
   };
 
   return (
-    <div className="workspace-page workspace-reports insights-page reports-reference-page min-w-0 space-y-5" data-report-area={selected}>
+    <div className="workspace-page workspace-reports insights-page reports-reference-page min-w-0" data-report-area={selected}>
       <header className="insights-page-heading">
-        <div>
-          <h1>Reportes</h1>
-          <p>Informes por área con vista previa y exportación.</p>
-        </div>
+        <h1>Reportes</h1>
         <button
           type="button"
           className="insights-secondary"
           onClick={() => setParams(new URLSearchParams({ section: selected }), { replace: true })}
         >
-          <RotateCcw aria-hidden="true" />
           Limpiar filtros
         </button>
       </header>
+      <p className="report-intro">Informes por área con vista previa y exportación.</p>
       <nav className="insights-tabs report-area-tabs" aria-label="Áreas de reportes">
-        {visibleTabs.map(({ id, label, icon: Icon }) => (
+        {visibleTabs.map(({ id, label }) => (
           <button
             key={id}
             type="button"
             aria-current={selected === id ? 'page' : undefined}
-            onClick={() => selectSection(id)}
-            className={`inline-flex h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-sm font-semibold transition-colors ${selected === id ? 'border-brand-primaryInk text-brand-primaryInk' : 'border-transparent text-brand-muted hover:text-brand-primaryInk'}`}
+            onClick={(event) => {
+              event.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+              selectSection(id);
+            }}
           >
-            <Icon className="h-4 w-4" aria-hidden="true" />
             {label}
           </button>
         ))}

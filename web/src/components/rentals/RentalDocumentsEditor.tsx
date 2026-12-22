@@ -48,24 +48,26 @@ export function RentalDocumentPicker({ type, existing, file, disabled, onPick }:
 export function RentalDocumentPreview({ file }: { file: File }) {
   const [preview, setPreview] = useState('');
   useEffect(() => {
-    if (!file.type.startsWith('image/') || typeof URL.createObjectURL !== 'function') return;
+    if (typeof URL.createObjectURL !== 'function') return;
     const url = URL.createObjectURL(file);
     setPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
-  return preview && file.type.startsWith('image/') ?
-    <img src={preview} alt="Vista previa de la foto" className="max-h-36 w-full rounded-lg bg-white object-contain" /> : null;
+  if (!preview) return null;
+  return <a href={preview} target="_blank" rel="noopener noreferrer" aria-label={`Ampliar ${file.name}`}>
+    {file.type.startsWith('image/') ? <img src={preview} alt="Vista previa de la foto" className="max-h-36 w-full rounded-lg bg-white object-contain" /> : 'Ver PDF'}
+  </a>;
 }
 
 export default function RentalDocumentsEditor({ detail, canEdit, canExport, pending, files, errors, onPick, onClear, onUpload,
   canReadPrivate = canEdit, canEditType = () => canEdit, selected, onSelect, onScan }: {
-  detail: RentalContractDetail; canEdit: boolean; canExport: boolean; pending: RentalDocumentType | null;
+  detail: Pick<RentalContractDetail, 'campos' | 'documentos' | 'maxFileSizeMb'> & { reserva?: RentalContractDetail['reserva'] }; canEdit: boolean; canExport: boolean; pending: RentalDocumentType | null;
   files: Partial<Record<RentalDocumentType, File>>;
   errors: Partial<Record<RentalDocumentType, string>>;
   onPick: (type: RentalDocumentType, file: File) => void;
   onScan?: (capture: RentalIdentityCapture) => void;
   onClear: (type: RentalDocumentType) => void;
-  onUpload: (type: RentalDocumentType) => void;
+  onUpload?: (type: RentalDocumentType) => void;
   canReadPrivate?: boolean;
   canEditType?: (type: RentalDocumentType) => boolean;
   selected?: number[];
@@ -92,7 +94,7 @@ export default function RentalDocumentsEditor({ detail, canEdit, canExport, pend
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {canExport && <a className={button} href={rentalContractPdfUrl(detail.reserva.id)} target="_blank" rel="noopener noreferrer">
+        {canExport && detail.reserva && <a className={button} href={rentalContractPdfUrl(detail.reserva.id)} target="_blank" rel="noopener noreferrer">
           <Eye className="h-4 w-4" aria-hidden="true" /> Ver contrato PDF
         </a>}
         {canEdit && <span className="text-xs text-brand-muted">PDF, JPG, PNG o WebP · Hasta {detail.maxFileSizeMb} MB</span>}
@@ -142,15 +144,15 @@ export default function RentalDocumentsEditor({ detail, canEdit, canExport, pend
                       {driver && <p className="text-xs">{driver.nombre}</p>}
                       {saved && <p className="text-xs text-brand-muted">{formatBytes(saved.sizeBytes)}</p>}
                     </div>
-                    {saved && <a className={button} href={rentalDocumentUrl(detail.reserva.id, type)}
+                    {saved && detail.reserva && <a className={button} href={rentalDocumentUrl(detail.reserva.id, type)}
                       target="_blank" rel="noopener noreferrer" aria-label={`Ver ${RENTAL_DOCUMENT_LABELS[type]}`}>
                       <Eye className="h-4 w-4" aria-hidden="true" /> Ver
                     </a>}
                   </div>
-                  {saved?.mimeType.startsWith('image/') && !file && <img className="h-24 max-w-full rounded-lg object-contain object-left"
+                  {detail.reserva && saved?.mimeType.startsWith('image/') && !file && <img className="h-24 max-w-full rounded-lg object-contain object-left"
                     loading="lazy" src={rentalDocumentUrl(detail.reserva.id, type)} alt={`Vista previa · ${RENTAL_DOCUMENT_LABELS[type]}`} />}
                   {editable && (!saved || file) && (type === 'tarjeta_credito' ? (
-                    <RentalCardCapture key={detail.reserva.id} maxFileSizeMb={detail.maxFileSizeMb} disabled={pending !== null}
+                    <RentalCardCapture key={detail.reserva?.id} maxFileSizeMb={detail.maxFileSizeMb} disabled={pending !== null}
                       onStart={() => onClear('tarjeta_credito')}
                       onPick={(next) => onPick('tarjeta_credito', next)} />
                   ) : (
@@ -163,10 +165,10 @@ export default function RentalDocumentsEditor({ detail, canEdit, canExport, pend
                     <RentalDocumentPreview key={file.name + file.lastModified} file={file} />
                     <span className="truncate text-xs text-brand-primaryInk">{file.name}</span>
                     <div className="flex flex-wrap gap-2">
-                      <button type="button" className={button} disabled={pending !== null} onClick={() => onUpload(type)}>
+                      {onUpload && <button type="button" className={button} disabled={pending !== null} onClick={() => onUpload(type)}>
                         {pending === type ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FilePlus2 className="h-4 w-4" aria-hidden="true" />}
                         {pending === type ? 'Subiendo…' : saved ? 'Reemplazar adjunto' : 'Adjuntar'}
-                      </button>
+                      </button>}
                       <button type="button" disabled={pending !== null} className={button} onClick={() => onClear(type)}>
                         <X className="h-4 w-4" aria-hidden="true" /> Quitar selección
                       </button>

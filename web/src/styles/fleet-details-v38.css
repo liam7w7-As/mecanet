@@ -1,0 +1,298 @@
+/* Ficha de flota y documentos. El contenedor de la ficha se comparte con Taller. */
+.reference-dialog.vehicle-profile-dialog:has(> :is(.fleet-sheet, .fleet-loading)),
+.reference-dialog.fleet-panel {
+  --reference-dialog-width: 820px;
+  position: relative;
+  width: min(820px, 100%);
+  max-width: 100%;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 18px;
+  background: white;
+  box-shadow: none;
+  overflow: hidden;
+}
+.reference-dialog.fleet-panel:is(.fleet-doc-editor, .fleet-remove) {
+  width: min(560px, 94vw);
+  border-radius: 22px;
+  --fleet-inset: 22px;
+}
+.reference-dialog.fleet-versions { width: min(680px, 100%); }
+.fleet-panel {
+  --fleet-inset: 28px;
+  --fleet-ink: #18335c;
+  --fleet-muted: #647488;
+  --fleet-field: #f2f5f8;
+  --fleet-action: #edf3f9;
+  color: #253143;
+  font: 400 13px/1.5 Poppins, Arial, sans-serif;
+  overflow-wrap: anywhere;
+}
+.fleet-panel, .fleet-doc-form {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.fleet-sheet { max-height: inherit; }
+.fleet-panel .fleet-scroll {
+  padding: 6px var(--fleet-inset);
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-color: #cbd7e4 transparent;
+  scroll-padding-block: 12px;
+}
+.fleet-panel :is(h2,h3,h4) { font-weight: 500; letter-spacing: -.015em; color: #1b2635; }
+.fleet-panel :is(h2,h3) { font-size: 15px; }
+.fleet-panel :is(input,select,textarea,button) { font-family: inherit; }
+.fleet-panel :is(input,textarea,button,a,[tabindex="0"]):focus-visible, .fleet-panel label:has(input[type=file]:focus-visible) {
+  outline: 2px solid #7299c4;
+  outline-offset: 2px;
+}
+.fleet-panel [role=alert] { background: #fff1ef; color: #993d37; padding: 10px; border: 0; border-radius: 10px; }
+.fleet-panel .truncate { white-space: normal; overflow-wrap: anywhere; overflow: visible; }
+.fleet-panel :is(button,a) {
+  min-width: 0;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--fleet-action);
+  color: var(--fleet-ink);
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 500;
+  box-shadow: none;
+  transition: background-color .4s, color .4s;
+}
+.fleet-panel :is(button,a) svg { width: 16px; height: 16px; flex: none; }
+.fleet-panel :is(button:enabled,a):hover { background: #dce9f5; }
+.fleet-panel button:disabled { opacity: .48; cursor: not-allowed; }
+.fleet-panel button:is(.fleet-primary,[aria-selected=true]) { background: var(--fleet-ink); color: white; }
+.fleet-panel button:is(.fleet-primary,[aria-selected=true]):enabled:hover { background: #205992; }
+.fleet-panel button.fleet-danger { background: #a4443d; color: white; }
+.fleet-panel button.fleet-danger:enabled:hover { background: #89352f; }
+
+[role=dialog].reference-dialog :is(.fleet-sheet > .ui-modal-header),
+[role=dialog].reference-dialog.fleet-panel > .ui-modal-header {
+  position: relative;
+  flex: none;
+  padding: var(--fleet-inset) var(--fleet-inset) 14px;
+  background: white;
+  border: 0;
+}
+[role=dialog].reference-dialog .fleet-sheet .ui-modal-title-row h2,
+[role=dialog].reference-dialog.fleet-panel .ui-modal-title-row h2 {
+  font: 500 20px/1.3 Poppins, Arial, sans-serif;
+  color: #1b2635;
+  letter-spacing: -.015em;
+}
+.fleet-panel > .ui-modal-header .ui-modal-badge {
+  display: flex;
+  width: 52px;
+  height: 52px;
+  margin: 0 0 18px;
+  background: var(--fleet-action);
+  color: #294e77;
+  border-radius: 50%;
+}
+.fleet-panel .ui-modal-badge svg { width: 24px; height: 24px; }
+.fleet-panel .ui-modal-header .ui-modal-eyebrow { font-size: 12px; text-transform: none; letter-spacing: normal; }
+.fleet-panel .ui-modal-header .ui-modal-close {
+  position: absolute;
+  top: var(--fleet-inset);
+  right: var(--fleet-inset);
+  padding: 10px;
+  width: 40px;
+  height: 40px;
+  background: transparent;
+  border-radius: 50%;
+}
+.fleet-panel .ui-modal-close svg { width: 20px; height: 20px; }
+.fleet-panel .fleet-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 14px var(--fleet-inset) var(--fleet-inset);
+}
+.fleet-footer > small { color: #72839a; margin-right: auto; font-size: 11px; }
+.fleet-footer > button { padding: 10px 16px; border-radius: 24px; background: #eff3f8; }
+.fleet-panel .reception-discard { border: 0; }
+.fleet-panel .reception-discard button { background: white; font-size: 12px; }
+.fleet-panel .reception-discard button:last-child { color: #a4443d; }
+
+/* Identificación, vencimientos y ficha técnica */
+.fleet-toolbar, .fleet-toolbar [role=tablist] { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.fleet-toolbar { justify-content: space-between; padding: 4px var(--fleet-inset) 12px; }
+.fleet-toolbar button:not([aria-selected=true],.fleet-primary) { background: white; }
+.fleet-panel :is(.fleet-status-badge,.fleet-validity,.fleet-pending) {
+  border: 0;
+  border-radius: 12px;
+  padding: 4px 8px;
+  font: 400 11px/1.5 Poppins, Arial, sans-serif;
+  white-space: normal;
+}
+.fleet-pending { color: #855319; background: #fff4e3; }
+.fleet-expiries {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr)) minmax(0,1.5fr);
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  background: #f7f9fb;
+  border-radius: 12px;
+  color: var(--fleet-muted);
+  font-size: 12px;
+}
+.fleet-expiries strong { display: block; font-weight: 500; color: var(--fleet-ink); font-size: 15px; }
+.fleet-expiries .fleet-expired { color: #a4443d; }
+.fleet-expiries .fleet-soon, .fleet-missing p { color: #855319; }
+.fleet-expiries small { display: block; font-size: 11px; }
+.fleet-sheet .fleet-profile-technical:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr);
+  gap: 16px 22px;
+  align-items: start;
+}
+.fleet-profile-technical > h2 { grid-column: 1/-1; }
+.fleet-photo > div:nth-child(2) { border: 0; background: #f7f9fb; border-radius: 12px; }
+.fleet-photo > div img { object-fit: contain; }
+.fleet-photo label { border-radius: 18px; padding: 8px 12px; box-shadow: none; background: var(--fleet-ink); }
+.fleet-photo button { font-size: 12px; padding: 7px 10px; color: #a4443d; }
+.fleet-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px 18px; }
+.fleet-facts > div { border: 0; padding: 0; }
+.fleet-facts dt { color: var(--fleet-muted); font-size: 12px; }
+.fleet-facts dd { color: var(--fleet-ink); font-weight: 500; font-size: 13px; margin-top: 4px; }
+
+/* Documentación obligatoria y adicional */
+.fleet-panel .fleet-documents-heading h2 { font-size: 15px; }
+.fleet-panel .fleet-documents-heading span { font-weight: 500; }
+.fleet-required-documents { display: grid; gap: 12px; }
+.fleet-required-slot { border-radius: 14px; padding: 14px; background: #f7f9fb; min-width: 0; }
+.fleet-required-slot h4 { color: var(--fleet-ink); font-size: 13px; }
+.fleet-missing { margin-top: 8px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.fleet-missing p { margin: 0; font-size: 12px; font-weight: 400; }
+.fleet-missing svg { height: 16px; width: 16px; margin: 0; }
+.fleet-missing button.secondary-button { margin: 0 0 0 auto; font-size: 12px; }
+.fleet-sheet .fleet-document-row {
+  display: grid;
+  grid-template-columns: minmax(0,1.25fr) minmax(0,1fr);
+  align-items: center;
+  gap: 10px;
+}
+.fleet-sheet .fleet-document-row-heading > div > span { border-radius: 10px; background: white; }
+.fleet-sheet .fleet-document-row-heading p:first-child { font-weight: 500; font-size: 13px; }
+.fleet-document-row-dates { margin: 0; padding: 0; background: transparent; }
+.fleet-document-row-dates p > span:first-child { text-transform: none; color: var(--fleet-muted); }
+.fleet-document-row-dates p > span:last-child { color: var(--fleet-ink); }
+.fleet-document-row-actions, .fleet-document-row-notes { grid-column: 1/-1; border: 0; padding: 0; margin: 0; }
+.fleet-document-row-actions > span:first-child { flex: 1 1 145px; }
+.fleet-sheet .fleet-document-row-actions :is(a,button), .fleet-versions a {
+  min-height: 36px;
+  padding: 7px 10px;
+  font-size: 12px;
+  border-radius: 10px;
+}
+.fleet-sheet .fleet-document-row-actions button:has(.lucide-trash-2) { color: #a4443d; }
+
+/* Registro, reemplazo y versiones */
+.fleet-doc-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px 12px; }
+.fleet-doc-fields > * { min-width: 0; }
+.fleet-doc-fields > label:is(:first-child,:nth-child(2),:last-child) { grid-column: 1/-1; }
+.fleet-doc-fields label, .fleet-attachment legend { font: 500 12px/1.45 Poppins,Arial,sans-serif; color: #617793; }
+.fleet-doc-fields :is(input:not([type=checkbox]),textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  margin-top: 5px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fleet-field);
+  font: 400 13px Poppins,Arial,sans-serif;
+  color: var(--fleet-ink);
+  box-shadow: none;
+}
+.fleet-doc-fields textarea { padding-block: 10px; resize: vertical; }
+.fleet-doc-fields input[type=date] { cursor: pointer; color-scheme: light; }
+.fleet-doc-fields input:disabled { opacity: .6; cursor: not-allowed; }
+.fleet-doc-fields [aria-invalid=true] { outline: 1px solid #bd4051; }
+.fleet-expiry-switch { display: flex; gap: 7px; align-items: center; padding-block: 8px; cursor: pointer; }
+.fleet-expiry-switch input { flex: none; width: 16px; height: 16px; accent-color: var(--fleet-ink); }
+.fleet-doc-fields #fleet-document-expiry-help { font-size: 11px; font-weight: 400; color: var(--fleet-muted); }
+.fleet-attachment { min-width: 0; }
+.fleet-attachment .fleet-picker { position: relative; }
+.fleet-attachment > :is(div,label) { border-radius: 10px; border: 0; background: var(--fleet-field); padding: 12px; }
+.fleet-attachment .fleet-picker span { color: var(--fleet-ink); font-weight: 400; font-size: 12px; }
+.fleet-attachment .fleet-picker:hover { background: #e7eef6; }
+.fleet-panel .fleet-document-current-version, .fleet-panel .fleet-document-version-list { border: 0; background: #f7f9fb; }
+.fleet-panel .fleet-document-version-list li { border: 0; }
+.fleet-panel .fleet-document-version-list li:nth-child(even) { background: white; }
+.fleet-versions .fleet-scroll :is(p,span) { font-size: 12px; }
+.fleet-versions .fleet-scroll .font-semibold { font-weight: 500; }
+.fleet-panel .fleet-document-version-list li > span:nth-child(2) { flex: 1 1 190px; }
+.fleet-panel .fleet-document-version-list li > span:last-child { margin-left: auto; }
+.fleet-panel .fleet-document-current-version > div > div:first-child { flex: 1 1 220px; }
+.fleet-version-dates { display: flex; flex-wrap: wrap; gap: 3px 12px; color: var(--fleet-muted); margin-top: 4px; }
+.fleet-version-dates > span { white-space: nowrap; }
+.fleet-sheet [aria-label="Documentos adicionales"] > p:last-child { border: 0; background: #f7f9fb; }
+
+@media (max-width: 850px) {
+  .reference-modal-overlay:has(> .fleet-panel, > .vehicle-profile-dialog > .fleet-sheet) { padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+  .reference-dialog.fleet-panel, .reference-dialog.vehicle-profile-dialog:has(> .fleet-sheet) { border-radius: 16px; }
+  .fleet-panel.fleet-sheet, .reference-dialog.fleet-panel:is(.fleet-doc-editor,.fleet-remove,.fleet-versions) { --fleet-inset: 18px; }
+  [role=dialog].reference-dialog .fleet-sheet .ui-modal-title-row h2,
+  [role=dialog].reference-dialog.fleet-panel .ui-modal-title-row h2 { font-size: 18px; }
+  .fleet-sheet .fleet-profile-technical:not([hidden]), .fleet-sheet .fleet-document-row { grid-template-columns: minmax(0,1fr); }
+  .fleet-photo { width: 100%; max-width: 384px; }
+  .fleet-expiries { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .fleet-sheet .fleet-document-row-actions > span:first-child { flex-basis: 100%; }
+  .fleet-sheet .fleet-document-row-actions :is(a,button), .fleet-versions a { min-height: 40px; }
+  .fleet-panel .fleet-footer > button { min-height: 42px; font-size: 12px; }
+}
+@media (max-width: 580px) {
+  .fleet-toolbar button { padding: 9px 10px; min-height: 40px; font-size: 12px; }
+  .fleet-toolbar button > svg { display: none; }
+  .fleet-panel .fleet-footer { padding-block: 10px 14px; }
+  .fleet-footer small { display: none; }
+  .fleet-doc-fields :is(input:not([type=checkbox]),textarea) { font-size: 16px; }
+  .fleet-facts { gap: 14px 10px; }
+  .fleet-missing button.secondary-button { margin-left: 0; }
+  .fleet-doc-form .reception-discard button { flex: 1; padding-inline: 6px; }
+  .fleet-doc-form .reception-discard p { flex-basis: 100%; }
+}
+@media (max-width: 470px) {
+  .fleet-doc-fields { grid-template-columns: minmax(0,1fr); }
+  .fleet-panel .fleet-footer > button { padding-inline: 10px; }
+  .fleet-panel .fleet-footer > button:last-child { flex: 1; }
+  .fleet-panel .fleet-footer > button:only-child { flex: none; }
+  .fleet-doc-fields textarea { min-height: 72px; }
+}
+@media (max-height: 660px), (max-width: 580px) {
+  .fleet-panel > .ui-modal-header .ui-modal-badge { width: 40px; height: 40px; margin-bottom: 10px; }
+  .fleet-panel .ui-modal-badge svg { width: 20px; height: 20px; }
+  .fleet-panel .ui-modal-description { max-height: 3.2em; overflow-y: auto; }
+}
+@media (max-height: 550px) {
+  .fleet-panel > .ui-modal-header :is(.ui-modal-badge,.ui-modal-eyebrow) { display: none; }
+  [role=dialog].reference-dialog .fleet-sheet .ui-modal-header,
+  [role=dialog].reference-dialog.fleet-panel > .ui-modal-header { padding: 10px 62px 8px var(--fleet-inset); }
+  .fleet-panel .ui-modal-header .ui-modal-close { top: 6px; }
+  .fleet-toolbar { padding-block: 0 6px; }
+  .fleet-panel .fleet-footer { padding-block: 6px; }
+  .fleet-footer:has(.reception-discard) > :is(button,small) { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reference-dialog.fleet-panel { animation: fleet-open .72s cubic-bezier(.2,.75,.27,1); }
+  @keyframes fleet-open { from { opacity: 0; transform: translateY(8px) scale(.992); } }
+}

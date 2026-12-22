@@ -3,31 +3,16 @@ import {
   CATALOG_ACC_SUBCATEGORY_LABELS,
   UNIT_MEASURE_LABELS,
 } from '@unithor/shared';
-import {
-  AlertCircle,
-  Boxes,
-  FileText,
-  ListFilter,
-  Package,
-  PackageOpen,
-  Pencil,
-  Plus,
-  Search,
-  Settings2,
-  Sparkles,
-  Trash2,
-  Upload,
-  Wrench,
-} from 'lucide-react';
+import { AlertCircle, Boxes, FileText, PackageOpen, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import CatalogItemDetailModal from '../../components/catalog/CatalogItemDetailModal';
 import CatalogItemModal from '../../components/catalog/CatalogItemModal';
+import { CatalogProductThumbnail } from '../../components/catalog/CatalogProductGallery';
 import CatalogScanModal from '../../components/catalog/CatalogScanModal';
 import DpCatalogExplorer from '../../components/catalog/DpCatalogExplorer';
 import DpCatalogPanel from '../../components/catalog/DpCatalogPanel';
 import StockAdjustmentModal from '../../components/catalog/StockAdjustmentModal';
-import { CatalogProductThumbnail } from '../../components/catalog/CatalogProductGallery';
 import ImportModal from '../../components/common/ImportModal';
 import ListExportButtons from '../../components/common/ListExportButtons';
 import Pagination from '../../components/common/Pagination';
@@ -64,11 +49,11 @@ interface DpInitialSelection {
 
 const PAGE_SIZE = 20;
 
-const divisionTabs: Array<{ value: CatalogTab; label: string; shortLabel: string; icon: typeof Package }> = [
-  { value: 'all', label: 'Todos', shortLabel: 'Todos', icon: ListFilter },
-  { value: 'DP', label: 'D&P (Carrocería / Pintura)', shortLabel: 'D&P · Carrocería', icon: Sparkles },
-  { value: 'ACC', label: 'ACC (Repuestos / Accesorios)', shortLabel: 'ACC · Repuestos', icon: Package },
-  { value: 'MEC', label: 'MEC (Mecánica)', shortLabel: 'MEC · Mecánica', icon: Wrench },
+const divisionTabs: Array<{ value: CatalogTab; label: string; shortLabel: string }> = [
+  { value: 'all', label: 'Todos', shortLabel: 'Todos' },
+  { value: 'DP', label: 'D&P (Carrocería / Pintura)', shortLabel: 'D&P · Carrocería' },
+  { value: 'ACC', label: 'ACC (Repuestos / Accesorios)', shortLabel: 'ACC · Repuestos' },
+  { value: 'MEC', label: 'MEC (Mecánica)', shortLabel: 'MEC · Mecánica' },
 ];
 
 const StockLevelBar = ({ stock, stockMinimo }: { stock: number; stockMinimo: number }) => {
@@ -90,7 +75,7 @@ const StockLevelBar = ({ stock, stockMinimo }: { stock: number; stockMinimo: num
 const AvailabilityBadge = ({ item }: { item: CatalogItem }) => {
   if (item.division === 'DP') {
     return (
-      <span className="catalog-availability rounded-full border border-purple-200 bg-purple-50 px-2.5 py-0.5 text-xs font-semibold text-purple-700">
+      <span className="catalog-availability catalog-availability--service">
         {item.horasHombreEstandar ?? 0} hrs
       </span>
     );
@@ -99,7 +84,7 @@ const AvailabilityBadge = ({ item }: { item: CatalogItem }) => {
   if (item.division === 'ACC' || item.tipo === 'parte') {
     if (item.subtipo === 'a_pedido') {
       return (
-        <span className="catalog-availability rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
+        <span className="catalog-availability catalog-availability--order">
           A pedido
         </span>
       );
@@ -134,7 +119,7 @@ const AvailabilityBadge = ({ item }: { item: CatalogItem }) => {
 
   if (item.subtipo === 'especifico' || item.tipo === 'especifico') {
     return (
-      <span className="catalog-availability rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+      <span className="catalog-availability catalog-availability--low">
         Diagnóstico
       </span>
     );
@@ -280,7 +265,7 @@ export const CatalogPage = () => {
   };
 
   return (
-    <div className="workspace-page workspace-catalog inventory-module min-w-0 space-y-5">
+    <div className="workspace-page workspace-catalog inventory-module min-w-0">
       <header className="inventory-page-heading">
         <div className="catalog-page-heading-copy">
           <h1>Catálogo</h1>
@@ -294,80 +279,95 @@ export const CatalogPage = () => {
               aria-label="Configurar D&P"
               title="Configurar D&P"
             >
-              <Settings2 aria-hidden="true" />
               <span className="catalog-heading-action-label">Configurar D&P</span>
             </button>
           </div>
         )}
       </header>
 
-      {/* Tabs principales de división */}
-      <div className="inventory-filter-bar flex-col items-start gap-3">
-        <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <div
-            className="inventory-filters flex flex-wrap gap-1.5"
-            role="tablist"
-            aria-label="Filtrar catálogo por división"
-          >
-            {divisionTabs.map((entry) => {
-              const Icon = entry.icon;
-              const isSelected = tab === entry.value;
-              return (
-                <button
-                  key={entry.value}
-                  type="button"
-                  role="tab"
-                  aria-label={entry.label}
-                  title={entry.label}
-                  aria-selected={isSelected}
-                  onClick={() => selectTab(entry.value)}
-                  className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition ${
-                    isSelected
-                      ? 'bg-[#1d396a] text-white shadow-sm'
-                      : 'bg-white text-brand-muted hover:bg-brand-pale hover:text-brand-ink border border-brand-line/70'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  {entry.shortLabel}
-                </button>
-              );
-            })}
-          </div>
+      <div className="catalog-controls">
+        <div className="catalog-tabs" role="tablist" aria-label="Filtrar catálogo por división">
+          {divisionTabs.map((entry) => (
+            <button
+              key={entry.value}
+              type="button"
+              role="tab"
+              aria-label={entry.label}
+              title={entry.label}
+              aria-selected={tab === entry.value}
+              onClick={(event) => {
+                event.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+                selectTab(entry.value);
+              }}
+            >
+              {entry.shortLabel}
+            </button>
+          ))}
+        </div>
 
-          {/* Subfiltros integrados en línea para ACC y MEC */}
+        {!isDpTab && (
+          <>
+            <div className="catalog-toolbar">
+              <label className="catalog-search">
+                <span className="sr-only">Buscar en catálogo</span>
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Buscar por nombre o código…"
+                />
+              </label>
+              {canImport && (
+                <button type="button" onClick={() => setImportOpen(true)}>
+                  Importar
+                </button>
+              )}
+              {canCreate && (
+                <>
+                  <button type="button" onClick={() => setScanOpen(true)}>
+                    Escaneo mágico
+                  </button>
+                  <button type="button" className="catalog-primary" onClick={() => setFormItem(null)}>
+                    Nuevo item
+                  </button>
+                </>
+              )}
+            </div>
+            <div className="catalog-results-bar">
+              <p role="status">
+                {catalogQuery.isPending ? 'Cargando…' : `${catalogQuery.data?.total ?? 0} ítems`}
+              </p>
+              <ListExportButtons
+                className="catalog-exports"
+                target="catalog"
+                filters={filters}
+                disabled={catalogQuery.isPending || catalogQuery.isError}
+              />
+            </div>
+          </>
+        )}
+      </div>
+
+      {isDpTab ? (
+        <DpCatalogExplorer
+          onOpenCalculator={(initial) => setDpCalculatorInitial(initial ?? {})}
+          onOpenSettings={() => setDpSettingsOpen(true)}
+        />
+      ) : (
+        <>
           {(tab === 'ACC' || tab === 'parte') && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setAccSubtype('all')}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                  accSubtype === 'all'
-                    ? 'bg-amber-600 text-white'
-                    : 'bg-white text-amber-900 border border-amber-200 hover:bg-amber-50'
-                }`}
-              >
+            <div className="catalog-subfilters" role="group" aria-label="Filtros de repuestos">
+              <button type="button" aria-pressed={accSubtype === 'all'} onClick={() => setAccSubtype('all')}>
                 Todos
               </button>
-              <button
-                type="button"
-                onClick={() => setAccSubtype('en_stock')}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                  accSubtype === 'en_stock'
-                    ? 'bg-amber-600 text-white'
-                    : 'bg-white text-amber-900 border border-amber-200 hover:bg-amber-50'
-                }`}
-              >
+              <button type="button" aria-pressed={accSubtype === 'en_stock'} onClick={() => setAccSubtype('en_stock')}>
                 En stock
               </button>
               <button
                 type="button"
+                aria-pressed={accSubtype === 'a_pedido'}
                 aria-label="A pedido (por encargo)"
                 onClick={() => setAccSubtype('a_pedido')}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                  accSubtype === 'a_pedido'
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-white text-blue-800 border border-blue-200 hover:bg-blue-50'
-                }`}
               >
                 A pedido
               </button>
@@ -389,7 +389,7 @@ export const CatalogPage = () => {
                 </select>
               </label>
               {accSubtype !== 'a_pedido' && (
-                <label className="inventory-stock-filter ml-1 flex items-center gap-1.5 rounded-full border border-brand-line bg-white px-3 py-1.5 text-xs font-semibold text-brand-ink">
+                <label className="catalog-stock-filter">
                   <input
                     type="checkbox"
                     checked={onlyInStock}
@@ -402,133 +402,41 @@ export const CatalogPage = () => {
           )}
 
           {tab === 'MEC' && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setMecSubtype('all')}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                  mecSubtype === 'all'
-                    ? 'bg-[#1d396a] text-white'
-                    : 'bg-white text-brand-ink border border-brand-line hover:bg-brand-pale'
-                }`}
-              >
+            <div className="catalog-subfilters" role="group" aria-label="Filtros de mecánica">
+              <button type="button" aria-pressed={mecSubtype === 'all'} onClick={() => setMecSubtype('all')}>
                 Todos
               </button>
-              <button
-                type="button"
-                onClick={() => setMecSubtype('estandar')}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                  mecSubtype === 'estandar'
-                    ? 'bg-[#1d396a] text-white'
-                    : 'bg-white text-brand-ink border border-brand-line hover:bg-brand-pale'
-                }`}
-              >
+              <button type="button" aria-pressed={mecSubtype === 'estandar'} onClick={() => setMecSubtype('estandar')}>
                 Estándar
               </button>
-              <button
-                type="button"
-                onClick={() => setMecSubtype('especifico')}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                  mecSubtype === 'especifico'
-                    ? 'bg-amber-600 text-white'
-                    : 'bg-white text-amber-900 border border-amber-200 hover:bg-amber-50'
-                }`}
-              >
+              <button type="button" aria-pressed={mecSubtype === 'especifico'} onClick={() => setMecSubtype('especifico')}>
                 Diagnóstico
               </button>
             </div>
           )}
-        </div>
-      </div>
 
-      {/* Vista unificada D&P o Listado estándar ACC/MEC */}
-      {isDpTab ? (
-        <DpCatalogExplorer
-          onOpenCalculator={(initial) => setDpCalculatorInitial(initial ?? {})}
-          onOpenSettings={() => setDpSettingsOpen(true)}
-        />
-      ) : (
-        <>
-          <div className="inventory-toolbar flex-wrap">
-            <label className="inventory-search">
-              <Search aria-hidden="true" />
-              <span className="sr-only">Buscar en catálogo</span>
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar por nombre o código…"
-              />
-            </label>
-            {canImport && (
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setImportOpen(true)}
-              >
-                <Upload aria-hidden="true" />
-                Importar
-              </button>
-            )}
-            {canCreate && (
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setScanOpen(true)}
-              >
-                <Sparkles aria-hidden="true" />
-                Escaneo mágico
-              </button>
-            )}
-            {canCreate && (
-              <button
-                type="button"
-                className="inventory-primary"
-                onClick={() => setFormItem(null)}
-              >
-                <Plus aria-hidden="true" />
-                Nuevo item
-              </button>
-            )}
-          </div>
-
-          <div className="catalog-results-bar">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="inventory-result-count" role="status">
-                {catalogQuery.isPending ? (
-                  'Cargando…'
-                ) : (
-                  <>
-                    <strong>{catalogQuery.data?.total ?? 0}</strong> items
-                  </>
-                )}
-              </p>
-              {!catalogQuery.isPending && pageStats.lowOrEmpty > 0 && tab !== 'MEC' && (
-                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+          {!catalogQuery.isPending && (
+            <div className="catalog-stats">
+              {pageStats.lowOrEmpty > 0 && tab !== 'MEC' && (
+                <span className="catalog-availability catalog-availability--low">
                   {pageStats.lowOrEmpty} stock bajo
                 </span>
               )}
-              {!catalogQuery.isPending && pageStats.onOrder > 0 && tab !== 'MEC' && (
-                <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700">
+              {pageStats.onOrder > 0 && tab !== 'MEC' && (
+                <span className="catalog-availability catalog-availability--order">
                   {pageStats.onOrder} a pedido
                 </span>
               )}
-              {!catalogQuery.isPending && pageStats.specific > 0 && tab !== 'ACC' && (
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+              {pageStats.specific > 0 && tab !== 'ACC' && (
+                <span className="catalog-division">
                   {pageStats.specific} diagnóstico
                 </span>
               )}
             </div>
-
-            <ListExportButtons
-              target="catalog"
-              filters={filters}
-              disabled={catalogQuery.isPending || catalogQuery.isError}
-            />
-          </div>
+          )}
 
           <section
-            className="inventory-directory"
+            className="catalog-directory"
             aria-label="Listado de catálogo"
             aria-busy={catalogQuery.isFetching}
           >
@@ -547,14 +455,8 @@ export const CatalogPage = () => {
                 const isACC = item.division === 'ACC' || item.tipo === 'parte';
                 const isSpecific = !isDP && !isACC && (item.subtipo === 'especifico' || item.tipo === 'especifico');
 
-                const divisionBadge = isDP
-                  ? { text: 'D&P', bg: 'bg-purple-100 text-purple-800 border-purple-200', icon: Sparkles }
-                  : isACC
-                    ? { text: 'ACC', bg: 'bg-amber-100 text-amber-900 border-amber-200', icon: Package }
-                    : { text: 'MEC', bg: 'bg-blue-100 text-blue-900 border-blue-200', icon: Wrench };
-
-                const TypeIcon = divisionBadge.icon;
-
+                const divisionLabel = isDP ? 'D&P' : isACC ? 'ACC' : 'MEC';
+                const rowNumber = (page - 1) * PAGE_SIZE + index + 1;
                 const subtipoLabel = isDP
                   ? 'D&P'
                   : isACC
@@ -568,40 +470,27 @@ export const CatalogPage = () => {
                 return (
                   <article
                     key={item.id}
-                    className="inventory-catalog-row"
+                    className="catalog-row"
                     data-catalog-type={item.tipo}
                     data-catalog-division={item.division ?? (isACC ? 'ACC' : isDP ? 'DP' : 'MEC')}
                     onClick={() => setDetailItem(item)}
                   >
-                    <span
-                      className="inventory-row-number"
-                      aria-label={'Registro ' + ((page - 1) * PAGE_SIZE + index + 1)}
-                    >
-                      {(page - 1) * PAGE_SIZE + index + 1}
-                    </span>
-
                     <button
                       type="button"
-                      className="inventory-record-link"
+                      className="catalog-record"
                       onClick={() => setDetailItem(item)}
                       aria-label={'Ver detalle de ' + item.nombre}
                     >
-                      {isACC && item.imagenPrincipal ? <CatalogProductThumbnail image={item.imagenPrincipal} /> : <TypeIcon aria-hidden="true" />}
+                      {isACC && item.imagenPrincipal && <CatalogProductThumbnail image={item.imagenPrincipal} />}
                       <span>
-                        <strong>{item.nombre}</strong>
+                        <span className="catalog-number" aria-label={`Registro ${rowNumber}`}>{rowNumber}</span>
+                        <span>{item.nombre}</span>
                         <small>{item.codigo ?? 'SIN CÓDIGO'}</small>
                       </span>
                     </button>
 
-                    <div className="inventory-catalog-kind">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-bold ${divisionBadge.bg}`}
-                        >
-                          {divisionBadge.text}
-                        </span>
-                        <span className="text-xs font-medium text-brand-ink">{subtipoLabel}</span>
-                      </div>
+                    <div className="catalog-kind">
+                      <span className="catalog-division">{divisionLabel}</span> {subtipoLabel}
                       <small>{UNIT_MEASURE_LABELS[item.unidadMedida]}</small>
                       {isACC && (
                         <select
@@ -629,39 +518,37 @@ export const CatalogPage = () => {
                       )}
                     </div>
 
-                    <div className="inventory-catalog-numbers">
-                      <div>
-                        <small>Precio neto</small>
-                        {isSpecific ? (
-                          <div>
-                            <strong className="text-xs text-amber-800">Por diagnosticar</strong>
-                            <small className="block text-[10px] text-brand-muted">
-                              {formatClp(item.precio)} ref
-                            </small>
-                          </div>
-                        ) : (
-                          <strong>{formatClp(item.precio)}</strong>
+                    <div>
+                      <small>Precio neto</small>
+                      {isSpecific ? (
+                        <div>
+                          <strong className="text-xs text-amber-800">Por diagnosticar</strong>
+                          <small className="block text-[10px] text-brand-muted">
+                            {formatClp(item.precio)} ref
+                          </small>
+                        </div>
+                      ) : (
+                        <strong>{formatClp(item.precio)}</strong>
+                      )}
+                    </div>
+                    <div data-testid={'stock-' + item.id}>
+                      <small>{isACC ? 'Disponibilidad' : 'Tiempo / Modo'}</small>
+                      <AvailabilityBadge item={item} />
+                      {isACC &&
+                        item.subtipo !== 'a_pedido' &&
+                        (item.stockPorAlmacen?.length ?? 0) > 0 && (
+                          <small
+                            className="catalog-stock-warehouses"
+                            data-testid={`stock-por-almacen-${item.id}`}
+                          >
+                            {item.stockPorAlmacen!
+                              .map((balance) => `${balance.codigo}: ${balance.cantidad}`)
+                              .join(' · ')}
+                          </small>
                         )}
-                      </div>
-                      <div data-testid={'stock-' + item.id}>
-                        <small>{isACC ? 'Disponibilidad' : 'Tiempo / Modo'}</small>
-                        <AvailabilityBadge item={item} />
-                        {isACC &&
-                          item.subtipo !== 'a_pedido' &&
-                          (item.stockPorAlmacen?.length ?? 0) > 0 && (
-                            <small
-                              className="catalog-stock-warehouses"
-                              data-testid={`stock-por-almacen-${item.id}`}
-                            >
-                              {item.stockPorAlmacen!
-                                .map((balance) => `${balance.codigo}: ${balance.cantidad}`)
-                                .join(' · ')}
-                            </small>
-                          )}
-                      </div>
                     </div>
 
-                    <div className="inventory-row-actions" onClick={(event) => event.stopPropagation()}>
+                    <div className="catalog-row-actions" onClick={(event) => event.stopPropagation()}>
                       <button
                         type="button"
                         aria-label={'Abrir ficha de ' + item.nombre}
@@ -693,7 +580,7 @@ export const CatalogPage = () => {
                       {canDelete && (
                         <button
                           type="button"
-                          className="inventory-delete-action"
+                          className="catalog-delete-action"
                           aria-label={'Eliminar ' + item.nombre}
                           title="Eliminar"
                           onClick={() => {
@@ -717,12 +604,18 @@ export const CatalogPage = () => {
               </div>
             )}
 
-            <Pagination
-              page={page}
-              totalPages={catalogQuery.data?.totalPages ?? 0}
-              total={catalogQuery.data?.total ?? 0}
-              onPageChange={setPage}
-            />
+            <div className="catalog-pagination">
+              {(catalogQuery.data?.totalPages ?? 0) > 1 || page > 1 ? (
+                <Pagination
+                  page={page}
+                  totalPages={catalogQuery.data?.totalPages ?? 0}
+                  total={catalogQuery.data?.total ?? 0}
+                  onPageChange={setPage}
+                />
+              ) : (
+                <p>{catalogQuery.data?.total ?? 0} {catalogQuery.data?.total === 1 ? 'registro' : 'registros'}</p>
+              )}
+            </div>
           </section>
         </>
       )}

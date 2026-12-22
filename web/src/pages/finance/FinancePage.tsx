@@ -1,22 +1,11 @@
 import { closeCashDaySchema, createCashMovementSchema, verifyPaymentSchema, voidCashMovementSchema } from '@unithor/shared';
 import {
   AlertCircle,
-  ArrowDownCircle,
-  ArrowUpCircle,
   Banknote,
-  CalendarDays,
   ChevronDown,
-  Clock3,
   LoaderCircle,
-  ListFilter,
   LockKeyhole,
-  Plus,
   ReceiptText,
-  BarChart3,
-  Scale,
-  Search,
-  WalletCards,
-  X,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -28,7 +17,6 @@ import FinanceAnalyticsDashboard from '../../components/finance/FinanceAnalytics
 import FinancePayments from '../../components/finance/FinancePayments';
 import PaymentReceiptLink from '../../components/finance/PaymentReceiptLink';
 import RentalDepositReview from '../../components/rentals/RentalDepositReview';
-import { useRentalDeposits } from '../../hooks/useRentals';
 import {
   useCashMovements,
   useCloseCashDayMutation,
@@ -38,6 +26,7 @@ import {
   useVerifyPaymentMutation,
   useVoidCashMovementMutation,
 } from '../../hooks/useFinance';
+import { useRentalDeposits } from '../../hooks/useRentals';
 import { useSalesAccessRecord } from '../../hooks/useSalesAccessRecord';
 import { getApiErrorMessage, getApiFieldErrors } from '../../lib/api-error';
 import { formatClp, formatDateTime } from '../../lib/formatters';
@@ -48,7 +37,7 @@ import { notifyError, notifySuccess } from '../../stores/toast.store';
 import type { CashMovement } from '../../hooks/useFinance';
 import type { Payment } from '../../types/entities';
 import type { CashMovementCategory, CashMovementType, PaymentMethod } from '@unithor/shared';
-import type { LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 const methodLabels: Record<string, string> = {
   efectivo: 'Efectivo',
@@ -84,21 +73,15 @@ interface MetricProps {
   label: string;
   value: string;
   detail: string;
-  icon: LucideIcon;
-  tone: string;
+  children?: ReactNode;
 }
 
-const Metric = ({ label, value, detail, icon: Icon, tone }: MetricProps) => (
-  <div className="workspace-finance-metric min-h-36 min-w-0 border border-brand-line bg-white p-4 shadow-sm">
-    <div className="flex items-start justify-between gap-3">
-      <p className="text-sm font-semibold text-brand-muted">{label}</p>
-      <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${tone}`}>
-        <Icon className="h-5 w-5" aria-hidden="true" />
-      </span>
-    </div>
-    <p className="mt-4 break-words text-xl font-bold text-brand-primaryInk sm:text-2xl">{value}</p>
-    <p className="mt-1 text-xs text-brand-muted">{detail}</p>
-  </div>
+const Metric = ({ label, value, detail, children }: MetricProps) => (
+  <article title={detail}>
+    <span>{label}</span>
+    <div><strong>{value}</strong>{children}</div>
+    <small>{detail}</small>
+  </article>
 );
 
 interface ReviewState {
@@ -126,7 +109,8 @@ export const FinancePage = () => {
   const closeDayMutation = useCloseCashDayMutation();
   const createMovementMutation = useCreateCashMovementMutation();
   const voidMovementMutation = useVoidCashMovementMutation();
-  const [selectedDate, setSelectedDate] = useState(todayIso());
+  const [cashDate, setSelectedDate] = useState(todayIso);
+  const selectedDate = activeTab === 'cash' ? cashDate : todayIso();
   const dailyQuery = useDailyCashSummary(selectedDate, activeTab === 'cash');
   const movementsQuery = useCashMovements(selectedDate, activeTab === 'cash');
   const [review, setReview] = useState<ReviewState | null>(null);
@@ -224,8 +208,20 @@ export const FinancePage = () => {
     setShowClosure(true);
   };
 
-  const openMovement = (): void => {
-    if (!canCreate || !daily || dailyQuery.isError || daily.isClosed) return;
+  const openMovement = async (): Promise<void> => {
+    if (!canCreate || !selectedDate || dailyQuery.isFetching) return;
+    // Las otras pestañas consultan la caja únicamente al solicitar el registro.
+    if (activeTab !== 'cash') {
+      const result = await dailyQuery.refetch();
+      if (result.isError || !result.data) {
+        notifyError(getApiErrorMessage(result.error, 'No se pudo comprobar el estado de la caja.'));
+        return;
+      }
+      if (result.data.isClosed) {
+        notifyError('La caja de hoy está cerrada.');
+        return;
+      }
+    } else if (!daily || dailyQuery.isError || daily.isClosed) return;
     setFormError('');
     createMovementMutation.reset();
     setMovementForm(defaultMovementForm(selectedDate));
@@ -262,7 +258,7 @@ export const FinancePage = () => {
   };
 
   const submitVoidMovement = (): void => {
-    if (!voidTarget || !canVoid || voidTarget.voidedAt || dailyQuery.isError || daily?.isClosed || voidMovementMutation.isPending || submissionInFlight.current) return;
+    if (!voidTarget || !canVoid || !daily || voidTarget.voidedAt || dailyQuery.isError || daily?.isClosed || voidMovementMutation.isPending || submissionInFlight.current) return;
     const parsed = voidCashMovementSchema.safeParse({ motivo: voidReason });
     if (!parsed.success) { setFormError(parsed.error.issues[0]?.message ?? 'Indica el motivo de anulación.'); return; }
     setFormError('');
@@ -300,13 +296,33 @@ export const FinancePage = () => {
       },
     );
   };
+  const search = (
+    <label className="fin-search">
+      <span className="sr-only">
+        {activeTab === 'cash' ? 'Buscar movimientos de caja' : 'Buscar abonos'}
+      </span>
+      <input
+        type="search"
+        maxLength={100}
+        value={activeTab === 'cash' ? cashSearch : (financeParams.get('paymentSearch') ?? '')}
+        onChange={(event) =>
+          setDirectoryFilter(
+            activeTab === 'cash' ? 'cashSearch' : 'paymentSearch',
+            event.target.value,
+          )
+        }
+        placeholder={
+          activeTab === 'cash'
+            ? 'Concepto, referencia o fecha'
+            : 'Cotización, cliente o transacción'
+        }
+      />
+    </label>
+  );
 
   return (
-    <div className="workspace-page workspace-finance finance-reference insights-page min-w-0 space-y-5">
-      <header className="insights-page-heading">
-        <h1>Finanzas y Contabilidad</h1>
-        <p>Cobranza, caja y análisis ejecutivo</p>
-      </header>
+    <div className="finance-reference-page fin-v38">
+      <h1>Finanzas y Contabilidad</h1>
       {summaryQuery.isError && (
         <div className="finance-alert" role="alert">
           <AlertCircle aria-hidden="true" />
@@ -317,116 +333,104 @@ export const FinancePage = () => {
         </div>
       )}
       {summaryQuery.isPending && (
-        <div className="finance-kpi-grid" aria-label="Cargando panel financiero">
+        <div className="fin-indicators" aria-label="Cargando panel financiero">
           {Array.from({ length: 3 }, (_, index) => (
-            <div key={index} className="finance-kpi-skeleton animate-pulse" />
+            <div key={index} className="fin-skeleton animate-pulse" />
           ))}
         </div>
       )}
       {summary && (
-        <div className="finance-overview">
+        <div className="fin-overview">
           <section
             id="finance-indicators"
-            className={'finance-kpi-grid' + (metricsExpanded ? ' is-expanded' : '')}
+            className={'fin-indicators' + (metricsExpanded ? ' is-expanded' : '')}
             aria-label="Indicadores financieros"
           >
             <Metric
               label="Abonos confirmados"
               value={formatClp(summary.metrics.revenueMonth)}
               detail="Mes actual · pagos confirmados desde el día 1"
-              icon={WalletCards}
-              tone="bg-brand-goldPale text-brand-goldInk"
-            />
+            >
+              {summary.metrics.pendingTransferCount > 0 && (
+                <button
+                  type="button"
+                  className="fin-pending"
+                  onClick={() =>
+                    setFinanceParams(
+                      (current) => {
+                        const next = new URLSearchParams(current);
+                        next.set('tab', 'payments');
+                        next.set('paymentStatus', 'por_verificar');
+                        [
+                          'paymentPage',
+                          'paymentSearch',
+                          'paymentMethod',
+                          'paymentFrom',
+                          'paymentTo',
+                        ].forEach((key) => next.delete(key));
+                        return next;
+                      },
+                      { replace: true },
+                    )
+                  }
+                >
+                  {summary.metrics.pendingTransferCount} {summary.metrics.pendingTransferCount === 1 ? 'abono' : 'abonos'} por verificar
+                </button>
+              )}
+            </Metric>
             <Metric
               label="Neto de caja hoy"
               value={formatClp(summary.metrics.netCashToday)}
               detail="Ingresos confirmados y manuales menos egresos"
-              icon={Scale}
-              tone="bg-cyan-100 text-cyan-800"
             />
             <Metric
               label="Por cobrar"
               value={formatClp(summary.metrics.receivableTotal)}
               detail={`${summary.metrics.receivableCount} cotización(es) con saldo`}
-              icon={ReceiptText}
-              tone="bg-brand-pale text-brand-primaryInk"
-            />
+            >
+              <button
+                type="button"
+                className="fin-toggle"
+                aria-expanded={metricsExpanded}
+                aria-controls="finance-indicators"
+                onClick={() => setMetricsExpanded((current) => !current)}
+              >
+                {metricsExpanded ? 'Menos indicadores' : 'Más indicadores'}
+                <ChevronDown aria-hidden="true" />
+              </button>
+            </Metric>
             {metricsExpanded && (
               <>
                 <Metric
                   label="Recaudación de hoy"
                   value={formatClp(summary.metrics.revenueToday)}
                   detail="Pagos confirmados durante la jornada"
-                  icon={Banknote}
-                  tone="bg-brand-mintPale text-brand-mintInk"
                 />
                 <Metric
                   label="Egresos de hoy"
                   value={formatClp(summary.metrics.expensesToday)}
                   detail={`${formatClp(summary.metrics.expensesMonth)} acumulados en el mes`}
-                  icon={ArrowDownCircle}
-                  tone="bg-brand-coralPale text-brand-coralInk"
                 />
                 <Metric
                   label="Abonos pendientes"
                   value={String(summary.metrics.pendingTransferCount)}
                   detail={`${formatClp(summary.metrics.pendingTransferAmount)} por verificar`}
-                  icon={Clock3}
-                  tone="bg-brand-goldPale text-brand-goldInk"
                 />
               </>
             )}
           </section>
-          <div className="finance-overview-actions">
-            {summary.metrics.pendingTransferCount > 0 && (
-              <button
-                type="button"
-                className="finance-pending-shortcut"
-                onClick={() =>
-                  setFinanceParams(
-                    (current) => {
-                      const next = new URLSearchParams(current);
-                      next.set('tab', 'payments');
-                      next.set('paymentStatus', 'por_verificar');
-                      [
-                        'paymentPage',
-                        'paymentSearch',
-                        'paymentMethod',
-                        'paymentFrom',
-                        'paymentTo',
-                      ].forEach((key) => next.delete(key));
-                      return next;
-                    },
-                    { replace: true },
-                  )
-                }
-              >
-                {summary.metrics.pendingTransferCount} abono(s) por verificar
-              </button>
-            )}
-            <button
-              type="button"
-              className="finance-metrics-toggle"
-              aria-expanded={metricsExpanded}
-              aria-controls="finance-indicators"
-              onClick={() => setMetricsExpanded((current) => !current)}
-            >
-              {metricsExpanded ? 'Menos indicadores' : 'Más indicadores'}
-              <ChevronDown aria-hidden="true" />
-            </button>
-          </div>
         </div>
       )}
       <div className="finance-section-toolbar">
-        <div className="insights-tabs" role="tablist" aria-label="Sección de finanzas">
+        <div className="fin-tabs" role="tablist" aria-label="Sección de finanzas">
           {(
             [
-              { id: 'payments', label: 'Abonos', icon: WalletCards },
-              { id: 'cash', label: 'Caja', icon: Banknote },
-              { id: 'analytics', label: 'Análisis', icon: BarChart3 },
-              { id: 'rental-deposits', label: 'Depósitos Rent a Car', icon: ReceiptText },
+              { id: 'payments', label: 'Abonos' },
+              { id: 'cash', label: 'Caja' },
+              { id: 'analytics', label: 'Análisis' },
+              { id: 'rental-deposits', label: 'Depósitos Rent a Car' },
             ] as const
-          ).map(({ id, label, icon: Icon }) => (
+          ).map(({ id, label }) => (
             <button
               type="button"
               id={'finance-tab-' + id}
@@ -446,40 +450,14 @@ export const FinancePage = () => {
                 )
               }
             >
-              <Icon aria-hidden="true" />
               {label}
               {id === 'rental-deposits' && rentalDepositCount > 0 && <span aria-hidden="true"
-                className="rounded-full bg-brand-primary px-2 py-0.5 text-xs font-bold tabular-nums text-white">{rentalDepositCount}</span>}
+                className="fin-count">{rentalDepositCount}</span>}
             </button>
           ))}
         </div>
-        {(activeTab === 'payments' || activeTab === 'cash') && (
-          <label className="finance-search finance-directory-search">
-            <Search aria-hidden="true" />
-            <span className="sr-only">
-              {activeTab === 'cash' ? 'Buscar movimientos de caja' : 'Buscar abonos'}
-            </span>
-            <input
-              type="search"
-              maxLength={100}
-              value={activeTab === 'cash' ? cashSearch : (financeParams.get('paymentSearch') ?? '')}
-              onChange={(event) =>
-                setDirectoryFilter(
-                  activeTab === 'cash' ? 'cashSearch' : 'paymentSearch',
-                  event.target.value,
-                )
-              }
-              placeholder={
-                activeTab === 'cash'
-                  ? 'Concepto, referencia o fecha'
-                  : 'Cotización, cliente o transacción'
-              }
-            />
-          </label>
-        )}
         {activeTab === 'cash' && (
-          <label className="finance-cash-date">
-            <CalendarDays className="h-4 w-4 text-brand-primaryInk" aria-hidden="true" />
+          <label className="fin-date">
             <span>Día de caja</span>
             <input
               type="date"
@@ -491,18 +469,16 @@ export const FinancePage = () => {
             />
           </label>
         )}
-        <Link className="insights-secondary" to="/reports?section=finance">
-          <ReceiptText aria-hidden="true" />
+        <Link className="fin-pill" to="/reports?section=finance">
           Reportes
         </Link>
-        {canCreate && activeTab !== 'rental-deposits' && (
+        {canCreate && (
           <button
             type="button"
-            className="insights-primary"
+            className="fin-pill fin-primary"
             onClick={openMovement}
-            disabled={!daily || daily.isClosed}
+            disabled={!selectedDate || dailyQuery.isFetching || (activeTab === 'cash' && (!daily || dailyQuery.isError || daily.isClosed))}
           >
-            <Plus aria-hidden="true" />
             Movimiento de caja
           </button>
         )}
@@ -517,47 +493,24 @@ export const FinancePage = () => {
           id="finance-panel-payments"
           role="tabpanel"
           aria-labelledby="finance-tab-payments"
-          className="finance-payments-panel"
+          className="fin-payments"
         >
-          <FinancePayments canReview={canReview} onReview={openReview} />
+          <FinancePayments search={search} canReview={canReview} onReview={openReview} />
           {summary && (
-            <aside className="finance-receivable-panel">
-              <div className="border-b border-brand-line px-5 py-4">
-                <h2 className="font-bold text-brand-primaryInk">Cobranza pendiente</h2>
-                <p className="mt-1 text-sm text-brand-muted">
-                  Cotizaciones priorizadas por actividad reciente.
-                </p>
-              </div>
-              <div className="divide-y divide-brand-line">
-                {summary.pendingQuotations.length === 0 ? (
-                  <p className="px-5 py-10 text-center text-sm text-brand-muted">
-                    No hay saldos pendientes.
-                  </p>
-                ) : (
-                  summary.pendingQuotations.map((quotation) => (
-                    <Link
-                      key={quotation.id}
-                      to={`/quotations/${quotation.id}`}
-                      className="flex items-center justify-between gap-4 px-5 py-3 hover:bg-brand-pale"
-                    >
-                      <span className="min-w-0">
-                        <span className="block font-mono text-sm font-bold text-brand-primaryInk">
-                          {quotation.codigo}
-                        </span>
-                        <span className="block truncate text-xs text-brand-muted">
-                          {quotation.client?.nombre ?? 'Sin cliente'}
-                        </span>
-                      </span>
-                      <span className="text-right">
-                        <span className="block text-sm font-bold text-brand-ink">
-                          {formatClp(quotation.saldoPendiente)}
-                        </span>
-                        <span className="block text-xs text-brand-muted">pendiente</span>
-                      </span>
+            <aside className="fin-box">
+              <h2>Cobranza pendiente</h2>
+              {summary.pendingQuotations.length === 0 ? (
+                <p>No hay saldos pendientes.</p>
+              ) : (
+                <div className="fin-receivables">
+                  {summary.pendingQuotations.map((quotation) => (
+                    <Link key={quotation.id} to={`/quotations/${quotation.id}`}>
+                      <span>{quotation.codigo}</span> · {quotation.client?.nombre ?? 'Sin cliente'}
+                      <strong>{formatClp(quotation.saldoPendiente)} pendiente</strong>
                     </Link>
-                  ))
-                )}
-              </div>
+                  ))}
+                </div>
+              )}
             </aside>
           )}
         </div>
@@ -567,49 +520,79 @@ export const FinancePage = () => {
           id="finance-panel-cash"
           role="tabpanel"
           aria-labelledby="finance-tab-cash"
-          className="finance-cash-body"
+          className="fin-cash"
         >
-          <section
-            className="finance-cash-summary min-w-0 overflow-hidden border border-brand-line bg-white shadow-sm"
-            aria-labelledby="cash-count-title"
-          >
-            <div className="flex flex-col gap-3 border-b border-brand-line px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <div>
-                <h2 id="cash-count-title" className="font-bold text-brand-primaryInk">
-                  Arqueo y cierre diario
-                </h2>
-              </div>
-              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                <div
-                  className="finance-day-export"
-                  title="Exporta la caja completa del día seleccionado; los filtros del directorio manual no se aplican al arqueo."
-                >
-                  <span>Exportar caja completa del día</span>
-                  <ListExportButtons
-                    target="cash-day"
-                    filters={{ fecha: selectedDate }}
-                    disabled={
-                      dailyQuery.isPending ||
-                      dailyQuery.isError ||
-                      movementsQuery.isPending ||
-                      movementsQuery.isError ||
-                      !selectedDate
-                    }
-                  />
-                </div>
-                {canCreate && (
+          <section aria-labelledby="cash-count-title" className="fin-cash">
+            <div className="fin-line">
+              {search}
+              <div
+                className="fin-types"
+                role="group"
+                aria-label="Filtrar movimientos por tipo"
+              >
+                {(
+                  [
+                    { value: '', label: 'Todos' },
+                    { value: 'ingreso', label: 'Ingresos' },
+                    { value: 'egreso', label: 'Egresos' },
+                  ] as const
+                ).map(({ value, label }) => (
                   <button
+                    key={value}
                     type="button"
-                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-brand-primaryInk px-3 text-sm font-semibold text-white disabled:opacity-50 sm:w-auto"
-                    onClick={openMovement}
-                    disabled={!canCreate || dailyQuery.isPending || dailyQuery.isError || !daily || daily.isClosed}
+                    aria-pressed={
+                      cashType === value || (!value && !['ingreso', 'egreso'].includes(cashType))
+                    }
+                    onClick={() => setDirectoryFilter('cashType', value)}
                   >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    Nuevo movimiento
+                    {label}
                   </button>
+                ))}
+              </div>
+              <div
+                className="fin-day-export"
+                title="Exporta la caja completa del día seleccionado; los filtros del directorio manual no se aplican al arqueo."
+              >
+                <span className="sr-only">Exportar caja completa del día</span>
+                <ListExportButtons
+                  target="cash-day"
+                  filters={{ fecha: selectedDate }}
+                  disabled={
+                    dailyQuery.isPending ||
+                    dailyQuery.isError ||
+                    movementsQuery.isPending ||
+                    movementsQuery.isError ||
+                    !selectedDate
+                  }
+                />
+              </div>
+              {(cashSearch || cashType) && (
+                <button
+                  type="button"
+                  className="fin-pill"
+                  onClick={() => {
+                    setFinanceParams(
+                      (current) => {
+                        const next = new URLSearchParams(current);
+                        next.delete('cashType');
+                        next.delete('cashSearch');
+                        return next;
+                      },
+                      { replace: true },
+                    );
+                  }}
+                >
+                  Limpiar filtros de caja
+                </button>
+              )}
+            </div>
+            <div className="fin-box">
+              <div className="fin-line">
+                <h2 id="cash-count-title">Arqueo y cierre diario</h2>
+                {daily && !dailyQuery.isError && (
+                  <span className="fin-badge">{daily.isClosed ? 'Caja cerrada' : 'Caja abierta'}</span>
                 )}
               </div>
-            </div>
             {dailyQuery.isError ? (
               <div className="finance-alert m-4" role="alert">
                 <AlertCircle aria-hidden="true" />
@@ -625,68 +608,26 @@ export const FinancePage = () => {
               </div>
             ) : (
               daily && (
-                <div className="grid lg:grid-cols-[2fr_1fr]">
-                  <div className="grid grid-cols-2 border-b border-brand-line sm:grid-cols-3 lg:border-b-0 lg:border-r">
+                <>
+                  <dl className="fin-balance">
+                    <div><dt>Pagos confirmados</dt><dd>{formatClp(daily.totals.confirmedTotal)}</dd></div>
+                    <div><dt>Ingresos manuales</dt><dd>+ {formatClp(daily.totals.manualIncomeTotal)}</dd></div>
+                    <div><dt>Egresos</dt><dd>− {formatClp(daily.totals.expenseTotal)}</dd></div>
+                    <div><dt>Efectivo esperado</dt><dd>{formatClp(daily.totals.expectedCash)}</dd></div>
+                    <div><dt>Resultado neto</dt><dd>{formatClp(daily.totals.netTotal)}</dd></div>
+                  </dl>
+                  <div className="fin-methods">
                     {Object.entries(daily.totals.byMethod).map(([method, amount]) => (
-                      <div
-                        key={method}
-                        className="border-b border-r border-brand-line p-4 last:border-r-0"
-                      >
-                        <p className="text-xs font-semibold uppercase text-brand-muted">
-                          {methodLabels[method] ?? method}
-                        </p>
-                        <p className="mt-2 break-words text-base font-bold text-brand-ink sm:text-lg">
-                          {formatClp(amount)}
-                        </p>
-                      </div>
+                      <span key={method}>{methodLabels[method] ?? method} <b>{formatClp(amount)}</b></span>
                     ))}
-                  </div>
-                  <div className="p-5">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-xs font-semibold uppercase text-brand-muted">
-                          Resultado neto
-                        </p>
-                        <p className="mt-2 text-2xl font-bold text-brand-primaryInk">
-                          {formatClp(daily.totals.netTotal)}
-                        </p>
-                      </div>
-                      <span
-                        className={`rounded px-2 py-1 text-xs font-bold ${daily.isClosed ? 'bg-brand-mintPale text-brand-mintInk' : 'bg-brand-pale text-brand-primaryInk'}`}
-                      >
-                        {daily.isClosed ? 'Caja cerrada' : 'Caja abierta'}
-                      </span>
-                    </div>
-                    <div className="mt-4 space-y-2 border-t border-brand-line pt-4 text-sm">
-                      <div className="flex justify-between">
-                        <span className="text-brand-muted">Pagos confirmados</span>
-                        <strong>{formatClp(daily.totals.confirmedTotal)}</strong>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-brand-muted">Ingresos manuales</span>
-                        <strong className="text-brand-mintInk">
-                          + {formatClp(daily.totals.manualIncomeTotal)}
-                        </strong>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-brand-muted">Egresos</span>
-                        <strong className="text-brand-coralInk">
-                          - {formatClp(daily.totals.expenseTotal)}
-                        </strong>
-                      </div>
-                      <div className="flex justify-between border-t border-brand-line pt-2">
-                        <span className="font-semibold text-brand-muted">Efectivo esperado</span>
-                        <strong>{formatClp(daily.totals.expectedCash)}</strong>
-                      </div>
-                    </div>
                     {daily.totals.pendingTransferCount > 0 && (
-                      <div className="mt-4 border-l-4 border-brand-gold bg-brand-goldPale px-3 py-2 text-sm text-brand-ink">
+                      <div className="fin-warning">
                         <strong>{daily.totals.pendingTransferCount}</strong> abono(s) por{' '}
                         {formatClp(daily.totals.pendingTransferAmount)} impiden cerrar la jornada.
                       </div>
                     )}
                     {daily.closure ? (
-                      <div className="mt-4 space-y-2 border-t border-brand-line pt-4 text-sm">
+                      <div className="fin-closed">
                         {Boolean(daily.postClosureExpenses?.count) && (
                           <p role="status" className="rounded-lg bg-brand-goldPale px-3 py-2 text-brand-goldInk">
                             {daily.postClosureExpenses?.count} egreso(s) posteriores al cierre: {formatClp(daily.postClosureExpenses?.total ?? 0)}.
@@ -717,7 +658,7 @@ export const FinancePage = () => {
                     ) : canCreate ? (
                       <button
                         type="button"
-                        className="mt-5 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-brand-primaryInk px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                        className="fin-pill fin-primary"
                         disabled={daily.totals.pendingTransferCount > 0}
                         onClick={openClosure}
                       >
@@ -726,68 +667,12 @@ export const FinancePage = () => {
                       </button>
                     ) : null}
                   </div>
-                </div>
+                </>
               )
             )}
+            </div>
           </section>
-
-          <section className="finance-cash-directory" aria-labelledby="cash-movements-title">
-            <div className="finance-cash-directory-heading">
-              <h2 id="cash-movements-title">Ingresos y egresos manuales</h2>
-              <p>Libro auditable de movimientos ajenos a pagos de cotizaciones.</p>
-            </div>
-            <div className="finance-list-toolbar">
-              <div
-                className="finance-filter-pills"
-                role="group"
-                aria-label="Filtrar movimientos por tipo"
-              >
-                {(
-                  [
-                    { value: '', label: 'Todos', icon: ListFilter },
-                    { value: 'ingreso', label: 'Ingresos', icon: ArrowUpCircle },
-                    { value: 'egreso', label: 'Egresos', icon: ArrowDownCircle },
-                  ] as const
-                ).map(({ value, label, icon: Icon }) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={
-                      cashType === value || (!value && !['ingreso', 'egreso'].includes(cashType))
-                    }
-                    onClick={() => setDirectoryFilter('cashType', value)}
-                  >
-                    <Icon aria-hidden="true" />
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <span className="finance-record-note" role="status">
-                {movementsQuery.isPending
-                  ? 'Cargando…'
-                  : `${visibleMovements?.length ?? 0} movimiento(s)`}
-              </span>
-              {(cashSearch || cashType) && (
-                <button
-                  type="button"
-                  className="finance-clear-filters"
-                  onClick={() => {
-                    setFinanceParams(
-                      (current) => {
-                        const next = new URLSearchParams(current);
-                        next.delete('cashType');
-                        next.delete('cashSearch');
-                        return next;
-                      },
-                      { replace: true },
-                    );
-                  }}
-                >
-                  Limpiar filtros de caja
-                </button>
-              )}
-            </div>
-            <div className="finance-record-list" aria-busy={movementsQuery.isFetching}>
+          <section className="fin-ledger" aria-label="Ingresos y egresos manuales" aria-busy={movementsQuery.isFetching}>
               {movementsQuery.isPending ? (
                 <div className="finance-empty">
                   <LoaderCircle className="animate-spin" aria-label="Cargando movimientos" />
@@ -812,78 +697,52 @@ export const FinancePage = () => {
                   </p>
                 </div>
               ) : (
-                visibleMovements.map((movement) => (
-                  <article
-                    key={movement.id}
-                    className={
-                      'finance-payment-row finance-cash-row' +
-                      (movement.voidedAt ? ' is-voided' : '')
-                    }
-                  >
-                    {movement.tipo === 'ingreso' ? (
-                      <ArrowUpCircle className="finance-record-icon" aria-hidden="true" />
-                    ) : (
-                      <ArrowDownCircle className="finance-record-icon" aria-hidden="true" />
-                    )}
-                    <div className="finance-payment-identity">
-                      <strong>{movement.descripcion}</strong>
-                      <small>{formatDateTime(movement.fecha)}</small>
-                    </div>
-                    <div className="finance-payment-client">
-                      <strong>{movement.creator?.nombre ?? 'Usuario eliminado'}</strong>
-                      <small>
-                        {categoryLabels[movement.categoria]}
-                        {movement.referencia ? ` · ${movement.referencia}` : ''}
-                      </small>
-                      {movement.voidedAt && (
-                        <small className="finance-void-reason">
-                          Anulado: {movement.voidReason}
-                        </small>
-                      )}
-                    </div>
-                    <div className="finance-payment-status">
-                      <span
-                        className={
-                          'finance-status finance-status--' +
-                          (movement.voidedAt ? 'anulado' : movement.tipo)
-                        }
-                      >
-                        {movement.voidedAt
-                          ? 'Anulado'
-                          : movement.tipo === 'ingreso'
-                            ? 'Ingreso'
-                            : 'Egreso'}
-                      </span>
-                      <small>{methodLabels[movement.metodo]}</small>
-                    </div>
-                    <div className="finance-payment-amount">
-                      <small>Monto</small>
-                      <strong>
-                        {movement.tipo === 'ingreso' ? '+' : '−'} {formatClp(movement.monto)}
-                      </strong>
-                    </div>
-                    <div className="finance-payment-actions">
-                      {canVoid && !movement.voidedAt && !daily?.isClosed && (
-                        <button
-                          type="button"
-                          className="finance-reject"
-                          title="Anular movimiento"
-                          onClick={() => {
-                            voidMovementMutation.reset();
-                            setFormError('');
-                            setVoidReason('');
-                            setVoidTarget(movement);
-                          }}
-                        >
-                          <X aria-hidden="true" />
-                          <span className="sr-only">Anular</span>
-                        </button>
-                      )}
-                    </div>
-                  </article>
-                ))
+                <>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Referencia</th><th>Concepto</th><th>Fecha</th><th>Estado</th>
+                        <th>Monto</th><th><span className="sr-only">Acciones</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleMovements.map((movement) => (
+                        <tr key={movement.id}>
+                          <td>{movement.referencia || '—'}<small>{movement.creator?.nombre ?? 'Usuario eliminado'}</small></td>
+                          <td>
+                            {movement.descripcion}
+                            <small>{categoryLabels[movement.categoria]}</small>
+                            {movement.voidedAt && <small>Anulado: {movement.voidReason}</small>}
+                          </td>
+                          <td>{formatDateTime(movement.fecha)}</td>
+                          <td>
+                            <span className="fin-badge">
+                              {movement.voidedAt ? 'Anulado' : movement.tipo === 'ingreso' ? 'Ingreso' : 'Egreso'}
+                            </span>
+                            <small>{methodLabels[movement.metodo]}</small>
+                          </td>
+                          <td className={movement.voidedAt ? 'line-through' : undefined}>
+                            {movement.tipo === 'ingreso' ? '+' : '−'} {formatClp(movement.monto)}
+                          </td>
+                          <td>
+                            {canVoid && !movement.voidedAt && daily && !daily.isClosed && !dailyQuery.isError && (
+                              <button type="button" title="Anular movimiento" onClick={() => {
+                                voidMovementMutation.reset();
+                                setFormError('');
+                                setVoidReason('');
+                                setVoidTarget(movement);
+                              }}>
+                                Anular
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p role="status">{visibleMovements.length} {visibleMovements.length === 1 ? 'registro' : 'registros'}</p>
+                </>
               )}
-            </div>
           </section>
         </div>
       )}
@@ -907,7 +766,9 @@ export const FinancePage = () => {
             submitMovement();
           }}
           headerVariant="plain"
-          className="finance-form finance-reference-dialog reference-form-dialog"
+          scrollBody
+          headerIcon={<ReceiptText aria-hidden="true" />}
+          className="finance-form fin-pay-dialog fin-dialog-v38 fin-movement-dialog reference-form-dialog"
           submitDisabled={
             !canCreate ||
             dailyQuery.isError ||
@@ -920,42 +781,6 @@ export const FinancePage = () => {
           {formError && <p role="alert" className="finance-alert">{formError}</p>}
           {!canCreate && <p role="status">Tu permiso actual no permite guardar el movimiento. Conservamos los datos ingresados.</p>}
           <fieldset disabled={!canCreate || dailyQuery.isError || daily.isClosed} className="finance-form-fields finance-movement-fields min-w-0">
-            <fieldset className="finance-movement-type">
-              <legend>Tipo de movimiento</legend>
-              <div className="grid grid-cols-2 gap-2" aria-label="Tipo de movimiento">
-                {(['ingreso', 'egreso'] as const).map((tipo) => (
-                  <button
-                    key={tipo}
-                    type="button"
-                    aria-pressed={movementForm.tipo === tipo}
-                    className={`flex h-11 items-center justify-center gap-2 rounded-lg border text-sm font-bold ${movementForm.tipo === tipo ? 'border-brand-primaryInk bg-brand-primaryInk text-white' : 'border-brand-line text-brand-ink'}`}
-                    onClick={() =>
-                      setMovementForm((current) => ({
-                        ...current,
-                        tipo,
-                        categoria: tipo === 'ingreso' ? 'apertura_caja' : 'gasto_operativo',
-                      }))
-                    }
-                  >
-                    {tipo === 'ingreso' ? (
-                      <ArrowUpCircle className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <ArrowDownCircle className="h-4 w-4" aria-hidden="true" />
-                    )}
-                    {tipo === 'ingreso' ? 'Ingreso' : 'Egreso'}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            <label className="text-sm font-semibold text-brand-ink">
-              Monto
-              <CurrencyInput
-                value={movementForm.monto}
-                onChange={(value) => setMovementForm((current) => ({ ...current, monto: value }))}
-                className="mt-2 h-10 w-full rounded-lg border border-brand-line px-3 font-normal outline-none focus:border-brand-primary"
-                aria-label="Monto"
-              />
-            </label>
             <label className="mt-4 block text-sm font-semibold text-brand-ink">
               Descripción
               <input
@@ -965,8 +790,23 @@ export const FinancePage = () => {
                   setMovementForm((current) => ({ ...current, descripcion: event.target.value }))
                 }
                 className="mt-2 h-10 w-full rounded-lg border border-brand-line px-3 font-normal outline-none focus:border-brand-primary"
-                placeholder="Ej. Compra urgente de insumos"
+                placeholder="Ej. Compra de insumos"
               />
+            </label>
+            <label>
+              Tipo de movimiento
+              <select
+                value={movementForm.tipo}
+                onChange={(event) => {
+                  const tipo = event.target.value as CashMovementType;
+                  setMovementForm((current) => ({
+                    ...current, tipo, categoria: tipo === 'ingreso' ? 'apertura_caja' : 'gasto_operativo',
+                  }));
+                }}
+              >
+                <option value="ingreso">Ingreso</option>
+                <option value="egreso">Egreso</option>
+              </select>
             </label>
             <label className="text-sm font-semibold text-brand-ink">
               Fecha y hora
@@ -978,6 +818,15 @@ export const FinancePage = () => {
                   setMovementForm((current) => ({ ...current, fecha: event.target.value }))
                 }
                 className="mt-2 h-10 w-full rounded-lg border border-brand-line px-3 font-normal outline-none focus:border-brand-primary"
+              />
+            </label>
+            <label className="text-sm font-semibold text-brand-ink">
+              Monto
+              <CurrencyInput
+                value={movementForm.monto}
+                onChange={(value) => setMovementForm((current) => ({ ...current, monto: value }))}
+                className="mt-2 h-10 w-full rounded-lg border border-brand-line px-3 font-normal outline-none focus:border-brand-primary"
+                aria-label="Monto"
               />
             </label>
             <label className="text-sm font-semibold text-brand-ink">
@@ -1000,6 +849,18 @@ export const FinancePage = () => {
               </select>
             </label>
             <label className="text-sm font-semibold text-brand-ink">
+              Referencia opcional
+              <input
+                value={movementForm.referencia}
+                maxLength={120}
+                onChange={(event) =>
+                  setMovementForm((current) => ({ ...current, referencia: event.target.value }))
+                }
+                className="mt-2 h-10 w-full rounded-lg border border-brand-line px-3 font-normal outline-none focus:border-brand-primary"
+                placeholder="Documento o proveedor"
+              />
+            </label>
+            <label className="text-sm font-semibold text-brand-ink">
               Método
               <select
                 value={movementForm.metodo}
@@ -1017,18 +878,6 @@ export const FinancePage = () => {
                   </option>
                 ))}
               </select>
-            </label>
-            <label className="finance-movement-reference mt-4 block text-sm font-semibold text-brand-ink">
-              Referencia opcional
-              <input
-                value={movementForm.referencia}
-                maxLength={120}
-                onChange={(event) =>
-                  setMovementForm((current) => ({ ...current, referencia: event.target.value }))
-                }
-                className="mt-2 h-10 w-full rounded-lg border border-brand-line px-3 font-normal outline-none focus:border-brand-primary"
-                placeholder="N.º documento, proveedor o comprobante"
-              />
             </label>
             {createMovementMutation.isError && (
               <p className="finance-alert" role="alert">
@@ -1053,12 +902,14 @@ export const FinancePage = () => {
             submitVoidMovement();
           }}
           headerVariant="plain"
-          className="finance-form finance-reference-dialog finance-form--destructive reference-form-dialog"
-          submitDisabled={!canVoid || voidReason.trim().length < 2 || Boolean(daily?.isClosed) || dailyQuery.isError || Boolean(voidTarget.voidedAt)}
+          scrollBody
+          headerIcon={<ReceiptText aria-hidden="true" />}
+          className="finance-form fin-pay-dialog fin-dialog-v38 finance-form--destructive reference-form-dialog"
+          submitDisabled={!canVoid || voidReason.trim().length < 2 || !daily || daily.isClosed || dailyQuery.isError || Boolean(voidTarget.voidedAt)}
         >
           {formError && <p role="alert" className="finance-alert">{formError}</p>}
           {!canVoid && <p role="status">Tu permiso actual no permite anular el movimiento. Conservamos el motivo ingresado.</p>}
-          <fieldset disabled={!canVoid || dailyQuery.isError || Boolean(daily?.isClosed) || Boolean(voidTarget.voidedAt)} className="finance-form-fields min-w-0">
+          <fieldset disabled={!canVoid || dailyQuery.isError || !daily || daily.isClosed || Boolean(voidTarget.voidedAt)} className="finance-form-fields min-w-0">
             <p className="mt-2 text-sm leading-6 text-brand-muted">
               Se anulará {voidTarget.descripcion} por {formatClp(voidTarget.monto)}. El registro
               permanecerá visible para auditoría.
@@ -1098,8 +949,10 @@ export const FinancePage = () => {
             submitReview();
           }}
           headerVariant="plain"
+          scrollBody
+          headerIcon={<ReceiptText aria-hidden="true" />}
           className={
-            'finance-form finance-reference-dialog reference-form-dialog' +
+            'finance-form fin-pay-dialog fin-dialog-v38 reference-form-dialog' +
             (review.decision === 'rechazar' ? ' finance-form--destructive' : '')
           }
           submitDisabled={!canReview || review.payment.estado !== 'por_verificar'}
@@ -1167,7 +1020,9 @@ export const FinancePage = () => {
             submitClosure();
           }}
           headerVariant="plain"
-          className="finance-form finance-reference-dialog reference-form-dialog"
+          scrollBody
+          headerIcon={<ReceiptText aria-hidden="true" />}
+          className="finance-form fin-pay-dialog fin-dialog-v38 reference-form-dialog"
           submitDisabled={
             !canCreate ||
             dailyQuery.isError ||

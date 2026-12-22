@@ -1,16 +1,17 @@
 import {
   getQuotationGrossTotal,
+  type CatalogDivision,
   type CatalogType,
+  type PaymentMethod,
   type ItemOperationalStatus,
   type QuotationItemInput,
 } from '@unithor/shared';
-import { Boxes, Check, CheckCircle2, ChevronDown, ChevronUp, Clock, DollarSign, Download, LoaderCircle, Lock, Pencil, Plus, ThumbsDown, ThumbsUp, Wrench, X, Zap } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { Check, FileText, LoaderCircle, Pencil, ThumbsDown, ThumbsUp, Trash2, Wrench, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 
-import PaymentFormModal from './PaymentFormModal';
+import PaymentFormModal, { PAYMENT_METHOD_LABELS } from './PaymentFormModal';
 import PaymentStatusBadge from './PaymentStatusBadge';
 import QuotationPhotoGallery from './QuotationPhotoGallery';
 import QuotationStatusBadge from './QuotationStatusBadge';
@@ -29,9 +30,8 @@ import CustomerEmailPanel from '../common/CustomerEmailPanel';
 import ModalHeader from '../common/ModalHeader';
 import PdfPreviewModal from '../common/PdfPreviewModal';
 
-import type { CatalogItem, QuotationItem } from '../../types/entities';
-
-
+import type { CatalogItem, Payment, Quotation, QuotationItem } from '../../types/entities';
+import type { ReactNode } from 'react';
 
 export type ItemApprovalStatus = 'aprobado' | 'pendiente' | 'rechazado' | 'normal';
 
@@ -64,14 +64,246 @@ const formatItemNoteWithApproval = (
   return clean ? `${tag} ${clean}` : tag;
 };
 
-const getInitials = (name?: string | null): string => {
-  if (!name) return 'CL';
-  const clean = name.trim();
-  const parts = clean.split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'CL';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
+const divisionLabels = {
+  DP: 'D&P · Carrocería y pintura',
+  ACC: 'ACC · Accesorios y repuestos',
+  MEC: 'MEC · Mecánica',
 };
+
+const paymentMethodLabel = (method: string | null) => method && method in PAYMENT_METHOD_LABELS
+  ? PAYMENT_METHOD_LABELS[method as PaymentMethod] : method ?? 'Sin método';
+
+const discountLabel = (item: Pick<QuotationItem, 'descuentoTipo' | 'descuentoValor'>) => {
+  if (!item.descuentoTipo || !Number(item.descuentoValor)) return formatClp(0);
+  return item.descuentoTipo === 'porcentaje'
+    ? `${Number(item.descuentoValor).toLocaleString('es-CL')}%`
+    : formatClp(Number(item.descuentoValor), 2);
+};
+
+export function QuotationAmounts({ total, paid, balance, pending }: {
+  total: number;
+  paid: number;
+  balance: number;
+  pending: number;
+}) {
+  const paidPercent = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+  return (
+    <dl className="quote-amounts" aria-label="Resumen financiero">
+      <div>
+        <dt>Total cotizado</dt>
+        <dd>{formatClp(total, 2)}<small>IVA (19%) incluido</small></dd>
+      </div>
+      <div>
+        <dt>Abonado</dt>
+        <dd>
+          <span data-testid="quotation-paid">{formatClp(paid, 2)}</span>
+          <small>{paidPercent}% confirmado</small>
+          {pending > 0 && <small>{formatClp(pending, 2)} en verificación</small>}
+        </dd>
+      </div>
+      <div>
+        <dt>Saldo pendiente</dt>
+        <dd>
+          <span data-testid="quotation-balance">{formatClp(balance, 2)}</span>
+          {pending > 0 && <small>Disponible para nuevos abonos: {formatClp(Math.max(0, balance - pending), 2)}</small>}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+export function QuotationHistory({ payments, onVoid }: {
+  payments: Payment[];
+  onVoid?: (payment: Payment) => void;
+}) {
+  if (!payments.length) return <p className="quote-empty">Aún no hay abonos registrados</p>;
+  return (
+    <table className="quote-table quote-history" aria-label="Pagos de la cotización">
+      <thead>
+        <tr>
+          <th scope="col">Fecha</th>
+          <th scope="col">Método</th>
+          <th scope="col">Estado</th>
+          <th scope="col">Usuario receptor</th>
+          <th scope="col" className="quote-number">Monto</th>
+          {onVoid && <th scope="col" className="quote-number">Acción</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {payments.map((payment) => {
+          const status = payment.estado ?? 'confirmado';
+          const method = payment.metodo;
+          return (
+            <tr key={payment.id}>
+              <td data-label="Fecha">{formatDateTime(payment.fecha)}</td>
+              <td data-label="Método">
+                {paymentMethodLabel(method)}
+                {payment.numeroTransaccion && <small>{payment.numeroTransaccion}</small>}
+              </td>
+              <td data-label="Estado"><span className="quote-payment-status" data-status={status}>
+                <PaymentStatusBadge status={status} />
+              </span></td>
+              <td data-label="Usuario receptor">{payment.creator?.nombre ?? 'Sin registro'}</td>
+              <td data-label="Monto" className="quote-number"><strong>{formatClp(payment.monto, 2)}</strong></td>
+              {onVoid && <td data-label="Acción" className="quote-number">
+                <button type="button" className="quote-icon quote-danger"
+                  onClick={() => onVoid(payment)}
+                  aria-label={`Anular pago de ${formatClp(payment.monto, 2)}`} title="Anular pago">
+                  <Trash2 aria-hidden="true" />
+                </button>
+              </td>}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+interface ConceptActions {
+  pending: boolean;
+  onToggleDelivered: (index: number) => void;
+  onApproval: (index: number, decision: 'aprobado' | 'rechazado') => void;
+  onEditPrice: (index: number) => void;
+  editingPriceIndex: number | null;
+  priceEditor: ReactNode;
+}
+
+export function QuotationConcepts({ quotation, actions, toolbar, children }: {
+  quotation: Quotation;
+  actions?: ConceptActions;
+  toolbar?: ReactNode;
+  children?: ReactNode;
+}) {
+  const [active, setActive] = useState<'todos' | CatalogDivision>('todos');
+  // Keep the original PATCH indices even when the visible rows are grouped or filtered.
+  const groups = useMemo(() => {
+    const result = new Map<CatalogDivision, { item: QuotationItem; index: number }[]>();
+    quotation.items?.forEach((item, index) => {
+      const type = item.tipoLinea ?? item.catalogItem?.tipo ?? 'parte';
+      const division = item.division ?? (type === 'parte' ? 'ACC' : 'MEC');
+      if (!result.has(division)) result.set(division, []);
+      result.get(division)!.push({ item, index });
+    });
+    return result;
+  }, [quotation.items]);
+  const visible = [...groups].filter(([division]) => active === 'todos' || division === active);
+
+  return (
+    <section className="quote-concepts" aria-label="Conceptos cotizados">
+      <div role="group" aria-label="Tipo de concepto" className="quote-filters">
+        {(['todos', 'DP', 'ACC', 'MEC'] as const).map((key) => {
+          const count = key === 'todos' ? quotation.items?.length ?? 0 : groups.get(key)?.length ?? 0;
+          return (
+            <button type="button" key={key} aria-pressed={active === key} onClick={() => setActive(key)}
+              title={`${key === 'todos' ? 'Todos' : divisionLabels[key]} (${count})`}>
+              {key === 'todos' ? 'Todos' : key === 'DP' ? 'D&P' : key}
+            </button>
+          );
+        })}
+      </div>
+      {visible.length === 0 ? (
+        <p className="quote-empty">{active === 'todos' ? 'Sin conceptos cotizados.' : 'No hay conceptos en esta categoría.'}</p>
+      ) : (
+        <div className="quote-scroll" role="region" aria-label="Detalle de conceptos" tabIndex={0}>
+          <table className="quote-table quote-lines" aria-label="Servicios y repuestos">
+            <thead><tr>
+              <th scope="col">#</th>
+              <th scope="col">Concepto</th>
+              <th scope="col" className="quote-number">Cant.</th>
+              <th scope="col" className="quote-number">Precio</th>
+              <th scope="col" className="quote-number">Dto.</th>
+              <th scope="col" className="quote-number">Importe</th>
+            </tr></thead>
+            {visible.map(([division, rows]) => (
+              <tbody key={division}>
+                <tr className="quote-group">
+                  <th scope="rowgroup" colSpan={6}>{divisionLabels[division]}</th>
+                </tr>
+                {rows.map(({ item, index }) => {
+                  const delivered = item.estadoOperativo === 'completado';
+                  const approval = parseItemApproval(item.notasOperativas);
+                  const note = cleanItemNote(item.notasOperativas);
+                  const snapshot = item.dpPricingSnapshot;
+                  const editable = actions && approval !== 'rechazado';
+                  const deliveryLabel = delivered ? 'Marcar como pendiente' : 'Marcar como aplicado / entregado al vehículo';
+                  return (
+                    <tr key={item.id ?? index} className="quote-line">
+                      <td data-label="#" className="quote-line-index">{index + 1}</td>
+                      <td data-label="Concepto" className="quote-description">
+                        <strong>{item.descripcion}</strong>
+                        {item.subtipo === 'a_pedido' && <small>A pedido</small>}
+                        {item.subtipo === 'especifico' && <small>Específico</small>}
+                        {snapshot && <small>
+                          {snapshot.pieceLabel
+                            ? [snapshot.pieceLabel, snapshot.positionLabel].filter(Boolean).join(' · ')
+                            : 'Vehículo completo'}
+                          {snapshot.damageLabel ? ` (${snapshot.damageLabel})` : ''}
+                          {' — '}{snapshot.lines.map((line) => line.label).join(' + ')}
+                        </small>}
+                        {note && <small>Nota: {note}</small>}
+                        <div className="quote-line-actions">
+                          {editable ? (
+                            <button type="button" className="quote-delivery" aria-pressed={delivered}
+                              onClick={() => actions.onToggleDelivered(index)}
+                              title={deliveryLabel} aria-label={`${deliveryLabel} · ${item.descripcion}`}
+                              disabled={actions.pending}>
+                              <Check aria-hidden="true" />{delivered ? 'Aplicado' : 'Marcar aplicado'}
+                            </button>
+                          ) : delivered && <span>Aplicado</span>}
+                          {editable && approval === 'normal' && <span>Cotizado original</span>}
+                          {approval === 'aprobado' && <span>Aprobado por Cliente</span>}
+                          {approval === 'rechazado' && <span className="quote-rejected">Rechazado por Cliente</span>}
+                          {approval === 'pendiente' && <>
+                            <span>Pendiente Aprobación Cliente</span>
+                            {actions && <>
+                              <button type="button" disabled={actions.pending} className="quote-button quote-primary"
+                                title="Registrar que el cliente aprobó este concepto" onClick={() => actions.onApproval(index, 'aprobado')}>
+                                <ThumbsUp aria-hidden="true" />Aprobar
+                              </button>
+                              <button type="button" disabled={actions.pending} className="quote-button quote-danger"
+                                title="Registrar que el cliente rechazó este concepto" onClick={() => actions.onApproval(index, 'rechazado')}>
+                                <ThumbsDown aria-hidden="true" />Rechazar
+                              </button>
+                            </>}
+                          </>}
+                        </div>
+                      </td>
+                      <td data-label="Cantidad" className="quote-number">{item.cantidad}</td>
+                      <td data-label="Precio unitario" className="quote-number quote-price">
+                        {editable && actions.editingPriceIndex === index ? actions.priceEditor : (
+                          <div>
+                            {formatClp(item.precioUnitario, 2)}
+                            {editable && <button type="button" className="quote-icon" disabled={actions.pending}
+                              title={division === 'ACC' ? 'Ajustar precio de repuesto' : 'Ajustar precio de servicio'}
+                              onClick={() => actions.onEditPrice(index)}>
+                              <Pencil aria-hidden="true" />
+                            </button>}
+                          </div>
+                        )}
+                      </td>
+                      <td data-label="Descuento" className="quote-number">{discountLabel(item)}</td>
+                      <td data-label="Importe" className="quote-number">{formatClp(item.subtotal, 2)}</td>
+                    </tr>
+                  );
+                })}
+                <tr className="quote-subtotal">
+                  <th scope="row" colSpan={5}>Subtotal {division === 'DP' ? 'D&P' : division} (neto)</th>
+                  <td>{formatClp(rows.reduce((sum, { item }) => sum + Number(item.subtotal), 0), 2)}</td>
+                </tr>
+              </tbody>
+            ))}
+          </table>
+        </div>
+      )}
+      {Number(quotation.descuentoValor) > 0 && <p className="quote-general-discount">
+        Descuento general sobre la cotización <strong>{discountLabel(quotation)}</strong>
+      </p>}
+      {toolbar}
+      {children}
+    </section>
+  );
+}
 
 // Keep commercial line identity so OT synchronization preserves labor and timers.
 const toItemInput = (item: QuotationItem): QuotationItemInput => ({
@@ -106,9 +338,6 @@ export const QuotationDetailModal = ({
   const updateMutation = useUpdateQuotationMutation();
   const navigate = useNavigate();
   const [leaveAction, setLeaveAction] = useState<string | null>(null);
-
-  // Filter tabs: 'todos', 'DP', 'ACC', 'MEC'
-  const [activeCategory, setActiveCategory] = useState<'todos' | 'DP' | 'ACC' | 'MEC'>('todos');
 
   // Inline editing state for service price
   const [editingPriceIndex, setEditingPriceIndex] = useState<number | null>(null);
@@ -157,45 +386,13 @@ export const QuotationDetailModal = ({
 
   const rawItems = quotation?.items ?? [];
 
-  // Categorize items
-  const categorizedItems = useMemo(() => {
-    return rawItems.map((item, index) => {
-      const tipo = item.tipoLinea ?? item.catalogItem?.tipo ?? 'parte';
-      const division = item.division ?? (tipo === 'parte' ? 'ACC' : 'MEC');
-      const approval = parseItemApproval(item.notasOperativas);
-      const cleanNote = cleanItemNote(item.notasOperativas);
-      return {
-        ...item,
-        originalIndex: index,
-        computedType: tipo,
-        computedDivision: division as 'DP' | 'ACC' | 'MEC',
-        approval,
-        cleanNote,
-      };
-    });
-  }, [rawItems]);
-
-  const filteredItems = useMemo(() => {
-    if (activeCategory === 'todos') return categorizedItems;
-    return categorizedItems.filter((item) => item.computedDivision === activeCategory);
-  }, [categorizedItems, activeCategory]);
-
-  // Counts
-  const counts = useMemo(() => {
-    return {
-      todos: categorizedItems.length,
-      DP: categorizedItems.filter((i) => i.computedDivision === 'DP').length,
-      ACC: categorizedItems.filter((i) => i.computedDivision === 'ACC').length,
-      MEC: categorizedItems.filter((i) => i.computedDivision === 'MEC').length,
-      pendientesAprobacion: categorizedItems.filter((i) => i.approval === 'pendiente').length,
-    };
-  }, [categorizedItems]);
-
   // Financial calculations
   const total = summary?.total ?? getQuotationGrossTotal(Number(quotation?.total ?? 0));
   const paid = Number(summary?.pagado ?? quotation?.pagado ?? 0);
   const balance = summary?.saldoPendiente ?? Math.max(0, total - paid);
-  const paidPercent = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+  const pendingAmount = (summary?.payments ?? []).reduce(
+    (sum, payment) => payment.estado === 'por_verificar' ? sum + Number(payment.monto) : sum, 0,
+  );
 
   // Toggle delivery / application on vehicle
   const handleToggleDelivered = (itemIndex: number) => {
@@ -373,22 +570,11 @@ export const QuotationDetailModal = ({
   }, [dirty, updateMutation.isPending]);
   const setPanelNode = useModalOverlay({ isOpen: true, onClose: close, isPending: updateMutation.isPending });
   return createPortal(
-    <div className="reference-modal-overlay fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6">
-      {/* Backdrop */}
-      <button
-        type="button"
-        className="fixed inset-0 bg-[#18273c55] backdrop-blur-sm transition-opacity"
-        aria-label="Cerrar modal de detalle"
-        onClick={close} disabled={updateMutation.isPending}
-      />
-
-      {/* Modal Dialog */}
-      <motion.section
-        initial={{ opacity: 0, scale: 0.97, y: 16 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.97, y: 16 }}
-        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-        className="reference-dialog commercial-detail-dialog relative z-10 flex max-h-[92vh] w-full max-w-[850px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl border border-brand-line"
+    <div className="reference-modal-overlay fixed inset-0 z-50 flex items-center justify-center">
+      <button type="button" tabIndex={-1} className="fixed inset-0" aria-label="Cerrar modal de detalle"
+        onClick={close} disabled={updateMutation.isPending} />
+      <section
+        className="reference-dialog quote-dialog quote-record quote-detail-dialog relative bg-white"
         role="dialog"
         tabIndex={-1}
         ref={setPanelNode}
@@ -396,633 +582,194 @@ export const QuotationDetailModal = ({
         aria-hidden={showPaymentModal || showPdfModal || undefined}
         aria-labelledby={quotation ? 'quotation-detail-code' : 'quotation-detail-title'}
       >
-        <ModalHeader id="quotation-detail-title" title="Detalle de cotización" onClose={close} closeLabel="Cerrar cotización" closeDisabled={updateMutation.isPending} />
-
-        {/* Modal Scrollable Body */}
-        <div className="commercial-detail-body min-h-0 flex-1 overflow-y-auto p-5 space-y-5">
+        <ModalHeader id="quotation-detail-title"
+          title={<>Detalle de cotización{quotation && <> · <span id="quotation-detail-code">{quotation.codigo}</span></>}</>}
+          badge={<FileText aria-hidden="true" />} onClose={close} closeLabel="Cerrar cotización"
+          closeDisabled={updateMutation.isPending} />
+        <div className="quote-body">
           {quotationQuery.isPending && (
             <div className="flex min-h-64 items-center justify-center">
-              <LoaderCircle className="h-8 w-8 animate-spin text-brand-primaryInk" aria-label="Cargando datos" />
+              <LoaderCircle className="h-8 w-8 animate-spin" aria-label="Cargando datos" />
             </div>
           )}
-
           {quotationQuery.isError && (
-            <div className="rounded-xl border border-brand-coral/30 bg-brand-coralPale p-4 text-sm text-brand-coralInk">
-              <p className="font-bold">Error al cargar la cotización</p>
-              <p className="mt-1">{getApiErrorMessage(quotationQuery.error, 'No fue posible cargar el detalle.')}</p>
+            <div role="alert">
+              <p>Error al cargar la cotización</p>
+              <p>{getApiErrorMessage(quotationQuery.error, 'No fue posible cargar el detalle.')}</p>
             </div>
           )}
-
           {quotation && (
             <>
-              <div className="commercial-detail-hero" data-payment-status={quotation.estadoPago}>
-                <div><span>Cotización</span><h3 id="quotation-detail-code">{quotation.codigo}</h3><small>Emitida el {formatDate(quotation.createdAt)}</small></div>
-                <QuotationStatusBadge status={quotation.estadoPago} />
-                {quotation.workOrder && (canViewWorkOrder ? <Link to={`/work-orders/${quotation.workOrder.id}`} onClick={(event) => { event.preventDefault(); requestLeave(`/work-orders/${quotation.workOrder!.id}`); }}><Wrench aria-hidden="true" /><span>OT · {quotation.workOrder.codigo}</span></Link> : <span>OT · {quotation.workOrder.codigo}</span>)}
-              </div>
-              <div className="commercial-detail-identity">
-                <div><span className="commercial-client-avatar">{getInitials(quotation.client?.nombre)}</span><div><small>Cliente</small><strong>{quotation.client?.nombre ?? 'Sin cliente registrado'}</strong><span>{quotation.client?.rut || quotation.client?.telefono || 'Sin identificación'}</span></div></div>
-                {quotation.vehicle ? (
-                  <div><div><small>Vehículo</small><strong>{quotation.vehicle.patente}</strong><span>{[quotation.vehicle.marca, quotation.vehicle.modelo].filter(Boolean).join(' · ')}</span></div></div>
-                ) : (quotation.dpBodyTypeId || quotation.dpVehicleRef) ? (
-                  <div><div><small>Referencia del vehículo</small><strong>{quotation.dpVehicleRef || [quotation.dpBodyTypeId, quotation.dpSizeId].filter(Boolean).join(' · ')}</strong></div></div>
-                ) : null}
-              </div>
-              <div className="commercial-detail-metrics" aria-label="Resumen financiero">
-                <div><span>Total cotizado</span><strong>{formatClp(total)}</strong></div>
-                <div><span>Abonado</span><strong>{formatClp(paid)}</strong><small>{paidPercent}% confirmado</small></div>
-                <div><span>Saldo pendiente</span><strong>{formatClp(balance)}</strong></div>
-              </div>
-
-              {/* Items Management Section */}
-              <div className="rounded-xl border border-brand-line bg-white overflow-hidden shadow-2xs">
-                {/* Tabs & Add Action */}
-                <div className="commercial-concepts-toolbar">
-                  {/* Filter category pills */}
-                  <div className="commercial-category-filters" role="group" aria-label="Tipo de concepto">
-                    <button
-                      type="button"
-                      aria-pressed={activeCategory === 'todos'} onClick={() => setActiveCategory('todos')}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold transition-colors ${
-                        activeCategory === 'todos'
-                          ? 'bg-brand-primaryInk text-white shadow-2xs'
-                          : 'bg-white text-brand-muted hover:bg-brand-pale border border-brand-line'
-                      }`}
-                    >
-                      <Boxes className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Todos</span>
-              {/* El badge usaba `bg-black/10`, que sobre blanco da un gris
-                  medio y dejaba el número en 4.37:1. Va con el `--line` del
-                  diseño y el texto en tinta. */}
-              <span className="ml-1 rounded-full bg-brand-line/80 px-1.5 py-0.2 text-[10px] text-brand-ink">
-                        {counts.todos}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      aria-pressed={activeCategory === 'DP'} onClick={() => setActiveCategory('DP')}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold transition-colors ${
-                        activeCategory === 'DP'
-                          ? 'bg-blue-600 text-white shadow-2xs'
-                          : 'bg-white text-brand-muted hover:bg-brand-pale border border-brand-line'
-                      }`}
-                    >
-                      <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>D&amp;P · Carrocería</span>
-                      <span className="ml-1 rounded-full bg-brand-line/80 px-1.5 py-0.2 text-[10px] text-brand-ink">
-                        {counts.DP}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      aria-pressed={activeCategory === 'ACC'} onClick={() => setActiveCategory('ACC')}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold transition-colors ${
-                        activeCategory === 'ACC'
-                          ? 'bg-amber-500 text-white shadow-2xs'
-                          : 'bg-white text-brand-muted hover:bg-brand-pale border border-brand-line'
-                      }`}
-                    >
-                      <Boxes className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>ACC · Repuestos</span>
-                      <span className="ml-1 rounded-full bg-brand-line/80 px-1.5 py-0.2 text-[10px] text-brand-ink">
-                        {counts.ACC}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      aria-pressed={activeCategory === 'MEC'} onClick={() => setActiveCategory('MEC')}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold transition-colors ${
-                        activeCategory === 'MEC'
-                          ? 'bg-emerald-600 text-white shadow-2xs'
-                          : 'bg-white text-brand-muted hover:bg-brand-pale border border-brand-line'
-                      }`}
-                    >
-                      <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>MEC · Mecánica</span>
-                      <span className="ml-1 rounded-full bg-brand-line/80 px-1.5 py-0.2 text-[10px] text-brand-ink">
-                        {counts.MEC}
-                      </span>
-                    </button>
-                  </div>
-
-                  {/* Suggest Item Button */}
-                  {canSuggest && (
-                    <button
-                      type="button"
-                      onClick={() => setShowAddSuggestedForm(!showAddSuggestedForm)}
-                          disabled={updateMutation.isPending}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-brand-pale text-brand-primary px-3 py-1.5 text-xs font-bold shadow-xs hover:bg-brand-primary hover:text-white transition-colors"
-                    >
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Sugerir Repuesto / Servicio</span>
-                    </button>
-                  )}
-                </div>
-
-                {/* Add Suggested Item Drawer Form */}
-                <AnimatePresence>
-                  {showAddSuggestedForm && canSuggest && (
-                    <motion.form
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      onSubmit={handleAddSuggestedItem}
-                      className="border-b border-brand-line bg-brand-goldPale/40 p-4 overflow-hidden"
-                    >
-                      <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-2">
-                          <Wrench className="h-4 w-4 text-brand-primaryInk" aria-hidden="true" />
-                          <h3 className="text-sm font-bold text-brand-ink">
-                            Sugerir nuevo concepto técnico (Hallazgo en taller)
-                          </h3>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setShowAddSuggestedForm(false)}
-                          className="text-xs text-brand-muted hover:text-brand-ink"
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                        <div>
-                          <label className="block text-[11px] font-bold uppercase text-brand-muted">Tipo</label>
-                          <select
-                            value={suggestedType}
-                            onChange={(e) => {
-                              setSuggestedType(e.target.value as CatalogType);
-                              setSuggestedCatalogItemId(null);
-                            }}
-                            className="mt-1 h-9 w-full rounded-lg border border-brand-line bg-white px-2 text-xs font-medium outline-none focus:border-brand-primary"
-                          >
-                            <option value="parte">Repuesto / Accesorio</option>
-                            <option value="estandar">Servicio Estándar</option>
-                            <option value="especifico">Servicio Específico</option>
-                          </select>
-                        </div>
-
-                        <div className="sm:col-span-2">
-                          <label className="block text-[11px] font-bold uppercase text-brand-muted">
-                            Buscar en catálogo o escribir descripción
-                          </label>
-                          <input
-                            type="text"
-                            value={suggestedDescripcion}
-                            onChange={(e) => {
-                              setSuggestedDescripcion(e.target.value);
-                              setCatalogSearch(e.target.value);
-                            }}
-                            placeholder="Ej. Pastillas de freno delanteras..."
-                            className="mt-1 h-9 w-full rounded-lg border border-brand-line px-3 text-xs outline-none focus:border-brand-primary"
-                          />
-                          {/* Quick catalog match results dropdown */}
-                          {catalogSearch && catalogQuery.data && catalogQuery.data.items.length > 0 && (
-                            <div className="mt-1 max-h-32 overflow-y-auto rounded-lg border border-brand-line bg-white p-1 shadow-md text-xs">
-                              {catalogQuery.data.items.map((catItem) => (
-                                <button
-                                  key={catItem.id}
-                                  type="button"
-                                  onClick={() => handleSelectCatalogItem(catItem)}
-                                  className="w-full text-left px-2 py-1.5 hover:bg-brand-pale rounded flex items-center justify-between"
-                                >
-                                  <span className="font-semibold text-brand-ink">{catItem.nombre}</span>
-                                  <span className="font-mono text-brand-mintInk">{formatClp(catItem.precio)}</span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-bold uppercase text-brand-muted">Cantidad</label>
-                          <input
-                            type="number"
-                            min="1"
-                            step="1"
-                            value={suggestedCantidad}
-                            onChange={(e) => setSuggestedCantidad(e.target.value)}
-                            className="mt-1 h-9 w-full rounded-lg border border-brand-line px-3 text-xs outline-none focus:border-brand-primary"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-bold uppercase text-brand-muted">Precio Unitario</label>
-                           <CurrencyInput
-                             value={suggestedPrecio}
-                             onChange={setSuggestedPrecio}
-                             placeholder="0"
-                             className="mt-1 h-9 w-full rounded-lg border border-brand-line px-3 text-xs outline-none focus:border-brand-primary"
-                             aria-label="Precio unitario"
-                           />
-                        </div>
-
-                        <div className="sm:col-span-3">
-                          <label className="block text-[11px] font-bold uppercase text-brand-muted">
-                            Motivo / Diagnóstico técnico del taller (Justificación)
-                          </label>
-                          <input
-                            type="text"
-                            value={suggestedMotivo}
-                            onChange={(e) => setSuggestedMotivo(e.target.value)}
-                            placeholder="Ej. Desgaste 90%, riesgo de rotura inminente detectado en inspección..."
-                            className="mt-1 h-9 w-full rounded-lg border border-brand-line px-3 text-xs outline-none focus:border-brand-primary"
-                          />
-                        </div>
-
-                        <div className="sm:col-span-4 flex justify-end gap-2 pt-2">
-                          <button
-                            type="button"
-                            onClick={() => setShowAddSuggestedForm(false)}
-                            className="rounded-lg border border-brand-line px-3 py-1.5 text-xs font-semibold text-brand-muted hover:bg-brand-pale"
-                          >
-                            Cancelar
-                          </button>
-                          <button
-                            type="submit"
-                            disabled={updateMutation.isPending}
-                            className="rounded-lg bg-brand-primaryInk px-4 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-brand-primaryInkHover disabled:opacity-50"
-                          >
-                            {updateMutation.isPending ? 'Guardando...' : 'Agregar como Sugerido'}
-                          </button>
-                        </div>
-                      </div>
-                    </motion.form>
-                  )}
-                </AnimatePresence>
-
-                {/* Items Table */}
-                <div className="max-w-full overflow-x-auto overscroll-x-contain">
-                  <table className="commercial-concepts-table w-full text-left text-xs">
-                    <thead className="bg-brand-line/40 text-[11px] uppercase font-bold text-brand-muted border-b border-brand-line">
-                      <tr>
-                        <th className="px-3.5 py-2.5 w-10 text-center">Aplicado</th>
-                        <th className="px-3.5 py-2.5">Concepto / Categoría</th>
-                        <th className="px-3.5 py-2.5">Estado Aprobación Cliente</th>
-                        <th className="px-3.5 py-2.5 text-center">Cant.</th>
-                        <th className="px-3.5 py-2.5 text-right">Precio Unitario</th>
-                        <th className="px-3.5 py-2.5 text-right">Subtotal</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-brand-line">
-                      {filteredItems.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="py-8 text-center text-brand-muted">
-                            No hay conceptos en esta categoría.
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredItems.map((item) => {
-                          const isDelivered = item.estadoOperativo === 'completado';
-                          const isSuggested = item.approval !== 'normal';
-                          const isPendingApproval = item.approval === 'pendiente';
-                          const isApproved = item.approval === 'aprobado' || item.approval === 'normal';
-                          const isRejected = item.approval === 'rechazado';
-                          const isService = item.computedDivision === 'DP' || item.computedDivision === 'MEC';
-                          const isEditingPrice = canEditPrice && editingPriceIndex === item.originalIndex;
-
-                          return (
-                            <tr
-                              key={item.id ?? item.originalIndex}
-                              className={`transition-colors ${
-                                isRejected
-                                  ? 'bg-brand-line/60 opacity-60'
-                                  : isPendingApproval
-                                    ? 'bg-brand-goldPale/40 hover:bg-brand-goldPale/70'
-                                    : 'hover:bg-brand-pale/60'
-                              }`}
-                            >
-                              {/* 1. Check de Entrega / Aplicación al Vehículo */}
-                              <td data-label="Aplicado" className="px-3.5 py-3 text-center">
-                                {canCheckDelivery && !isRejected ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleToggleDelivered(item.originalIndex)}
-                                    disabled={updateMutation.isPending}
-                                    title={
-                                      isDelivered
-                                        ? 'Marcar como pendiente'
-                                        : 'Marcar como aplicado / entregado al vehículo'
-                                    }
-                                    className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-all ${
-                                      isDelivered
-                                        ? 'border-brand-mintInk bg-brand-mintInk text-white shadow-2xs hover:bg-brand-mintInk'
-                                        : 'border-brand-line bg-white text-brand-muted/40 hover:border-brand-primary hover:text-brand-primary'
-                                    }`}
-                                  >
-                                    <Check className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
-                                  </button>
-                                ) : (
-                                  <span className="inline-flex h-6 w-6 items-center justify-center text-brand-muted/40">
-                                    -
-                                  </span>
-                                )}
-                              </td>
-
-                              {/* 2. Concept Description & Category Badge */}
-                              <td data-label="Concepto" className="px-3.5 py-3">
-                                <div className="flex flex-col gap-1">
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-semibold text-brand-ink">{item.descripcion}</span>
-                                    {/* Category badge */}
-                                    {item.computedDivision === 'DP' ? (
-                                      <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 ring-1 ring-inset ring-blue-200">
-                                        <Wrench className="h-2.5 w-2.5" />
-                                        D&amp;P
-                                      </span>
-                                    ) : item.computedDivision === 'ACC' ? (
-                                      <>
-                                        <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 ring-1 ring-inset ring-amber-200">
-                                          <Boxes className="h-2.5 w-2.5" />
-                                          ACC
-                                        </span>
-                                        {item.subtipo === 'a_pedido' && (
-                                          <span className="inline-flex items-center gap-1 rounded bg-orange-50 px-1.5 py-0.5 text-[10px] font-bold text-orange-700 ring-1 ring-inset ring-orange-200">
-                                            A pedido
-                                          </span>
-                                        )}
-                                      </>
-                                    ) : (
-                                      <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-inset ring-emerald-200">
-                                        <Zap className="h-2.5 w-2.5" />
-                                        MEC{item.subtipo === 'especifico' ? ' · Específico' : ''}
-                                      </span>
-                                    )}
-
-                                    {/* Physical delivery status pill */}
-                                    {isDelivered && (
-                                      <span className="inline-flex items-center gap-1 rounded bg-brand-mintPale px-1.5 py-0.5 text-[10px] font-bold text-brand-mintInk ring-1 ring-inset ring-brand-line">
-                                        <CheckCircle2 className="h-2.5 w-2.5" />
-                                        Aplicado
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  {item.dpPricingSnapshot && (
-                                    <p className="text-[11px] text-purple-800">
-                                      {item.dpPricingSnapshot.pieceLabel
-                                        ? `${item.dpPricingSnapshot.pieceLabel}${item.dpPricingSnapshot.positionLabel ? ` · ${item.dpPricingSnapshot.positionLabel}` : ''}`
-                                        : 'Vehículo completo'}
-                                      {item.dpPricingSnapshot.damageLabel ? ` (${item.dpPricingSnapshot.damageLabel})` : ''}
-                                      {' — '}
-                                      {item.dpPricingSnapshot.lines.map((line) => line.label).join(' + ')}
-                                    </p>
-                                  )}
-
-                                  {/* Custom Note or Justification */}
-                                  {item.cleanNote && (
-                                    <p className="text-[11px] text-brand-muted italic">
-                                      <span className="font-semibold not-italic text-brand-muted">Nota:</span> {item.cleanNote}
-                                    </p>
-                                  )}
-                                </div>
-                              </td>
-
-                              {/* 3. Customer Approval Status & Decision Actions */}
-                              <td data-label="Aprobación" className="px-3.5 py-3">
-                                {isPendingApproval ? (
-                                  <div className="flex flex-col gap-1.5">
-                                    <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 font-bold text-amber-700 border border-amber-200">
-                                      <Clock className="h-3 w-3 text-amber-600" />
-                                      Pendiente Aprobación Cliente
-                                    </span>
-                                    {canApprove && (
-                                      <div className="flex items-center gap-1">
-                                        <button
-                                          type="button"
-                                          onClick={() => handleCustomerApproval(item.originalIndex, 'aprobado')}
-                                          disabled={updateMutation.isPending}
-                                          className="inline-flex items-center gap-1 rounded bg-brand-mintInk px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs hover:bg-brand-mintInk transition-colors"
-                                          title="Registrar que el cliente aprobó este concepto"
-                                        >
-                                          <ThumbsUp className="h-2.5 w-2.5" />
-                                          Aprobar
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handleCustomerApproval(item.originalIndex, 'rechazado')}
-                                          disabled={updateMutation.isPending}
-                                          className="inline-flex items-center gap-1 rounded bg-brand-coralPale px-2 py-0.5 text-[10px] font-bold text-brand-coralInk hover:bg-brand-coralPale transition-colors"
-                                          title="Registrar que el cliente rechazó este concepto"
-                                        >
-                                          <ThumbsDown className="h-2.5 w-2.5" />
-                                          Rechazar
-                                        </button>
-                                      </div>
-                                    )}
-                                  </div>
-                                ) : isApproved && isSuggested ? (
-                                  <span className="inline-flex items-center gap-1 rounded bg-brand-mintPale px-2 py-0.5 font-bold text-brand-mintInk ring-1 ring-inset ring-brand-line">
-                                    <CheckCircle2 className="h-3 w-3 text-brand-mintInk" />
-                                    Aprobado por Cliente
-                                  </span>
-                                ) : isRejected ? (
-                                  <span className="inline-flex items-center gap-1 rounded bg-brand-line px-2 py-0.5 font-semibold text-brand-muted line-through">
-                                    Rechazado por Cliente
-                                  </span>
-                                ) : (
-                                  <span className="text-brand-muted font-medium">Cotizado original</span>
-                                )}
-                              </td>
-
-                              {/* 4. Quantity */}
-                              <td data-label="Cantidad" className="px-3.5 py-3 text-center font-mono font-medium text-brand-ink">
-                                {item.cantidad}
-                              </td>
-
-                              {/* 5. Unit Price & Jefe de Taller Adjustment */}
-                              <td data-label="Precio unitario" className="px-3.5 py-3 text-right">
-                                {isEditingPrice ? (
-                                  <div className="flex items-center justify-end gap-1">
-                                     <CurrencyInput
-                                       value={newPriceValue}
-                                       onChange={setNewPriceValue}
-                                       className="h-7 w-24 rounded border border-brand-primaryInk px-1.5 text-right font-mono text-xs font-bold outline-none"
-                                       autoFocus
-                                       aria-label={`Nuevo precio unitario ${item.originalIndex + 1}`}
-                                     />
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSavePrice(item.originalIndex)}
-                                      disabled={updateMutation.isPending}
-                                      className="flex h-7 w-7 items-center justify-center rounded bg-brand-mintInk text-white hover:bg-brand-mintInk"
-                                      title="Guardar precio"
-                                    >
-                                      <Check className="h-3.5 w-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setEditingPriceIndex(null)}
-                                      className="flex h-7 w-7 items-center justify-center rounded bg-brand-line text-brand-muted hover:bg-brand-line"
-                                      title="Cancelar"
-                                    >
-                                      <X className="h-3.5 w-3.5" />
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <div className="flex items-center justify-end gap-1.5 font-mono">
-                                    <span className="font-semibold text-brand-ink">
-                                      {formatClp(item.precioUnitario)}
-                                    </span>
-                                    {canEditPrice && !isRejected && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setEditingPriceIndex(item.originalIndex);
-                                          setNewPriceValue(String(item.precioUnitario));
-                                        }}
-                                        className="flex h-6 w-6 items-center justify-center rounded text-brand-muted hover:bg-brand-pale hover:text-brand-primaryInk transition-colors"
-                                        disabled={updateMutation.isPending}
-                                        title={isService ? 'Ajustar precio de servicio' : 'Ajustar precio de repuesto'}
-                                      >
-                                        <Pencil className="h-3 w-3" />
-                                      </button>
-                                    )}
-                                    {!canEditPrice && (
-                                      <span
-                                        className="text-brand-muted/50"
-                                        title="Precio no editable"
-                                      >
-                                        <Lock className="h-3 w-3" />
-                                      </span>
-                                    )}
-                                  </div>
-                                )}
-                              </td>
-
-                              {/* 6. Subtotal */}
-                              <td data-label="Subtotal" className="px-3.5 py-3 text-right font-mono font-bold text-brand-ink">
-                                {formatClp(item.subtotal)}
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Payments History Toggle & Quick Action */}
-              <div className="rounded-xl border border-brand-line bg-white overflow-hidden shadow-2xs">
-                <button
-                  type="button"
-                  onClick={() => setShowPaymentsHistory(!showPaymentsHistory)}
-                  className="flex w-full items-center justify-between p-3.5 text-xs font-bold text-brand-ink hover:bg-brand-pale transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <DollarSign className="h-4 w-4 text-brand-mintInk" aria-hidden="true" />
-                    <span>Historial de Abonos y Pagos ({summary?.payments.length ?? 0})</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-brand-mintInk font-bold">
-                      Abonado: {formatClp(paid)}
-                    </span>
-                    {showPaymentsHistory ? (
-                      <ChevronUp className="h-4 w-4 text-brand-muted" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4 text-brand-muted" />
+              <h3 className="quote-customer">
+                <span>{quotation.client?.nombre ?? 'Sin cliente registrado'}</span> ·{' '}
+                <QuotationStatusBadge className="quote-status" status={summary?.estadoPago ?? quotation.estadoPago} />
+              </h3>
+              <p className="quote-totals" aria-label="Resumen financiero">
+                <span>Total cotizado {formatClp(total, 2)}</span>
+                <span>Abonado {formatClp(paid, 2)}</span>
+                <span>Saldo {formatClp(balance, 2)}</span>
+                {pendingAmount > 0 && <span>{formatClp(pendingAmount, 2)} en verificación</span>}
+              </p>
+              <QuotationConcepts quotation={quotation}
+                actions={canEditItems ? {
+                  pending: updateMutation.isPending,
+                  onToggleDelivered: handleToggleDelivered,
+                  onApproval: handleCustomerApproval,
+                  onEditPrice: (index) => {
+                    setEditingPriceIndex(index);
+                    setNewPriceValue(String(rawItems[index].precioUnitario));
+                  },
+                  editingPriceIndex,
+                  priceEditor: editingPriceIndex !== null && (
+                    <div className="quote-price-editor">
+                      <CurrencyInput value={newPriceValue} onChange={setNewPriceValue} autoFocus
+                        aria-label={`Nuevo precio unitario ${editingPriceIndex + 1}`} />
+                      <button type="button" className="quote-icon quote-primary" title="Guardar precio"
+                        onClick={() => handleSavePrice(editingPriceIndex)} disabled={updateMutation.isPending}>
+                        <Check aria-hidden="true" />
+                      </button>
+                      <button type="button" className="quote-icon" title="Cancelar"
+                        onClick={() => setEditingPriceIndex(null)} disabled={updateMutation.isPending}>
+                        <X aria-hidden="true" />
+                      </button>
+                    </div>
+                  ),
+                } : undefined}
+                toolbar={(
+                  <div className="quote-actions">
+                    {canSuggest && (
+                      <button type="button" className="quote-button" disabled={updateMutation.isPending}
+                        aria-label="Sugerir Repuesto / Servicio" aria-expanded={showAddSuggestedForm}
+                        onClick={() => setShowAddSuggestedForm(!showAddSuggestedForm)}>
+                        Sugerir repuesto / servicio
+                      </button>
                     )}
-                  </div>
-                </button>
-
-                {showPaymentsHistory && (
-                  <div className="border-t border-brand-line p-3.5 bg-brand-line/60">
-                    {summary?.payments && summary.payments.length > 0 ? (
-                      <div className="divide-y divide-brand-line text-xs">
-                        {summary.payments.map((p) => (
-                          <div key={p.id} className="py-2 flex items-center justify-between">
-                            <div>
-                              <p className="font-semibold text-brand-ink">
-                                {formatClp(p.monto)} · <span className="capitalize">{p.metodo}</span>
-                              </p>
-                              <p className="text-[11px] text-brand-muted">
-                                {formatDateTime(p.fecha)} por {p.creator?.nombre ?? 'Sistema'}
-                              </p>
-                            </div>
-                            <PaymentStatusBadge status={p.estado ?? 'confirmado'} />
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-center py-4 text-xs text-brand-muted">
-                        Aún no hay abonos registrados para esta cotización.
-                      </p>
-                    )}
+                    <button className="quote-button" type="button" aria-expanded={showPaymentsHistory}
+                      aria-label="Historial de Abonos y Pagos" onClick={() => setShowPaymentsHistory(!showPaymentsHistory)}>
+                      Historial
+                    </button>
                   </div>
                 )}
-              </div>
-              {quotation.notas && <section className="commercial-detail-notes"><h3>Observaciones</h3><p>{quotation.notas}</p></section>}
-              <QuotationPhotoGallery quotation={quotation} />
-              <div className="commercial-correspondence"><CustomerEmailPanel kind="quotation" id={quotation.id} /></div>
+              >
+                {showAddSuggestedForm && canSuggest && (
+                  <form className="quote-suggest" onSubmit={handleAddSuggestedItem}>
+                    <h3>Sugerir nuevo concepto técnico (Hallazgo en taller)</h3>
+                    <label>Tipo
+                      <select value={suggestedType} onChange={(event) => {
+                        setSuggestedType(event.target.value as CatalogType);
+                        setSuggestedCatalogItemId(null);
+                      }}>
+                        <option value="parte">Repuesto / Accesorio</option>
+                        <option value="estandar">Servicio Estándar</option>
+                        <option value="especifico">Servicio Específico</option>
+                      </select>
+                    </label>
+                    <div className="quote-suggest-search">
+                      <label>Buscar en catálogo o escribir descripción
+                        <input value={suggestedDescripcion} onChange={(event) => {
+                          setSuggestedDescripcion(event.target.value);
+                          setCatalogSearch(event.target.value);
+                        }} placeholder="Ej. Pastillas de freno delanteras..." />
+                      </label>
+                      {catalogSearch && catalogQuery.data && catalogQuery.data.items.length > 0 && (
+                        <div className="quote-matches">
+                          {catalogQuery.data.items.map((item) => (
+                            <button type="button" key={item.id} onClick={() => handleSelectCatalogItem(item)}>
+                              <span>{item.nombre}</span><span>{formatClp(item.precio)}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <label>Cantidad
+                      <input type="number" min="1" step="1" value={suggestedCantidad}
+                        onChange={(event) => setSuggestedCantidad(event.target.value)} />
+                    </label>
+                    <label>Precio unitario
+                      <CurrencyInput value={suggestedPrecio} onChange={setSuggestedPrecio} placeholder="0" aria-label="Precio unitario" />
+                    </label>
+                    <label className="quote-suggest-note">Motivo o diagnóstico del taller
+                      <input value={suggestedMotivo} onChange={(event) => setSuggestedMotivo(event.target.value)}
+                        placeholder="Ej. Desgaste detectado en la inspección" />
+                    </label>
+                    <div className="quote-row">
+                      <button type="button" className="quote-button" onClick={() => setShowAddSuggestedForm(false)}>Cancelar</button>
+                      <button type="submit" className="quote-button quote-primary" disabled={updateMutation.isPending}>
+                        {updateMutation.isPending ? 'Guardando…' : 'Agregar como sugerido'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </QuotationConcepts>
+              <section className="quote-payments">
+                <h3>Historial de abonos y pagos</h3>
+                {paymentsQuery.isError && <p role="alert">No se pudo consultar el historial de pagos.</p>}
+                {paymentsQuery.isPending && <p role="status">Cargando pagos…</p>}
+                {summary && (showPaymentsHistory ? <QuotationHistory payments={summary.payments} /> : (
+                  summary.payments.length ? summary.payments.map((payment) => (
+                    <p key={payment.id}>
+                      {formatDate(payment.fecha)} · {paymentMethodLabel(payment.metodo)} ·{' '}
+                      {payment.numeroTransaccion && <>{payment.numeroTransaccion} · </>}
+                      <span>{formatClp(payment.monto, 2)}</span> · <PaymentStatusBadge status={payment.estado ?? 'confirmado'} />
+                    </p>
+                  )) : <p>Aún no hay abonos registrados para esta cotización.</p>
+                ))}
+              </section>
             </>
           )}
-        </div>
-
-        {/* Modal Sticky Footer Actions */}
-        {leaveAction && <div role="alertdialog" aria-label="Descartar edición de cotización" className="reception-discard m-4">
-          <p>Hay cambios sin guardar en esta cotización.</p>
-          <button type="button" disabled={updateMutation.isPending} onClick={() => setLeaveAction(null)}>Seguir editando</button>
-          <button type="button" disabled={updateMutation.isPending} onClick={() => leave(leaveAction)}>Descartar cambios</button>
-        </div>}
-        <div className="commercial-detail-footer">
-          {/* Left Actions: Abono & Convertir */}
-          <div className="flex items-center gap-2">
-            {canPay && balance > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowPaymentModal(true)}
-                disabled={updateMutation.isPending}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-mintInk px-3 py-2 text-xs font-bold text-white shadow-xs hover:bg-brand-mintInk transition-colors"
-              >
-                <DollarSign className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Registrar Abono</span>
+          <div className="quote-actions">
+            {leaveAction && <div role="alertdialog" aria-label="Descartar edición de cotización" className="reception-discard">
+              <p>Hay cambios sin guardar en esta cotización.</p>
+              <button type="button" autoFocus disabled={updateMutation.isPending} onClick={() => setLeaveAction(null)}>Seguir editando</button>
+              <button type="button" disabled={updateMutation.isPending} onClick={() => leave(leaveAction)}>Descartar cambios</button>
+            </div>}
+            {quotation && canPay && balance > 0 && (
+              <button type="button" className="quote-button" aria-label="Registrar Abono" onClick={() => setShowPaymentModal(true)} disabled={updateMutation.isPending}>
+                Registrar abono
               </button>
             )}
-
             {quotation && canConvert && quotation.workOrderId === null && !quotation.archivedAt && (
-              <Link
-                to={`/quotations/${quotation.id}/convert-to-ot`}
-                onClick={(event) => { event.preventDefault(); requestLeave(`/quotations/${quotation.id}/convert-to-ot`); }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-primary px-3 py-2 text-xs font-bold text-white shadow-xs hover:bg-brand-primaryHover transition-colors"
-              >
-                <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Convertir a OT</span>
+              <Link className="quote-button" to={`/quotations/${quotation.id}/convert-to-ot`}
+                onClick={(event) => { event.preventDefault(); requestLeave(`/quotations/${quotation.id}/convert-to-ot`); }}>
+                Convertir a OT
               </Link>
             )}
-            {quotation?.workOrder && canManageWork && <Link
-              to={`/work-orders?manage=${quotation.workOrder.id}`}
-              onClick={(event) => { event.preventDefault(); requestLeave(`/work-orders?manage=${quotation.workOrder!.id}`); }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-primary px-3 py-2 text-xs font-bold text-white"
-            ><Wrench className="h-3.5 w-3.5" aria-hidden="true" />Gestionar trabajo</Link>}
-          </div>
-
-          {/* Right Actions: PDF & Close */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowPdfModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-brand-line bg-white px-3 py-2 text-xs font-semibold text-brand-ink hover:bg-brand-pale transition-colors"
-            >
-              <Download className="h-3.5 w-3.5 text-brand-primaryInk" aria-hidden="true" />
-              <span>Ver PDF / Imprimir</span>
+            {quotation?.workOrder && canManageWork && (
+              <Link className="quote-button" to={`/work-orders?manage=${quotation.workOrder.id}`}
+                onClick={(event) => { event.preventDefault(); requestLeave(`/work-orders?manage=${quotation.workOrder!.id}`); }}>
+                Gestionar trabajo
+              </Link>
+            )}
+            <button type="button" className="quote-button quote-primary" disabled={!quotation} onClick={() => setShowPdfModal(true)}>
+              Ver PDF / Imprimir
             </button>
-
-            <button
-              type="button"
-              onClick={close}
-              disabled={updateMutation.isPending}
-              className="rounded-lg bg-brand-line px-4 py-2 text-xs font-bold text-brand-ink hover:bg-brand-line transition-colors"
-            >
-              Cerrar
-            </button>
+            <button type="button" className="quote-button" onClick={close} disabled={updateMutation.isPending}>Cerrar</button>
           </div>
+          {quotation && <>
+            <div className="quote-identity">
+              <p>{quotation.client?.rut || quotation.client?.telefono || 'Sin identificación'}</p>
+              {quotation.vehicle ? (
+                <p><strong>{quotation.vehicle.patente}</strong> · {[quotation.vehicle.marca, quotation.vehicle.modelo].filter(Boolean).join(' ')}</p>
+              ) : (quotation.dpBodyTypeId || quotation.dpVehicleRef) ? (
+                <p>Referencia del vehículo · <strong>{quotation.dpVehicleRef || [quotation.dpBodyTypeId, quotation.dpSizeId].filter(Boolean).join(' · ')}</strong></p>
+              ) : null}
+              <div className="quote-row">
+                <span>Emitida el {formatDate(quotation.createdAt)}</span>
+                {quotation.workOrder && (canViewWorkOrder ? (
+                  <Link to={`/work-orders/${quotation.workOrder.id}`} onClick={(event) => {
+                    event.preventDefault();
+                    requestLeave(`/work-orders/${quotation.workOrder!.id}`);
+                  }}><Wrench aria-hidden="true" />OT · {quotation.workOrder.codigo}</Link>
+                ) : <span>OT · {quotation.workOrder.codigo}</span>)}
+              </div>
+              <span>{total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0}% confirmado</span>
+            </div>
+            {quotation.notas && <section className="quote-notes"><h3>Observaciones</h3><p>{quotation.notas}</p></section>}
+            <QuotationPhotoGallery quotation={quotation} />
+            <CustomerEmailPanel kind="quotation" id={quotation.id} />
+          </>}
         </div>
-      </motion.section>
-
+      </section>
       {/* Sub-Modals */}
       {showPaymentModal && quotation && (
         <PaymentFormModal
@@ -1032,7 +779,6 @@ export const QuotationDetailModal = ({
           onClose={() => setShowPaymentModal(false)}
         />
       )}
-
 
       {showPdfModal && quotation && (
         <PdfPreviewModal

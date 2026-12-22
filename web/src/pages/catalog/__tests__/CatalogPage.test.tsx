@@ -201,6 +201,21 @@ describe('CatalogPage', () => {
     expect(screen.getByRole('button', { name: 'Importar' })).toBeInTheDocument();
   });
 
+  it('conserva la numeración y la navegación del listado cuando hay varias páginas', async () => {
+    catalogResponse = { ...catalogResponse, total: 22, totalPages: 2 };
+    renderPage();
+    await screen.findByText('Cambio de aceite');
+    expect(screen.getByText('22 registros')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
+    expect(await screen.findByLabelText('Registro 21')).toHaveTextContent('21');
+    expect(screen.getByRole('combobox', { name: 'Seleccionar página' })).toHaveValue('2');
+    expect(api.get).toHaveBeenCalledWith('/catalog', {
+      params: expect.objectContaining({ page: 2, pageSize: 20 }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Página anterior' }));
+    expect(await screen.findByLabelText('Registro 1')).toHaveTextContent('1');
+  });
+
   it('muestra el filtro de disponibilidad al seleccionar ACC (Repuestos)', async () => {
     renderPage();
     await screen.findByText('Cambio de aceite');
@@ -298,6 +313,31 @@ describe('CatalogPage', () => {
       3,
     ).precioUnitario;
     expect(screen.getAllByText(new RegExp(expectedPaint.toLocaleString('es-CL'))).length).toBeGreaterThan(0);
+  });
+
+  it('traslada la pieza filtrada, el tamaño y el daño a la simulación D&P', async () => {
+    renderPage();
+    await screen.findByText('Cambio de aceite');
+    fireEvent.click(screen.getByRole('tab', { name: /D&P/ }));
+    const explorer = within(await screen.findByTestId('dp-catalog-explorer'));
+    for (const name of ['SUV', 'XL', 'D2', 'Zona Frontal']) {
+      const option = explorer.getByRole('button', { name });
+      fireEvent.click(option);
+      expect(option).toHaveAttribute('aria-pressed', 'true');
+    }
+    fireEvent.change(explorer.getByRole('searchbox', { name: 'Filtrar piezas D&P' }), {
+      target: { value: 'parachoque' },
+    });
+    expect(explorer.queryByRole('heading', { name: 'Zona Trasera' })).not.toBeInTheDocument();
+    fireEvent.click(explorer.getByRole('button', { name: 'Simular' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByRole('combobox', { name: 'Carrocería' })).toHaveValue('suv');
+    expect(dialog.getByRole('combobox', { name: 'Tamaño del vehículo' })).toHaveValue('XL');
+    expect(dialog.getByRole('combobox', { name: 'Pieza' })).toHaveValue('parachoque');
+    expect(dialog.getByRole('combobox', { name: 'Ubicación' })).toHaveValue('F');
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'Reparación de plásticos y parachoques' }));
+    expect(dialog.getByRole('combobox', { name: 'Nivel de daño' })).toHaveValue('D2');
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   it('permite filtrar ACC por subtipo a pedido', async () => {

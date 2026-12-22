@@ -2,6 +2,7 @@ import { IMPORT_MAX_FILE_SIZE_MB, IMPORT_MAX_ROWS } from '@unithor/shared';
 import {
   AlertCircle,
   AlertTriangle,
+  Car,
   Check,
   CheckCircle2,
   Download,
@@ -9,6 +10,7 @@ import {
   LoaderCircle,
   RotateCcw,
   Upload,
+  UsersRound,
   XCircle,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -271,6 +273,8 @@ export default function ImportModal({ target, onClose }: ImportModalProps) {
   };
 
   const activePreview = preview;
+  const directoryEntry = !file && !result;
+  const directoryIcon = target === 'clients' ? <UsersRound aria-hidden="true" /> : <Car aria-hidden="true" />;
 
   return createPortal(
     <div className="reception-edit-overlay reference-modal-overlay">
@@ -289,14 +293,16 @@ export default function ImportModal({ target, onClose }: ImportModalProps) {
         aria-busy={busy}
         tabIndex={-1}
         ref={setOverlayNode}
+        data-directory-entry={directoryEntry || undefined}
+        data-catalog={target === 'catalog' || undefined}
         className="reception-edit-dialog reference-dialog import-dialog"
       >
         <ModalHeader
           id="import-modal-title"
           title={copy.title}
-          description={copy.description}
-          eyebrow="Importación desde Excel"
-          badge={<FileSpreadsheet aria-hidden="true" />}
+          description={directoryEntry ? undefined : copy.description}
+          eyebrow={directoryEntry ? undefined : "Importación desde Excel"}
+          badge={directoryEntry && target !== 'catalog' ? directoryIcon : <FileSpreadsheet aria-hidden="true" />}
           variant="plain"
           tone="primary"
           onClose={requestClose}
@@ -320,7 +326,7 @@ export default function ImportModal({ target, onClose }: ImportModalProps) {
               {downloading ? 'Generando plantilla…' : 'Descargar plantilla'}
             </button>
             <p>
-              Usa la plantilla para conservar los encabezados. Máximo{' '}
+              {directoryEntry ? copy.description : 'Usa la plantilla para conservar los encabezados.'} Máximo{' '}
               {IMPORT_MAX_FILE_SIZE_MB} MB y {IMPORT_MAX_ROWS} filas por archivo.
             </p>
           </div>
@@ -341,7 +347,7 @@ export default function ImportModal({ target, onClose }: ImportModalProps) {
                         disabled={busy || !canImport || warehousesQuery.isLoading}
                         aria-describedby="import-warehouse-help"
                       >
-                        <option value="">Sin almacén seleccionado</option>
+                        <option value="">Sin almacén</option>
                         {warehousesQuery.data?.map((warehouse) => (
                           <option key={warehouse.id} value={warehouse.id}>
                             {warehouse.codigo} · {warehouse.nombre}
@@ -351,10 +357,9 @@ export default function ImportModal({ target, onClose }: ImportModalProps) {
                     </>
                   )}
                   <p id="import-warehouse-help">
-                    El stock es el saldo final del almacén; no se suma. Un 0 explícito deja el saldo
-                    en 0 y una celda vacía lo conserva. Selecciona un almacén y asegúrate de tener
-                    permisos de inventario; sin almacén, un stock mayor a 0 genera conflicto.
-                    {canReadWarehouses && ' Cambiar el almacén requiere generar otra vista previa.'}
+                    El stock reemplaza el saldo y no se suma. Un 0 explícito lo deja en cero y una celda vacía lo conserva.
+                    Para cargar existencias necesitas un almacén y permisos de inventario.
+                    {canReadWarehouses && file && ' Cambiar el almacén requiere generar otra vista previa.'}
                   </p>
                   {canReadWarehouses && warehousesQuery.isError && (
                     <p className="import-warehouse-error" role="alert">
@@ -392,7 +397,7 @@ export default function ImportModal({ target, onClose }: ImportModalProps) {
                 <Upload className="import-dropzone-icon" aria-hidden="true" />
                 <div className="import-dropzone-copy">
                   <strong>
-                    {file ? file.name : 'Arrastra tu Excel aquí o haz clic para seleccionarlo'}
+                    {file ? file.name : directoryEntry ? 'Elegir archivo' : 'Arrastra tu Excel aquí o haz clic para seleccionarlo'}
                   </strong>
                   <span>
                     {file

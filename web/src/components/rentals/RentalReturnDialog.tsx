@@ -14,6 +14,7 @@ import type { RentalReservation } from '@unithor/shared';
 import type { FormEvent } from 'react';
 
 import './rental-dialog.css';
+import '../../styles/rac-contracts-v38.css';
 
 const describeDelay = (milliseconds: number): string => {
   const seconds = Math.floor(milliseconds / 1000);
@@ -58,12 +59,12 @@ export default function RentalReturnDialog({ booking, onClose }: { booking: Rent
   };
   return (
     <FormDialog id="rental-return" title={closedBooking ? 'Cierre de devolución' : 'Registrar devolución'} code={booking.codigo}
-      context={booking.detalle.patente} headerVariant="brand" headerIcon={<RotateCcw aria-hidden="true" />} className="rental-dialog"
+      context={booking.detalle.patente} headerVariant="brand" headerIcon={<RotateCcw aria-hidden="true" />} className="rental-dialog rac-contract-modal rac-contract-return"
       dirty={!closedBooking && (localTime !== defaultValue || Boolean(notes))} pending={request.isPending}
       onClose={onClose} onSubmit={submit} submitLabel="Confirmar devolución" scrollBody
       hideSubmit={Boolean(closedBooking)} submitDisabled={Boolean(closedBooking || timeError)}>
-      <div className="grid gap-4 p-4 text-sm text-brand-primaryInk sm:p-6">
-        <div className="grid gap-2 rounded-xl bg-brand-pale p-3">
+      <div className="rac-contract-content">
+        <div className="rac-contract-summary">
           <p className="font-bold">{booking.detalle.nombre} · {booking.detalle.vehiculo || booking.detalle.patente}</p>
           <p>Devolución pactada <strong className="inline-block">{formatRentalDate(booking.devolucionAt)}</strong></p>
           <p>Tolerancia hasta <strong className="inline-block">{formatRentalDate(new Date(planned.getTime() + RENTAL_RETURN_GRACE_MS).toISOString())}</strong></p>
@@ -82,7 +83,7 @@ export default function RentalReturnDialog({ booking, onClose }: { booking: Rent
         </>}
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">{error}</p>}
         {charge && (
-          <dl aria-label="Cálculo de devolución" className="grid gap-2 rounded-xl border border-brand-line p-4">
+          <dl aria-label="Cálculo de devolución" className="rac-contract-breakdown">
             <div className="flex justify-between gap-2"><dt>Atraso</dt><dd>{describeDelay(charge.atrasoMs)}</dd></div>
             <div className="flex justify-between gap-2"><dt>Tarifa por 24 h</dt><dd>{formatClp(rate)}</dd></div>
             <div className="flex justify-between gap-2"><dt>Recargo por atraso{charge.horasCobradas ? ` · ${charge.horasCobradas} h` : ''}</dt>

@@ -1,0 +1,343 @@
+/* Contratos y documentos de arriendos. Los diálogos se montan en un portal. */
+.rac-contract-list {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #fff;
+  color: #18335c;
+  font: 400 12px/1.5 Poppins, sans-serif;
+}
+
+.rac-contract-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.rac-contract-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rac-contract-list .rac-contract-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: center;
+  gap: 10px;
+  margin: 9px 0;
+  padding: 16px 18px;
+  border-radius: 14px;
+}
+
+.rac-contract-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rac-contract-client b { font-weight: 500; }
+.rac-contract-row .rac-contract-muted {
+  margin: 3px 0 0;
+  color: #72839a;
+  font-size: 11px;
+}
+
+.rac-contract-period > span,
+.rac-contract-state .rac-contract-badge {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: #eff4fa;
+  color: #496888;
+  font: 400 11px/1.5 Poppins, sans-serif;
+}
+
+.rac-contract-actions,
+.rac-contract-state,
+.rac-contract-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rac-contract-row .rac-contract-actions { gap: 5px; }
+
+.rac-contract-list .rac-contract-actions > :is(button, a),
+.rac-contract-list > div button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  background: #edf3f9;
+  color: #18335c;
+  font: 500 12px/1.35 Poppins, sans-serif;
+  border: 0;
+  border-radius: 10px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.rac-contract-list .rac-contract-actions > :is(button, a):hover,
+.rac-contract-list > div button:hover { background: #dce9f5; }
+
+.rac-contract-list > .rac-contract-rows + div {
+  padding: 0;
+  margin: 12px 2px;
+  font: inherit;
+  color: #8391a1;
+}
+
+/* Los formularios extensos usan dos columnas independientes de UNITHOR. */
+.reception-edit-dialog.reference-dialog.rac-contract-modal {
+  --reference-dialog-width: 820px;
+  width: min(100%, var(--reference-dialog-width));
+  font-family: Poppins, sans-serif;
+  color: #253143;
+}
+
+.reception-edit-dialog.reference-dialog.rac-contract-modal.rac-contract-wide {
+  --reference-dialog-width: 1240px;
+}
+
+.rac-contract-modal .rac-contract-content,
+.rac-contract-modal .rac-contract-content.contract-create-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+  padding: 0;
+  color: #253143;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.rac-contract-content :where(div, section, fieldset, label, input, textarea, select, li, details) {
+  min-width: 0;
+}
+
+.rac-contract-content :is(.text-sm, .contract-type, summary) { font-size: 13px; }
+.rac-contract-content :is(.text-brand-muted, .rental-quote-muted) { color: #72839a; }
+.rac-contract-content :is(.font-bold, .font-semibold, strong, dt, summary) { font-weight: 500; }
+
+.rac-contract-content :is(h3, h4, legend) {
+  margin: 0;
+  color: #1c2634;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.rac-contract-content :is(.contract-commercial, .rental-act-extras) > legend {
+  float: left;
+  width: 100%;
+}
+
+.rac-contract-state { font-size: 12px; color: #72839a; }
+
+.rac-contract-modal .rac-contract-content :is(.rac-contract-tab, .rental-quote-durations button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 18px;
+  background: #edf3f9;
+  color: #18335c;
+  font: 500 12px/1.35 Poppins, sans-serif;
+}
+
+.rac-contract-modal .rac-contract-content :is(.rac-contract-tab, .rental-quote-durations button):hover {
+  background: #dce9f5;
+}
+
+.rac-contract-modal .rac-contract-content :is(.rac-contract-tab, .rental-quote-durations button)[aria-pressed="true"] {
+  color: #fff;
+  background: #18335c;
+}
+
+.rac-contract-content :is(label.grid, .rental-act-field, .rental-range-times > label, .contract-type) {
+  gap: 6px;
+  font: 400 12px/1.45 Poppins, sans-serif;
+  color: #445469;
+}
+
+.rac-contract-modal .rac-contract-content :is(
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]),
+  select:not(.rdp-dropdown),
+  textarea
+) {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background-color: #f2f5f8;
+  color: #17212e;
+  font: 400 13px/1.45 Poppins, sans-serif;
+  box-shadow: none;
+}
+
+.rac-contract-modal .rac-contract-content textarea { height: auto; resize: vertical; }
+.rac-contract-modal .rac-contract-content input.pl-9 { padding-left: 36px; }
+.rac-contract-modal .rac-contract-content .rental-time-select select {
+  width: 68px;
+  padding-inline: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rac-contract-modal .rac-contract-content .rental-range-time select {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 5px;
+}
+
+.rac-contract-modal .rac-contract-content :is(input, select, textarea):focus-visible {
+  outline: 2px solid #5078ab;
+  outline-offset: 1px;
+}
+
+.rac-contract-content :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: #18335c;
+  flex: none;
+}
+
+.rac-contract-content :is(input[readonly], textarea[readonly], input:not([type="file"]):disabled, select:disabled, textarea:disabled) {
+  opacity: .78;
+}
+
+.rac-contract-modal .rac-contract-content :is(
+  :where(button, a).inline-flex:where(.border), .rental-act-button, .rac-contract-clear,
+  .rental-guarantee-button, .insights-primary, .insights-secondary
+) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 38px;
+  padding: 10px 14px;
+  background: #eef3f9;
+  border: 0;
+  border-radius: 9px;
+  box-shadow: none;
+  color: #334d6b;
+  font: 500 13px/1.35 Poppins, sans-serif;
+  text-decoration: none;
+  text-align: center;
+  white-space: normal;
+}
+
+.rac-contract-modal .rac-contract-content :is(
+  :where(button, a).inline-flex:where(.border), .rental-act-button,
+  .rac-contract-clear, .rental-guarantee-button, .insights-secondary
+):hover:not(:disabled) { background: #dce9f5; }
+
+.rac-contract-modal .rac-contract-content :is(.insights-primary, .rental-identity-apply-button, .rac-contract-stage > button) {
+  color: #fff;
+  background: #123b6b;
+}
+
+.rac-contract-modal .rac-contract-content :is(.insights-primary, .rental-identity-apply-button, .rac-contract-stage > button):hover:enabled {
+  background: #18335c;
+}
+
+.rac-contract-content :is(button:disabled, .rental-act-file:has(:disabled)) { opacity: .5; cursor: default; }
+.rac-contract-content :is(button, a) > svg { flex-shrink: 0; }
+
+.rac-contract-modal .rac-contract-content :is(
+  .rental-identity-scanner, .rental-guarantee-panel, .contract-costs, .rental-quote-leg,
+  .rac-contract-settlement > fieldset > .border
+) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.rac-contract-content :is(.contract-column, .contract-column > fieldset.grid) { gap: 20px; }
+.rac-contract-content .contract-column :is(section, fieldset).border-t {
+  border: 0;
+  padding-top: 0;
+}
+.rac-contract-content .contract-column .grid.sm\:grid-cols-2 { gap: 12px; }
+
+.rac-contract-content :is(.rac-contract-summary, .rental-act-header, .rental-act-preview,
+  .rac-contract-stage, .rac-contract-breakdown, .rac-contract-balance) {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #f2f6fb;
+  color: #18335c;
+}
+
+.rac-contract-content :is(.bg-brand-pale, .rental-quote-duration-summary) {
+  border: 0;
+  border-radius: 12px;
+  background: #f2f6fb;
+  color: #18335c;
+}
+
+.rac-contract-content :is(.rental-act-extra, .rental-act-photo, li.border) {
+  border: none;
+  background: #f7f9fc;
+  border-radius: 12px;
+}
+
+.rac-contract-content .rac-contract-balance {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr));
+  gap: 14px;
+}
+.rac-contract-balance dt { color: #72839a; }
+.rac-contract-balance dd { font-size: 16px; }
+.rac-contract-content :is(.rac-contract-breakdown, .rental-act-preview) > div { flex-wrap: wrap; }
+.rac-contract-content :is(.rac-contract-breakdown, .rental-act-preview) dd { margin-left: auto; }
+.rac-contract-content :is(.rac-contract-balance, .rental-act-preview, .rac-contract-breakdown) dd,
+.rac-contract-content :is(.contract-commercial-line output, .text-xl) { white-space: nowrap; }
+
+.rac-contract-content .rac-contract-signature canvas {
+  display: block;
+  height: auto;
+  aspect-ratio: 680 / 120;
+  min-height: 120px;
+  border: 1px dashed #8797af;
+  border-radius: 0;
+}
+
+@media (max-width: 850px) {
+  .rac-contract-list .rac-contract-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .rac-contract-modal .rac-contract-content :is(.sm\:grid-cols-2, .contract-commercial-line) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rac-contract-content .sm\:col-span-2 { grid-column: 1 / -1; }
+  .rac-contract-modal .rac-contract-content .contract-type {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rac-contract-content .contract-type select { width: 100%; }
+  .rac-contract-content .rac-contract-tabs { gap: 6px; }
+  .rac-contract-modal .rac-contract-content .rac-contract-tab { padding-inline: 10px; }
+  .rac-contract-modal .rac-contract-content { gap: 12px; }
+  .rac-contract-content .rental-act-grid { grid-template-columns: minmax(0, 1fr); }
+  .rac-contract-content .rental-act-extras > .rental-act-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 146px), 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .rac-contract-content .rac-contract-tab svg { display: none; }
+  .rac-contract-modal .rac-contract-content .rental-time-select { width: 100%; }
+  .rac-contract-modal .rac-contract-content .rental-time-select select { flex: 1; }
+  .rac-contract-content .rental-range-times { grid-template-columns: minmax(0, 1fr); }
+  .rac-contract-modal .rac-contract-content :is(.rac-contract-summary, .rental-act-header, .rac-contract-breakdown, .rac-contract-stage) { padding: 12px; }
+}

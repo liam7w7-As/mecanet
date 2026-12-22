@@ -1,5 +1,5 @@
 import { rentalDepositSchema } from '@unithor/shared';
-import { Camera, ImagePlus } from 'lucide-react';
+import { Camera, Coins, ImagePlus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { rentalInput } from './rental-style';
@@ -67,7 +67,7 @@ export default function RentalActionDialog({ booking, action, onClose }: {
   };
   return (
     <FormDialog id="rental-action" title={ACTION_LABELS[action]} code={booking.codigo} context={booking.detalle.patente}
-      headerVariant="brand" className="rental-dialog" dirty={Boolean(form.monto || form.banco || form.referencia || receipt)} pending={pending} scrollBody
+      headerVariant="brand" headerIcon={action === 'deposito' ? <Coins aria-hidden="true" /> : <X aria-hidden="true" />} className="rental-dialog" dirty={Boolean(form.monto || form.banco || form.referencia || receipt)} pending={pending} scrollBody
       onClose={onClose} onSubmit={submit} submitLabel={action === 'deposito' ? 'Enviar a Finanzas' : 'Confirmar'}>
       <div className="grid gap-3 p-5 text-sm text-brand-primaryInk">
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">{error}</p>}

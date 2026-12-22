@@ -20,6 +20,7 @@ import type { FormEvent } from 'react';
 
 import './rental-configuration.css';
 import './rental-dialog.css';
+import '../../styles/rac-settings-v38.css';
 
 export interface RentalConfigurationPanelProps { onClose?: () => void }
 const tabs = [
@@ -95,7 +96,7 @@ export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelPr
     } finally { setReloading(false); }
   };
 
-  const content = <div className="rental-config">
+  const content = <div className="rental-config rac-settings-content">
       {!canRead ? <p role="alert" className="rental-config-alert">No tienes permiso para consultar esta configuración.</p> : <>
         <div className="rental-config-tabs" role="tablist" aria-label="Configuración Rent a Car">
           {tabs.map(([id, title]) => <button type="button" role="tab" key={id} id={`rental-config-tab-${id}`}
@@ -111,7 +112,7 @@ export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelPr
               <button type="button" className="rental-config-button" onClick={() => setConfirmReload(false)}>Seguir editando</button>
               <button type="button" className="rental-config-button" onClick={() => void reload()}>Descartar y cargar</button></div></div>}
           {errors.length > 0 && <ul role="alert" className="rental-config-alert">{errors.map((error, index) => <li key={index}>{error}</li>)}</ul>}
-          <section role="tabpanel" id={`rental-config-panel-${tab}`} aria-labelledby={`rental-config-tab-${tab}`}>
+          <section className={tab === 'documentos' ? undefined : 'rac-editor-v38'} role="tabpanel" id={`rental-config-panel-${tab}`} aria-labelledby={`rental-config-tab-${tab}`}>
             {tab === 'documentos' ? <RentalResourceLibrary /> : !record ? <div className="rental-config-state">
               {query.isPending ? <p role="status">Cargando configuración…</p> : <div role="alert" className="rental-config-alert">
                 <p>{getApiErrorMessage(query.error, 'No se pudo cargar la configuración.')}</p>
@@ -128,8 +129,8 @@ export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelPr
               : tab === 'garantias' ? <RentalGuaranteesEditor configuration={record.configuration}
               edit={edit} disabled={!canEdit || busy} onDiscard={draft ? () => setConfirmReload(true) : undefined} /> : <>
               <div className="rental-config-toolbar"><h3>{tab === 'conceptos' ? 'Conceptos y extras' : 'Lugares'}</h3>
-                {canEdit && <div className="rental-config-actions"><button type="button" className="rental-config-button" disabled={!draft || busy}
-                  onClick={() => setConfirmReload(true)}><RotateCcw aria-hidden="true" />Descartar edición</button>
+                {canEdit && <div className="rental-config-actions">{draft && <button type="button" className="rental-config-icon" disabled={busy} aria-label="Descartar edición" title="Descartar edición"
+                  onClick={() => setConfirmReload(true)}><RotateCcw aria-hidden="true" /></button>}
                 <button type="button" className="rental-config-button"
                   disabled={busy || (tab === 'conceptos' ? record.configuration.conceptos.length >= 60 : record.configuration.lugares.length >= 100)}
                   onClick={() => edit((configuration) => {
@@ -138,36 +139,36 @@ export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelPr
                   })}><Plus aria-hidden="true" />{tab === 'conceptos' ? 'Nuevo concepto' : 'Nuevo lugar'}</button></div>}
               </div>
               <fieldset disabled={!canEdit || busy} className="rental-config-fields">
-                <div className="rental-config-table-wrap"><table className="rental-config-table"><thead><tr>
+                <div className="rental-config-table-wrap"><table className="rental-config-table" aria-label={tab === 'conceptos' ? 'Conceptos y extras' : 'Lugares'}><thead><tr>
                   <th>Nombre</th>{tab === 'conceptos' ? <><th>Categoría</th><th>Cobro</th><th>Precio</th></> : <><th>Entrega</th><th>Devolución</th></>}
                   <th>Activo</th><th>Orden</th>
                 </tr></thead><tbody>
                   {tab === 'conceptos' ? record.configuration.conceptos.map((concept, index) => hasInsuranceCatalog && concept.categoria === 'seguro' ? null : <tr key={concept.id}>
-                    <td><input aria-label={`Nombre del concepto ${index + 1}`} maxLength={100} value={concept.nombre}
+                    <td data-label="Nombre"><input autoFocus={!concept.nombre} aria-label={`Nombre del concepto ${index + 1}`} maxLength={100} value={concept.nombre}
                       onChange={(event) => edit((configuration) => { configuration.conceptos[index].nombre = event.target.value; })} /></td>
-                    <td><select aria-label={`Categoría de ${concept.nombre || 'nuevo concepto'}`} value={concept.categoria}
+                    <td data-label="Categoría"><select aria-label={`Categoría de ${concept.nombre || 'nuevo concepto'}`} value={concept.categoria}
                       disabled={RENTAL_FEES.some((id) => id === concept.id)}
                       onChange={(event) => edit((configuration) => { configuration.conceptos[index].categoria = event.target.value as typeof concept.categoria; })}>
                       {RENTAL_FEES.filter((fee) => !hasInsuranceCatalog || fee !== 'seguro').map((fee) => <option key={fee} value={fee}>{RENTAL_FEE_LABELS[fee]}</option>)}
                     </select></td>
-                    <td><select aria-label={`Cobro de ${concept.nombre || 'nuevo concepto'}`} value={concept.cobro}
+                    <td data-label="Cobro"><select aria-label={`Cobro de ${concept.nombre || 'nuevo concepto'}`} value={concept.cobro}
                       onChange={(event) => edit((configuration) => { configuration.conceptos[index].cobro = event.target.value as typeof concept.cobro; })}>
                       <option value="unico">Único</option><option value="diario">Diario</option></select></td>
-                    <td>{RENTAL_FEES.some((id) => id === concept.id) ? <span className="rental-config-badge">Por vehículo</span> :
+                    <td data-label="Precio">{RENTAL_FEES.some((id) => id === concept.id) ? <span className="rental-config-badge">Por vehículo</span> :
                       <CurrencyInput aria-label={`Precio de ${concept.nombre || 'nuevo concepto'}`} value={String(concept.precio)}
                         onChange={(value) => edit((configuration) => { configuration.conceptos[index].precio = Number(value.slice(0, 9)); })} />}</td>
-                    <td><input type="checkbox" aria-label={`Activar ${concept.nombre || 'nuevo concepto'}`} checked={concept.activo}
+                    <td data-label="Activo"><input type="checkbox" aria-label={`Activar ${concept.nombre || 'nuevo concepto'}`} checked={concept.activo}
                       onChange={(event) => edit((configuration) => { configuration.conceptos[index].activo = event.target.checked; })} /></td>
-                    <td><Order name={concept.nombre} index={index} count={record.configuration.conceptos.length} onMove={(offset) => move('conceptos', index, offset)} /></td>
+                    <td data-label="Orden"><Order name={concept.nombre} index={index} count={record.configuration.conceptos.length} onMove={(offset) => move('conceptos', index, offset)} /></td>
                   </tr>) : record.configuration.lugares.map((place, index) => <tr key={place.id}>
-                    <td><input aria-label={`Nombre del lugar ${index + 1}`} maxLength={180} value={place.nombre}
+                    <td data-label="Nombre"><input autoFocus={!place.nombre} aria-label={`Nombre del lugar ${index + 1}`} maxLength={180} value={place.nombre}
                       onChange={(event) => edit((configuration) => { configuration.lugares[index].nombre = event.target.value; })} /></td>
-                    {(['entrega', 'devolucion'] as const).map((fee) => <td key={fee}><CurrencyInput
+                    {(['entrega', 'devolucion'] as const).map((fee) => <td key={fee} data-label={fee === 'entrega' ? 'Entrega' : 'Devolución'}><CurrencyInput
                       aria-label={`${fee === 'entrega' ? 'Entrega' : 'Devolución'} en ${place.nombre || 'nuevo lugar'}`} value={String(place[fee])}
                       onChange={(value) => edit((configuration) => { configuration.lugares[index][fee] = Number(value.slice(0, 9)); })} /></td>)}
-                    <td><input type="checkbox" aria-label={`Activar ${place.nombre || 'nuevo lugar'}`} checked={place.activo}
+                    <td data-label="Activo"><input type="checkbox" aria-label={`Activar ${place.nombre || 'nuevo lugar'}`} checked={place.activo}
                       onChange={(event) => edit((configuration) => { configuration.lugares[index].activo = event.target.checked; })} /></td>
-                    <td><Order name={place.nombre} index={index} count={record.configuration.lugares.length} onMove={(offset) => move('lugares', index, offset)} /></td>
+                    <td data-label="Orden"><Order name={place.nombre} index={index} count={record.configuration.lugares.length} onMove={(offset) => move('lugares', index, offset)} /></td>
                   </tr>)}
                 </tbody></table></div>
               </fieldset>
@@ -181,7 +182,7 @@ export function RentalConfigurationPanel({ onClose }: RentalConfigurationPanelPr
     className="rental-dialog rental-settings-dialog" scrollBody submitLabel="Guardar configuración" dirty={draft !== null} pending={busy}
     hideSubmit={!canEdit || tab === 'documentos'} submitDisabled={!canEdit || !draft || !record || conflict}
     onClose={onClose} onSubmit={(event) => void submit(event)} statusText={message || undefined}>{content}</FormDialog>;
-  return <section className="rental-config rental-config-inline" aria-label="Configuración Rent a Car">
+  return <section className="rental-config rental-config-inline rac-settings-box" aria-label="Configuración Rent a Car">
     <form onSubmit={(event) => void submit(event)}><fieldset className="rental-config-fields" disabled={busy}>{content}</fieldset>
       <footer className="rental-config-inline-footer"><span role="status">{busy ? 'Guardando cambios…' : message || (draft ? 'Cambios sin guardar' : record ? `Versión ${record.revision}` : '')}</span>
         {canEdit && tab !== 'documentos' && <button type="submit" className="rental-config-button" disabled={busy || !draft || !record || conflict}>Guardar configuración</button>}

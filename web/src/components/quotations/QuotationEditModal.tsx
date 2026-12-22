@@ -115,29 +115,57 @@ export const QuotationEditModal = ({ quotation, onClose, onSaved }: QuotationEdi
     });
   };
 
-  return <FormDialog id="edit-quotation-title" title="Editar cotización" code={quotation.codigo}
-    context={quotation.client?.nombre ?? 'Cotización'} submitLabel="Guardar cambios"
-    dirty={snapshot !== initialSnapshot.current} pending={updateMutation.isPending}
-    submitDisabled={!canUpdate}
-    onClose={onClose} onSubmit={submit} className="commercial-form-dialog commercial-editor-dialog" headerVariant="plain" headerIcon={<FileText aria-hidden="true" />}>
-          <fieldset className="commercial-editor-content" disabled={!canUpdate}>
-            {!canUpdate && <p role="status">Se requiere permiso de edición comercial para modificar la cotización.</p>}
-            {canUpdate && !canEditPricing && <p role="status">La cotización está pagada. Puede actualizar las notas y condiciones comerciales; los conceptos y descuentos están bloqueados.</p>}
-            {canEditPricing && !canEditItems && <p role="status">La OT vinculada está entregada o cancelada. Los conceptos están bloqueados; puede actualizar las condiciones comerciales.</p>}
-            <div className="commercial-editor-context">
-              <span>Servicios y condiciones</span>
-              <span>{items.length} {items.length === 1 ? 'concepto' : 'conceptos'}</span>
-            </div>
-            <fieldset className="commercial-editor-items" disabled={!canEditItems}><WorkOrderItemsEditor presentation="reception" items={items} onChange={setItems} errors={errors} title="Ítems cotizados" emptyMessage="La cotización quedará sin ítems y con total cero." showDiscounts showTotal={false} isPriceReadOnly={(item) => user?.role === 'jefe' && quotation.workOrderId !== null && item.id !== undefined && item.tipoLinea !== 'parte'} /></fieldset>
-            {user?.role === 'jefe' && quotation.workOrderId !== null && <p className="text-sm text-brand-muted">Los precios de servicios vinculados a una OT se gestionan en Taller → Gestionar trabajo → Precios.</p>}
-            <aside className="commercial-create-terms">
-              <QuotationCommercialFields value={commercial} onChange={setCommercial} errors={errors} />
-              <QuotationDiscountSummary items={canEditItems ? items : toEditableItems(quotation)} value={commercial} onChange={setCommercial} testId="quotation-edit-total" readOnly={!canEditPricing} />
-              <label className="commercial-notes-field block text-sm font-semibold text-brand-ink">Notas comerciales<textarea rows={4} value={notas} onChange={(event) => setNotas(event.target.value)} className="mt-2 w-full resize-y rounded-lg border border-brand-line px-3 py-2 font-normal outline-none focus:border-brand-primary" /></label>
-            </aside>
-            {updateMutation.isError && <div className="mt-4 flex items-center gap-2 rounded-lg border border-brand-coral/30 bg-brand-coralPale px-3 py-2 text-sm text-brand-coralInk" role="alert"><AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />{getApiErrorMessage(updateMutation.error)}</div>}
-          </fieldset>
-  </FormDialog>;
+  const vehicle = quotation.vehicle
+    ? [quotation.vehicle.patente, quotation.vehicle.marca, quotation.vehicle.modelo].filter(Boolean).join(' · ')
+    : quotation.dpVehicleRef || [quotation.dpBodyTypeId, quotation.dpSizeId].filter(Boolean).join(' · ');
+
+  return (
+    <FormDialog id="edit-quotation-title" title="Editar cotización" code={quotation.codigo}
+      context={quotation.workOrder?.codigo} submitLabel="Guardar cambios"
+      dirty={snapshot !== initialSnapshot.current} pending={updateMutation.isPending}
+      submitDisabled={!canUpdate} scrollBody
+      onClose={onClose} onSubmit={submit} className="quote-dialog commercial-editor-dialog"
+      headerVariant="plain" headerIcon={<FileText aria-hidden="true" />}>
+      <fieldset className="commercial-editor-content" disabled={!canUpdate}>
+        <dl className="quote-edit-context">
+          <div><dt>1&emsp;Cliente</dt><dd>{quotation.client?.nombre ?? 'Sin cliente registrado'}</dd></div>
+          <div><dt>2&emsp;Vehículo</dt><dd>{vehicle || 'Sin vehículo registrado'}</dd></div>
+          <div><dt>3&emsp;Servicios</dt><dd>{items.length} {items.length === 1 ? 'concepto' : 'conceptos'}</dd></div>
+        </dl>
+        {!canUpdate && <p role="status">Se requiere permiso de edición comercial para modificar la cotización.</p>}
+        {canUpdate && !canEditPricing && (
+          <p role="status">La cotización está pagada. Puede actualizar las notas y condiciones comerciales. Los conceptos y descuentos están bloqueados.</p>
+        )}
+        {canEditPricing && !canEditItems && (
+          <p role="status">La OT vinculada está entregada o cancelada. Puede actualizar las condiciones comerciales. Los conceptos están bloqueados.</p>
+        )}
+        <fieldset className="commercial-editor-items" disabled={!canEditItems}>
+          <WorkOrderItemsEditor
+            presentation="reception" items={items} onChange={setItems} errors={errors}
+            title="Servicios y repuestos" emptyMessage="La cotización quedará sin ítems y con total cero."
+            showDiscounts showTotal={false}
+            isPriceReadOnly={(item) => user?.role === 'jefe' && quotation.workOrderId !== null && item.id !== undefined && item.tipoLinea !== 'parte'}
+          />
+        </fieldset>
+        {user?.role === 'jefe' && quotation.workOrderId !== null && (
+          <p>Los precios de servicios vinculados a una OT se gestionan en Taller → Gestionar trabajo → Precios.</p>
+        )}
+        <aside className="commercial-create-terms">
+          <QuotationCommercialFields value={commercial} onChange={setCommercial} errors={errors} />
+          <QuotationDiscountSummary items={canEditItems ? items : toEditableItems(quotation)} value={commercial}
+            onChange={setCommercial} testId="quotation-edit-total" readOnly={!canEditPricing} />
+          <label className="commercial-notes-field">Notas comerciales
+            <textarea rows={4} value={notas} onChange={(event) => setNotas(event.target.value)} />
+          </label>
+        </aside>
+        {updateMutation.isError && (
+          <div className="quote-row" role="alert">
+            <AlertCircle aria-hidden="true" />{getApiErrorMessage(updateMutation.error)}
+          </div>
+        )}
+      </fieldset>
+    </FormDialog>
+  );
 };
 
 export default QuotationEditModal;

@@ -158,6 +158,14 @@ const SidebarContent = ({ onToggle, isCollapsed }: SidebarContentProps) => {
   );
 };
 
+const pageTitles: Partial<Record<string, string>> = {
+  '/rent-a-car': 'Rent a Car',
+  '/rent-a-car/quotations': 'Cotizaciones Rent a Car',
+  '/finance': 'Finanzas y Contabilidad',
+  '/quotations': 'Comercial y Cotizaciones',
+  '/quotations/new-dp': 'Cotizaciones D&P',
+};
+
 export const AppLayout = () => {
   const user = useAuthStore((state) => state.user);
   useSalesAccessSession();
@@ -191,7 +199,7 @@ export const AppLayout = () => {
       <header className="topbar shell-topbar" hidden={navigation.isDesktop && !navigation.isCollapsed} {...backgroundAttributes}>
         <BrandLogo heightClassName="h-6" className="topbar-brand" />
 
-        <span className="shell-context-label">{navigationGroups.flatMap((group) => group.items)
+        <span className="shell-context-label">{pageTitles[pathname] ?? navigationGroups.flatMap((group) => group.items)
           .filter((item) => pathname === item.path || pathname.startsWith(`${item.path}/`))
           .sort((first, second) => second.path.length - first.path.length)[0]?.label ?? 'UNITHOR'}</span>
       </header>

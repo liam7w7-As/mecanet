@@ -263,6 +263,50 @@ describe('QuotationDetailModal', () => {
     expect(screen.queryByText('Instalacion soporte')).not.toBeInTheDocument();
   });
 
+  it('filtra por división, suma subtotales netos y edita el precio en su índice de origen', async () => {
+    currentQuotation.items![0].division = 'DP';
+    renderModal();
+    const lines = within(await screen.findByRole('table', { name: 'Servicios y repuestos' }));
+    expect(lines.getByRole('rowheader', { name: 'Subtotal ACC (neto)' }).closest('tr')).toHaveTextContent('$70.000');
+    expect(lines.getByRole('rowheader', { name: 'Subtotal D&P (neto)' }).closest('tr')).toHaveTextContent('$80.000');
+    expect(lines.getByText('10%')).toBeInTheDocument();
+    expect(lines.getByText('$1.000')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'ACC' }));
+    expect(screen.getByRole('button', { name: 'ACC' })).toHaveAttribute('aria-pressed', 'true');
+    expect(lines.queryByText('Subtotal D&P (neto)')).not.toBeInTheDocument();
+    const row = lines.getByText(currentQuotation.items![2].descripcion).closest('tr')!;
+    fireEvent.click(within(row).getByTitle('Ajustar precio de repuesto'));
+    fireEvent.change(screen.getByLabelText('Nuevo precio unitario 3'), { target: { value: '30000' } });
+    fireEvent.click(screen.getByTitle('Guardar precio'));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/quotations/42', {
+      items: [
+        expect.objectContaining({ id: 1, precioUnitario: 80000 }),
+        expect.objectContaining({ id: 2, precioUnitario: 45000 }),
+        expect.objectContaining({ id: 3, precioUnitario: 30000, descuentoValor: 500 }),
+      ],
+    }));
+  });
+
+  it('mantiene la protección del abono al desplegar trabajos y adjuntar un comprobante', async () => {
+    renderModal();
+    fireEvent.click(await screen.findByRole('button', { name: 'Registrar Abono' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Registrar abono' }));
+    const toggle = await dialog.findByRole('button', { name: 'Trabajos y saldo' });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(dialog.getByTestId('payment-completed-total')).toHaveTextContent('$45.000');
+    fireEvent.change(dialog.getByLabelText('Método de pago'), { target: { value: 'transferencia' } });
+    fireEvent.change(dialog.getByLabelText('Comprobante de pago'), {
+      target: { files: [new File(['demo'], 'demo.pdf', { type: 'application/pdf' })] },
+    });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(dialog.getByRole('button', { name: 'Seguir editando' }));
+    expect(dialog.getByText('demo.pdf')).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole('button', { name: 'Quitar comprobante' }));
+    expect(dialog.queryByText('demo.pdf')).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
   it('abre la gestión del taller directamente para el jefe y protege el concepto pendiente', async () => {
     const onClose = vi.fn();
     renderModal({ onClose });
@@ -310,7 +354,12 @@ describe('QuotationDetailModal', () => {
     vi.mocked(api.get).mockImplementation((url) => Promise.resolve({ data: url === '/quotations/42'
       ? { quotation: mockQuotation } : url === '/quotations/42/payments' ? { ...mockPaymentSummary, payments } : { items: [], total: 0 } } as AxiosResponse));
     renderModal();
-    fireEvent.click(await screen.findByRole('button', { name: /Historial de Abonos y Pagos/ }));
+    const history = await screen.findByRole('button', { name: /Historial de Abonos y Pagos/ });
+    expect(history).toHaveAttribute('aria-expanded', 'false');
+    expect(await screen.findByText('Confirmado')).toBeInTheDocument();
+    fireEvent.click(history);
+    expect(history).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('table', { name: 'Pagos de la cotización' })).toBeInTheDocument();
     expect(await screen.findByText('Por verificar')).toBeInTheDocument();
     expect(screen.getByText('Confirmado')).toBeInTheDocument();
     expect(screen.getByText('Rechazado')).toBeInTheDocument();

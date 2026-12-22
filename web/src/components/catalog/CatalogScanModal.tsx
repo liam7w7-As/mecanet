@@ -15,7 +15,7 @@ import {
   FileImage,
   LoaderCircle,
   Plus,
-  Sparkles,
+  FileText,
   Trash2,
   Warehouse,
 } from 'lucide-react';
@@ -220,7 +220,7 @@ export default function CatalogScanModal({ onClose }: CatalogScanModalProps) {
       />
       <section
         ref={setPanelNode}
-        className="reference-dialog catalog-scan-dialog relative flex max-h-[92vh] w-full flex-col overflow-hidden bg-white shadow-2xl"
+        className="reference-dialog catalog-scan-dialog inventory-v38 relative flex max-h-[92vh] w-full flex-col overflow-hidden bg-white shadow-2xl"
         role="dialog"
         tabIndex={-1}
         aria-modal="true"
@@ -229,18 +229,18 @@ export default function CatalogScanModal({ onClose }: CatalogScanModalProps) {
         <ModalHeader
           id="catalog-scan-title"
           title="Escaneo mágico de catálogo"
-          description="Toma una foto de la etiqueta o del recibo y revisa los productos antes de agregarlos."
+          description={step === 'scan' ? 'Toma una foto de la etiqueta o del recibo y revisa los productos antes de agregarlos.' : undefined}
           onClose={onClose}
           closeLabel="Cerrar escaneo"
           closeDisabled={saving}
-          badge={<Sparkles aria-hidden="true" />}
+          badge={<FileText aria-hidden="true" />}
         />
 
         <div className="catalog-scan-body">
           {step === 'scan' && (
             <div className="space-y-4">
-              <div className="grid gap-2 sm:grid-cols-2">
-                <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-brand-line bg-brand-pale/40 px-4 py-5 text-center text-sm font-semibold text-brand-primaryInk transition hover:border-brand-primary/50 hover:bg-brand-pale">
+              <div className="catalog-capture">
+                <label className="catalog-capture-option">
                   <Camera className="h-6 w-6" aria-hidden="true" />
                   <span>Tomar foto</span>
                   <small className="text-xs font-normal text-brand-muted">
@@ -258,7 +258,7 @@ export default function CatalogScanModal({ onClose }: CatalogScanModalProps) {
                     }}
                   />
                 </label>
-                <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-brand-line bg-white px-4 py-5 text-center text-sm font-semibold text-brand-primaryInk transition hover:border-brand-primary/50 hover:bg-brand-pale/50">
+                <label className="catalog-capture-option">
                   <FileImage className="h-6 w-6" aria-hidden="true" />
                   <span>Elegir imagen</span>
                   <small className="text-xs font-normal text-brand-muted">JPG, PNG o WebP</small>

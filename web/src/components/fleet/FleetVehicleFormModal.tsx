@@ -255,7 +255,7 @@ export const FleetVehicleFormModal = ({
         initial={{ opacity: 0, scale: 0.96, y: 14 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-        className="workspace-form-dialog workspace-dialog reference-dialog reference-form-dialog fleet-vehicle-form-dialog relative max-h-full w-full overflow-y-auto rounded-2xl border border-brand-line bg-white shadow-2xl"
+        className="vehicle-editor-v38 workspace-form-dialog workspace-dialog reference-dialog reference-form-dialog fleet-vehicle-form-dialog relative max-h-full w-full overflow-y-auto rounded-2xl border border-brand-line bg-white shadow-2xl"
         role="dialog"
         tabIndex={-1}
         ref={setPanelNode}
@@ -287,30 +287,28 @@ export const FleetVehicleFormModal = ({
                   placeholder={form.esExtranjera ? 'Ej: 1234-XYZ, ABC-123...' : 'AB1234 o ABCD12'}
                 />
               </label>
-              <div className="mt-1.5 flex items-center justify-between">
-                <label className="fleet-foreign-plate-toggle flex cursor-pointer items-center gap-1.5 text-xs text-brand-muted hover:text-brand-ink select-none">
-                  <input
-                    type="checkbox"
-                    checked={form.esExtranjera}
-                    onChange={(event) => {
-                      const checked = event.target.checked;
-                      setValue('esExtranjera', checked);
-                      if (checked) {
-                        setValue('patente', form.patente.toUpperCase().slice(0, 15));
-                      } else {
-                        setValue('patente', normalizeChilePatente(form.patente).slice(0, 8));
-                      }
-                    }}
-                    className="h-3.5 w-3.5 rounded border-brand-line text-brand-primaryInk focus:ring-brand-primary"
-                  />
-                  <span className="font-semibold text-brand-primaryInk">Patente extranjera</span>
-                  <span className="text-[11px] text-slate-400 font-normal">(sin restricción ni guiones)</span>
-                </label>
-              </div>
               {fieldErrors.patente && (
                 <span className="mt-1 block text-xs text-brand-coralInk">{fieldErrors.patente}</span>
               )}
             </div>
+            <label className="vehicle-foreign-toggle fleet-foreign-plate-toggle flex cursor-pointer items-center gap-1.5 text-xs text-brand-muted hover:text-brand-ink select-none">
+              <input
+                type="checkbox"
+                checked={form.esExtranjera}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setValue('esExtranjera', checked);
+                  if (checked) {
+                    setValue('patente', form.patente.toUpperCase().slice(0, 15));
+                  } else {
+                    setValue('patente', normalizeChilePatente(form.patente).slice(0, 8));
+                  }
+                }}
+                className="h-3.5 w-3.5 rounded border-brand-line text-brand-primaryInk focus:ring-brand-primary"
+              />
+              <span className="font-semibold text-brand-primaryInk">Patente extranjera</span>
+              <span className="text-[11px] text-slate-400 font-normal">(sin restricción ni guiones)</span>
+            </label>
             <label className="text-sm font-medium text-brand-ink">
               Código interno
               <input
@@ -395,6 +393,16 @@ export const FleetVehicleFormModal = ({
                 </div>
               )}
             </div>
+            <label className="text-sm font-medium text-brand-ink">
+              Sucursal
+              <input
+                className={inputClassName}
+                value={form.sucursal}
+                onChange={(event) => setValue('sucursal', event.target.value)}
+                aria-invalid={Boolean(fieldErrors.sucursal)}
+                placeholder="Casa matriz"
+              />
+            </label>
             {form.estadoOperativo === 'dado_de_baja' && (
               <div className="vehicle-fleet-baja vehicle-form-field-wide space-y-3 rounded-lg border border-brand-line bg-brand-pale/40 p-4 sm:col-span-2 lg:col-span-3">
                 <p id="fleet-vehicle-baja-help" className="text-sm leading-6 text-brand-muted">
@@ -479,21 +487,6 @@ export const FleetVehicleFormModal = ({
                 </span>
               )}
             </label>
-            <label className="text-sm font-medium text-brand-ink">
-              Combustible
-              <select
-                className={inputClassName}
-                value={form.combustible}
-                onChange={(event) => setValue('combustible', event.target.value)}
-              >
-                <option value="">Sin especificar</option>
-                <option value="bencina">Bencina</option>
-                <option value="diesel">Diésel</option>
-                <option value="hibrido">Híbrido</option>
-                <option value="electrico">Eléctrico</option>
-                <option value="gas">Gas</option>
-              </select>
-            </label>
             <label className="vehicle-form-field-vin text-sm font-medium text-brand-ink sm:col-span-2">
               VIN / Chasis
               <input
@@ -513,6 +506,21 @@ export const FleetVehicleFormModal = ({
               />
             </label>
             <label className="text-sm font-medium text-brand-ink">
+              Combustible
+              <select
+                className={inputClassName}
+                value={form.combustible}
+                onChange={(event) => setValue('combustible', event.target.value)}
+              >
+                <option value="">Sin especificar</option>
+                <option value="bencina">Bencina</option>
+                <option value="diesel">Diésel</option>
+                <option value="hibrido">Híbrido</option>
+                <option value="electrico">Eléctrico</option>
+                <option value="gas">Gas</option>
+              </select>
+            </label>
+            <label className="text-sm font-medium text-brand-ink">
               Transmisión
               <select
                 className={inputClassName}
@@ -524,16 +532,6 @@ export const FleetVehicleFormModal = ({
                 <option value="automatica">Automática</option>
                 <option value="cvt">CVT</option>
               </select>
-            </label>
-            <label className="text-sm font-medium text-brand-ink">
-              Sucursal
-              <input
-                className={inputClassName}
-                value={form.sucursal}
-                onChange={(event) => setValue('sucursal', event.target.value)}
-                aria-invalid={Boolean(fieldErrors.sucursal)}
-                placeholder="Casa matriz"
-              />
             </label>
             <label className="vehicle-form-field-wide vehicle-fleet-responsible text-sm font-medium text-brand-ink sm:col-span-2 lg:col-span-3">
               <span>Responsable / encargado del vehículo</span>

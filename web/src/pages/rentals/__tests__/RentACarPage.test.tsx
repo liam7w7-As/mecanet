@@ -223,6 +223,8 @@ it('simula la tolerancia, los recargos y una reserva vencida sin modificar la re
   fireEvent.click(await screen.findByRole('button', { name: 'Simular horarios · RAC-26-14' }));
   const modal = within(screen.getByRole('dialog', { name: 'Simular horarios' }));
   const row = within(screen.getByRole('row', { name: /RAC-26-14/ }));
+  expect(row.getByText('Cliente de prueba')).toBeInTheDocument();
+  expect(row.getByText('cliente@example.com')).toBeInTheDocument();
   expect(row.getByText('03-12-26, 08:00')).toBeInTheDocument();
   expect(row.getByText('04-12-26, 09:00')).toBeInTheDocument();
   expect(modal.getByText('Reloj simulado · Hora de Chile · 24 h')).toBeInTheDocument();

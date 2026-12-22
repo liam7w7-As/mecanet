@@ -3,27 +3,32 @@ import {
   updateWorkerSpecialtiesSchema, updateWorkshopScheduleSchema, createWorkshopScheduleExceptionSchema, DEFAULT_WORKSHOP_WEEKLY,
 } from '@unithor/shared';
 import {
-  AlertCircle, CalendarClock, CalendarOff, LoaderCircle, Pencil, Plus, Search, Sparkles, Star, UsersRound, Wrench,
+  AlertCircle, CalendarClock, CalendarOff, ClipboardList, LoaderCircle, Pencil, Plus, Search, Sparkles, Star, UsersRound, Wrench,
 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
+import { useModalOverlay } from '../../hooks/useModalOverlay';
 import {
   useWorkshopPersonnel, useCreateWorkshopSpecialty, useUpdateWorkshopSpecialty, useSeedWorkshopSpecialties,
   useAppendWorkshopSpecialtyRate, useUpdateWorkerSpecialties, useUpdateWorkshopSchedule, useAppendWorkshopShiftException,
 } from '../../hooks/useWorkshopPersonnel';
 import { getApiErrorMessage } from '../../lib/api-error';
-import { formatClp, formatDate, formatDateTime } from '../../lib/formatters';
+import { formatClp, formatDate, formatDateTime, toLocalDateInput } from '../../lib/formatters';
 import { getRoleLabel, hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
 import { notifyError, notifySuccess } from '../../stores/toast.store';
 import FormDialog from '../common/FormDialog';
+import ModalHeader from '../common/ModalHeader';
 
+import type { UserPublic } from '../../stores/auth.store';
 import type { WorkshopWeeklyDay } from '@unithor/shared';
 import type { FormEvent } from 'react';
 import type { ZodType } from 'zod';
 
 export interface WorkshopPersonnelPanelProps {
   mode?: 'settings' | 'chief';
+  inDialog?: boolean;
   className?: string;
   onState?: (dirty: boolean, pending: boolean) => void;
 }
@@ -49,10 +54,35 @@ const parse = <T,>(schema: ZodType<T>, value: unknown): T => {
 const initials = (value: string): string => value.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toLocaleUpperCase('es');
 const roleRank = (role: string | null | undefined): number => (role === 'mecanico' ? 0 : 1);
 
+export const canReadPersonnel = (actor: UserPublic | null): boolean =>
+  Boolean(actor && ['admin', 'desarrollador', 'jefe'].includes(actor.role) && hasUserPermission(actor, 'taller', 'read'));
+
+const sections = { team: 'Equipo', catalog: 'Especialidades', schedule: 'Horario', exceptions: 'Excepciones' };
+
+export function WorkshopPersonnelDialog({ onClose }: { onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const overlay = useModalOverlay({ isOpen: true, onClose, isPending: busy });
+  return createPortal(
+    <div className="reception-edit-overlay reference-modal-overlay">
+      <button type="button" className="reception-edit-backdrop" onClick={onClose} disabled={busy}
+        aria-label="Cerrar personal y jornadas" tabIndex={-1} />
+      <section ref={overlay} className="reference-dialog settings-dialog-v38 personnel-dialog" role="dialog"
+        aria-modal="true" aria-labelledby="personnel-modal-title" tabIndex={-1}>
+        <ModalHeader id="personnel-modal-title" title="Personal y jornadas del taller" badge={<ClipboardList aria-hidden="true" />}
+          onClose={onClose} closeDisabled={busy} />
+        <div className="personnel-scroll" role="region" aria-label="Personal y jornadas" tabIndex={0}>
+          <WorkshopPersonnelPanel inDialog onState={(_, pending) => setBusy(pending)} />
+        </div>
+      </section>
+    </div>, document.body,
+  );
+}
+
 /** Embedded settings/chief workspace panel. The mode affects presentation; authorization always uses the session. */
-export function WorkshopPersonnelPanel({ mode = 'settings', className = '', onState }: WorkshopPersonnelPanelProps) {
+export function WorkshopPersonnelPanel({ mode = 'settings', inDialog = false, className = '', onState }: WorkshopPersonnelPanelProps) {
   const actor = useAuthStore((state) => state.user);
-  const canRead = Boolean(actor && ['admin', 'desarrollador', 'jefe'].includes(actor.role) && hasUserPermission(actor, 'taller', 'read'));
+  const canRead = canReadPersonnel(actor);
+  const [section, setSection] = useState<keyof typeof sections>('team');
   // The chief already owns shifts, so managing specialties and profiles uses the taller module.
   // Specialty prices stay admin-only: they are costing data, not shift data.
   const canManage = Boolean(canRead && actor && ['admin', 'desarrollador', 'jefe'].includes(actor.role) && hasUserPermission(actor, 'taller', 'update'));
@@ -154,6 +184,8 @@ export function WorkshopPersonnelPanel({ mode = 'settings', className = '', onSt
     .sort((left, right) => roleRank(left.role) - roleRank(right.role) || Number(right.activo) - Number(left.activo) || left.nombre.localeCompare(right.nombre, 'es'))
     .filter((worker) => (scope === 'all' || (worker.role === 'mecanico' && worker.activo)))
     .filter((worker) => !normalizedQuery || worker.nombre.toLocaleLowerCase('es').includes(normalizedQuery));
+  const today = toLocalDateInput(new Date());
+  const workDays = data.schedule.weekly.map(({ weekday }) => DAYS[weekday].slice(0, 2)).join(' · ');
   const assignedWorkers = data.workers.filter((worker) => profileOf(worker.id)?.principalSpecialtyId != null).length;
 
   const profileDialog = dialog?.kind === 'profile' ? dialog : null;
@@ -201,14 +233,22 @@ export function WorkshopPersonnelPanel({ mode = 'settings', className = '', onSt
   ) : null;
 
   return <section className={`administration-page administration-settings-panel workshop-personnel-panel ${mode === 'chief' ? 'is-chief' : ''} ${className}`} aria-labelledby={`${panelId}-title`}>
-    <header className="administration-panel-heading"><UsersRound aria-hidden="true" /><div>
+    {inDialog ? (
+      <div className="personnel-sections" role="group" aria-label="Secciones de personal">
+        {(Object.keys(sections) as (keyof typeof sections)[]).map((key) => (
+          <button type="button" key={key} aria-pressed={section === key} onClick={() => setSection(key)}>
+            {sections[key]}
+          </button>
+        ))}
+      </div>
+    ) : <header className="administration-panel-heading"><UsersRound aria-hidden="true" /><div>
       <h2 id={`${panelId}-title`}>Personal y jornadas del taller</h2>
       <p>{mode === 'chief' ? 'Horario vigente y excepciones del equipo.' : 'Especialidades, tarifas en CLP y jornadas por trabajador.'}</p>
-    </div></header>
+    </div></header>}
     {mode === 'settings' && !canManage && <p className="administration-notice">La configuración general es de solo lectura. {canExcept ? 'Puedes registrar excepciones de jornada con motivo.' : ''}</p>}
 
     <div className="workshop-personnel-body">
-      <section className="workshop-personnel-card" aria-labelledby={`${panelId}-schedule`}>
+      {(!inDialog || section === 'schedule') && <section className="workshop-personnel-card" aria-labelledby={`${panelId}-schedule`}>
         <header className="workshop-personnel-card-head">
           <div className="workshop-personnel-card-heading">
             <span className="workshop-personnel-icon"><CalendarClock aria-hidden="true" /></span>
@@ -229,9 +269,9 @@ export function WorkshopPersonnelPanel({ mode = 'settings', className = '', onSt
               </div>)}
           </div>}
         <p className="workshop-personnel-note">Los cronómetros se pausan al almuerzo y al cierre. Después del almuerzo se reanudan desde el servicio.</p>
-      </section>
+      </section>}
 
-      {mode === 'settings' && <section className="workshop-personnel-card" aria-labelledby={`${panelId}-catalog`}>
+      {mode === 'settings' && (!inDialog || section === 'catalog') && <section className="workshop-personnel-card" aria-labelledby={`${panelId}-catalog`}>
         <header className="workshop-personnel-card-head">
           <div className="workshop-personnel-card-heading">
             <span className="workshop-personnel-icon"><Wrench aria-hidden="true" /></span>
@@ -281,7 +321,7 @@ export function WorkshopPersonnelPanel({ mode = 'settings', className = '', onSt
         {canManage && !canPrice && <p className="workshop-personnel-note">Las tarifas por hora las administra el área de administración.</p>}
       </section>}
 
-      {mode === 'settings' && <section className="workshop-personnel-card" aria-labelledby={`${panelId}-team`}>
+      {mode === 'settings' && (!inDialog || section === 'team') && <section className="workshop-personnel-card" aria-labelledby={`${panelId}-team`}>
         <header className="workshop-personnel-card-head">
           <div className="workshop-personnel-card-heading">
             <span className="workshop-personnel-icon"><UsersRound aria-hidden="true" /></span>
@@ -300,10 +340,15 @@ export function WorkshopPersonnelPanel({ mode = 'settings', className = '', onSt
         </div>
         {visibleWorkers.length === 0
           ? <p className="workshop-personnel-empty-note" role="status">{normalizedQuery ? 'Ningún trabajador coincide con la búsqueda.' : scope === 'mechanics' ? 'No hay mecánicos activos. Cambia a «Todos» para ver el resto del equipo.' : 'No hay trabajadores registrados.'}</p>
-          : <ul className="workshop-worker-list">
+          : <ul className="workshop-worker-list" data-rates={inDialog && canPrice || undefined}>
+            {inDialog && <li className="personnel-labels" aria-hidden="true">
+              <span>Trabajador</span><span>Especialidad</span>{canPrice && <span>Venta CLP / h</span>}<span>Días del taller</span>
+            </li>}
             {visibleWorkers.map((worker) => {
               const profile = profileOf(worker.id);
               const additional = profile?.additionalSpecialtyIds ?? [];
+              const rate = inDialog && canPrice && profile?.principalSpecialtyId
+                ? ratesOf(profile.principalSpecialtyId).find((entry) => entry.validityFrom <= today) : undefined;
               return <li key={worker.id} className="workshop-worker-row">
                 <span className="workshop-worker-avatar" aria-hidden="true">{initials(worker.nombre)}</span>
                 <div className="workshop-worker-identity">
@@ -316,6 +361,8 @@ export function WorkshopPersonnelPanel({ mode = 'settings', className = '', onSt
                     : <span className="workshop-worker-empty">Sin especialidad asignada</span>}
                   {additional.map((id) => <span key={id} className="workshop-badge is-muted">{specialtyName(id)}</span>)}
                 </div>
+                {inDialog && canPrice && <span className="personnel-cell"><small>Venta CLP / h</small>{rate ? formatClp(rate.saleHourly, 2) : '—'}</span>}
+                {inDialog && <span className="personnel-cell"><small>Días del taller</small>{workDays || 'Sin configurar'}</span>}
                 {canManage && <div className="workshop-personnel-actions">
                   <button type="button" className="administration-secondary" disabled={busy || !worker.activo}
                     aria-label={`Editar perfil de ${worker.nombre}`}
@@ -332,7 +379,7 @@ export function WorkshopPersonnelPanel({ mode = 'settings', className = '', onSt
           </ul>}
       </section>}
 
-      <section className="workshop-personnel-card" aria-labelledby={`${panelId}-exceptions`}>
+      {(!inDialog || section === 'exceptions') && <section className="workshop-personnel-card" aria-labelledby={`${panelId}-exceptions`}>
         <header className="workshop-personnel-card-head">
           <div className="workshop-personnel-card-heading">
             <span className="workshop-personnel-icon"><CalendarOff aria-hidden="true" /></span>
@@ -364,14 +411,14 @@ export function WorkshopPersonnelPanel({ mode = 'settings', className = '', onSt
               </div>}
             </li>)}
           </ul>}
-      </section>
+      </section>}
     </div>
 
     {dialog && <FormDialog id={`${panelId}-dialog`} title={dialog.kind === 'specialty' && dialog.id ? 'Editar especialidad' : TITLES[dialog.kind]} code="Personal del taller"
       context={dialogContext}
       submitLabel={dialog.kind === 'rate' || dialog.kind === 'exception' ? 'Registrar nueva versión' : 'Guardar cambios'} dirty={dirty} pending={busy}
-      onClose={close} onSubmit={(event) => void submit(event)} submitDisabled={!dialogAllowed} headerVariant="plain"
-      className={`administration-form reference-form-dialog settings-reference-dialog workshop-personnel-dialog ${DIALOG_CLASS[dialog.kind]}`}>
+      onClose={close} onSubmit={(event) => void submit(event)} submitDisabled={!dialogAllowed} headerVariant="plain" scrollBody headerIcon={<ClipboardList aria-hidden="true" />}
+      className={`administration-form reference-form-dialog settings-dialog-v38 workshop-personnel-dialog ${DIALOG_CLASS[dialog.kind]}`}>
       {error && <p role="alert" className="administration-alert">{error}</p>}
       {!dialogAllowed && <p role="status" className="administration-notice">No tienes permiso para guardar estos cambios.</p>}
       {dialog.kind === 'profile' && <>

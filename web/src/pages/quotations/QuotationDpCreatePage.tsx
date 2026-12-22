@@ -26,7 +26,6 @@ import {
   Plus,
   Save,
   Search,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -61,7 +60,7 @@ import type { CatalogItem } from '../../types/entities';
 import '../../styles/quotation-dp.css';
 import './quotation-dp-responsive.css';
 
-const selectClass = 'dp-quote-field h-11 w-full min-w-0 rounded-lg border border-brand-line bg-[#f8fafc] px-2.5 text-brand-ink outline-none focus:border-brand-primary focus:bg-white';
+const selectClass = 'dp-quote-field w-full min-w-0';
 
 function showSection(section: HTMLElement | null) {
   if (!section) return;
@@ -574,8 +573,8 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
 
   if (dpQuery.isPending) {
     return (
-      <div className="flex items-center gap-2 p-8 text-sm text-brand-muted" role="status">
-        <LoaderCircle className="h-5 w-5 animate-spin text-[#1d396a]" aria-hidden="true" />
+      <div className="dp-quotation dp-quote-loading flex items-center gap-2" role="status">
+        <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden="true" />
         Cargando configurador D&amp;P…
       </div>
     );
@@ -583,7 +582,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
 
   if (!config) {
     return (
-      <div className="rounded-2xl border border-brand-coral/30 bg-brand-coralPale p-6 text-sm text-brand-coralInk" role="alert">
+      <div className="dp-quotation rounded-2xl bg-brand-coralPale p-6 text-sm text-brand-coralInk" role="alert">
         {getApiErrorMessage(dpQuery.error, 'No se pudo cargar la configuración D&P.')}
       </div>
     );
@@ -600,44 +599,37 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
       {dpPreview.isPending && <SavingOverlay message="Validando y agregando al presupuesto…" detail="Espera a que termine antes de cambiar de pieza o editar la selección." />}
 
       {/* Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="dp-quote-heading flex min-w-0 flex-wrap items-center gap-2.5">
-          {canReadQuotations ? (
-            <Link
-              to="/quotations/dp"
-              aria-disabled={dpPreview.isPending || undefined}
-              onClick={(event) => { if (previewInFlight.current) event.preventDefault(); }}
-              aria-label="Volver a cotizaciones D&P"
-              title="Volver a cotizaciones D&P"
-              className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-brand-line bg-white px-3 text-sm font-semibold text-brand-muted transition-colors hover:bg-brand-pale hover:text-brand-ink"
-            >
-              <AnimateIcon variant="slide-left" animateOnHover>
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              </AnimateIcon>
-              Volver
-            </Link>
-          ) : (
-            <button
-              type="button"
-              disabled={dpPreview.isPending}
-              onClick={() => navigate(-1)}
-              aria-label="Volver a cotizaciones D&P"
-              title="Volver a cotizaciones D&P"
-              className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-brand-line bg-white px-3 text-sm font-semibold text-brand-muted transition-colors hover:bg-brand-pale hover:text-brand-ink"
-            >
-              <AnimateIcon variant="slide-left" animateOnHover>
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              </AnimateIcon>
-              Volver
-            </button>
-          )}
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-700 text-white shadow-xs">
-            <Sparkles className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <div>
-            <h1 className="dp-quote-page-title text-brand-primaryInk">Cotización D&amp;P</h1>
-          </div>
-        </div>
+      <header className="dp-quote-heading flex min-w-0 items-center justify-between gap-2.5">
+        <h1 className="dp-quote-page-title">Nueva cotización D&amp;P</h1>
+        {canReadQuotations ? (
+          <Link
+            to="/quotations/dp"
+            aria-disabled={dpPreview.isPending || undefined}
+            onClick={(event) => { if (previewInFlight.current) event.preventDefault(); }}
+            aria-label="Volver a cotizaciones D&P"
+            title="Volver a cotizaciones D&P"
+            className="dp-quote-action shrink-0"
+          >
+            <AnimateIcon variant="slide-left" animateOnHover>
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </AnimateIcon>
+            Volver
+          </Link>
+        ) : (
+          <button
+            type="button"
+            disabled={dpPreview.isPending}
+            onClick={() => navigate(-1)}
+            aria-label="Volver a cotizaciones D&P"
+            title="Volver a cotizaciones D&P"
+            className="dp-quote-action shrink-0"
+          >
+            <AnimateIcon variant="slide-left" animateOnHover>
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </AnimateIcon>
+            Volver
+          </button>
+        )}
       </header>
 
       <FormRecoveryBanner candidateAt={recovery.candidate?.updatedAt ?? null} ready={recovery.ready}
@@ -645,8 +637,8 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
         onRecover={recovery.recover} onDiscard={() => void recovery.discard()} onRetry={() => void recovery.retry()} />
 
       <fieldset disabled={!recovery.ready || submissionInFlight.current || createMutation.isPending || dpPreview.isPending || createdQuotationId !== null} aria-busy={dpPreview.isPending} className="min-w-0 space-y-4">
-        <section className="dp-quote-identity rounded-2xl border border-brand-line bg-white p-4 shadow-2xs" aria-label="Vehículo">
-          <h2 className="dp-quote-section-title mb-2.5 text-brand-primaryInk">Vehículo</h2>
+        <section className="dp-quote-panel dp-quote-identity" aria-label="Vehículo">
+          <h2 className="dp-quote-section-title">Vehículo</h2>
           <div className="dp-quote-vehicle-fields">
             <div className="min-w-0 space-y-1">
               <span className="dp-quote-control block text-brand-ink">Patente</span>
@@ -695,11 +687,11 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
         </section>
 
       {/* Workspace principal de 2 columnas */}
-      {vehicleReady && <div className={`dp-quote-workspace grid gap-5 xl:items-start ${workspaceMode ? 'xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.9fr)]' : ''}`}>
+      {vehicleReady && <div className="dp-quote-workspace grid items-start">
         {/* Columna Izquierda: Selector Visual e Interactivo */}
-        <div className="space-y-4">
+        <div className="dp-quote-tools">
           {/* Tabs de alcance */}
-          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-brand-line bg-white p-1.5 shadow-2xs" role="tablist">
+          <div className="dp-quote-tabs" role="tablist" aria-label="Alcance del trabajo">
             <button
               type="button"
               role="tab"
@@ -716,11 +708,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                 setPieceDiscountValue('');
                 setPieceError('');
               }}
-              className={`dp-quote-control flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-center transition sm:px-3 ${
-                workspaceMode === 'piece'
-                  ? 'bg-[#1d396a] text-white'
-                  : 'text-brand-muted hover:bg-brand-pale hover:text-brand-ink'
-              }`}
+              className="dp-quote-action"
             >
               <Car className="hidden h-3.5 w-3.5 shrink-0 min-[360px]:block" aria-hidden="true" />
               Por pieza
@@ -741,11 +729,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                 setPieceDiscountValue('');
                 setPieceError('');
               }}
-              className={`dp-quote-control flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-center transition sm:px-3 ${
-                workspaceMode === 'global'
-                  ? 'bg-[#1d396a] text-white'
-                  : 'text-brand-muted hover:bg-brand-pale hover:text-brand-ink'
-              }`}
+              className="dp-quote-action"
             >
               <Globe className="hidden h-3.5 w-3.5 shrink-0 min-[360px]:block" aria-hidden="true" />
               Global / Completo
@@ -755,11 +739,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
               role="tab"
               aria-selected={workspaceMode === 'acc'}
               onClick={() => { setWorkspaceMode('acc'); setLastSavedPiece(null); }}
-              className={`dp-quote-control flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1.5 py-2 text-center transition sm:px-3 ${
-                workspaceMode === 'acc'
-                  ? 'bg-[#1d396a] text-white'
-                  : 'text-brand-muted hover:bg-amber-50 hover:text-amber-900'
-              }`}
+              className="dp-quote-action"
             >
               <Package className="hidden h-3.5 w-3.5 shrink-0 min-[360px]:block" aria-hidden="true" />
               Repuestos ACC
@@ -768,7 +748,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
 
           {workspaceMode === 'piece' && activeBody && (
             <>
-              <div ref={mapRef} tabIndex={-1} aria-label="Mapa de piezas" aria-disabled={dpPreview.isPending || undefined} className="scroll-mt-24 rounded-2xl focus-visible:outline focus-visible:outline-purple-700">
+              <div ref={mapRef} tabIndex={-1} aria-label="Mapa de piezas" aria-disabled={dpPreview.isPending || undefined} className="scroll-mt-24 rounded-2xl">
                 <div role="status" className={lastSavedPiece ? 'mb-2 flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900' : 'sr-only'}>
                   {lastSavedPiece && <><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />{lastSavedPiece.message}</>}
                 </div>
@@ -787,17 +767,17 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                 <section
                   ref={editorRef}
                   tabIndex={-1}
-                  className="dp-quote-piece-editor scroll-mt-24 space-y-4 rounded-2xl border border-brand-line bg-white p-4 shadow-2xs focus-visible:outline focus-visible:outline-purple-700"
+                  className="dp-quote-panel dp-quote-piece-editor scroll-mt-24"
                   aria-label={`Configurar ${activePieceLabel}`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-line pb-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h2 className="dp-quote-section-title text-brand-primaryInk">{activePieceLabel}</h2>
                       {editingLineKey && <p className="dp-quote-secondary text-brand-muted">Editando pieza</p>}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <button type="button" onClick={() => showSection(mapRef.current)}
-                        className="dp-quote-control inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-brand-line bg-white px-2.5 text-brand-primaryInk hover:bg-brand-pale">
+                        className="dp-quote-action">
                         <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" /> Volver al mapa
                       </button>
                       <button type="button" onClick={() => {
@@ -809,7 +789,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                         setPieceDiscountValue('');
                         setPieceError('');
                         setSectionToShow('map');
-                      }} className="dp-quote-control min-h-9 rounded-lg px-2.5 text-brand-muted hover:bg-brand-pale hover:text-brand-ink">
+                      }} className="dp-quote-action">
                         Cerrar editor
                       </button>
                     </div>
@@ -819,7 +799,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                     {pieceError || liveDpPreview.error || liveLinePreview.error}
                   </p>}
 
-                  <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div className="dp-quote-options grid">
                     {[
                       { label: 'Reparación', empty: 'Sin reparación', operations: repairOps },
                       { label: 'Pintura', empty: 'Sin pintura', operations: paintingOps },
@@ -870,7 +850,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                       {selectedExtras.map((op) => (
                         <li key={op.id}>
                           <button type="button" aria-label={`Quitar ${op.label}`} onClick={() => toggleSingleOp(op.id)}
-                            className="dp-quote-control inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-brand-line bg-white px-2.5 text-brand-ink hover:bg-brand-pale">
+                            className="dp-quote-action">
                             {op.label}
                             <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           </button>
@@ -880,7 +860,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                   )}
 
                   {/* Descuento y confirmación de la pieza */}
-                  <div className="dp-quote-piece-footer flex flex-wrap items-center justify-between gap-3 border-t border-purple-200/80 pt-3">
+                  <div className="dp-quote-piece-footer flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
                       <select
                         aria-label="Tipo descuento pieza"
@@ -889,7 +869,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                           setPieceDiscountType((e.target.value as DiscountType) || null);
                           setPieceDiscountValue('');
                         }}
-                        className="dp-quote-field h-9 rounded-lg border border-brand-line bg-white px-2 text-brand-ink"
+                        className="dp-quote-field"
                       >
                         <option value="">Sin dto.</option>
                         <option value="porcentaje">Dto. %</option>
@@ -905,7 +885,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                           value={pieceDiscountValue}
                           onChange={(e) => setPieceDiscountValue(e.target.value)}
                           placeholder="0"
-                          className="dp-quote-field h-9 w-24 rounded-lg border border-brand-line bg-white px-2 text-brand-ink"
+                          className="dp-quote-field w-24"
                         />
                       )}
                     </div>
@@ -921,7 +901,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                         type="button"
                         disabled={!liveDpQuote || liveLineNet === null || dpPreview.isPending}
                         onClick={() => void commitDpSelection()}
-                        className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-purple-700 px-4 text-xs font-bold text-white shadow-xs transition hover:bg-purple-800 disabled:opacity-45"
+                        className="dp-quote-action dp-quote-primary"
                       >
                         {dpPreview.isPending ? (
                           <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -940,7 +920,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
           )}
 
           {workspaceMode === 'global' && (
-            <section className="rounded-2xl border border-brand-line bg-white p-4 shadow-2xs space-y-4">
+            <section className="dp-quote-panel dp-quote-global">
               <h2 className="dp-quote-section-title text-brand-primaryInk">Servicios globales</h2>
               <div role="status" className={lastSavedPiece ? 'flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900' : 'sr-only'}>
                 {lastSavedPiece && <><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />{lastSavedPiece.message}</>}
@@ -948,7 +928,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
               {(pieceError || liveDpPreview.error || liveLinePreview.error) && <p className="rounded-lg bg-brand-coralPale px-3 py-2 text-xs font-semibold text-brand-coralInk" role="alert">
                 {pieceError || liveDpPreview.error || liveLinePreview.error}
               </p>}
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="dp-quote-options grid">
                 {globalOps.map((op) => {
                   const selected = opIds.includes(op.id);
                   const disabled = isOpPending(op);
@@ -959,11 +939,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                       disabled={disabled}
                       aria-pressed={selected}
                       onClick={() => toggleSingleOp(op.id)}
-                      className={`dp-quote-control flex items-center justify-between gap-2 rounded-xl border p-3 text-left transition disabled:opacity-50 ${
-                        selected
-                          ? 'border-purple-600 bg-purple-50 text-purple-950'
-                          : 'border-brand-line bg-white text-brand-ink hover:bg-brand-pale'
-                      }`}
+                      className="dp-quote-action"
                     >
                       <span>{op.label}</span>
                       {disabled ? (
@@ -971,21 +947,21 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                           Pendiente
                         </span>
                       ) : selected ? (
-                        <CheckCircle2 className="h-4 w-4 text-purple-700" aria-hidden="true" />
+                        <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                       ) : null}
                     </button>
                   );
                 })}
               </div>
-              <div className="dp-quote-global-footer flex flex-wrap items-center justify-between gap-3 border-t border-brand-line pt-3">
-                <strong className="text-base font-extrabold text-[#1d396a] tabular-nums">
+              <div className="dp-quote-global-footer flex flex-wrap items-center justify-between gap-3">
+                <strong className="dp-quote-section-title tabular-nums">
                   {liveLineNet !== null ? formatClp(liveLineNet) : '—'}
                 </strong>
                 <button
                   type="button"
                   disabled={!liveDpQuote || liveLineNet === null || dpPreview.isPending}
                   onClick={() => void commitDpSelection()}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-purple-700 px-4 text-xs font-bold text-white disabled:opacity-45"
+                  className="dp-quote-action dp-quote-primary"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Agregar global
@@ -995,21 +971,17 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
           )}
 
           {workspaceMode === 'acc' && (
-            <section className="space-y-3 rounded-2xl border border-brand-line bg-white p-4 shadow-2xs">
+            <section className="dp-quote-panel dp-quote-acc">
               <h2 className="dp-quote-section-title text-brand-primaryInk">Repuestos ACC</h2>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex gap-1">
+              <div className="dp-quote-acc-filters flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap gap-1">
                   {(['all', 'en_stock', 'a_pedido'] as const).map((sub) => (
                     <button
                       key={sub}
                       type="button"
                       aria-pressed={accSubtype === sub}
                       onClick={() => setAccSubtype(sub)}
-                      className={`dp-quote-control rounded-full px-3 py-1 ${
-                        accSubtype === sub
-                          ? 'bg-brand-pale text-brand-primaryInk'
-                          : 'text-brand-muted hover:bg-brand-pale'
-                      }`}
+                      className="dp-quote-action"
                     >
                       {sub === 'all' ? 'Todos' : sub === 'en_stock' ? 'En stock' : 'A pedido'}
                     </button>
@@ -1023,12 +995,12 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                     onChange={(e) => setAccSearch(e.target.value)}
                     placeholder="Buscar repuesto…"
                     aria-label="Buscar repuesto ACC"
-                    className="dp-quote-field h-9 w-full min-w-0 rounded-lg border border-brand-line bg-[#f8fafc] pl-8 pr-2.5 outline-none focus:border-brand-primary focus:bg-white"
+                    className="dp-quote-field w-full min-w-0"
                   />
                 </label>
               </div>
 
-              <div className="divide-y divide-brand-line rounded-xl border border-brand-line">
+              <div className="dp-quote-acc-list">
                 {accCatalogQuery.isPending ? (
                   <p className="p-4 text-xs text-brand-muted">Cargando repuestos…</p>
                 ) : (accCatalogQuery.data?.items.length ?? 0) === 0 ? (
@@ -1060,7 +1032,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                         <button
                           type="button"
                           onClick={() => addAccPart(part)}
-                          className="dp-quote-control inline-flex h-8 items-center gap-1 rounded-lg bg-brand-pale px-2.5 text-brand-primaryInk hover:bg-[#dfe9f7]"
+                          className="dp-quote-action"
                         >
                           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                           Agregar
@@ -1076,10 +1048,10 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
 
         {/* Columna Derecha: Presupuesto D&P en vivo */}
         {workspaceMode && <aside
-          className="dp-quote-budget space-y-4 rounded-2xl border border-brand-line bg-white p-4 shadow-xs"
+          className="dp-quote-panel dp-quote-budget"
           aria-label="Presupuesto D&P"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-line pb-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="dp-quote-section-title text-brand-primaryInk">
               Presupuesto ({items.length})
             </h2>
@@ -1089,7 +1061,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
           </div>
 
           {items.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-brand-line py-8 text-center text-xs text-brand-muted">
+            <p className="dp-quote-empty">
               Sin piezas ni repuestos agregados
             </p>
           ) : (
@@ -1100,9 +1072,8 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                 return (
                   <article
                     key={item.key}
-                    className={`rounded-xl border p-3 text-xs transition-colors motion-reduce:transition-none ${
-                      editingLineKey === item.key ? 'border-purple-300 bg-purple-50' : lastSavedPiece?.key === item.key ? 'border-emerald-200 bg-emerald-50/50' : 'border-brand-line bg-[#fbfcfe]'
-                    }`}
+                    className="dp-quote-line"
+                    data-state={editingLineKey === item.key ? 'editing' : lastSavedPiece?.key === item.key ? 'saved' : undefined}
                   >
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                       <h3 className="dp-quote-subtitle min-w-0 break-words text-brand-ink">
@@ -1129,7 +1100,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                         {Number(item.descuentoValor) > 0 && ` · Dto. ${item.descuentoTipo === 'porcentaje' ? `${item.descuentoValor}%` : formatClp(Number(item.descuentoValor))}`}
                       </p>
 
-                      <div className="flex shrink-0 items-center gap-0.5">
+                      <div className="flex shrink-0 items-center gap-1">
                         {isDP && item.dpPricing?.scope === 'piece' && item.dpPricing.pieceId && item.dpPricing.positionId && (
                           <button
                             type="button"
@@ -1139,7 +1110,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                               const { pieceId, positionId } = item.dpPricing ?? {};
                               if (pieceId && positionId) selectPieceOnMap(pieceId, positionId);
                             }}
-                            className="grid h-9 w-9 place-items-center rounded-lg text-brand-muted hover:bg-purple-100 hover:text-purple-700 focus-visible:outline focus-visible:outline-purple-700"
+                            className="dp-quote-icon"
                           >
                             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -1153,7 +1124,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                             if (editingLineKey === item.key) setEditingLineKey(null);
                             if (lastSavedPiece?.key === item.key) setLastSavedPiece(null);
                           }}
-                          className="grid h-9 w-9 place-items-center rounded-lg text-brand-muted hover:bg-rose-100 hover:text-rose-700 focus-visible:outline focus-visible:outline-rose-700"
+                          className="dp-quote-icon dp-quote-remove"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -1175,7 +1146,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
               aria-invalid={Boolean(errors.disponibilidadTrabajo)}
               maxLength={200}
               placeholder="Ej. Desde el lunes, previa coordinación"
-              className="dp-quote-field mt-1 h-10 w-full min-w-0 rounded-lg border border-brand-line px-3 outline-none focus:border-brand-primary"
+              className="dp-quote-field w-full min-w-0"
             />
           </label>
 
@@ -1186,11 +1157,14 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
               value={notas}
               onChange={(e) => setNotas(e.target.value)}
               placeholder="Observaciones de color, entrega o seguro…"
-              className="dp-quote-field mt-1 w-full resize-y rounded-lg border border-brand-line px-3 py-2 outline-none focus:border-brand-primary"
+              className="dp-quote-field w-full min-w-0 resize-y"
             />
           </label>
 
-          <QuotationPhotoPicker photos={photos} onChange={setPhotos} />
+          <section className="dp-quote-photos" aria-label="Fotografías">
+            <h3 className="dp-quote-subtitle">Fotografías</h3>
+            <QuotationPhotoPicker photos={photos} onChange={setPhotos} />
+          </section>
 
           <QuotationDiscountSummary
             items={items}
@@ -1211,7 +1185,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
             type="button"
             disabled={!recovery.ready || createMutation.isPending || dpPreview.isPending || createdQuotationId !== null}
             onClick={() => void handleCreateQuotation()}
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1d396a] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#003570] disabled:opacity-50"
+            className="dp-quote-action dp-quote-primary w-full"
           >
             {preparingPhotos || createMutation.isPending ? (
               <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />

@@ -29,7 +29,7 @@ export default function RentalInsuranceEditor({ configuration, edit, disabled, o
     {showToolbar && <div className="rental-config-toolbar">
       <h3>Seguros</h3>
       {!disabled && <div className="rental-config-actions">
-        {onDiscard && <button type="button" className="rental-config-button" onClick={onDiscard}><RotateCcw aria-hidden="true" />Descartar edición</button>}
+        {onDiscard && <button type="button" className="rental-config-icon" aria-label="Descartar edición" title="Descartar edición" onClick={onDiscard}><RotateCcw aria-hidden="true" /></button>}
         <button type="button" className="rental-config-button" disabled={insurances.length >= 100} onClick={() => {
           const insurance: RentalInsuranceType = { id: `seguro-${crypto.randomUUID()}`, nombre: '', descripcion: '', precio: 0, cobro: 'unico', activo: true };
           edit((next) => { (next.seguros ??= []).push(insurance); });
@@ -46,7 +46,7 @@ export default function RentalInsuranceEditor({ configuration, edit, disabled, o
         return <article key={insurance.id} className="rental-rate-card rental-insurance-card" data-active={insurance.activo}>
           <header className="rental-rate-card-header">
             <div className="rental-rate-card-title">
-              <input aria-label={`Nombre del seguro ${index + 1}`} maxLength={100} value={insurance.nombre} placeholder="Nombre de seguro"
+              <input autoFocus={!insurance.nombre} aria-label={`Nombre del seguro ${index + 1}`} maxLength={100} value={insurance.nombre} placeholder="Nombre de seguro"
                 onChange={(event) => { const value = event.target.value; change(insurance.id, (target) => { target.nombre = value; }); }} />
               <p>{insurance.activo ? 'Activo' : 'Inactivo'}</p>
             </div>
@@ -111,8 +111,8 @@ export default function RentalInsuranceEditor({ configuration, edit, disabled, o
                   const applies = allCategories || groups.includes(category.id);
                   const custom = Object.hasOwn(insurance.preciosPorCategoria ?? {}, category.id);
                   return <tr key={category.id}>
-                    <td>{category.nombre}{category.activo ? '' : ' (inactiva)'}</td>
-                    <td><input type="checkbox" aria-label={`Aplicar ${category.nombre} en ${prefix}`} checked={applies}
+                    <td data-label="Categoría">{category.nombre}{category.activo ? '' : ' (inactiva)'}</td>
+                    <td data-label="Aplica"><input type="checkbox" aria-label={`Aplicar ${category.nombre} en ${prefix}`} checked={applies}
                       disabled={allCategories || (!category.activo && !applies) || (applies && groups.length === 1)}
                       onChange={(event) => {
                         const checked = event.target.checked;
@@ -122,7 +122,7 @@ export default function RentalInsuranceEditor({ configuration, edit, disabled, o
                           if (!checked && target.preciosPorCategoria) delete target.preciosPorCategoria[category.id];
                         });
                       }} /></td>
-                    <td><CurrencyInput aria-label={`Precio de ${category.nombre} en ${prefix}`} disabled={!applies}
+                    <td data-label="Precio propio (opcional)"><CurrencyInput aria-label={`Precio de ${category.nombre} en ${prefix}`} disabled={!applies}
                       value={custom ? String(insurance.preciosPorCategoria![category.id]) : ''} placeholder={`General: ${insurance.precio.toLocaleString('es-CL')}`}
                       onChange={(value) => change(insurance.id, (target) => {
                         if (value === '') {

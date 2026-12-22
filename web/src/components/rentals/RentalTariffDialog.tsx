@@ -18,6 +18,7 @@ import type { RentalDiscountRule, RentalVehicle, RentalVehicleRateAssignment, Re
 import type { FormEvent } from 'react';
 
 import './rental-dialog.css';
+import '../../styles/rac-settings-v38.css';
 
 const monetaryFields = [
   ['precioDiario', 'Arriendo por 24 horas'],
@@ -144,7 +145,7 @@ export default function RentalTariffDialog({ vehicle, onClose }: { vehicle: Rent
       context={[vehicle.marca, vehicle.modelo].filter(Boolean).join(' ')} headerVariant="brand" className="rental-dialog"
       submitLabel="Guardar tarifa" dirty={dirty} pending={mutation.isPending} onClose={onClose} onSubmit={submit} scrollBody
       submitDisabled={mode !== 'propia' && (!configuration || configurationQuery.isError || configurationQuery.isFetching)}>
-      <div className="grid gap-3 p-5 text-sm font-semibold text-brand-primaryInk sm:grid-cols-2" onChange={() => setDirty(true)}>
+      <div className="rac-editor-v38 rac-tariff-assignment grid gap-3 sm:grid-cols-2" onChange={() => setDirty(true)}>
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800 sm:col-span-2">{error}</p>}
         {configurationQuery.isError && <div role="alert" className="rounded-xl bg-red-50 p-3 text-red-800 sm:col-span-2">
           <p>{getApiErrorMessage(configurationQuery.error, 'No se pudieron cargar las tarifas centrales.')}</p>
@@ -156,7 +157,7 @@ export default function RentalTariffDialog({ vehicle, onClose }: { vehicle: Rent
         {vehicle.categoriaRentacar && <label className="grid gap-1 sm:col-span-2">Categoría de Flota
           <input className={`${rentalInput} bg-slate-50`} readOnly value={fleetCategoryName ?? vehicle.categoriaRentacar} />
         </label>}
-        {showModes && <section className="grid gap-2 rounded-xl border border-brand-line bg-brand-pale/40 p-3 sm:col-span-2">
+        {showModes && <section className="grid gap-3 sm:col-span-2">
           <label className="grid gap-1">Modo de tarifa
             <select className={rentalInput} aria-label="Modo de tarifa" value={mode}
               onChange={(event) => changeMode(event.target.value as RateMode)}>

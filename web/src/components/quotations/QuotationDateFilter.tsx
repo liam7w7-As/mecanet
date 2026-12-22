@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronDown } from 'lucide-react';
+import { CalendarDays } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 interface Props {
@@ -37,10 +37,10 @@ export default function QuotationDateFilter({ from, to, onApply }: Props) {
   }, [open]);
 
   return <div className="commercial-date-picker" ref={anchor}>
-    <button ref={trigger} type="button" aria-label="Fecha de emisión" aria-expanded={open} aria-controls={open ? id : undefined} data-active={Boolean(from || to)} onClick={() => {
+    <button ref={trigger} type="button" aria-label="Fecha de emisión" title="Fecha de emisión" aria-expanded={open} aria-controls={open ? id : undefined} data-active={Boolean(from || to)} onClick={() => {
       if (open) { close(); return; }
       setDraftFrom(from); setDraftTo(to); setError(''); setOpen(true);
-    }}><CalendarDays aria-hidden="true" /><span>Fecha</span><ChevronDown aria-hidden="true" /></button>
+    }}><CalendarDays aria-hidden="true" /></button>
     {open && <form id={id} aria-label="Filtrar por fecha de emisión" noValidate onSubmit={(event) => {
       event.preventDefault();
       if (draftFrom && draftTo && draftFrom > draftTo) {

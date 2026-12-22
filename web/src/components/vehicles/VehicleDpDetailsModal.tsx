@@ -45,7 +45,7 @@ export default function VehicleDpDetailsModal({ vehicleId, onReady, onClose }: P
   const loading = vehicle.isPending || query.isPending;
   return <FormDialog id="vehicle-dp-title" title="Completar datos del vehículo"
     code={vehicle.data?.patente ?? 'Vehículo'} context="Carrocería y tamaño obligatorios"
-    headerVariant="brand" headerIcon={<Car aria-hidden="true" />} className="vehicle-dp-dialog"
+    headerVariant="brand" headerIcon={<Car aria-hidden="true" />} className="vehicle-dp-dialog vehicle-editor-v38"
     submitLabel="Guardar y seleccionar" pending={save.isPending} dirty={Boolean(bodyId || sizeId)}
     submitDisabled={loading || !canEdit || !body || !sizes.some((entry) => entry.id === sizeId)}
     statusText="Estos datos se guardan en la ficha del vehículo." onClose={onClose}

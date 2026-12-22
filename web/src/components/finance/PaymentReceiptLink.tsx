@@ -1,4 +1,4 @@
-import { Paperclip } from 'lucide-react';
+import { FileText } from 'lucide-react';
 
 import type { Payment } from '../../types/entities';
 
@@ -14,13 +14,13 @@ export default function PaymentReceiptLink({
       href={'/api/payments/' + payment.id + '/receipt'}
       target="_blank"
       rel="noopener noreferrer"
-      className={'finance-receipt-link' + (compact ? ' finance-receipt-link--compact' : '')}
+      className={compact ? 'fin-pay-receipt is-compact' : 'fin-pay-receipt'}
       title="Ver comprobante en una nueva pestaña"
     >
-      <Paperclip aria-hidden="true" />
+      <FileText aria-hidden="true" />
       <span className={compact ? 'sr-only' : undefined}>Ver comprobante</span>
     </a>
   ) : (
-    <span className="finance-record-note">Sin comprobante adjunto</span>
+    <span className="fin-pay-no-receipt">Sin comprobante adjunto</span>
   );
 }

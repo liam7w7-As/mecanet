@@ -1,0 +1,415 @@
+/* Rent a Car quotations only. Dialog shells and list filters are shared with reservations. */
+.insights-page.rac-v38.rac-quotes-v38 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px 10px;
+  color: #253143;
+  font: 400 14px/1.5 Poppins, sans-serif;
+}
+.insights-page.rac-v38.rac-quotes-v38 .rac-heading.rac-quotes-heading h1 {
+  margin: 0;
+  color: #182131;
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -.025em;
+}
+.rac-v38.rac-quotes-v38 .rac-quotes-heading .insights-primary,
+.rac-v38.rac-quotes-v38 .rac-quotes-exports .insights-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 37px;
+  padding: 10px 11px;
+  border: 0;
+  border-radius: 9px;
+  box-shadow: none;
+  background: #18335c;
+  color: #fff;
+  font: 500 12px/1.35 Poppins, sans-serif;
+  white-space: nowrap;
+}
+.rac-v38.rac-quotes-v38 .rac-quotes-heading .insights-primary:hover { background: #254975; }
+.rac-v38.rac-quotes-v38 .rac-quotes-exports { display: flex; align-items: center; gap: 6px; }
+.rac-v38.rac-quotes-v38 .rac-quotes-exports .insights-secondary { background: #fff; color: #334d6b; border-radius: 20px; }
+.rac-v38.rac-quotes-v38 .rac-quotes-exports .insights-secondary:hover { background: #e5edf6; }
+.rac-quotes-v38 .rental-navigation-select > span { width: 1px; height: 1px; overflow: hidden; }
+.rac-quotes-v38 .rental-quote-table-wrap {
+  overflow-x: auto;
+  min-width: 0;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: none;
+  background: #fff;
+}
+.rac-quotes-v38 .rental-quote-table {
+  display: table;
+  width: 100%;
+  min-width: 750px;
+  table-layout: auto;
+  border-collapse: collapse;
+  color: #344356;
+  font-size: 12px;
+}
+.rac-quotes-v38 .rental-quote-table thead { display: table-header-group; }
+.rac-quotes-v38 .rental-quote-table tbody { display: table-row-group; }
+.rac-quotes-v38 .rental-quote-table tr { display: table-row; border: 0; }
+.rac-quotes-v38 .rental-quote-table tbody tr:nth-child(even) { background: #f7f9fb; }
+.rac-quotes-v38 .rental-quote-table :is(th, td) {
+  display: table-cell;
+  border: 0;
+  text-align: left;
+  vertical-align: middle;
+  line-height: 1.5;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+.rac-quotes-v38 .rental-quote-table th {
+  padding: 11px 14px;
+  background: #f3f6f9;
+  color: #72839a;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.rac-quotes-v38 .rental-quote-table td { padding: 13px 12px; color: #344356; font-size: 12px; }
+.rac-quotes-v38 .rental-quote-table td:is(:nth-child(5), :nth-child(6)) { white-space: nowrap; }
+.rac-quotes-v38 .rental-quote-row-label { display: none; }
+.rac-quotes-v38 .rental-quote-table :is(strong, .rac-quotes-code) { font-size: 12px; line-height: 1.5; color: inherit; font-weight: 600; text-align: left; }
+.rac-quotes-v38 .rac-quotes-code:hover { text-decoration: underline; }
+.rac-quotes-v38 .rental-quote-table small { margin-top: 3px; color: #8191a5; font: 400 11px/1.5 Poppins, sans-serif; }
+.rac-quotes-v38 .rental-quote-badge {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: #eff4fa;
+  color: #496888;
+  font-size: 11px;
+  font-weight: 400;
+}
+.rac-quotes-v38 .rental-quote-actions { align-items: center; flex-wrap: nowrap; gap: 5px; }
+.rac-quotes-v38 .rental-quote-action {
+  width: 32px;
+  min-height: 33px;
+  margin: 2px;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  color: #18335c;
+  background: #edf3f9;
+}
+.rac-quotes-v38 .rental-quote-action:hover:not(:disabled) { background: #dce9f5; }
+.rac-quotes-v38 .rental-quote-pagination { position: sticky; left: 0; padding: 12px 2px; color: #8391a1; background: #fff; font-size: 12px; }
+
+@media (min-width: 1300px) {
+  .insights-page.rac-v38.rac-quotes-v38 { grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: end; }
+  .rac-v38.rac-quotes-v38 > .rac-quotes-heading { display: contents; }
+  .insights-page.rac-v38.rac-quotes-v38 .rac-heading.rac-quotes-heading h1 { grid-area: 1 / 1; white-space: nowrap; font-size: clamp(16px, 1.25vw, 21px); line-height: 37px; }
+  .rac-v38.rac-quotes-v38 .rac-quotes-heading .rental-navigation { grid-area: 1 / 2; }
+  .rac-v38.rac-quotes-v38 .rac-quotes-heading .insights-primary { grid-area: 1 / 4; }
+  .rac-v38.rac-quotes-v38 > .rental-list-filters[role=group] { grid-area: 1 / 3; min-width: 0; gap: 6px; }
+  .rac-v38.rac-quotes-v38 .rental-list-filters > label { width: 160px; font-size: 11px; }
+  .rac-v38.rac-quotes-v38 .rental-list-filters > .rental-list-filter-date { width: 134px; }
+  .rac-v38.rac-quotes-v38 .rental-list-filters > label:has(input[type=search]) { flex: 1 1 92px; }
+  .rac-v38.rac-quotes-v38 .rental-list-filters > button { padding-inline: 8px; }
+  .rac-v38.rac-quotes-v38 .rental-list-filters select { padding-inline: 6px; font-size: 11px; }
+  .rac-v38.rac-quotes-v38 .rental-list-filters input[type=date] { padding-inline: 7px; }
+  .rac-quotes-v38 > :not(.rac-quotes-heading, .rental-list-filters) { grid-column: 1 / -1; }
+}
+
+@media (min-width: 1300px) and (max-width: 1399px) {
+  .rac-v38.rac-quotes-v38 .rental-list-filters > label { width: 134px; }
+  .rac-v38.rac-quotes-v38 .rental-list-filters > .rental-list-filter-date { width: 120px; }
+  .rac-v38.rac-quotes-v38 .rental-list-filters input[type=date] { padding-inline: 4px; font-size: 11px; }
+  .rac-v38.rac-quotes-v38 .rac-quotes-exports .insights-secondary { padding-inline: 7px; }
+}
+@media (min-width: 851px) and (max-width: 1399px) {
+  .rac-quotes-v38 .rental-quote-table { min-width: 0; }
+  .rac-quotes-v38 .rental-quote-table :is(th, td) { padding-inline: 7px; }
+  .rac-quotes-v38 .rental-quote-table td:nth-child(3) { overflow-wrap: anywhere; }
+  .rac-quotes-v38 .rental-quote-table td:nth-child(6) a { white-space: normal; }
+  .rac-quotes-v38 .rental-quote-actions { gap: 4px; }
+  .rac-quotes-v38 .rental-quote-actions > .rental-quote-action { margin: 0; }
+}
+@media (min-width: 851px) and (max-width: 1199px) {
+  .rac-quotes-v38 .rental-quote-actions { min-width: 104px; flex-wrap: wrap; }
+}
+@media (max-width: 850px) {
+  .insights-page.rac-v38.rac-quotes-v38 .rac-heading.rac-quotes-heading h1 { font-size: 17px; font-weight: 600; }
+  .insights-page.rac-v38.rac-quotes-v38 .rental-list-filters[role=group] > label :is(input[type], select):not(:focus) { font-size: 12px !important; }
+  .rac-v38.rac-quotes-v38 .rac-quotes-exports { grid-column: 1 / -1; gap: 10px; width: 100%; }
+  .rac-v38.rac-quotes-v38 .rac-quotes-exports .insights-secondary { flex: 1; min-height: 36px; background: #edf3f9; border-radius: 9px; }
+  .rac-quotes-v38 .rental-quote-table { display: block; min-width: 0; }
+  .rac-quotes-v38 .rental-quote-table thead { display: none; }
+  .rac-quotes-v38 .rental-quote-table tbody { display: grid; gap: 10px; background: #eff0f2; }
+  .rac-quotes-v38 .rental-quote-table tbody tr:nth-child(n) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 10px;
+    padding: 14px;
+    border-radius: 14px;
+    background: #fff;
+  }
+  .rac-quotes-v38 .rental-quote-table tbody td:nth-child(n) {
+    display: block;
+    padding: 0;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .rac-quotes-v38 .rental-quote-table td:is(:first-child, :nth-child(4), :has(.rental-quote-actions)) { grid-column: 1 / -1; }
+  .rac-quotes-v38 .rental-quote-row-label { display: block; margin-bottom: 3px; color: #68798d; font-size: 10px; }
+  .rac-quotes-v38 .rental-quote-table td:has(.rental-quote-actions) .rental-quote-row-label { display: none; }
+  .rac-quotes-v38 .rental-quote-actions { flex-wrap: wrap; }
+}
+
+/* Quotation editor. Reuse the four operational steps and the live price preview. */
+.rac-quote-editor.rental-quote-page {
+  width: min(1200px, 100%);
+  min-width: 0;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  gap: 20px;
+  padding: 28px;
+  border-radius: 18px;
+  background: #fff;
+  font: 400 14px/1.5 Poppins, sans-serif;
+  color: #253143;
+}
+.rac-quote-editor :is(.rental-quote-page-head, .rental-quote-page-foot) {
+  border: 0;
+  background: #fff;
+  padding: 0;
+}
+.rac-quote-editor .rental-quote-page-head { align-items: flex-start; }
+.rac-quote-editor .rac-quote-title { order: -1; flex: 1 1 auto; }
+.rac-quote-editor .rac-quote-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #edf3f9;
+  color: #294e77;
+  margin-bottom: 18px;
+}
+.rac-quote-editor .rental-quote-page-head h1 {
+  margin: 0;
+  color: #1b2635;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -.025em;
+  line-height: 1.3;
+}
+.rac-quote-editor .rental-quote-page-head p { margin-top: 3px; color: #72839a; }
+.rac-quote-editor .rental-quote-page-head > span { order: -1; margin: 8px 0 0; color: #18335c; font-weight: 500; }
+.rac-quote-editor .rental-quote-page-head > span:empty { display: none; }
+.rac-quote-editor .rental-quote-form { min-width: 0; gap: 16px; color: #253143; font: 400 13px/1.5 Poppins, sans-serif; }
+.rac-quote-editor.rental-quote-page > .rental-quote-form { overflow: visible; }
+.rac-quote-editor .rental-quote-jump {
+  border: 0;
+  padding: 0;
+  background: #fff;
+  border-radius: 0;
+  position: static;
+}
+.rac-quote-editor .rental-quote-jump-links { gap: 7px; scrollbar-width: thin; }
+.rac-quote-editor .rental-quote-jump button,
+.rac-quote-editor .rental-quote-durations button,
+.rac-quote-editor :is(.insights-primary, .insights-secondary),
+.rac-quote-dialog .rental-quote-summary .insights-secondary {
+  border: 0;
+  border-radius: 9px;
+  box-shadow: none;
+  min-height: 38px;
+  padding: 10px 14px;
+  color: #334d6b;
+  background: #edf3f9;
+  font: 500 13px/1.35 Poppins, sans-serif;
+}
+.rac-quote-editor .rental-quote-jump-links button,
+.rac-quote-editor .rental-quote-durations button {
+  border-radius: 18px;
+  background: #f2f5f8;
+  color: #18335c;
+  min-height: 36px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+.rac-quote-editor .rental-quote-jump-links button:hover,
+.rac-quote-editor .rental-quote-durations button:hover:not(:disabled) { background: #dce9f5; }
+.rac-quote-editor .rental-quote-jump-links button[aria-current=step],
+.rac-quote-editor .rental-quote-durations button[aria-pressed=true] { background: #18335c; color: #fff; }
+.rac-quote-editor .rental-quote-jump-index { color: inherit; font-weight: 500; background: transparent; }
+.rac-quote-editor .insights-primary { background: #123b6b; color: #fff; }
+.rac-quote-editor .insights-primary:hover:not(:disabled) { background: #254975; }
+.rac-quote-editor .rental-quote-layout { align-items: start; gap: 24px; }
+.rac-quote-editor .rental-quote-fields,
+.rac-quote-editor .rental-quote-preview {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 0;
+  overflow: visible;
+}
+.rac-quote-editor .rental-quote-fields { grid-template-rows: auto auto; }
+.rac-quote-editor .rental-quote-section {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rac-quote-editor .rental-quote-section[data-active=true] { overflow: visible; }
+.rac-quote-editor .rental-quote-vehicle-header { position: static; border: 0; padding: 0; gap: 12px; }
+.rac-quote-editor .rental-quote-section h3,
+.rac-quote-editor .rental-quote-selected-panel h3,
+:is(.rac-quote-dialog, .rac-quote-editor) .rental-quote-budget h3 {
+  margin: 0;
+  color: #1b2635;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rac-quote-editor .rental-quote-form :is(label, legend),
+.rac-quote-dialog.rac-quote-client .reception-edit-body label {
+  min-width: 0;
+  gap: 6px;
+  color: #445469;
+  font: 400 12px/1.45 Poppins, sans-serif;
+}
+.rac-quote-editor .rental-quote-form :is(input:not([type=checkbox], [type=radio], [type=file]), select, textarea):not(.sr-only),
+.rac-quote-dialog.rac-quote-client .reception-edit-body input:not(.sr-only) {
+  min-width: 0;
+  max-width: 100%;
+  height: 42px;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background-color: #f2f5f8;
+  color: #17212e;
+  box-shadow: none;
+  font: 400 13px/1.45 Poppins, sans-serif;
+}
+.rac-quote-editor .rental-quote-form .rental-quote-section label textarea:not(.sr-only) { height: auto; min-height: 86px; resize: vertical; }
+.rac-quote-editor .rental-quote-form label .rental-quote-client-search input:not(.sr-only) { padding-left: 34px; }
+.rac-quote-editor .rental-quote-form :is(input[type=checkbox], input[type=radio]) { width: 17px; height: 17px; accent-color: #18335c; }
+:is(.rac-quote-editor, .rac-quote-dialog, .rac-quotes-v38) :is(input, select, textarea, button, a, summary):focus-visible {
+  outline: 2px solid #7299c4;
+  outline-offset: 1px;
+}
+.rac-quote-editor .rental-quote-form [aria-invalid=true] { border-color: #bd4051; }
+.rac-quote-editor :is(.rental-quote-grid, .rental-quote-vehicle-filters),
+.rac-quote-client .reception-edit-body > div { gap: 16px; }
+.rac-quote-editor .rental-quote-vehicles { gap: 10px; padding: 0; }
+.rac-quote-editor .rental-quote-vehicle {
+  padding: 10px;
+  gap: 10px;
+  background: #f8fafd;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.rac-quote-editor .rental-quote-vehicle:hover { background: #f2f5f8; }
+.rac-quote-editor .rental-quote-vehicle.is-selected { background: #edf3f9; border-color: #7299c4; }
+.rac-quote-editor .rental-quote-thumb { border-radius: 10px; background: #edf3f9; }
+.rac-quote-editor .rental-quote-vehicle-select { color: #445469; font-size: 12px; line-height: 1.45; }
+.rac-quote-editor .rental-quote-vehicle-select :is(strong, .rental-quote-vehicle-price) { color: #172c44; font-size: 13px; font-weight: 500; }
+.rac-quote-editor .rental-quote-vehicle-select small { color: #72839a; font-size: 11px; }
+.rac-quote-editor .rental-quote-step-nav { padding-top: 0; }
+.rac-quote-editor .rental-quote-page-foot > div { width: 100%; justify-content: space-between; }
+.rac-quote-editor .rental-quote-page-foot > span:empty { display: none; }
+.rac-quote-editor .rental-quote-preview {
+  padding: 16px;
+  border-radius: 16px;
+  background: #f8fafd;
+  position: sticky;
+  top: 14px;
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+}
+.rac-quote-editor .rental-quote-total-card { position: static; background: #18335c; border-radius: 12px; }
+.rac-quote-editor .rental-quote-total-card strong { font-size: 21px; font-weight: 500; }
+.rac-quote-editor :is(.rental-quote-selected-panel, .rental-discount, .rental-quote-source, .rental-quote-breakdown) {
+  border: 0;
+  background: #fff;
+  border-radius: 12px;
+}
+.rac-quote-editor .rental-quote-preview .rental-discount { background: transparent; }
+.rac-quote-editor .rental-quote-selected-panel { gap: 10px; padding: 12px; }
+.rac-quote-editor .rental-quote-selected-item { border: 0; background: transparent; padding: 0; flex-wrap: wrap; }
+.rac-quote-editor .rental-quote-selected-item > div:not(.rental-quote-qty) { flex-basis: 105px; }
+.rac-quote-editor .rental-quote-selected-item strong,
+.rac-quote-editor .rental-quote-breakdown > summary { font-weight: 500; }
+.rac-quote-editor :is(.rental-quote-insurance, .rental-quote-extra, .rental-quote-leg, .rental-quote-new-place, .rental-quote-duration-summary, .rental-range-calendar) {
+  min-width: 0;
+  border: 0;
+  border-radius: 12px;
+  background: #f8fafd;
+  padding: 12px;
+}
+.rac-quote-editor .rental-quote-extra.is-selected { background: #edf3f9; }
+.rac-quote-editor .rental-quote-client-lookup { border: 0; padding: 0; }
+.rac-quote-editor .rental-quote-form .rental-range-time select:not(.sr-only) { width: auto; padding-inline: 6px; }
+.rac-quote-editor .rental-quote-places .rental-quote-leg { grid-template-columns: minmax(0, 1fr); }
+.rac-quote-editor .rental-range-times { grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); }
+
+.rac-quote-editor .rental-quote-form .rental-quote-insurance select { width: 100%; }
+
+/* Review, cancellation, conversion, and budget details. */
+.rac-quote-dialog.rac-quote-review.reception-edit-dialog { width: min(820px, 100%); }
+.rac-quote-dialog .rental-quote-summary { gap: 16px; color: #253143; font: 400 13px/1.5 Poppins, sans-serif; }
+.rac-quote-dialog .rental-quote-facts { margin: 0; gap: 16px; }
+.rac-quote-dialog .rental-quote-facts > div,
+:is(.rac-quote-editor, .rac-quote-dialog) .rental-quote-budget {
+  min-width: 0;
+  border: 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: #f8fafd;
+}
+.rac-quote-dialog .rental-quote-facts dt { color: #647488; font-size: 12px; margin-bottom: 6px; }
+.rac-quote-dialog .rental-quote-facts dd:first-of-type { font-weight: 500; color: #172c44; }
+.rac-quote-editor .rental-quote-preview .rental-quote-budget { background: #fff; }
+:is(.rac-quote-editor, .rac-quote-dialog) .rental-quote-budget dl { gap: 9px; margin: 12px 0 0; }
+:is(.rac-quote-editor, .rac-quote-dialog) .rental-quote-budget dd { color: #18335c; font-weight: 500; }
+:is(.rac-quote-editor, .rac-quote-dialog) .rental-quote-budget .rental-quote-total { color: #18335c; font-weight: 500; border-color: #e5ebf2; }
+:is(.rac-quote-editor, .rac-quote-dialog) .rental-quote-error { font-size: 13px; color: #a64053; background: #fff1f3; }
+.rac-quote-dialog .rental-quote-notes { margin: 0; color: #445469; }
+
+@media (max-width: 1250px) {
+  .rac-quote-editor .rental-range-field { grid-template-columns: minmax(0, 1fr); }
+  .rac-quote-editor .rental-quote-layout { gap: 16px; }
+}
+@media (max-width: 900px) {
+  .rac-quote-editor.rental-quote-page { padding: 20px 17px; border-radius: 16px; }
+  .rac-quote-editor .rental-quote-preview { position: static; max-height: none; overflow: visible; }
+  .rac-quote-editor .rental-quote-page-head h1 { font-size: 18px; }
+  .rac-quote-editor .rental-quote-jump { position: sticky; top: 0; padding-block: 6px; }
+  .rac-quote-editor .rental-quote-jump-links { scrollbar-width: none; }
+  .rac-quote-editor .rental-quote-jump button.rental-quote-preview-link { color: #fff; background: #18335c; }
+  .rac-quote-editor .rental-quote-section,
+  .rac-quote-editor .rental-quote-preview { scroll-margin-top: 108px; }
+}
+@media (max-width: 639px) {
+  .rac-quote-editor .rental-quote-page-head { position: relative; gap: 5px; }
+  .rac-quote-editor .rental-quote-page-head > .insights-secondary { position: absolute; top: 0; right: 0; }
+  .rac-quote-editor .rac-quote-title { flex-basis: 100%; }
+  .rac-quote-editor .rental-quote-page-head > span { margin: 0; font-size: 13px; }
+  .rac-quote-editor .rental-quote-jump-links { gap: 5px; }
+  .rac-quote-editor .rental-quote-jump button,
+  .rac-quote-editor .rental-quote-durations button { padding-inline: 9px; }
+  .rac-quote-editor .rental-quote-page-foot > div > button { flex: 0 1 auto; padding-inline: 10px; font-size: 12px; }
+  .rac-quote-editor .rental-quote-preview { padding: 12px; }
+  .rac-quote-editor .rental-range-calendar { padding: 6px; }
+  .rac-quote-editor .rental-quote-step-nav .insights-secondary,
+  .rac-quote-editor .rental-quote-step-nav .insights-primary { padding-inline: 10px; font-size: 12px; }
+  .rac-quote-dialog .rental-quote-facts { gap: 10px; }
+}

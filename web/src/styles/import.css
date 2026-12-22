@@ -6,6 +6,54 @@
   outline: none;
 }
 
+.reference-dialog.import-dialog[data-directory-entry] {
+  width: min(820px, 100%);
+  border-radius: 16px;
+}
+.reference-dialog.import-dialog[data-directory-entry] .ui-modal-header {
+  padding: 24px 24px 8px;
+  border: 0;
+  background: white;
+}
+.reference-dialog.import-dialog[data-directory-entry] .import-dialog-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  padding: 0 24px 24px;
+}
+.import-dialog[data-directory-entry] .import-dialog-toolbar { display: contents; }
+.import-dialog[data-directory-entry] .import-dialog-toolbar p {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  color: #526680;
+  font-size: 12px;
+}
+.import-dialog[data-directory-entry] .import-alert { grid-column: 1 / -1; }
+.import-dialog[data-directory-entry] .import-dialog-toolbar button,
+.import-dialog[data-directory-entry] .import-dropzone {
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  color: #1f3864;
+  font-size: 13px;
+  gap: 8px;
+}
+.import-dialog[data-directory-entry] .import-dropzone,
+.import-dialog[data-directory-entry] .import-dropzone-copy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-flow: row wrap;
+  gap: 8px;
+}
+.import-dialog[data-directory-entry] .import-dropzone-icon { height: 16px; width: 16px; margin: 0; }
+.import-dialog[data-directory-entry] .import-dropzone-copy span { margin: 0; }
+.import-dialog[data-directory-entry] .import-dialog-footer { display: none; }
+@media (max-width: 620px) {
+  .reference-dialog.import-dialog[data-directory-entry] .import-dialog-body { grid-template-columns: minmax(0, 1fr); }
+  .import-dialog[data-directory-entry] .import-dialog-toolbar button { justify-content: center; }
+}
+
 .import-dialog .ui-modal-header {
   flex-shrink: 0;
   padding: 20px 24px 18px;

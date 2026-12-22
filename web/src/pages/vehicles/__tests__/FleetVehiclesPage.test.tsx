@@ -156,14 +156,14 @@ describe('FleetVehiclesPage', () => {
     expect(listExportSpy.mock.lastCall?.[0].includeOwner).toBe(false);
     fireEvent.change(screen.getByRole('combobox', { name: 'Estado operativo' }), { target: { value: 'dado_de_baja' } });
     fireEvent.change(screen.getByRole('combobox', { name: 'Documentación' }), { target: { value: 'vencido' } });
-    fireEvent.change(screen.getByPlaceholderText('Patente, código, marca, modelo o responsable'), { target: { value: 'FLAB' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Buscar en flota' }), { target: { value: 'FLAB' } });
     expect(listExportSpy.mock.lastCall?.[0].filters.search).toBeUndefined();
     await waitFor(() => {
       const props = listExportSpy.mock.lastCall?.[0];
       expect(props).toMatchObject({ target: 'fleet-vehicles', disabled: false, includeOwner: false,
         filters: { page: 1, pageSize: 20, search: 'FLAB', estado: 'dado_de_baja', vencimiento: 'vencido' },
       });
-      expect(props.filters).toEqual(vi.mocked(api.get).mock.lastCall?.[1]?.params);
+      expect(api.get).toHaveBeenCalledWith('/fleet-vehicles', { params: props.filters });
     });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Mostrar propietario' }));
     expect(listExportSpy.mock.lastCall?.[0].includeOwner).toBe(true);
@@ -188,20 +188,20 @@ describe('FleetVehiclesPage', () => {
     useAuthStore.setState((state) => ({ user: { ...state.user!, role: 'mecanico', permissions: [
       { modulo: 'taller', accion: 'read' }, { modulo: 'taller', accion: 'export' },
     ] } }));
-    vi.mocked(api.get).mockResolvedValue({ data: paginated([]) });
+    vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/search/quick' ? { clients: [], vehicles: [] } : paginated([]) }));
     renderFlota('/vehicles?tab=taller');
     await waitFor(() => expect(listExportSpy.mock.lastCall?.[0].disabled).toBe(false));
     expect(screen.getByTestId('list-export-vehicles')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Importar' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Nuevo vehículo' })).not.toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText('Patente, marca, modelo o VIN'), { target: { value: 'ABCD' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Búsqueda rápida de vehículos y clientes' }), { target: { value: 'ABCD' } });
     expect(listExportSpy.mock.lastCall?.[0].filters.search).toBeUndefined();
     await waitFor(() => {
       const props = listExportSpy.mock.lastCall?.[0];
       expect(props).toMatchObject({ target: 'vehicles', disabled: false,
         filters: { page: 1, pageSize: 20, search: 'ABCD' },
       });
-      expect(props.filters).toEqual(vi.mocked(api.get).mock.lastCall?.[1]?.params);
+      expect(api.get).toHaveBeenCalledWith('/vehicles', { params: props.filters });
     });
   });
 

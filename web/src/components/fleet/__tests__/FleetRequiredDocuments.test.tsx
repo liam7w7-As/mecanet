@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -97,5 +97,38 @@ describe('Fixed fleet document slots and additional records', () => {
     expect(required.getAllByRole('button', { name: 'Editar' })).toHaveLength(2);
     expect(required.getByText('SOAP')).toBeInTheDocument(); expect(required.getByText('Seguro obligatorio')).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled(); expect(api.delete).not.toHaveBeenCalled();
+  });
+
+  it('mantiene el borrador y bloquea el envío si se revoca la edición de flota', async () => {
+    useAuthStore.setState({ user: { ...useAuthStore.getState().user!, role: 'vendedor',
+      permissions: [{ modulo: 'flota', accion: 'read' }, { modulo: 'flota', accion: 'update' }] } });
+    vehicle.documents = [document(11, 'SOAP')];
+    renderDetail();
+    await openDocuments();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    const editor = within(screen.getByRole('dialog', { name: 'Editar documento' }));
+    const reference = editor.getByLabelText('Referencia');
+    fireEvent.change(reference, { target: { value: 'POL-22' } });
+    act(() => useAuthStore.setState({ user: { ...useAuthStore.getState().user!,
+      permissions: [{ modulo: 'flota', accion: 'read' }] } }));
+    expect(reference).toHaveValue('POL-22');
+    expect(reference).toBeDisabled();
+    expect(editor.getByRole('button', { name: 'Guardar documento' })).toBeDisabled();
+    fireEvent.submit(reference.closest('form')!);
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it('muestra el fallo de eliminación dentro de la confirmación y conserva el documento', async () => {
+    vehicle.documents = [document(11, 'SOAP')];
+    vi.mocked(api.delete).mockRejectedValueOnce(new Error('offline'));
+    renderDetail();
+    await openDocuments();
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+    const confirmation = within(screen.getByRole('dialog', { name: 'Eliminar documento' }));
+    fireEvent.click(confirmation.getByRole('button', { name: 'Eliminar' }));
+    expect(await confirmation.findByRole('alert')).toBeInTheDocument();
+    fireEvent.click(confirmation.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByText('SOAP')).toBeInTheDocument();
+    expect(api.delete).toHaveBeenCalledOnce();
   });
 });

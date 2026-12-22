@@ -1,8 +1,8 @@
 import { Timer } from 'lucide-react';
 import { useState } from 'react';
 
-import { agreementField } from './RentalAgreementControls';
 import { rentalInput } from './rental-style';
+import { agreementField } from './RentalAgreementControls';
 import { formatClp, formatDate } from '../../lib/formatters';
 import FormDialog from '../common/FormDialog';
 
@@ -33,7 +33,7 @@ export default function RentalAgreementSimulationDialog({ companyName, periods, 
 
   return <FormDialog id="rental-agreement-simulation" title="Simular mensualidades" code={companyName}
     headerVariant="brand" headerIcon={<Timer aria-hidden="true" />}
-    className="!w-[720px]" dirty={false} pending={false} scrollBody hideSubmit
+    className="rental-dialog !w-[720px]" dirty={false} pending={false} scrollBody hideSubmit
     submitLabel="" statusText="Simulación. Los datos reales siguen intactos."
     onClose={onClose} onSubmit={(event) => event.preventDefault()}>
     <div className="grid min-w-0 gap-4 text-sm text-brand-primaryInk">

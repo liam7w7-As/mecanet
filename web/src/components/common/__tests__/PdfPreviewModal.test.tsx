@@ -356,6 +356,11 @@ describe('PdfPreviewModal', () => {
       />,
     );
 
+    expect(screen.getByRole('dialog', { name: /Vista previa \/ Descargar PDF/ })).toHaveAttribute('data-preview-type', 'quotation');
+    expect(screen.getByRole('button', { name: 'Color' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'B/N' }));
+    expect(screen.getByRole('button', { name: 'B/N' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Color' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getAllByText('COT-2026-0202').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('COTIZACIÓN').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('COTIZACIÓN COMERCIAL')).not.toBeInTheDocument();

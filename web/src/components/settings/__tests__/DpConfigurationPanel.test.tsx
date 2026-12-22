@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createDefaultDpConfiguration } from '@unithor/shared';
 import { AxiosError } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -149,6 +149,7 @@ describe('Configuración D&P', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Activar pieza Parachoque' }));
     fireEvent.click(screen.getByRole('button', { name: 'Nueva pieza' }));
     const inputs = screen.getAllByRole('textbox', { name: 'Nombre de pieza' });
+    expect(inputs[inputs.length - 1]).toHaveFocus();
     fireEvent.change(inputs[inputs.length - 1], { target: { value: 'Nueva pieza de prueba' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
@@ -156,6 +157,48 @@ describe('Configuración D&P', () => {
     expect(input.configuration.pieces.find((piece) => piece.id === 'parachoque')?.active).toBe(false);
     expect(input.configuration.pieces.some((piece) => piece.label === 'Nueva pieza de prueba')).toBe(true);
     expect(input.configuration.rates).toEqual(record().configuration.rates);
+  });
+
+  it('limpia la búsqueda y enfoca una ubicación nueva sin cambiar los filtros elegidos', async () => {
+    renderPanel();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Piezas y ubicaciones' }));
+    const piece = screen.getByRole('combobox', { name: 'Filtrar por pieza' });
+    fireEvent.change(piece, { target: { value: 'parachoque' } });
+    const search = screen.getByRole('searchbox', { name: 'Buscar ubicación' });
+    fireEvent.change(search, { target: { value: 'sin coincidencias' } });
+    expect(screen.getByText('Sin ubicaciones para estos filtros.')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Nueva ubicación' }));
+    expect(search).toHaveValue('');
+    expect(piece).toHaveValue('parachoque');
+    const rows = screen.getAllByRole('textbox', { name: /^Ubicación de Parachoque/ });
+    expect(rows[rows.length - 1]).toHaveFocus();
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it('permite recorrer las pestañas por teclado sin perder la selección ni el foco', async () => {
+    renderPanel();
+    const prices = await screen.findByRole('tab', { name: 'Tarifas y servicios' });
+    fireEvent.keyDown(prices, { key: 'ArrowLeft' });
+    const history = screen.getByRole('tab', { name: 'Historial' });
+    expect(history).toHaveFocus();
+    expect(history).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(history, { key: 'Home' });
+    expect(prices).toHaveFocus();
+    expect(screen.getByRole('table', { name: 'Tablas de precios netos' })).toBeVisible();
+  });
+
+  it('retira los controles del borrador al perder el acceso sin enviar cambios', async () => {
+    renderPanel();
+    const price = await screen.findByRole('spinbutton', { name: 'Precio base de Pintura por pieza' });
+    fireEvent.change(price, { target: { value: '92000' } });
+    expect(screen.getByRole('button', { name: 'Guardar configuración' })).toBeEnabled();
+    act(() => useAuthStore.setState({
+      user: { id: 1, nombre: 'Consulta', email: 'consulta@example.test', role: 'jefe' },
+    }));
+    expect(screen.getByRole('alert')).toHaveTextContent('No tienes permiso');
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Guardar configuración' })).toBeDisabled();
+    expect(api.put).not.toHaveBeenCalled();
   });
 
   it('no consulta ni permite editar configuración a un jefe con permisos personalizados de administración', () => {

@@ -458,6 +458,19 @@ describe('QuotationsPage', () => {
     );
   });
 
+  it('permite cambiar el filtro y mantener el foco en la pestaña desde el teclado', async () => {
+    renderWithProviders(<QuotationsPage />);
+    const all = await screen.findByRole('tab', { name: 'Todas' });
+    fireEvent.keyDown(all, { key: 'ArrowRight' });
+    const unlinked = screen.getByRole('tab', { name: 'Sin OT' });
+    expect(unlinked).toHaveFocus();
+    expect(unlinked).toHaveAttribute('aria-selected', 'true');
+    expect(listExportSpy.mock.lastCall?.[0].filters).toMatchObject({ workOrderLinked: false });
+    fireEvent.keyDown(unlinked, { key: 'End' });
+    expect(screen.getByRole('tab', { name: 'Archivadas' })).toHaveFocus();
+    expect(listExportSpy.mock.lastCall?.[0].filters).toMatchObject({ archiveStatus: 'archived' });
+  });
+
   it('identifica el importe de la página cuando el listado tiene más cotizaciones', async () => {
     vi.mocked(api.get).mockResolvedValue({ data: { ...listResponse, total: 40, totalPages: 2 } });
     renderWithProviders(<QuotationsPage />);
@@ -468,13 +481,14 @@ describe('QuotationsPage', () => {
     expect(screen.getAllByRole('row', { name: /^Cotización / })).toHaveLength(2);
   });
 
-  it('agrupa la patente bajo el cliente y la OT en verde bajo el código COT', async () => {
+  it('agrupa la patente con el cliente y la OT enlazada con el código COT', async () => {
     renderWithProviders(<QuotationsPage />);
     const code = await screen.findByRole('link', { name: linkedQuotation.codigo });
     const codeCell = code.closest('td')!;
     const order = within(codeCell).getByRole('link', { name: 'OT-2026-0012' });
     expect(order).toHaveAttribute('href', '/work-orders/12');
-    expect(order).toHaveClass('text-emerald-700');
+    expect(order).toHaveAttribute('title', linkedQuotation.workOrder!.codigo);
+    expect(code).toHaveAttribute('title', 'COT-2026-0032 · N° 2');
     const row = code.closest('tr')!;
     const clientCell = within(row).getByText('Cliente Demo').closest('td')!;
     expect(within(clientCell).getByText('123456785')).toBeInTheDocument();
@@ -497,7 +511,7 @@ describe('QuotationsPage', () => {
     expect(within(row).getAllByRole('cell')).toHaveLength(9);
   });
 
-  it('resalta en amarillo las COT sin OT y en naranja las OT sin actividad', async () => {
+  it('distingue las alertas por falta de OT y por inactividad de la orden enlazada', async () => {
     const eightDaysAgo = new Date(Date.now() - 8 * 86_400_000).toISOString();
     const oldUnlinked: Quotation = { ...quotation, estadoPago: 'por_pagar', pagado: 0, createdAt: eightDaysAgo, updatedAt: eightDaysAgo };
     const oldLinked: Quotation = { ...linkedQuotation, updatedAt: eightDaysAgo, workOrder: { ...linkedQuotation.workOrder!, updatedAt: eightDaysAgo } };
@@ -506,8 +520,8 @@ describe('QuotationsPage', () => {
 
     const unlinkedWarning = await screen.findByText('Sin OT: 8 días');
     const linkedWarning = screen.getByText('OT sin actividad: 8 días');
-    expect(unlinkedWarning.closest('tr')).toHaveClass('bg-yellow-50/80');
-    expect(linkedWarning.closest('tr')).toHaveClass('bg-orange-50/80');
+    expect(unlinkedWarning.closest('tr')).toHaveAttribute('data-attention', 'unlinked');
+    expect(linkedWarning.closest('tr')).toHaveAttribute('data-attention', 'linked');
   });
 
   it('muestra convertir a OT solamente para cotizaciones no vinculadas', async () => {
@@ -646,6 +660,11 @@ describe('QuotationsPage', () => {
     });
     renderWithProviders(<QuotationsPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Archivar COT-2026-0031' }));
+    const confirmation = screen.getByRole('dialog', { name: '¿Archivar COT-2026-0031?' });
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancelar' }));
+    expect(confirmation).not.toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Archivar COT-2026-0031' }));
     const paymentStatus = within(screen.getByText(unpaid.codigo).closest('tr')!).getByText('Por pagar');
     expect(paymentStatus).toHaveClass('text-brand-muted');
     expect(paymentStatus.className).not.toMatch(/bg-|ring-/);

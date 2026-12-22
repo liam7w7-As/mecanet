@@ -66,7 +66,7 @@ function CalendarBookingDialog({ booking, vehicle, onClose, onContract }: {
   return (
     <FormDialog id="rental-calendar-booking" title="Detalle del arriendo" code={booking.codigo}
       context={vehicle.patente} headerVariant="brand" headerIcon={<CalendarDays aria-hidden="true" />}
-      className="rental-calendar-dialog" dirty={false} pending={false} onClose={onClose} scrollBody
+      className="rental-dialog rental-calendar-dialog" dirty={false} pending={false} onClose={onClose} scrollBody
       onSubmit={(event) => event.preventDefault()} submitLabel="" hideSubmit submitDisabled statusText={rentalTimeLabel}>
       <div className="grid gap-4 p-4 text-sm text-brand-primaryInk sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl bg-brand-pale p-3">
@@ -127,7 +127,21 @@ export default function RentalCalendar({ search, onContract, filters = {} }: { f
     viewport.scrollLeft = Math.max(0, cell.offsetLeft - (pinned?.offsetWidth ?? 0) - 2 * cell.offsetWidth);
   };
 
-  useEffect(() => { if (hasCalendar && currentDay) scrollToToday(); }, [hasCalendar, currentDay, month]);
+  useEffect(() => {
+    const viewport = scroll.current;
+    if (!hasCalendar || !currentDay || !viewport) return;
+    scrollToToday();
+    if (typeof ResizeObserver === 'undefined') return;
+    // Reposition today's column on rotation, ignoring height-only keyboard changes.
+    let previousWidth = viewport.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (viewport.clientWidth === previousWidth) return;
+      previousWidth = viewport.clientWidth;
+      scrollToToday();
+    });
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [hasCalendar, currentDay, month]);
   useEffect(() => {
     if (!preview) return;
     const hide = () => setPreview(null);
@@ -185,7 +199,7 @@ export default function RentalCalendar({ search, onContract, filters = {} }: { f
   const previewWidth = Math.min(270, Math.max(160, window.innerWidth - 24));
 
   return (
-    <div className="grid min-w-0 gap-3">
+    <div className="rac-calendar grid min-w-0 gap-3">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="rental-calendar-control" aria-label="Mes anterior" onClick={() => step(-1)}>
@@ -232,7 +246,7 @@ export default function RentalCalendar({ search, onContract, filters = {} }: { f
             </div>
             {vehicles.map((vehicle) => {
               const blocks = layoutBookings(bookingsByVehicle.get(vehicle.id) ?? [], month, days);
-              const height = Math.max(48, 12 + (Math.max(0, ...blocks.map(({ lane }) => lane)) + 1) * 32);
+              const height = Math.max(58, 12 + (Math.max(0, ...blocks.map(({ lane }) => lane)) + 1) * 44);
               return (
                 <div className="rental-calendar-line rental-calendar-row" key={vehicle.id} style={{ minHeight: height }}>
                   <div className="rental-calendar-vehicle">
@@ -250,7 +264,7 @@ export default function RentalCalendar({ search, onContract, filters = {} }: { f
                       const label = `${booking.codigo} · ${vehicle.patente} · ${booking.cliente} · ${calendarLabels[tone]}`;
                       return <button key={booking.id} type="button"
                         className={`rental-calendar-bar rental-calendar-tone rental-calendar-tone--${tone}`}
-                        style={{ left: `${start / days * 100}%`, width: `${(end - start) / days * 100}%`, top: 6 + lane * 32 }}
+                        style={{ left: `${start / days * 100}%`, width: `${(end - start) / days * 100}%`, top: 6 + lane * 44 }}
                         aria-label={label} aria-describedby={preview?.booking.id === booking.id ? 'rental-calendar-preview' : undefined}
                         onPointerEnter={(event) => {
                           if (event.pointerType !== 'touch') setPreview({ booking, anchor: event.currentTarget });

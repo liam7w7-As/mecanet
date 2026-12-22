@@ -20,7 +20,8 @@ export default function WarehouseProductModal({ id, warehouseId, onClose }: { id
     retry: false,
   });
   const canEdit = Boolean(actor && (hasUserPermission(actor, 'taller', 'update') || hasUserPermission(actor, 'admin', 'update')));
-  if (!query.data || query.isError) return <FormDialog id="warehouse-product" title="Producto" code="Almacenes" hideSubmit pending={false}
+  if (!query.data || query.isError) return <FormDialog id="warehouse-product" title="Producto" code="Almacenes"
+    className="inventory-v38" headerVariant="plain" hideSubmit pending={false}
     submitLabel="Cerrar" dirty={false} scrollBody onClose={onClose} onSubmit={(event) => event.preventDefault()}>
     {query.isError ? <div role="alert"><p>{getApiErrorMessage(query.error)}</p><button type="button" onClick={() => void query.refetch()}>Reintentar</button></div>
       : <p role="status">Cargando producto…</p>}

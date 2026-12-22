@@ -1,5 +1,4 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Car, Truck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -54,9 +53,9 @@ export const VehiclesPage = () => {
 
   const tabs = [
     ...(canWorkshop
-      ? [{ value: 'taller' as const, label: 'Taller', icon: Car }]
+      ? [{ value: 'taller' as const, label: 'Taller' }]
       : []),
-    ...(canFleet ? [{ value: 'flota' as const, label: 'Flota', icon: Truck }] : []),
+    ...(canFleet ? [{ value: 'flota' as const, label: 'Flota' }] : []),
   ];
 
   const handleTabChange = (value: VehicleTab): void => {
@@ -83,18 +82,18 @@ export const VehiclesPage = () => {
       layoutId="vehicles-active-tab"
       ariaLabel="Tipo de vehículos"
       size="md"
-      className="vehicle-park-tabs relative z-[1]"
+      className="park-switch"
     />
   ) : null;
 
   return (
-    <div ref={pageRef} className="workspace-page workspace-vehicles vehicles-reference-page min-w-0 space-y-5">
-      <header className="page-banner">
-        <div className="min-w-0">
-          <p className="text-sm text-brand-muted">Parque vehicular</p>
-          <h1 className="mt-1">Vehículos</h1>
-        </div>
-      </header>
+    <div ref={pageRef} className="vehicles-reference-page park-page">
+      {activeTab === 'flota' && canFleet && (
+        <header className="park-heading">
+          <h1>Vehículos</h1>
+          <span>{new Intl.DateTimeFormat('es-CL', { dateStyle: 'full', timeZone: 'America/Santiago' }).format(new Date())}</span>
+        </header>
+      )}
 
       {activeTab === 'flota' && canFleet ? (
         <FleetVehiclesTab key={`flota-${refreshVersion}`} navigation={parkTabs} />

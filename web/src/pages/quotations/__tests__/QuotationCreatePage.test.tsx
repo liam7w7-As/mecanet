@@ -123,7 +123,10 @@ describe('QuotationCreatePage', () => {
   });
 
   it('recorre Cliente, Vehículo y Servicios y cotiza repuestos sin vehículo ni origen OT', async () => {
-    const view = await startCreate();
+    await startCreate();
+    const wizard = screen.getByRole('dialog', { name: 'Nuevo registro · Cotización' });
+    expect(wizard).toHaveAttribute('aria-modal', 'true');
+    expect(within(wizard).getByRole('link', { name: 'Cancelar' })).toHaveAttribute('href', '/quotations');
     const steps = within(screen.getByRole('navigation', { name: 'Etapas de cotización' })).getAllByRole('button');
     expect(steps.map((step) => step.getAttribute('aria-label'))).toEqual(['1. Cliente', '2. Vehículo', '3. Servicios']);
     expect(steps[0]).toHaveAttribute('aria-current', 'step');
@@ -143,7 +146,8 @@ describe('QuotationCreatePage', () => {
     expect(divisions[0]).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByLabelText(/Avance/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Fotografías/i)).not.toBeInTheDocument();
-    expect(view.container.querySelector('input[type="file"]')).toBeNull();
+    expect(wizard.querySelector('input[type="file"]')).toBeNull();
+    expect(within(wizard).getByText('Sin servicios ni repuestos seleccionados.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cargar desde una OT' })).not.toBeInTheDocument();
     await selectPart();
     fireEvent.click(screen.getByRole('button', { name: 'Crear cotización' }));
@@ -158,6 +162,26 @@ describe('QuotationCreatePage', () => {
     expect(vi.mocked(api.post).mock.calls[0]?.[1]).not.toHaveProperty('origen');
     expect(vi.mocked(api.post).mock.calls[0]?.[1]).not.toHaveProperty('photos');
     expect(vi.mocked(api.get).mock.calls.some(([url]) => String(url).startsWith('/work-orders'))).toBe(false);
+  });
+
+  it('vuelve de la confirmación con Escape y conserva la selección y la forma de pago', async () => {
+    await startCreate();
+    await selectClient();
+    await goToServices();
+    await selectPart();
+    const payment = screen.getByRole('combobox', { name: 'Forma de pago' });
+    fireEvent.change(payment, { target: { value: 'efectivo_transferencia' } });
+    const create = screen.getByRole('button', { name: 'Crear cotización' });
+    create.focus();
+    fireEvent.click(create);
+    const review = await screen.findByRole('dialog', { name: 'Confirmar emisión' });
+    expect(within(review).getByText('Efectivo o transferencia')).toBeInTheDocument();
+    fireEvent.keyDown(review, { key: 'Escape' });
+    expect(review).not.toBeInTheDocument();
+    expect(create).toHaveFocus();
+    expect(payment).toHaveValue('efectivo_transferencia');
+    expect(screen.getByRole('article', { name: 'Repuesto ACC 1' })).toHaveTextContent('Filtro de aceite');
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   it('conserva cliente, vehículo seleccionado, ítems y condiciones al volver entre etapas y los envía', async () => {

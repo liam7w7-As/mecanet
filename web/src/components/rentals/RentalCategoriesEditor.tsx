@@ -5,8 +5,8 @@ import RentalReferenceImages from './RentalReferenceImages';
 import { useDeleteRentalCategoryImage, useRentalCategoryImages, useUploadRentalCategoryImages } from '../../hooks/useRentalCategoryImages';
 import { getApiErrorMessage } from '../../lib/api-error';
 
-import type { RentalConfiguration, RentalVehicleCategory } from '@unithor/shared';
 import type { RentalCategoryImage, UploadRentalCategoryImages } from '../../hooks/useRentalCategoryImages';
+import type { RentalConfiguration, RentalVehicleCategory } from '@unithor/shared';
 
 interface Props {
   configuration: RentalConfiguration;
@@ -83,8 +83,8 @@ export default function RentalCategoriesEditor({ configuration, edit, disabled, 
     <div className="rental-config-toolbar">
       <h3>Categorías de vehículos</h3>
       {!disabled && <div className="rental-config-actions">
-        <button type="button" className="rental-config-icon" aria-label="Descartar edición" title="Descartar edición"
-          disabled={!onDiscard} onClick={onDiscard}><RotateCcw aria-hidden="true" /></button>
+        {onDiscard && <button type="button" className="rental-config-icon" aria-label="Descartar edición" title="Descartar edición"
+          onClick={onDiscard}><RotateCcw aria-hidden="true" /></button>}
         <button type="button" className="rental-config-button"
           disabled={categories.length >= 200} onClick={add}><Plus aria-hidden="true" />Nueva categoría</button>
       </div>}
@@ -101,7 +101,7 @@ export default function RentalCategoriesEditor({ configuration, edit, disabled, 
           {categories.map((category, index) => {
             const name = category.nombre || `categoría ${index + 1}`;
             return <tr key={category.id} data-active={category.activo}>
-              <td data-label="Nombre"><input aria-label={`Nombre de la categoría ${index + 1}`} maxLength={100} value={category.nombre} disabled={disabled || busy}
+              <td data-label="Nombre"><input autoFocus={!category.nombre} aria-label={`Nombre de la categoría ${index + 1}`} maxLength={100} value={category.nombre} disabled={disabled || busy}
                 placeholder="Nombre de categoría" onChange={(event) => change(category.id, { nombre: event.target.value })} /></td>
               <td data-label="Imágenes referenciales"><div className="rental-category-images">
                 <RentalReferenceImages images={items.filter((image) => image.categoryId === category.id)} compact

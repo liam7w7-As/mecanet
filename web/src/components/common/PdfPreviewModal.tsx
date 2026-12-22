@@ -297,24 +297,24 @@ const WorkOrderSheetPage1: React.FC<WorkOrderSheetPage1Props> = ({
                     <th colSpan={5} className={`${cellPadding} text-left font-bold`}>{group.label}</th>
                   </tr>
                   {group.lines.map(({ item, originalIndex }, index) => (
-                  <tr key={item.id ?? originalIndex} data-document-item className="border-b border-slate-200">
-                    <td className={`${cellPadding} text-center text-slate-500`}>{divisions.slice(0, groupIndex).reduce((count, area) => count + area.lines.length, 0) + index + 1}</td>
-                    <td className={`${cellPadding} font-bold text-[#0E2B4E]`}>
-                      <span
-                        style={{
-                          display: '-webkit-box',
-                          WebkitLineClamp: descriptionClamp,
-                          WebkitBoxOrient: 'vertical',
-                          overflow: 'hidden',
-                        }}
-                      >
-                        {item.descripcion}
-                      </span>
-                    </td>
-                    <td className={`${cellPadding} text-center`}>{item.cantidad}</td>
-                    <td className={`${cellPadding} text-right`}>{formatClp(item.precioUnitario)}</td>
-                    <td className={`${cellPadding} text-right font-bold text-[#0E2B4E]`}>{formatClp(pricing.lines[originalIndex]!.subtotal)}</td>
-                  </tr>
+                    <tr key={item.id ?? originalIndex} data-document-item className="border-b border-slate-200">
+                      <td className={`${cellPadding} text-center text-slate-500`}>{divisions.slice(0, groupIndex).reduce((count, area) => count + area.lines.length, 0) + index + 1}</td>
+                      <td className={`${cellPadding} font-bold text-[#0E2B4E]`}>
+                        <span
+                          style={{
+                            display: '-webkit-box',
+                            WebkitLineClamp: descriptionClamp,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
+                          }}
+                        >
+                          {item.descripcion}
+                        </span>
+                      </td>
+                      <td className={`${cellPadding} text-center`}>{item.cantidad}</td>
+                      <td className={`${cellPadding} text-right`}>{formatClp(item.precioUnitario)}</td>
+                      <td className={`${cellPadding} text-right font-bold text-[#0E2B4E]`}>{formatClp(pricing.lines[originalIndex]!.subtotal)}</td>
+                    </tr>
                   ))}
                   <tr data-document-subtotal={group.division} className="border-b border-slate-300 bg-slate-50 font-bold text-[#0E2B4E]">
                     <td colSpan={4} className={`${cellPadding} text-right`}>Subtotal {group.division === 'DP' ? 'D&P' : group.division} (neto)</td>
@@ -385,11 +385,10 @@ const WorkOrderSheetPage1: React.FC<WorkOrderSheetPage1Props> = ({
                 return (
                   <div key={inv.key} className="flex items-center gap-1">
                     <span
-                      className={`flex h-3 w-3 items-center justify-center rounded-sm border text-[8px] font-black ${
-                        checked
+                      className={`flex h-3 w-3 items-center justify-center rounded-sm border text-[8px] font-black ${checked
                           ? 'border-[#0E2B4E] bg-[#0E2B4E] text-white'
                           : 'border-slate-300 bg-white text-transparent'
-                      }`}
+                        }`}
                     >
                       ✓
                     </span>
@@ -548,34 +547,34 @@ const InspectionPhotosSheet = ({ photos, code, workOrderCode, clientName, vehicl
   const company = useCompanyBranding();
 
   return (
-  <div className="pdf-paper-sheet mx-auto flex flex-col justify-between bg-white text-slate-800 shadow-2xl"
-    style={{ width: 816, minHeight: 1056, padding: '26px 34px', boxSizing: 'border-box', fontFamily: "'Segoe UI', Arial, sans-serif" }}>
-    <div>
-      <div className="flex items-start justify-between border-b-2 border-[#0E2B4E] pb-2">
-        <BrandLogo heightClassName="h-8" alt={company.nombreComercial} />
-        <div className="text-right text-[#0E2B4E]">
-          <h2 className="text-sm font-black">REGISTRO FOTOGRÁFICO</h2>
-          <div className="text-xs font-bold">{code}</div>
+    <div className="pdf-paper-sheet mx-auto flex flex-col justify-between bg-white text-slate-800 shadow-2xl"
+      style={{ width: 816, minHeight: 1056, padding: '26px 34px', boxSizing: 'border-box', fontFamily: "'Segoe UI', Arial, sans-serif" }}>
+      <div>
+        <div className="flex items-start justify-between border-b-2 border-[#0E2B4E] pb-2">
+          <BrandLogo heightClassName="h-8" alt={company.nombreComercial} />
+          <div className="text-right text-[#0E2B4E]">
+            <h2 className="text-sm font-black">REGISTRO FOTOGRÁFICO</h2>
+            <div className="text-xs font-bold">{code}</div>
+          </div>
         </div>
+        <div className="my-4 grid grid-cols-2 gap-2 text-[10px]">
+          <div><strong>Cliente:</strong> {clientName}</div>
+          <div><strong>Vehículo:</strong> {vehicle}</div>
+          <div className="col-span-2 text-slate-500">Inspección de recepción: {workOrderCode}</div>
+        </div>
+        <InspectionPhotoGallery photos={photos} width={748} maxPhotoHeight={212} />
       </div>
-      <div className="my-4 grid grid-cols-2 gap-2 text-[10px]">
-        <div><strong>Cliente:</strong> {clientName}</div>
-        <div><strong>Vehículo:</strong> {vehicle}</div>
-        <div className="col-span-2 text-slate-500">Inspección de recepción: {workOrderCode}</div>
+      <div className="mt-3 flex justify-between border-t border-slate-200 pt-1 text-[9px] text-slate-500">
+        <div>{company.nombreComercial} | Anexo fotográfico de recepción | {code}</div>
+        <div>Fotos de recepción ({photos.length}) · Página {pageNumber} de {totalPages}</div>
       </div>
-      <InspectionPhotoGallery photos={photos} width={748} maxPhotoHeight={212} />
     </div>
-    <div className="mt-3 flex justify-between border-t border-slate-200 pt-1 text-[9px] text-slate-500">
-      <div>{company.nombreComercial} | Anexo fotográfico de recepción | {code}</div>
-      <div>Fotos de recepción ({photos.length}) · Página {pageNumber} de {totalPages}</div>
-    </div>
-  </div>
   );
 };
 
 const getQuotationTotalPages = (quotation: Quotation): number =>
   getQuotationDocumentPages(quotation).length + (quotation.workOrder?.inspectionPhotos?.length ? 1 : 0)
-    + getQuotationPhotoPages(quotation).length;
+  + getQuotationPhotoPages(quotation).length;
 
 const QuotationInspectionPhotosSheet = ({ quotation, totalPages }: { quotation: Quotation; totalPages: number }) => {
   const photos = quotation.workOrder?.inspectionPhotos ?? [];
@@ -755,6 +754,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-2 sm:p-4 backdrop-blur-sm"
+      data-preview-type={type}
       role="dialog"
       aria-modal="true"
       aria-labelledby="pdf-modal-title"
@@ -846,12 +846,16 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
         <header className="flex flex-col gap-2 border-b border-slate-800 bg-[#131b2e] px-4 py-3 text-white sm:px-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <BrandLogo heightClassName="h-6" alt={company.nombreComercial} className="rounded bg-white px-1.5 py-1" />
+              {isOT && <BrandLogo heightClassName="h-6" alt={company.nombreComercial} className="rounded bg-white px-1.5 py-1" />}
               <h2
                 id="pdf-modal-title"
                 className="text-base font-extrabold tracking-tight text-white sm:text-lg"
               >
-                Vista Previa PDF: <span className="text-blue-400 font-mono">{displayCode}</span>
+                {isOT ? (
+                  <>Vista Previa PDF: <span className="text-blue-400 font-mono">{displayCode}</span></>
+                ) : (
+                  <>Vista previa / Descargar PDF<span className="sr-only"> · {displayCode}</span></>
+                )}
               </h2>
             </div>
             <button
@@ -866,7 +870,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
           </div>
 
           {/* Fila de controles: Pestañas, Color y Acciones */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="pdf-preview-tools flex flex-wrap items-center justify-between gap-3 pt-1">
             <div className="flex items-center gap-2">
               {/* Paginador para OT */}
               {isOT && (
@@ -874,31 +878,29 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveTab('pag1')}
-                    className={`rounded-md px-3 py-1 text-xs font-bold transition ${
-                      activeTab === 'pag1'
+                    className={`rounded-md px-3 py-1 text-xs font-bold transition ${activeTab === 'pag1'
                         ? 'bg-brand-blue text-white shadow'
                         : 'text-slate-400 hover:text-white'
-                    }`}
+                      }`}
                   >
                     Pág 1 (Anverso)
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab('pag2')}
-                    className={`rounded-md px-3 py-1 text-xs font-bold transition ${
-                      activeTab === 'pag2'
+                    className={`rounded-md px-3 py-1 text-xs font-bold transition ${activeTab === 'pag2'
                         ? 'bg-brand-blue text-white shadow'
                         : 'text-slate-400 hover:text-white'
-                    }`}
+                      }`}
                   >
                     Pág 2 (Reverso Legal)
                   </button>
                 </div>
               )}
 
-              {!isOT && hasPhotos && <button type="button" onClick={() => setActiveTab('pag1')}
+              {!isOT && hasPhotos && <button type="button" aria-pressed={activeTab === 'pag1'} onClick={() => setActiveTab('pag1')}
                 className={`rounded-md px-3 py-1 text-xs font-bold ${activeTab === 'pag1' ? 'bg-brand-blue text-white' : 'text-slate-400'}`}>Cotización</button>}
-              {!isOT && hasPhotos && <button type="button" onClick={() => setActiveTab('photos')}
+              {!isOT && hasPhotos && <button type="button" aria-pressed={activeTab === 'photos'} onClick={() => setActiveTab('photos')}
                 className={`rounded-md px-3 py-1 text-xs font-bold ${activeTab === 'photos' ? 'bg-brand-blue text-white' : 'text-slate-400'}`}>{attachedPhotos.length ? 'Fotos adjuntas' : 'Fotos de recepción'} ({photoCount})</button>}
 
               {/* Selector Color / B&N */}
@@ -906,22 +908,22 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsGrayscale(false)}
-                  className={`rounded-md px-3 py-1 text-xs font-bold transition ${
-                    !isGrayscale
+                  aria-pressed={!isGrayscale}
+                  className={`rounded-md px-3 py-1 text-xs font-bold transition ${!isGrayscale
                       ? 'bg-slate-600 text-white shadow'
                       : 'text-slate-400 hover:text-white'
-                  }`}
+                    }`}
                 >
                   Color
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsGrayscale(true)}
-                  className={`rounded-md px-3 py-1 text-xs font-bold transition ${
-                    isGrayscale
+                  aria-pressed={isGrayscale}
+                  className={`rounded-md px-3 py-1 text-xs font-bold transition ${isGrayscale
                       ? 'bg-slate-600 text-white shadow'
                       : 'text-slate-400 hover:text-white'
-                  }`}
+                    }`}
                 >
                   B/N
                 </button>
@@ -959,6 +961,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
               <button
                 type="button"
                 onClick={handleDownloadPdf}
+                data-preview-download
                 disabled={isGeneratingPdf || isSharing}
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#00A8E8] px-3 text-xs font-bold text-white transition hover:bg-sky-500 disabled:opacity-75"
                 title="Descargar archivo PDF directamente a tu equipo"
@@ -987,28 +990,28 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
           }}
         >
           <FitDocumentPreview>
-          {activeTab === 'photos' && photosSheet}
-          {activeTab !== 'photos' && isOT && workOrder && (
-            <div className="pdf-print-wrapper mx-auto">
-              {activeTab === 'pag1' ? (
-                <WorkOrderSheetPage1
-                  workOrder={workOrder}
-                  inventorySet={inventorySet}
-                  totalPages={totalPages}
-                  photos={photos}
-                  onScaleChange={setPage1Scale}
-                />
-              ) : (
-                <WorkOrderSheetPage2 workOrder={workOrder} totalPages={totalPages} />
-              )}
-            </div>
-          )}
+            {activeTab === 'photos' && photosSheet}
+            {activeTab !== 'photos' && isOT && workOrder && (
+              <div className="pdf-print-wrapper mx-auto">
+                {activeTab === 'pag1' ? (
+                  <WorkOrderSheetPage1
+                    workOrder={workOrder}
+                    inventorySet={inventorySet}
+                    totalPages={totalPages}
+                    photos={photos}
+                    onScaleChange={setPage1Scale}
+                  />
+                ) : (
+                  <WorkOrderSheetPage2 workOrder={workOrder} totalPages={totalPages} />
+                )}
+              </div>
+            )}
 
-          {activeTab !== 'photos' && !isOT && quotation && (
-            <div className="pdf-print-wrapper mx-auto">
-<QuotationDocument quotation={quotation} totalPages={totalPages} />
-            </div>
-          )}
+            {activeTab !== 'photos' && !isOT && quotation && (
+              <div className="pdf-print-wrapper mx-auto">
+                <QuotationDocument quotation={quotation} totalPages={totalPages} />
+              </div>
+            )}
           </FitDocumentPreview>
         </div>
       </motion.div>

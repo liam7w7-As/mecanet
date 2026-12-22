@@ -1,13 +1,11 @@
 import {
   AlertCircle,
   Car,
-  Plus,
-  Search,
-  Trash2,
+  SlidersHorizontal,
   Upload,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import FleetVehicleDetail from './FleetVehicleDetail';
@@ -15,6 +13,7 @@ import FleetVehicleFormModal from './FleetVehicleFormModal';
 import FleetVehicleRentacarCategorySelect from './FleetVehicleRentacarCategorySelect';
 import FleetVehicleStatusBadge from './FleetVehicleStatusBadge';
 import FleetVehicleStatusSelect from './FleetVehicleStatusSelect';
+import VehicleDeleteDialog from './VehicleDeleteDialog';
 import VehicleDirectoryRow from './VehicleDirectoryRow';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import {
@@ -35,7 +34,16 @@ import Pagination from '../common/Pagination';
 import type { FleetVehicle, FleetVehicleStatus } from '../../types/entities';
 import type { ReactNode } from 'react';
 
-const gridClassName = 'workspace-vehicle-grid';
+function documentLabel(summary: FleetVehicle['documentSummary']) {
+  const pending = summary.required?.pending.length ?? 0;
+  if (summary.expired) return summary.expired === 1 ? '1 documento vencido' : `${summary.expired} documentos vencidos`;
+  if (summary.expiringSoon) return `${summary.expiringSoon} por vencer en 30 días`;
+  if (pending) return pending === 1 ? '1 documento obligatorio pendiente' : `${pending} documentos obligatorios pendientes`;
+  if (summary.required?.complete === 3) return 'Documentación al día';
+  return summary.total ? 'Documentos registrados' : 'Sin documentos registrados';
+}
+
+const gridClassName = 'park-fleet-grid';
 
 const formatKilometres = (value: number | null): string =>
   value === null ? 'Sin registrar' : `${new Intl.NumberFormat('es-CL').format(value)} km`;
@@ -65,6 +73,7 @@ export const FleetVehiclesTab = ({ navigation }: { navigation?: ReactNode }) => 
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState(searchParams.get('search') ?? '');
   const [estado, setEstado] = useState('');
+  const filtersPanel = useRef<HTMLDetailsElement>(null);
   const [vencimiento, setVencimiento] = useState('');
   const [categoriaRentacar, setCategoriaRentacar] = useState('');
   const [page, setPage] = useState(1);
@@ -99,6 +108,15 @@ export const FleetVehiclesTab = ({ navigation }: { navigation?: ReactNode }) => 
   const fleetQuery = useFleetVehicles(filters);
   const categoriesQuery = useFleetRentacarCategories(true);
   const deleteMutation = useDeleteFleetVehicleMutation();
+
+  useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      const panel = filtersPanel.current;
+      if (panel?.open && event.target instanceof Node && !panel.contains(event.target)) panel.open = false;
+    };
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, []);
 
   const openVehicle = (vehicleId: number): void => {
     setSearchParams((current) => {
@@ -153,151 +171,138 @@ export const FleetVehiclesTab = ({ navigation }: { navigation?: ReactNode }) => 
   };
 
   return (
-    <div className="vehicle-fleet-content min-w-0 space-y-5">
-      <div className="vehicle-toolbar vehicle-toolbar-fleet">
-      {navigation}
-      <div className="vehicle-toolbar-heading">
-        <div>
-          <h2 className="sr-only">Vehículos de flota</h2>
-          <p className="sr-only">
-            Vehículos de uso interno de la empresa, con su documentación y vencimientos.
-          </p>
+    <div className="park-fleet">
+      <h2 className="sr-only">Vehículos de flota</h2>
+      <section className="park-fleet-toolbar" aria-label="Filtros de vehículos">
+        <input type="text" value={search} onChange={(event) => setSearch(event.target.value)}
+          aria-label="Buscar en flota" placeholder="Buscar vehículo" title="Patente, código, marca, modelo o responsable" />
+        <div className="park-states" role="group" aria-label="Accesos por estado">
+          {([['', 'Todos'], ['disponible', 'Disponible'], ['en_mantencion', 'En taller']] as const).map(([value, name]) => (
+            <button key={value} type="button" aria-pressed={value === estado} onClick={() => setEstado(value)}>{name}</button>
+          ))}
         </div>
-          <div className="vehicle-toolbar-actions flex flex-wrap items-center gap-2">
-            <ListExportButtons
-              target="fleet-vehicles"
-              filters={filters}
-              includeOwner={showOwner}
-              disabled={fleetQuery.isPending || fleetQuery.isError}
-            />
-            {canImport && (
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setImportOpen(true)}
+        <details className="park-filters" ref={filtersPanel} onKeyDown={(event) => {
+          if (event.key === 'Escape' && event.currentTarget.open) {
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector('summary')?.focus();
+          }
+        }}>
+          <summary title="Más filtros" aria-label="Más filtros">
+            <SlidersHorizontal aria-hidden="true" />
+            {(vencimiento || categoriaRentacar || estado === 'fuera_de_servicio' || estado === 'dado_de_baja' || showOwner) && <span />}
+          </summary>
+          <div>
+            <label className="block">
+              <span className="mb-2 block text-xs font-semibold uppercase text-brand-muted">
+                Estado operativo
+              </span>
+              <select
+                className={selectClassName}
+                value={estado}
+                onChange={(event) => setEstado(event.target.value)}
               >
-                <Upload className="h-4 w-4" aria-hidden="true" /> Importar
-              </button>
+                <option value="">Todos los estados</option>
+                <option value="disponible">Disponible</option>
+                <option value="en_mantencion">En mantención</option>
+                <option value="fuera_de_servicio">Fuera de servicio</option>
+                <option value="dado_de_baja">Dado de baja</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-2 block text-xs font-semibold uppercase text-brand-muted">
+                Documentación
+              </span>
+              <select
+                className={selectClassName}
+                value={vencimiento}
+                onChange={(event) => setVencimiento(event.target.value)}
+              >
+                <option value="">Todos los documentos</option>
+                <option value="proximo">Por vencer (30 días)</option>
+                <option value="vencido">Vencidos</option>
+              </select>
+            </label>
+            {canViewOwner && (
+              <label className="vehicle-owner-visibility inline-flex cursor-pointer items-center gap-2 text-sm text-brand-muted">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-brand-primary"
+                  checked={showOwner}
+                  onChange={(event) => setOwnerVisibility(event.target.checked ? viewerId : null)}
+                />
+                Mostrar propietario
+              </label>
             )}
+
+            <label className="block w-full sm:w-64">
+              <span className="mb-2 block text-xs font-semibold uppercase text-brand-muted">
+                Categoría Rent a Car
+              </span>
+              <select
+                className={selectClassName}
+                value={categoriaRentacar}
+                onChange={(event) => setCategoriaRentacar(event.target.value)}
+              >
+                <option value="">Todas las categorías</option>
+                <option value="sin_categoria">Sin categoría</option>
+                {categoriesQuery.data?.items.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.nombre}{category.activo ? '' : ' (inactiva)'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={!search && !estado && !vencimiento && !categoriaRentacar}
+              onClick={() => {
+                setSearch('');
+                setEstado('');
+                setVencimiento('');
+                setCategoriaRentacar('');
+                setPage(1);
+                setExpandedVehicleId(null);
+              }}
+            >
+              Limpiar
+            </button>
+            <button type="button" className="park-new" onClick={() => {
+              if (filtersPanel.current) filtersPanel.current.open = false;
+              filtersPanel.current?.querySelector('summary')?.focus();
+            }}>Listo</button>
           </div>
-      </div>
-
-      <section className="vehicle-toolbar-fields" aria-label="Filtros de vehículos">
-        <label className="block">
-          <span className="mb-2 block text-xs font-semibold uppercase text-brand-muted">
-            Buscar en flota
-          </span>
-          <span className="relative block">
-            <Search
-              className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-brand-muted"
-              aria-hidden="true"
-            />
-            <input
-              className="h-10 w-full rounded-lg border border-brand-line bg-white pl-9 pr-3 text-sm outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              aria-label="Buscar en flota"
-              placeholder="Patente, código, marca, modelo o responsable"
-            />
-          </span>
-        </label>
-        <label className="block">
-          <span className="mb-2 block text-xs font-semibold uppercase text-brand-muted">
-            Estado operativo
-          </span>
-          <select
-            className={selectClassName}
-            value={estado}
-            onChange={(event) => setEstado(event.target.value)}
-          >
-            <option value="">Todos los estados</option>
-            <option value="disponible">Disponible</option>
-            <option value="en_mantencion">En mantención</option>
-            <option value="fuera_de_servicio">Fuera de servicio</option>
-            <option value="dado_de_baja">Dado de baja</option>
-          </select>
-        </label>
-        <label className="block">
-          <span className="mb-2 block text-xs font-semibold uppercase text-brand-muted">
-            Documentación
-          </span>
-          <select
-            className={selectClassName}
-            value={vencimiento}
-            onChange={(event) => setVencimiento(event.target.value)}
-          >
-            <option value="">Todos los documentos</option>
-            <option value="proximo">Por vencer (30 días)</option>
-            <option value="vencido">Vencidos</option>
-          </select>
-        </label>
-      </section>
-      {canCreate && <button type="button" className="primary-button vehicle-toolbar-create" onClick={() => setFormVehicle(null)}><Plus className="h-4 w-4" aria-hidden="true" />Nuevo vehículo de flota</button>}
-      </div>
-
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="block w-full sm:w-64">
-          <span className="mb-2 block text-xs font-semibold uppercase text-brand-muted">
-            Categoría Rent a Car
-          </span>
-          <select
-            className={selectClassName}
-            value={categoriaRentacar}
-            onChange={(event) => setCategoriaRentacar(event.target.value)}
-          >
-            <option value="">Todas las categorías</option>
-            <option value="sin_categoria">Sin categoría</option>
-            {categoriesQuery.data?.items.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.nombre}{category.activo ? '' : ' (inactiva)'}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={!search && !estado && !vencimiento && !categoriaRentacar}
-          onClick={() => {
-            setSearch('');
-            setEstado('');
-            setVencimiento('');
-            setCategoriaRentacar('');
-            setPage(1);
-            setExpandedVehicleId(null);
-          }}
-        >
-          Limpiar
-        </button>
+        </details>
+        {canImport && <button type="button" className="park-import" aria-label="Importar" onClick={() => setImportOpen(true)}>
+          <Upload aria-hidden="true" />Importar Excel
+        </button>}
+        {navigation}
+        <div className="park-tools">
+          <ListExportButtons target="fleet-vehicles" filters={filters} includeOwner={showOwner}
+            disabled={fleetQuery.isPending || fleetQuery.isError} />
+          {canCreate && <button type="button" className="park-new" aria-label="Nuevo vehículo de flota"
+            onClick={() => setFormVehicle(null)}>+ Vehículo de flota</button>}
+        </div>
         {categoriesQuery.isError && (
           <p role="status" className="w-full text-xs text-brand-coralInk">
             No se pudieron cargar las categorías. Puede seguir consultando la flota.
             {' '}<button type="button" className="underline" disabled={categoriesQuery.isFetching} onClick={() => void categoriesQuery.refetch()}>Reintentar categorías</button>
           </p>
         )}
-      </div>
-
-      {canViewOwner && (
-        <label className="vehicle-owner-visibility inline-flex cursor-pointer items-center gap-2 text-sm text-brand-muted">
-          <input
-            type="checkbox"
-            className="h-4 w-4 accent-brand-primary"
-            checked={showOwner}
-            onChange={(event) => setOwnerVisibility(event.target.checked ? viewerId : null)}
-          />
-          Mostrar propietario
-        </label>
-      )}
+      </section>
 
       <section aria-label="Listado de vehículos de flota">
-        {(fleetQuery.isError || deleteMutation.isError) && (
+        <div className="park-fleet-columns" aria-hidden="true">
+          {['Código', 'Patente', 'Marca', 'Modelo', 'Año', 'Color', 'Kilometraje', 'Acciones'].map(label => <span key={label}>{label}</span>)}
+        </div>
+        {fleetQuery.isError && (
           <div
             className="mb-4 flex items-start gap-2 border border-brand-coral/30 bg-brand-coralPale p-4 text-sm text-brand-coralInk"
             role="alert"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             {getApiErrorMessage(
-              fleetQuery.error ?? deleteMutation.error,
+              fleetQuery.error,
               'No fue posible completar la operación',
             )}
           </div>
@@ -313,7 +318,7 @@ export const FleetVehiclesTab = ({ navigation }: { navigation?: ReactNode }) => 
               const requiredPending = summary.required?.pending.length ?? 0;
               return (
                 <VehicleDirectoryRow
-                  key={vehicle.id} number={number} plate={vehicle.patente} fotoUrl={vehicle.fotoUrl}
+                  key={vehicle.id} number={number} fleet={vehicle} plate={vehicle.patente} fotoUrl={vehicle.fotoUrl}
                   privateSubline={showOwner && canViewOwner ? `Propietario: ${vehicle.propietario ?? 'Sin registrar'}` : undefined}
                   name={[vehicle.marca, vehicle.modelo, vehicle.ano].filter(Boolean).join(' ') || 'Vehículo de flota'}
                   categoryLabel={vehicle.categoriaRentacarNombre ?? (vehicle.categoriaRentacar ? 'Categoría asignada' : 'Sin categoría')}
@@ -328,7 +333,10 @@ export const FleetVehiclesTab = ({ navigation }: { navigation?: ReactNode }) => 
                     { label: 'Por vencer', value: String(summary.expiringSoon) },
                   ]}
                   status={canEdit ? <FleetVehicleStatusSelect vehicle={vehicle} /> : <FleetVehicleStatusBadge status={vehicle.estadoOperativo} />}
-                  alerts={<><span className={summary.expired > 0 ? 'text-brand-coralInk' : summary.expiringSoon > 0 || requiredPending > 0 ? 'text-amber-700' : summary.required?.complete === 3 ? 'text-brand-mintInk' : ''}>{summary.expired > 0 ? summary.expired + ' documento(s) vencido(s)' : summary.expiringSoon > 0 ? summary.expiringSoon + ' por vencer en 30 días' : requiredPending > 0 ? requiredPending + ' obligatorio(s) pendiente(s)' : summary.required?.complete === 3 ? 'Documentación al día' : summary.total === 0 ? 'Sin documentos registrados' : 'Documentos registrados'}</span>{summary.nextExpiry && <span> · <span>{formatDate(summary.nextExpiry.fechaVencimiento)}</span></span>}</>}
+                  alerts={<>
+                    <span className={summary.expired > 0 ? 'text-brand-coralInk' : summary.expiringSoon > 0 || requiredPending > 0 ? 'text-amber-700' : summary.required?.complete === 3 ? 'text-brand-mintInk' : ''}>{documentLabel(summary)}</span>
+                    {summary.nextExpiry && <span> · <span>{formatDate(summary.nextExpiry.fechaVencimiento)}</span></span>}
+                  </>}
                   tone={vehicle.estadoOperativo === 'fuera_de_servicio' ? 'danger' : vehicle.estadoOperativo === 'dado_de_baja' ? 'muted' : undefined}
                   open={expandedVehicleId === vehicle.id}
                   onOpenChange={(next) => setExpandedVehicleId(next ? vehicle.id : null)}
@@ -402,61 +410,17 @@ export const FleetVehiclesTab = ({ navigation }: { navigation?: ReactNode }) => 
             </motion.section>
           </div>
         )}
-
-        {deleteVehicle && (
-          <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto px-4 py-4 sm:items-center sm:py-6">
-            <motion.button
-              type="button"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-[#18273c55] backdrop-blur-sm transition-opacity"
-              aria-label="Cancelar eliminación"
-              onClick={() => setDeleteVehicle(null)}
-            />
-            <motion.section
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-              className="workspace-dialog vehicle-delete-dialog relative w-full max-w-md rounded-2xl border border-brand-line bg-white p-6 shadow-2xl"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="delete-fleet-vehicle-title"
-            >
-              <div className="mb-3 flex items-center gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-coralPale text-brand-coralInk">
-                  <Trash2 className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <h2 id="delete-fleet-vehicle-title" className="text-lg font-bold text-brand-ink">
-                  Eliminar vehículo {deleteVehicle.patente}
-                </h2>
-              </div>
-              <p className="text-sm leading-6 text-brand-muted">
-                El vehículo se ocultará de la flota activa. Sus documentos y versiones se conservan
-                internamente para auditoría.
-              </p>
-              <div className="mt-5 flex justify-end gap-2">
-                <button
-                  type="button"
-                  className="h-10 rounded-lg border border-brand-line px-4 text-sm font-semibold text-brand-ink hover:bg-brand-pale transition-colors"
-                  onClick={() => setDeleteVehicle(null)}
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  className="h-10 rounded-lg bg-brand-coralInk px-4 text-sm font-semibold text-white hover:bg-brand-coralInk/90 transition-colors disabled:opacity-60"
-                  onClick={confirmDelete}
-                  disabled={deleteMutation.isPending}
-                >
-                  {deleteMutation.isPending ? 'Eliminando...' : 'Eliminar'}
-                </button>
-              </div>
-            </motion.section>
-          </div>
-        )}
       </AnimatePresence>
+      {deleteVehicle && (
+        <VehicleDeleteDialog
+          fleet
+          plate={deleteVehicle.patente}
+          pending={deleteMutation.isPending}
+          error={deleteMutation.error}
+          onCancel={() => { deleteMutation.reset(); setDeleteVehicle(null); }}
+          onConfirm={confirmDelete}
+        />
+      )}
     </div>
   );
 };

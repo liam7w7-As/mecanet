@@ -4,30 +4,27 @@ import {
   EXPRESS_PURCHASE_DESTINATIONS,
   expressMinimumSale,
   PAYMENT_METHODS,
+  PURCHASE_STATUS_LABELS,
 } from '@unithor/shared';
 import {
   ArrowLeft,
-  Building2,
   Camera,
-  Car,
   Check,
   CheckCircle2,
   ChevronDown,
   FileImage,
-  History,
-  Layers,
+  FileText,
   LoaderCircle,
   Plus,
   Search,
-  ShoppingBag,
-  Truck,
-  Wrench,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 
 import FormRecoveryBanner from '../../components/common/FormRecoveryBanner';
+import ModalHeader from '../../components/common/ModalHeader';
 import ExpressInternalPurchaseFields from '../../components/purchases/ExpressInternalPurchaseFields';
 import ExpressOrderPicker from '../../components/purchases/ExpressOrderPicker';
 import ExpressPurchaseLine, {
@@ -35,6 +32,8 @@ import ExpressPurchaseLine, {
 } from '../../components/purchases/ExpressPurchaseLine';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useFormRecovery } from '../../hooks/useFormRecovery';
+import { useModalOverlay } from '../../hooks/useModalOverlay';
+import { usePurchases } from '../../hooks/usePurchases';
 import {
   useCreateExpressPurchase,
   useExpressOrders,
@@ -43,7 +42,7 @@ import {
 } from '../../hooks/usePurchasesExpress';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { getFieldErrors } from '../../lib/form-errors';
-import { formatClp } from '../../lib/formatters';
+import { formatClp, formatDate } from '../../lib/formatters';
 import { hasUserPermission } from '../../lib/permissions';
 import { expressRecoverySchema } from '../../lib/purchase-express-recovery';
 import { PAYMENT_METHOD_LABELS, todayInputValue } from '../../lib/purchase-labels';
@@ -52,7 +51,7 @@ import { useAuthStore } from '../../stores/auth.store';
 import type { ExpressRecovery, ExpressRecoveryLine } from '../../lib/purchase-express-recovery';
 import type { Purchase } from '../../types/entities';
 import type { CreateExpressExpenseInput, CreateExpressPurchaseSubmission, ExpressPurchaseDestination, ExpressPurchaseRequest, ExpressScanResult } from '@unithor/shared';
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 
 const emptyLine = (): ExpressRecoveryLine => ({
   id: crypto.randomUUID(),
@@ -85,13 +84,94 @@ const emptyDraft = (): ExpressRecovery => ({
   tipoDocumento: 'otro',
 });
 
-const destinations = {
-  ot: { label: 'OT', icon: Car },
-  flota: { label: 'Flota', icon: Truck },
-  multiple: { label: 'Múltiple', icon: Layers },
-  oficina: { label: 'Oficina', icon: Building2 },
-  taller: { label: 'Taller', icon: Wrench },
+const destinations: Record<ExpressPurchaseDestination, string> = {
+  ot: 'OT',
+  flota: 'Flota',
+  multiple: 'Múltiple',
+  oficina: 'Oficina',
+  taller: 'Taller',
 };
+
+function ExpressSurface({
+  title, closeLabel, onClose, children, inline = false, pending = false,
+}: {
+  title: string;
+  closeLabel: string;
+  onClose: () => void;
+  children: ReactNode;
+  inline?: boolean;
+  pending?: boolean;
+}) {
+  const panel = useModalOverlay({ isOpen: !inline, onClose, isPending: pending });
+  const titleId = useId();
+  const content = (
+    <section
+      ref={panel}
+      className="purchases-express express-surface"
+      role={inline ? undefined : 'dialog'}
+      aria-modal={inline ? undefined : true}
+      aria-labelledby={titleId}
+      tabIndex={-1}
+    >
+      <ModalHeader
+        id={titleId}
+        title={title}
+        badge={<FileText aria-hidden="true" />}
+        onClose={onClose}
+        closeDisabled={pending}
+        closeLabel={closeLabel}
+      />
+      {children}
+    </section>
+  );
+  if (inline) return content;
+  return createPortal(
+    <div className="express-overlay" onClick={(event) => {
+      if (!pending && event.target === event.currentTarget) onClose();
+    }}>
+      {content}
+    </div>,
+    document.body,
+  );
+}
+
+function ExpressHistory({ onClose }: { onClose: () => void }) {
+  const [page, setPage] = useState(1);
+  const history = usePurchases({ page, pageSize: 20 });
+  return (
+    <ExpressSurface title="Historial de compras" closeLabel="Cerrar historial" onClose={onClose}>
+      <div className="express-history">
+        {history.isPending && <p role="status">Cargando compras…</p>}
+        {history.isError && (
+          <p role="alert" className="express-error">
+            No pudimos cargar el historial. <button type="button" onClick={() => void history.refetch()}>Reintentar</button>
+          </p>
+        )}
+        {history.data?.items.length === 0 && <p>Sin compras</p>}
+        {history.data?.items.map((purchase) => (
+          <Link key={purchase.id} to={`/purchases/${purchase.id}`}>
+            {[
+              formatDate(purchase.fechaEmision),
+              purchase.expressDestination && destinations[purchase.expressDestination],
+              purchase.workOrder?.codigo,
+              purchase.supplier?.nombre,
+              PURCHASE_STATUS_LABELS[purchase.estado],
+              formatClp(purchase.total),
+            ].filter(Boolean).join(' · ')}
+          </Link>
+        ))}
+        {history.data && history.data.totalPages > 1 && (
+          <nav aria-label="Páginas del historial">
+            <button type="button" className="express-secondary" disabled={page === 1 || history.isFetching} onClick={() => setPage(page - 1)}>Anterior</button>
+            <span>{history.data.page} de {history.data.totalPages}</span>
+            <button type="button" className="express-secondary" disabled={page >= history.data.totalPages || history.isFetching} onClick={() => setPage(page + 1)}>Siguiente</button>
+          </nav>
+        )}
+        <Link className="express-primary" to="/purchases/history">Ver historial completo</Link>
+      </div>
+    </ExpressSurface>
+  );
+}
 
 type ScanSelection = {
   result: ExpressScanResult;
@@ -127,9 +207,11 @@ function PurchasesExpressWorkspace({
   const canCreate = Boolean(user && hasUserPermission(user, 'compras', 'create'));
   const canReadFleet = Boolean(user && hasUserPermission(user, 'flota', 'read'));
   const [open, setOpen] = useState(initiallyOpen);
+  const [fromRequest, setFromRequest] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [draft, setDraft] = useState(emptyDraft);
   const [search, setSearch] = useState('');
-  const [requestsOpen, setRequestsOpen] = useState(false);
+  const [showRequests, setShowRequests] = useState<boolean | null>(null);
   const [addingOrder, setAddingOrder] = useState(false);
   const [orderSearch, setOrderSearch] = useState('');
   const [choosingOrder, setChoosingOrder] = useState(false);
@@ -143,6 +225,7 @@ function PurchasesExpressWorkspace({
   const [photoUrl, setPhotoUrl] = useState('');
   const [scanBusy, setScanBusy] = useState(false);
   const requestCount = useExpressRequests('', canRead);
+  const requestsOpen = showRequests ?? Boolean(requestCount.data?.items.length || requestCount.isError);
   const debouncedSearch = useDebouncedValue(search.trim(), 250);
   const searchedRequests = useExpressRequests(debouncedSearch, canRead && requestsOpen && Boolean(debouncedSearch));
   const requests = requestsOpen && debouncedSearch ? searchedRequests : requestCount;
@@ -162,6 +245,7 @@ function PurchasesExpressWorkspace({
   currentDraft.current = draft;
   const formRef = useRef<HTMLFormElement>(null);
   const readConfirmationRef = useRef<HTMLDivElement>(null);
+  const discardRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const hasContent = Boolean(
     draft.items.some(
@@ -190,6 +274,7 @@ function PurchasesExpressWorkspace({
     paused: save.isPending || Boolean(success),
     onRestore: (value) => {
       setDraft(value);
+      setFromRequest(value.items.some((item) => item.requestId));
       setOpen(true);
       setSuccess(null);
     },
@@ -224,6 +309,12 @@ function PurchasesExpressWorkspace({
   useEffect(() => {
     if (readReplacement) readConfirmationRef.current?.focus();
   }, [readReplacement]);
+  useEffect(() => {
+    if (confirmDiscard) discardRef.current?.focus();
+  }, [confirmDiscard]);
+  useEffect(() => {
+    if (!canRead) setHistoryOpen(false);
+  }, [canRead]);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (!inFlight.current) return;
@@ -308,6 +399,7 @@ function PurchasesExpressWorkspace({
     setAddingOrder(false);
     setChoosingOrder(false);
     setOrderSearch('');
+    setFromRequest(Boolean(request));
     setOpen(true);
     setSuccess(null);
     setScanResult(null);
@@ -315,7 +407,7 @@ function PurchasesExpressWorkspace({
     setErrors({});
     setConfirmDiscard(false);
     save.reset();
-    window.requestAnimationFrame(() => headingRef.current?.focus());
+    if (request) window.requestAnimationFrame(() => headingRef.current?.focus());
   };
   const applyRead = (selection: ScanSelection, confirmed = false) => {
     const { result, sequence, costOnly } = selection;
@@ -539,6 +631,13 @@ function PurchasesExpressWorkspace({
     }
   };
   const pending = save.isPending;
+  const closeForm = () => {
+    if (pending) return;
+    if (confirmDiscard) discardRef.current?.focus();
+    else if (hasContent) setConfirmDiscard(true);
+    else if (canCreate) update('destino', null);
+    else setOpen(false);
+  };
   const fieldError = (name: string) =>
     errors[name] && (
       <small className="express-field-error" role="alert">
@@ -719,36 +818,55 @@ function PurchasesExpressWorkspace({
     </section>
   );
 
+  const editing = open && Boolean(draft.destino || canCreate);
+  const recoveryBanner = (
+    <FormRecoveryBanner
+      candidateAt={recovery.candidate?.updatedAt ?? null}
+      ready={recovery.ready}
+      saving={recovery.saving}
+      savedAt={recovery.savedAt}
+      error={recovery.error}
+      onRecover={recovery.recover}
+      onDiscard={() => void recovery.discard()}
+      onRetry={() => void recovery.retry()}
+    />
+  );
+
   return (
-    <div className="workspace-page purchases-express">
+    <div className="workspace-page purchases-express" aria-hidden={(editing && !fromRequest) || (historyOpen && canRead) || undefined}>
       <header className="express-page-heading">
-        <div>
-          <h1 ref={headingRef} tabIndex={-1}>
-            Compras express
-          </h1>
-        </div>
+        <h1 ref={headingRef} tabIndex={-1}>Compras express</h1>
         {canRead && (
-          <Link
-            className="express-history-link"
-            to="/purchases/history"
-            onClick={(event) => {
-              if (pending) event.preventDefault();
-            }}
-          >
-            <History aria-hidden="true" /> Historial
-          </Link>
+          <div>
+            {requestsOpen && (!editing || !fromRequest) && (
+              <label className="express-search">
+                <Search aria-hidden="true" />
+                <input
+                  type="search"
+                  aria-label="Buscar solicitudes por OT o patente"
+                  placeholder="Buscar OT o patente"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </label>
+            )}
+            <Link
+              className="express-history-link"
+              to="/purchases/history"
+              aria-haspopup="dialog"
+              onClick={(event) => {
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                event.preventDefault();
+                if (!pending) setHistoryOpen(true);
+              }}
+            >
+              Historial
+            </Link>
+          </div>
         )}
       </header>
-      <FormRecoveryBanner
-        candidateAt={recovery.candidate?.updatedAt ?? null}
-        ready={recovery.ready}
-        saving={recovery.saving}
-        savedAt={recovery.savedAt}
-        error={recovery.error}
-        onRecover={recovery.recover}
-        onDiscard={() => void recovery.discard()}
-        onRetry={() => void recovery.retry()}
-      />
+      {historyOpen && canRead && <ExpressHistory onClose={() => setHistoryOpen(false)} />}
+      {!editing && recoveryBanner}
       {replacement && (
         <div className="express-discard" role="alert">
           <p>Ya tienes una compra en preparación. ¿Quieres reemplazar sus datos y foto?</p>
@@ -776,11 +894,11 @@ function PurchasesExpressWorkspace({
           </div>
         </section>
       )}
-      {!open && (
+      {(!editing || !fromRequest) && (
         <>
           <div className="express-inbox-heading">
             {canRead && <h2 className="express-requests-title">
-              <button type="button" aria-expanded={requestsOpen} aria-controls="express-requests" onClick={() => setRequestsOpen(!requestsOpen)}>
+              <button type="button" aria-expanded={requestsOpen} aria-controls="express-requests" onClick={() => setShowRequests(!requestsOpen)}>
                 Solicitudes del taller <span>{requestCount.data ? requestCount.data.total ?? requestCount.data.items.length : '—'}</span>
                 <ChevronDown aria-hidden="true" />
               </button>
@@ -789,23 +907,15 @@ function PurchasesExpressWorkspace({
               <button
                 className="express-primary"
                 type="button"
+                aria-haspopup="dialog"
                 disabled={!recovery.ready}
                 onClick={() => start()}
               >
-                <Plus aria-hidden="true" /> Nueva compra
+                Nueva compra
               </button>
             )}
           </div>
           {canRead && requestsOpen && <div id="express-requests" className="express-requests-content">
-            <label className="express-search">
-              <Search aria-hidden="true" />
-              <input
-                aria-label="Buscar solicitudes por OT o patente"
-                placeholder="Buscar OT o patente"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </label>
           {requests.isPending && canRead && (
             <p role="status" className="express-message">
               <LoaderCircle className="animate-spin" aria-hidden="true" /> Cargando solicitudes…
@@ -823,6 +933,15 @@ function PurchasesExpressWorkspace({
           <div className="express-request-list">
             {available.map((request) => (
               <article key={request.id} className="express-request">
+                <div className="express-request-description">
+                  <h3>{request.descripcion}</h3>
+                  {request.detalle && <p>{request.detalle}</p>}
+                  {request.solicitadoPor && <small>Solicitó {request.solicitadoPor}</small>}
+                </div>
+                <p className="express-request-order">
+                  <strong>{request.order.patente}</strong>
+                  <span>{request.order.codigo}</span>
+                </p>
                 <div className="express-request-top">
                   <span className={`express-tag ${request.porComprar ? 'is-needed' : ''}`}>
                     {request.porComprar
@@ -833,13 +952,6 @@ function PurchasesExpressWorkspace({
                   </span>
                   <span className="express-request-quantity">× {request.cantidad}</span>
                 </div>
-                <h3>{request.descripcion}</h3>
-                <p className="express-request-order">
-                  <strong>{request.order.patente}</strong>
-                  <span>{request.order.codigo}</span>
-                </p>
-                <p className="express-request-detail">{request.detalle}</p>
-                {request.solicitadoPor && <small>Solicitó {request.solicitadoPor}</small>}
                 {canCreate && request.estado === 'aprobada' && (
                   <button
                     type="button"
@@ -847,7 +959,7 @@ function PurchasesExpressWorkspace({
                     disabled={!recovery.ready}
                     onClick={() => start(request)}
                   >
-                    <ShoppingBag aria-hidden="true" /> Registrar compra
+                    Registrar compra
                   </button>
                 )}
               </article>
@@ -857,72 +969,71 @@ function PurchasesExpressWorkspace({
         </>
       )}
       {open && !draft.destino && canCreate && (
-        <section className="express-destination-panel" aria-labelledby="express-destination-title">
-          <div className="express-form-title">
-            <h2 id="express-destination-title">Destino de la compra</h2>
-            <button type="button" className="express-icon-button" aria-label="Cerrar selección de destino" onClick={() => setOpen(false)}><X aria-hidden="true" /></button>
-          </div>
-          <div className="express-destination-grid">
-            {EXPRESS_PURCHASE_DESTINATIONS.map((option) => {
-              const { label, icon: Icon } = destinations[option];
-              return <button type="button" key={option} disabled={!recovery.ready || (option === 'flota' && !canReadFleet)} onClick={() => changeDestination(option)}>
-                <Icon aria-hidden="true" />{label}
-              </button>;
-            })}
-          </div>
-        </section>
-      )}
-      {open && draft.destino && (
-        <form
-          ref={formRef}
-          className="express-form"
-          onSubmit={(event) => void submit(event)}
-          noValidate
+        <ExpressSurface
+          key="destinations"
+          title="Destino de la compra"
+          closeLabel="Cerrar selección de destino"
+          onClose={() => setOpen(false)}
         >
-          <fieldset disabled={pending || !canCreate || !recovery.ready}>
-            <div className="express-form-title">
-              <div>
-                <h2>{destinations[draft.destino].label}</h2>
-              </div>
+          {recoveryBanner}
+          <div className="express-destination-grid">
+            {EXPRESS_PURCHASE_DESTINATIONS.map((option) => (
               <button
                 type="button"
-                className="express-icon-button"
-                aria-label="Cerrar formulario de compra"
+                key={option}
+                disabled={!recovery.ready || (option === 'flota' && !canReadFleet)}
+                onClick={() => changeDestination(option)}
+              >
+                {destinations[option]}
+              </button>
+            ))}
+          </div>
+        </ExpressSurface>
+      )}
+      {open && draft.destino && (
+        <ExpressSurface
+          key="purchase"
+          title={`Nuevo registro · Compra · ${destinations[draft.destino]}`}
+          closeLabel="Cerrar formulario de compra"
+          inline={fromRequest}
+          onClose={closeForm}
+          pending={pending}
+        >
+          {recoveryBanner}
+          {!canCreate && (
+            <p role="status" className="express-error">
+              No tienes permiso para registrar compras. Conservamos los datos ingresados.
+            </p>
+          )}
+          {confirmDiscard && (
+            <div ref={discardRef} className="express-discard" role="alert" tabIndex={-1}>
+              <p>¿Volver a las solicitudes? Conservaremos este borrador y su foto.</p>
+              <button
+                type="button"
                 onClick={() => {
-                  if (hasContent) setConfirmDiscard(true);
-                  else update('destino', null);
+                  controller.current?.abort();
+                  scanSequence.current += 1;
+                  setScanBusy(false);
+                  setReadReplacement(null);
+                  setScanResult(null);
+                  setOpen(false);
+                  setConfirmDiscard(false);
                 }}
               >
-                <X aria-hidden="true" />
+                Volver y conservar
+              </button>
+              <button type="button" onClick={() => setConfirmDiscard(false)}>
+                Seguir editando
               </button>
             </div>
-            {!canCreate && (
-              <p role="status" className="express-error">
-                No tienes permiso para registrar compras. Conservamos los datos ingresados.
-              </p>
-            )}
-            {confirmDiscard && (
-              <div className="express-discard" role="alert">
-                <p>¿Volver a las solicitudes? Conservaremos este borrador y su foto.</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    controller.current?.abort();
-                    scanSequence.current += 1;
-                    setScanBusy(false);
-                    setReadReplacement(null);
-                    setScanResult(null);
-                    setOpen(false);
-                    setConfirmDiscard(false);
-                  }}
-                >
-                  Volver y conservar
-                </button>
-                <button type="button" onClick={() => setConfirmDiscard(false)}>
-                  Seguir editando
-                </button>
-              </div>
-            )}
+          )}
+          <form
+            ref={formRef}
+            className="express-form"
+            onSubmit={(event) => void submit(event)}
+            noValidate
+          >
+            <fieldset disabled={pending || !canCreate || !recovery.ready}>
             {internal ? <>
               {receiptCapture}
               <ExpressInternalPurchaseFields draft={draft} update={update} errors={errors} />
@@ -1153,22 +1264,22 @@ function PurchasesExpressWorkspace({
                 )}
               </p>
             )}
-            {(internal || canReviewProducts) && <footer className="express-save-bar">
-              <button
-                className="express-primary"
-                type="submit"
-                disabled={pending || scanBusy || Boolean(readReplacement) || invalidSale}
-              >
-                {pending ? (
-                  <LoaderCircle className="animate-spin" aria-hidden="true" />
-                ) : (
-                  <Check aria-hidden="true" />
-                )}
-                {pending ? 'Registrando…' : 'Registrar compra'}
-              </button>
-            </footer>}
-          </fieldset>
-        </form>
+            <footer className="express-save-bar">
+              <button type="button" className="express-secondary" onClick={closeForm}>Cancelar</button>
+              {(internal || canReviewProducts) && (
+                <button
+                  className="express-primary"
+                  type="submit"
+                  disabled={pending || scanBusy || Boolean(readReplacement) || invalidSale}
+                >
+                  {pending && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+                  {pending ? 'Registrando…' : 'Registrar compra'}
+                </button>
+              )}
+            </footer>
+            </fieldset>
+          </form>
+        </ExpressSurface>
       )}
       {!open && hasContent && canCreate && !success && recovery.ready && (
         <section className="express-resume">

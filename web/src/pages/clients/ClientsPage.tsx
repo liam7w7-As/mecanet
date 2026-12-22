@@ -1,20 +1,13 @@
 import {
   AlertCircle,
-  Building2,
   FileText,
-  Mail,
   Pencil,
-  Phone,
-  Plus,
-  Search,
-  Upload,
-  UserRound,
+  UserRoundPlus,
   Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import { AnimateIcon } from '../../components/animate-ui';
 import ClientDetailModal from '../../components/clients/ClientDetailModal';
 import ClientFormModal from '../../components/clients/ClientFormModal';
 import ImportModal from '../../components/common/ImportModal';
@@ -30,10 +23,10 @@ import type { Client } from '../../types/entities';
 
 type ClientTab = 'all' | 'cliente' | 'empresa';
 
-const tabs: Array<{ value: ClientTab; label: string; icon: typeof Users }> = [
-  { value: 'all', label: 'Todos', icon: Users },
-  { value: 'cliente', label: 'Personas', icon: UserRound },
-  { value: 'empresa', label: 'Empresas', icon: Building2 },
+const tabs: Array<{ value: ClientTab; label: string }> = [
+  { value: 'all', label: 'Todos' },
+  { value: 'cliente', label: 'Personas' },
+  { value: 'empresa', label: 'Empresas' },
 ];
 
 export const ClientsPage = () => {
@@ -107,14 +100,13 @@ export const ClientsPage = () => {
   };
 
   return (
-    <div className="workspace-page workspace-clients min-w-0 space-y-5">
+    <div className="workspace-page workspace-clients min-w-0">
       <header className="clients-heading">
         <h1>Clientes</h1>
       </header>
 
       <div className="clients-toolbar">
         <label className="clients-search">
-          <Search aria-hidden="true" />
           <span className="sr-only">Buscar clientes</span>
           <input
             type="search"
@@ -152,7 +144,6 @@ export const ClientsPage = () => {
                   tabButtons?.[next]?.focus();
                 }}
               >
-                <item.icon aria-hidden="true" />
                 <span>{item.label}</span>
               </button>
             );
@@ -164,7 +155,7 @@ export const ClientsPage = () => {
             className="clients-new primary-button"
             onClick={() => setFormClient(null)}
           >
-            <AnimateIcon icon={Plus} animation="spin" size={16} /> Nuevo cliente
+            Nuevo cliente
           </button>
         )}
       </div>
@@ -182,7 +173,7 @@ export const ClientsPage = () => {
           />
           {canImportTarget(user, 'clients') && (
             <button type="button" className="secondary-button inline-flex min-h-10 items-center gap-2 rounded-full px-3 py-2 text-xs" onClick={() => setImportOpen(true)}>
-              <Upload className="h-4 w-4" aria-hidden="true" /> Importar Excel
+              Importar Excel
             </button>
           )}
         </div>
@@ -211,9 +202,8 @@ export const ClientsPage = () => {
             ))}
           </div>
         ) : (
-          <ul className="divide-y divide-brand-line">
+          <ul>
             {clientsQuery.data?.items.map((client, index) => {
-              const Icon = client.tipo === 'empresa' ? Building2 : UserRound;
               const vehiclesCount = client.vehiclesCount ?? client.vehicles?.length;
               return (
                 <li
@@ -229,30 +219,16 @@ export const ClientsPage = () => {
                   <span className="clients-row-number pointer-events-none relative font-mono text-xs tabular-nums text-brand-muted">
                     #{(page - 1) * 20 + index + 1}
                   </span>
-                  <div className="clients-identity pointer-events-none relative flex min-w-0 items-center gap-3">
-                    <span
-                      className="clients-record-icon"
-                    >
-                      <Icon className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="break-words text-sm font-semibold leading-5 text-brand-primaryInk">
-                        {client.nombre}
-                      </p>
-                      <p className="mt-1 font-mono text-xs text-brand-muted">
-                        {client.rut ?? 'Sin identificación'}
-                      </p>
-                    </div>
+                  <span className="clients-record-icon pointer-events-none relative">
+                    <UserRoundPlus size={17} aria-hidden="true" />
+                  </span>
+                  <div className="clients-identity pointer-events-none relative min-w-0">
+                    <strong>{client.nombre}</strong>
+                    <small>{client.rut ?? 'Sin identificación'}</small>
                   </div>
-                  <div className="clients-contact pointer-events-none relative min-w-0 space-y-1.5 text-xs text-brand-muted">
-                    <p className="flex items-center gap-2">
-                      <Phone className="h-3.5 w-3.5 shrink-0 text-brand-muted" aria-hidden="true" />
-                      <span className="truncate">{client.telefono ?? 'Sin teléfono'}</span>
-                    </p>
-                    <p className="flex items-center gap-2">
-                      <Mail className="h-3.5 w-3.5 shrink-0 text-brand-muted" aria-hidden="true" />
-                      <span className="truncate">{client.email ?? 'Sin email'}</span>
-                    </p>
+                  <div className="clients-contact pointer-events-none relative min-w-0">
+                    <p>{client.telefono ?? 'Sin teléfono'}</p>
+                    <p>{client.email ?? 'Sin email'}</p>
                   </div>
                   <div className="clients-meta pointer-events-none relative">
                     <span className="clients-type">{client.tipo === 'empresa' ? 'Empresa' : 'Persona'}</span>
@@ -301,7 +277,7 @@ export const ClientsPage = () => {
         />
       </section>
       {formClient !== undefined && (
-        <ClientFormModal client={formClient} onClose={() => setFormClient(undefined)} />
+        <ClientFormModal fromDirectory client={formClient} onClose={() => setFormClient(undefined)} />
       )}
       {importOpen && <ImportModal target="clients" onClose={() => setImportOpen(false)} />}
       {detailClientId !== null && (

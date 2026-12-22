@@ -69,26 +69,12 @@
   font-weight: 600;
 }
 
-.contract-workspace :is(.contract-terms, .contract-attachments) summary {
+.contract-workspace .contract-terms summary {
   padding: 8px 0;
   color: #1d396a;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-}
-
-.contract-workspace .contract-attachment {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 0;
-  font-size: 12px;
-  color: #1d396a;
-}
-
-.contract-workspace .contract-attachment > span:first-child {
-  margin-right: auto;
 }
 
 .contract-workspace .contract-remove-file {
@@ -100,10 +86,122 @@
   color: #a22626;
 }
 
-@media (min-width: 960px) {
-  .contract-workspace .contract-columns {
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-    gap: 24px;
+/* Creation and editing share a continuous form, with actions beside each document. */
+.reception-edit-dialog.reference-dialog.rental-dialog.contract-editor {
+  --reference-dialog-width: 960px;
+}
+.contract-editor .contract-create-body:not([hidden]) {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+.contract-editor .contract-create-body[hidden] { display: none; }
+.contract-editor .contract-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: white;
+}
+.contract-editor .rac-contract-stage > button {
+  width: fit-content;
+  min-height: 42px;
+  padding: 9px 16px;
+  border-radius: 24px;
+  font-size: 13px;
+}
+@media (min-height: 560px) {
+  .contract-editor .contract-nav {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    padding-block: 6px;
+  }
+  .contract-editor .reception-edit-scroll { scroll-padding-top: 114px; }
+}
+@media (min-width: 761px) {
+  .reference-dialog.rental-dialog.contract-editor > .ui-modal-header > div:first-child {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .reference-dialog.rental-dialog.contract-editor > .ui-modal-header .ui-modal-badge { margin: 0; }
+}
+.contract-editor .rac-contract-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.contract-editor .contract-column + .contract-column {
+  border-top: 1px solid #e4ebf3;
+  padding-top: 16px;
+}
+.contract-editor .rental-identity-scanner[data-inline] .rental-identity-toolbar > select {
+  flex: 0 1 210px;
+}
+.contract-editor .rental-identity-scanner[data-inline] .rental-identity-toolbar > span:first-child {
+  color: #445469;
+}
+.contract-editor .reception-edit-footer button.reception-primary-button:has(+ .contract-sign-action:not(:disabled)) {
+  background: #eef3f9;
+  color: #18335c;
+}
+.contract-editor .reception-edit-footer button.contract-sign-action:disabled {
+  background: #f2f5f8;
+  color: #72839a;
+}
+@container contract-column (min-width: 660px) {
+  .contract-editor .contract-driver-fields {
+    grid-template-columns: 2fr 1.1fr .65fr 1.2fr;
+    align-items: end;
+  }
+  .contract-editor .contract-person-fields {
+    grid-template-columns: 1.3fr .85fr 1.1fr;
+  }
+  .contract-editor .contract-person-fields > label:last-child { grid-column: span 2; }
+}
+@media (max-width: 760px) {
+  .reference-dialog.rental-dialog.contract-editor .reception-edit-footer > div:not(.reception-discard):has(.contract-sign-action) {
+    display: flex;
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .reference-dialog.rental-dialog.contract-editor .reception-edit-footer > div:not(.reception-discard):has(.contract-sign-action) > button {
+    flex: 1 1 auto;
+    width: auto;
+    padding: 6px;
+    min-height: 44px;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  .contract-editor .rac-contract-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+  }
+  .rac-contract-modal.contract-editor .rac-contract-content .rac-contract-tab {
+    min-height: 48px;
+    padding: 5px 0;
+    flex-direction: column;
+    font-size: clamp(10px, 2.85vw, 12px);
+    border-radius: 10px;
+    gap: 3px;
+  }
+  .reference-dialog.rental-dialog.contract-editor > .ui-modal-header .ui-modal-badge { display: none; }
+}
+@media (max-width: 359px) {
+  .contract-editor .rac-contract-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rac-contract-modal.contract-editor .rac-contract-content .rac-contract-tab {
+    min-height: 36px;
+    flex-direction: row;
+    font-size: 11px;
+  }
+}
+@container (max-width: 430px) {
+  .contract-editor .rental-identity-scanner[data-inline] .rental-identity-toolbar > :is(select, span:first-child) {
+    flex-basis: 100%;
   }
 }
 

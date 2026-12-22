@@ -76,7 +76,7 @@ export default function CompleteExpressExpenseModal({
       code={purchase.codigo}
       context={formatClp(purchase.total)}
       headerVariant="plain"
-      className="purchases-form-dialog"
+      className="express-completion"
       headerIcon={<Link2 aria-hidden="true" />}
       submitLabel="Guardar datos"
       pending={mutation.isPending}
@@ -131,7 +131,7 @@ export default function CompleteExpressExpenseModal({
           )}
         </div>
         {order && (
-          <label className="flex items-center gap-2 text-sm">
+          <label className="express-checkbox">
             <input
               type="checkbox"
               checked={charge}

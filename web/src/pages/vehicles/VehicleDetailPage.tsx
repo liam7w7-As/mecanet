@@ -175,7 +175,7 @@ export const VehicleDetailPage = ({
 
   if (vehicleQuery.isPending || vehicleQuery.isError || !vehicleQuery.data) {
     return (
-      <div className="min-h-0 overflow-y-auto">
+      <div className="vehicle-profile-pending min-h-0 overflow-y-auto">
         <header className="flex items-center justify-between border-b border-brand-line bg-brand-page px-5 py-3 text-brand-ink">
           <p className="text-sm font-semibold">Ficha del vehículo</p>
           {closeControl}
@@ -296,7 +296,6 @@ export const VehicleDetailPage = ({
 
       <div
         className="reference-dialog-tabs vehicle-profile-tabs"
-        style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
         role="tablist"
         aria-label="Información del vehículo"
       >
@@ -431,14 +430,14 @@ export const VehicleDetailPage = ({
                       <input
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
-                      aria-label="Seleccionar foto del vehículo"
+                        aria-label="Seleccionar foto del vehículo"
                         disabled={isPhotoSaving}
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           e.target.value = '';
-                        if (file) void savePhoto(file);
+                          if (file) void savePhoto(file);
                         }}
-                        className="hidden"
+                        className="sr-only"
                       />
                     </label>
                   )}

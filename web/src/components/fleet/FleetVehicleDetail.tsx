@@ -22,8 +22,8 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { motion } from 'motion/react';
 import { useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import FleetDocumentFormModal from './FleetDocumentFormModal';
 import FleetDocumentVersionsModal from './FleetDocumentVersionsModal';
@@ -94,6 +94,7 @@ const ProfileSkeleton = () => (
 interface DeleteDocumentDialogProps {
   document: FleetDocument;
   isPending: boolean;
+  error: unknown;
   onClose: () => void;
   onConfirm: () => void;
 }
@@ -101,60 +102,32 @@ interface DeleteDocumentDialogProps {
 const DeleteDocumentDialog = ({
   document,
   isPending,
+  error,
   onClose,
   onConfirm,
 }: DeleteDocumentDialogProps) => {
   const setPanelNode = useModalOverlay({ isOpen: true, onClose, isPending });
 
-  return (
-    <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto px-4 py-4 sm:items-center sm:py-6">
-      <button
-        type="button"
-        className="fixed inset-0 bg-[#18273c55] backdrop-blur-sm transition-opacity"
-        aria-label="Cancelar eliminación del documento"
-        onClick={onClose}
-      />
-      <motion.section
-        initial={{ opacity: 0, scale: 0.95, y: 10 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-        className="workspace-dialog vehicle-delete-dialog relative w-full max-w-md rounded-2xl border border-brand-line bg-white p-6 shadow-2xl"
-        role="dialog"
-        aria-modal="true"
-        ref={setPanelNode}
-        aria-labelledby="delete-fleet-document-title"
-      >
-        <div className="mb-3 flex items-center gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-coralPale text-brand-coralInk">
-            <Trash2 className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <h2 id="delete-fleet-document-title" className="text-lg font-bold text-brand-ink">
-            Eliminar documento
-          </h2>
+  return createPortal(
+    <div className="reference-modal-overlay fleet-overlay fixed inset-0 z-[70] flex items-center justify-center">
+      <button type="button" className="fixed inset-0" aria-label="Cancelar eliminación del documento"
+        onClick={onClose} tabIndex={-1} disabled={isPending} />
+      <section className="reference-dialog fleet-panel fleet-remove" role="dialog" aria-modal="true"
+        ref={setPanelNode} tabIndex={-1} aria-labelledby="delete-fleet-document-title" aria-busy={isPending}>
+        <ModalHeader id="delete-fleet-document-title" title="Eliminar documento" badge={<Trash2 aria-hidden="true" />}
+          onClose={onClose} closeDisabled={isPending} />
+        <div className="fleet-scroll">
+          <p>Se ocultará <strong>{document.nombre}</strong> de la ficha. El archivo y sus versiones se conservan internamente para auditoría.</p>
+          {Boolean(error) && <p role="alert">{getApiErrorMessage(error, 'No fue posible eliminar el documento.')}</p>}
         </div>
-        <p className="text-sm leading-6 text-brand-muted">
-          Se ocultará <strong className="text-brand-ink">{document.nombre}</strong> de la ficha. El
-          archivo y sus versiones se conservan internamente para auditoría.
-        </p>
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            className="h-10 rounded-lg border border-brand-line px-4 text-sm font-semibold text-brand-ink hover:bg-brand-pale transition-colors"
-            onClick={onClose}
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            className="h-10 rounded-lg bg-brand-coralInk px-4 text-sm font-semibold text-white hover:bg-brand-coralInk/90 transition-colors disabled:opacity-60"
-            onClick={onConfirm}
-            disabled={isPending}
-          >
+        <footer className="fleet-footer">
+          <button type="button" onClick={onClose} disabled={isPending}>Cancelar</button>
+          <button type="button" className="fleet-danger" onClick={onConfirm} disabled={isPending}>
             {isPending ? 'Eliminando...' : 'Eliminar'}
           </button>
-        </div>
-      </motion.section>
-    </div>
+        </footer>
+      </section>
+    </div>, window.document.body,
   );
 };
 
@@ -225,7 +198,7 @@ export const FleetVehicleDetail = ({ vehicleId, showOwner = false, onClose }: Fl
 
   if (vehicleQuery.isPending || vehicleQuery.isError || !vehicleQuery.data) {
     return (
-      <div className="min-h-0 overflow-y-auto">
+      <div className="fleet-loading min-h-0 overflow-y-auto">
         <header className="flex items-center justify-between border-b border-brand-line bg-brand-page px-5 py-3 text-brand-ink">
           <p className="text-sm font-semibold">Ficha del vehículo de flota</p>
           {closeControl}
@@ -255,204 +228,184 @@ export const FleetVehicleDetail = ({ vehicleId, showOwner = false, onClose }: Fl
   const displayName = [vehicle.marca, vehicle.modelo, vehicle.ano].filter(Boolean).join(' · ');
 
   const confirmDeleteDocument = (): void => {
-    if (!deleteDocument) return;
+    if (!deleteDocument || !canDeleteFleet || deleteDocumentMutation.isPending) return;
     deleteDocumentMutation.mutate(deleteDocument.id, {
       onSuccess: () => setDeleteDocument(null),
     });
   };
 
   const renderDocument = (document: FleetDocument) => (
-                  <li
-                    key={document.id}
-                    className="fleet-document-row rounded-xl border border-brand-line bg-white p-4 shadow-sm"
-                  >
-                    <div className="fleet-document-row-heading flex min-w-0 flex-wrap items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-start gap-2.5">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-pale text-brand-primaryInk">
-                          <FileText className="h-4 w-4" aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="break-words text-sm font-semibold text-brand-ink">
-                            {document.nombre}
-                          </p>
-                          <p className="mt-0.5 truncate text-xs text-brand-muted">
-                            {document.referencia ? `Ref. ${document.referencia}` : 'Sin referencia'}
-                            {document.version > 0 ? ` · v${document.version}` : ''}
-                          </p>
-                        </div>
-                      </div>
-                      {getFleetRequiredDocumentType(document.nombre) && !document.fechaVencimiento ? <span className="text-xs font-semibold text-amber-700">Fecha de vencimiento pendiente</span> : <FleetExpiryBadge expiry={document.expiry} />}
-                    </div>
+    <li
+      key={document.id}
+      className="fleet-document-row"
+    >
+      <div className="fleet-document-row-heading flex min-w-0 flex-wrap items-start justify-between gap-2">
+        <div className="flex min-w-0 items-start gap-2.5">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-pale text-brand-primaryInk">
+            <FileText className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="break-words text-sm font-semibold text-brand-ink">
+              {document.nombre}
+            </p>
+            <p className="mt-0.5 truncate text-xs text-brand-muted">
+              {document.referencia ? `Ref. ${document.referencia}` : 'Sin referencia'}
+              {document.version > 0 ? ` · v${document.version}` : ''}
+            </p>
+          </div>
+        </div>
+        {getFleetRequiredDocumentType(document.nombre) && !document.fechaVencimiento ? <span className="fleet-pending">Fecha de vencimiento pendiente</span> : <FleetExpiryBadge className="fleet-validity" expiry={document.expiry} />}
+      </div>
 
-                    <div className="fleet-document-row-dates mt-3 grid grid-cols-2 gap-2 rounded-lg bg-brand-pale/40 px-3 py-2 text-xs text-brand-muted">
-                      <p>
-                        <span className="block text-[11px] uppercase">Emisión</span>
-                        <span className="font-medium text-brand-ink">
-                          {document.fechaEmision ? formatDate(document.fechaEmision) : 'Sin fecha'}
-                        </span>
-                      </p>
-                      <p>
-                        <span className="block text-[11px] uppercase">Vencimiento</span>
-                        <span className="font-medium text-brand-ink">
-                          {document.fechaVencimiento
-                            ? formatDate(document.fechaVencimiento)
-                            : getFleetRequiredDocumentType(document.nombre) ? 'Pendiente de informar' : 'Sin vencimiento'}
-                        </span>
-                      </p>
-                    </div>
+      <div className="fleet-document-row-dates mt-3 grid grid-cols-2 gap-2 rounded-lg bg-brand-pale/40 px-3 py-2 text-xs text-brand-muted">
+        <p>
+          <span className="block text-[11px] uppercase">Emisión</span>
+          <span className="font-medium text-brand-ink">
+            {document.fechaEmision ? formatDate(document.fechaEmision) : 'Sin fecha'}
+          </span>
+        </p>
+        <p>
+          <span className="block text-[11px] uppercase">Vencimiento</span>
+          <span className="font-medium text-brand-ink">
+            {document.fechaVencimiento
+              ? formatDate(document.fechaVencimiento)
+              : getFleetRequiredDocumentType(document.nombre) ? 'Pendiente de informar' : 'Sin vencimiento'}
+          </span>
+        </p>
+      </div>
 
-                    <div className="fleet-document-row-actions mt-3 flex flex-wrap items-center gap-2 border-t border-brand-line pt-3">
-                      {document.tieneArchivo ? (
-                        <>
-                          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-brand-muted">
-                            <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span className="truncate" title={document.archivoNombre ?? undefined}>
-                              {document.archivoNombre}
-                            </span>
-                            {document.sizeBytes !== null ? (
-                              <span className="shrink-0">{formatBytes(document.sizeBytes)}</span>
-                            ) : null}
-                          </span>
-                          <a
-                            href={fleetDocumentFileUrl(vehicleId, document.id)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-brand-line px-2 text-xs font-semibold text-brand-ink hover:bg-brand-pale"
-                          >
-                            <Eye className="h-3.5 w-3.5" aria-hidden="true" /> Ver
-                          </a>
-                          <a
-                            href={fleetDocumentFileUrl(vehicleId, document.id, { download: true })}
-                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-brand-line px-2 text-xs font-semibold text-brand-ink hover:bg-brand-pale"
-                          >
-                            <Download className="h-3.5 w-3.5" aria-hidden="true" /> Descargar
-                          </a>
-                        </>
-                      ) : (
-                        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-medium text-brand-muted">
-                          <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Sin archivo
-                        </span>
-                      )}
+      <div className="fleet-document-row-actions mt-3 flex flex-wrap items-center gap-2 border-t border-brand-line pt-3">
+        {document.tieneArchivo ? (
+          <>
+            <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-brand-muted">
+              <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate" title={document.archivoNombre ?? undefined}>
+                {document.archivoNombre}
+              </span>
+              {document.sizeBytes !== null ? (
+                <span className="shrink-0">{formatBytes(document.sizeBytes)}</span>
+              ) : null}
+            </span>
+            <a
+              href={fleetDocumentFileUrl(vehicleId, document.id)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-brand-line px-2 text-xs font-semibold text-brand-ink hover:bg-brand-pale"
+            >
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" /> Ver
+            </a>
+            <a
+              href={fleetDocumentFileUrl(vehicleId, document.id, { download: true })}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-brand-line px-2 text-xs font-semibold text-brand-ink hover:bg-brand-pale"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" /> Descargar
+            </a>
+          </>
+        ) : (
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-medium text-brand-muted">
+            <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Sin archivo
+          </span>
+        )}
 
-                      {document.version > 0 && (
-                        <button
-                          type="button"
-                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-brand-line px-2 text-xs font-semibold text-brand-ink hover:bg-brand-pale"
-                          onClick={() => setVersionsDocument(document)}
-                        >
-                          <FileClock className="h-3.5 w-3.5" aria-hidden="true" /> Versiones
-                        </button>
-                      )}
-                      {canUpdateFleet && (
-                        <button
-                          type="button"
-                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-brand-line px-2 text-xs font-semibold text-brand-ink hover:bg-brand-pale"
-                          onClick={() => setDocumentForm({ document })}
-                        >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Editar
-                        </button>
-                      )}
-                      {canDeleteFleet && (
-                        <button
-                          type="button"
-                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-brand-line px-2 text-xs font-semibold text-brand-coralInk hover:bg-brand-coralPale"
-                          onClick={() => {
-                            deleteDocumentMutation.reset();
-                            setDeleteDocument(document);
-                          }}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Eliminar
-                        </button>
-                      )}
-                    </div>
+        {document.version > 0 && (
+          <button
+            type="button"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-brand-line px-2 text-xs font-semibold text-brand-ink hover:bg-brand-pale"
+            onClick={() => setVersionsDocument(document)}
+          >
+            <FileClock className="h-3.5 w-3.5" aria-hidden="true" /> Versiones
+          </button>
+        )}
+        {canUpdateFleet && (
+          <button
+            type="button"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-brand-line px-2 text-xs font-semibold text-brand-ink hover:bg-brand-pale"
+            onClick={() => setDocumentForm({ document })}
+          >
+            <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Editar
+          </button>
+        )}
+        {canDeleteFleet && (
+          <button
+            type="button"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-brand-line px-2 text-xs font-semibold text-brand-coralInk hover:bg-brand-coralPale"
+            onClick={() => {
+              deleteDocumentMutation.reset();
+              setDeleteDocument(document);
+            }}
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Eliminar
+          </button>
+        )}
+      </div>
 
-                    {document.notas && (
-                      <p className="fleet-document-row-notes mt-2 whitespace-pre-line break-words border-t border-brand-line pt-2 text-xs text-brand-muted">
-                        {document.notas}
-                      </p>
-                    )}
-                  </li>
+      {document.notas && (
+        <p className="fleet-document-row-notes mt-2 whitespace-pre-line break-words border-t border-brand-line pt-2 text-xs text-brand-muted">
+          {document.notas}
+        </p>
+      )}
+    </li>
   );
 
   return (
-    <div className="vehicle-profile vehicle-profile--fleet flex min-h-0 min-w-0 flex-col overflow-hidden bg-white">
-      <header className="vehicle-profile-header">
-        <ModalHeader
-          id={`${profileId}-title`}
-          title={formatChilePatente(vehicle.patente)}
-          variant="brand"
-          eyebrow="Flota interna"
-          description={<>
-            {showOwner && canViewOwner && <span className="mb-1 block break-words">Propietario: {vehicle.propietario ?? 'Sin registrar'}</span>}
-            <span>{`${displayName || 'Vehículo de flota sin descripción técnica'}${vehicle.codigoInterno ? ` · Código ${vehicle.codigoInterno}` : ''}`}</span>
-          </>}
-          badge={
-            vehicle.fotoUrl ? (
-              <img
-                src={vehicle.fotoUrl}
-                alt={formatChilePatente(vehicle.patente)}
-                className="h-10 w-10 rounded-lg object-cover border border-slate-200"
-              />
-            ) : (
-              <Car aria-hidden="true" />
-            )
-          }
-          actions={<FleetVehicleStatusBadge status={vehicle.estadoOperativo} />}
-          onClose={onClose}
-          closeLabel="Cerrar ficha"
-        />
-        {canUpdateFleet && <div className="vehicle-profile-actions"><button type="button" disabled={isPhotoSaving} onClick={() => setIsEditingVehicle(true)} aria-label="Editar ficha"><Pencil aria-hidden="true" />Editar vehículo</button></div>}
-      </header>
-      <div className="reference-dialog-tabs vehicle-profile-tabs" role="tablist" aria-label="Información de flota" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-        {([{ id: 'data', label: 'Ficha', icon: Car }, { id: 'documents', label: 'Documentos', icon: FileText }] as const).map(({ id, label, icon: Icon }) => <button key={id} id={`${profileId}-${id}-tab`} type="button" role="tab" aria-selected={activeTab === id} aria-controls={`${profileId}-${id}-panel`} tabIndex={activeTab === id ? 0 : -1} onClick={() => setActiveTab(id)} onKeyDown={(event) => {
-          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-          event.preventDefault();
-          const next = event.key === 'Home' ? 'data' : event.key === 'End' ? 'documents' : id === 'data' ? 'documents' : 'data';
-          setActiveTab(next); document.getElementById(`${profileId}-${next}-tab`)?.focus();
-        }}><Icon aria-hidden="true" />{label}{id === 'documents' && <span>{vehicle.documents.length}</span>}</button>)}
-      </div>
-
-      <section
-        className="vehicle-profile-metrics"
-        aria-label="Resumen de documentos"
+    <div className="fleet-panel fleet-sheet">
+      <ModalHeader
+        id={`${profileId}-title`}
+        title={formatChilePatente(vehicle.patente)}
+        eyebrow="Flota interna"
+        description={<>
+          <span>{`${displayName || 'Vehículo de flota sin descripción técnica'}${vehicle.codigoInterno ? ` · Código ${vehicle.codigoInterno}` : ''}`}</span>
+          {showOwner && canViewOwner && <span className="block">Propietario: {vehicle.propietario ?? 'Sin registrar'}</span>}
+        </>}
+        badge={<Car aria-hidden="true" />}
+        onClose={onClose}
+        closeLabel="Cerrar ficha"
       >
-        <div className="min-w-0 border-b border-r border-brand-line px-4 py-3 sm:border-b-0 sm:px-6">
-          <p className="text-xs text-brand-muted">Documentos</p>
-          <p className="mt-1 text-xl font-semibold tabular-nums text-brand-primaryInk">
-            {summary.total}
-          </p>
+        <FleetVehicleStatusBadge status={vehicle.estadoOperativo} />
+      </ModalHeader>
+      <div className="fleet-toolbar">
+        <div role="tablist" aria-label="Información de flota">
+          {([
+            { id: 'data', label: 'Ficha', icon: Car },
+            { id: 'documents', label: 'Documentos', icon: FileText },
+          ] as const).map(({ id, label, icon: Icon }) => (
+            <button key={id} id={`${profileId}-${id}-tab`} type="button" role="tab"
+              aria-selected={activeTab === id} aria-controls={`${profileId}-${id}-panel`}
+              tabIndex={activeTab === id ? 0 : -1} onClick={() => setActiveTab(id)}
+              onKeyDown={(event) => {
+                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                event.preventDefault();
+                const next = event.key === 'Home' ? 'data' : event.key === 'End' ? 'documents' : id === 'data' ? 'documents' : 'data';
+                setActiveTab(next);
+                document.getElementById(`${profileId}-${next}-tab`)?.focus();
+              }}>
+              <Icon aria-hidden="true" />{label}
+              {id === 'documents' && <span>{vehicle.documents.length}</span>}
+            </button>
+          ))}
         </div>
-        <div className="min-w-0 border-b border-brand-line px-4 py-3 sm:border-b-0 sm:border-r sm:px-6">
-          <p className="text-xs text-brand-muted">Vencidos</p>
-          <p
-            className={`mt-1 text-xl font-semibold tabular-nums ${summary.expired > 0 ? 'text-brand-coralInk' : 'text-brand-mintInk'}`}
-          >
-            {summary.expired}
-          </p>
-        </div>
-        <div className="min-w-0 border-r border-brand-line px-4 py-3 sm:px-6">
-          <p className="text-xs text-brand-muted">Por vencer</p>
-          <p
-            className={`mt-1 text-xl font-semibold tabular-nums ${summary.expiringSoon > 0 ? 'text-brand-goldInk' : 'text-brand-mintInk'}`}
-          >
-            {summary.expiringSoon}
-          </p>
-        </div>
-        <div className="min-w-0 px-4 py-3 sm:px-6">
-          <p className="text-xs text-brand-muted">Próximo vencimiento</p>
-          <p className="mt-1 break-words text-sm font-semibold text-brand-primaryInk">
-            {summary.nextExpiry ? formatDate(summary.nextExpiry.fechaVencimiento) : 'Sin fechas'}
-          </p>
-        </div>
-      </section>
-
-      <div className="reference-dialog-body vehicle-profile-body">
-        <div className="p-5 sm:p-6">
+        {canUpdateFleet && (
+          <button type="button" className="fleet-primary" disabled={isPhotoSaving}
+            onClick={() => setIsEditingVehicle(true)} aria-label="Editar ficha">
+            <Pencil aria-hidden="true" />Editar vehículo
+          </button>
+        )}
+      </div>
+      <div className="fleet-scroll" key={activeTab}>
+        <section className="fleet-expiries" aria-label="Resumen de documentos">
+          <div><p>Documentos</p><strong>{summary.total}</strong></div>
+          <div><p>Vencidos</p><strong className={summary.expired ? 'fleet-expired' : undefined}>{summary.expired}</strong></div>
+          <div><p>Por vencer</p><strong className={summary.expiringSoon ? 'fleet-soon' : undefined}>{summary.expiringSoon}</strong></div>
+          <div><p>Próximo vencimiento</p><strong>{summary.nextExpiry ? formatDate(summary.nextExpiry.fechaVencimiento) : 'Sin fechas'}</strong>
+            {summary.nextExpiry && <small>Documento · {summary.nextExpiry.nombre}</small>}
+          </div>
+        </section>
+        <div>
           <section role="tabpanel" id={`${profileId}-data-panel`} aria-labelledby={`${profileId}-data-tab`} hidden={activeTab !== 'data'} tabIndex={0} className="fleet-profile-technical">
             <h2 id="fleet-vehicle-data-title" className="flex items-center gap-2 text-base font-semibold text-brand-ink">
               <Settings2 className="h-4 w-4 text-brand-muted" aria-hidden="true" /> Datos del vehículo
             </h2>
-            <div className="mt-3 mb-5 rounded-xl border border-brand-line bg-brand-pale/20 p-4">
+            <div className="fleet-photo">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-semibold text-brand-muted">Foto del vehículo</span>
                 {vehicle.fotoUrl && canUpdateFleet && (
@@ -493,7 +446,7 @@ export const FleetVehicleDetail = ({ vehicleId, showOwner = false, onClose }: Fl
                         e.target.value = '';
                         if (file) void savePhoto(file);
                       }}
-                      className="hidden"
+                      className="sr-only"
                     />
                   </label>
                 )}
@@ -505,13 +458,14 @@ export const FleetVehicleDetail = ({ vehicleId, showOwner = false, onClose }: Fl
                   </button>
                 )}
             </div>
-            <dl className="mt-2 grid grid-cols-1 gap-x-6 sm:grid-cols-2">
+            <dl className="fleet-facts">
               <Fact icon={Hash} label="Código interno" value={vehicle.codigoInterno ?? 'Sin código'} />
               <Fact icon={MapPin} label="Sucursal" value={vehicle.sucursal ?? 'Sin sucursal'} />
               <Fact icon={Car} label="Categoría Rent a Car" value={vehicle.categoriaRentacarNombre ?? (vehicle.categoriaRentacar ? 'Categoría asignada' : 'Sin categoría')} />
               <Fact icon={UserRound} label="Responsable / encargado del vehículo" value={vehicle.responsable ?? 'Sin responsable'} />
               <Fact icon={Car} label="Marca y modelo" value={[vehicle.marca, vehicle.modelo].filter(Boolean).join(' ') || 'Sin registrar'} />
               <Fact icon={CalendarDays} label="Año" value={vehicle.ano ? String(vehicle.ano) : 'Sin registrar'} />
+              <Fact icon={Car} label="Color" value={vehicle.color || 'Sin registrar'} />
               <Fact icon={Gauge} label="Kilometraje" value={formatKilometres(vehicle.kilometraje)} />
               <Fact icon={Fuel} label="Combustible" value={formatFleetOption(vehicle.combustible, fuelLabels)} />
               <Fact
@@ -547,7 +501,7 @@ export const FleetVehicleDetail = ({ vehicleId, showOwner = false, onClose }: Fl
               {canCreateFleet && (
                 <button
                   type="button"
-                  className="secondary-button inline-flex h-9 items-center gap-1.5 px-3 text-xs font-bold"
+                  className="fleet-primary"
                   onClick={() => setDocumentForm({})}
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" /> Agregar documento
@@ -563,9 +517,9 @@ export const FleetVehicleDetail = ({ vehicleId, showOwner = false, onClose }: Fl
               <div className="fleet-required-documents">
                 {FLEET_REQUIRED_DOCUMENTS.map(({ type, nombre }) => {
                   const documents = vehicle.documents.filter((document) => getFleetRequiredDocumentType(document.nombre) === type);
-                  return <section key={type} aria-label={nombre} className="min-w-0 rounded-xl border border-brand-line bg-brand-pale/20 p-3">
+                  return <section key={type} aria-label={nombre} className="fleet-required-slot">
                     <h4 className="text-sm font-bold text-brand-primaryInk">{nombre} · Obligatorio</h4>
-                    {documents.length ? <ul className="fleet-document-list mt-3 space-y-3">{documents.map(renderDocument)}</ul> : <div className="py-5 text-center">
+                    {documents.length ? <ul className="fleet-document-list mt-3 space-y-3">{documents.map(renderDocument)}</ul> : <div className="fleet-missing">
                       <FilePlus2 className="mx-auto h-7 w-7 text-brand-muted" aria-hidden="true" />
                       <p className="mt-2 text-sm font-semibold text-amber-700">Pendiente de registro</p>
                       {canCreateFleet && <button type="button" onClick={() => setDocumentForm({ initialName: nombre })} className="secondary-button mt-3 inline-flex min-h-9 items-center gap-1.5 px-3 text-xs font-bold" aria-label={`Registrar ${nombre}`}><Plus className="h-4 w-4" aria-hidden="true" />Registrar documento</button>}
@@ -574,29 +528,16 @@ export const FleetVehicleDetail = ({ vehicleId, showOwner = false, onClose }: Fl
                 })}
               </div>
             </section>
-            <section className="mt-6 border-t border-brand-line pt-4" aria-label="Documentos adicionales">
+            <section className="mt-6" aria-label="Documentos adicionales">
               <h3 className="text-sm font-bold text-brand-primaryInk">Documentos adicionales <span className="font-normal text-brand-muted">({additionalDocuments.length})</span></h3>
               <p className="mt-1 text-xs text-brand-muted">Pueden registrarse sin vencimiento.</p>
               {additionalDocuments.length ? <ul className="fleet-document-list mt-3 space-y-3">{additionalDocuments.map(renderDocument)}</ul> : <p className="mt-3 rounded-lg border border-dashed border-brand-line p-4 text-sm text-brand-muted">Sin documentos adicionales registrados.</p>}
             </section>
-
-            {deleteDocumentMutation.isError && (
-              <div
-                className="mt-3 flex items-start gap-2 rounded-lg border border-brand-coral/30 bg-brand-coralPale px-3 py-2 text-sm text-brand-coralInk"
-                role="alert"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                {getApiErrorMessage(
-                  deleteDocumentMutation.error,
-                  'No fue posible eliminar el documento.',
-                )}
-              </div>
-            )}
           </section>
         </div>
       </div>
 
-      <footer className="reference-dialog-footer"><button type="button" className="secondary-button" onClick={onClose}>Cerrar</button></footer>
+      <footer className="fleet-footer"><button type="button" onClick={onClose}>Cerrar</button></footer>
       {isEditingVehicle && canUpdateFleet && (
         <FleetVehicleFormModal
           vehicle={vehicle}
@@ -609,6 +550,7 @@ export const FleetVehicleDetail = ({ vehicleId, showOwner = false, onClose }: Fl
           vehicleId={vehicleId}
           document={documentForm.document}
           initialName={documentForm.initialName}
+          canSave={documentForm.document ? canUpdateFleet : canCreateFleet}
           onClose={() => setDocumentForm(null)}
         />
       )}
@@ -621,10 +563,11 @@ export const FleetVehicleDetail = ({ vehicleId, showOwner = false, onClose }: Fl
         />
       )}
 
-      {deleteDocument && (
+      {deleteDocument && canDeleteFleet && (
         <DeleteDocumentDialog
           document={deleteDocument}
           isPending={deleteDocumentMutation.isPending}
+          error={deleteDocumentMutation.error}
           onClose={() => setDeleteDocument(null)}
           onConfirm={confirmDeleteDocument}
         />

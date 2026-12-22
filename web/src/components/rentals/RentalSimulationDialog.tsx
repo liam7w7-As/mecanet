@@ -43,7 +43,7 @@ export default function RentalSimulationDialog({ booking, onClose }: {
   return (
     <FormDialog id="rental-simulation" title="Simular horarios" code={booking.codigo}
       context={booking.detalle.patente} headerVariant="brand" headerIcon={<Timer aria-hidden="true" />}
-      className="!w-[720px]" dirty={false} pending={false} scrollBody
+      className="rental-dialog !w-[720px]" dirty={false} pending={false} scrollBody
       onClose={onClose} submitLabel={stages[stage].label}
       statusText="La simulación queda en este modal."
       hideSubmit={finished} submitDisabled={!canDeliver}

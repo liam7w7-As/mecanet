@@ -1,10 +1,9 @@
-import { AlertCircle, CircleCheck, Eye, Pencil, Plus, Power, Search, Share2, ShieldCheck, Trash2, UserCog, UserRoundX, UsersRound, X } from 'lucide-react';
+import { AlertCircle, Eye, Pencil, Power, Share2, ShieldCheck, Trash2, UserCog, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import FormDialog from '../../components/common/FormDialog';
 import ListExportButtons from '../../components/common/ListExportButtons';
 import Pagination from '../../components/common/Pagination';
-import UserAvatar from '../../components/common/UserAvatar';
 import RolePermissionsPanel from '../../components/users/RolePermissionsPanel';
 import UserDetailModal from '../../components/users/UserDetailModal';
 import UserFormModal from '../../components/users/UserFormModal';
@@ -17,13 +16,11 @@ import { useAuthStore } from '../../stores/auth.store';
 
 import type { AdminUser } from '../../hooks/useUsers';
 
-type ViewTab = 'accounts' | 'permissions';
 type StatusFilter = 'all' | 'active' | 'inactive';
 
 export const UsersPage = () => {
   const currentUser = useAuthStore((state) => state.user);
-  const [view, setView] = useState<ViewTab>('accounts');
-  const [openedPermissions, setOpenedPermissions] = useState(false);
+  const [permissionsOpen, setPermissionsOpen] = useState<boolean | null>(null);
   const [search, setSearch] = useState('');
   const [roleId, setRoleId] = useState('all');
   const [status, setStatus] = useState<StatusFilter>('all');
@@ -37,6 +34,8 @@ export const UsersPage = () => {
   const queryParams = { page, pageSize: 20, search: debouncedSearch || undefined,
     roleId: roleId === 'all' ? undefined : Number(roleId), activo: status === 'all' ? undefined : status === 'active' };
   const usersQuery = useUsers(queryParams);
+  const firstRecord = ((usersQuery.data?.meta.page ?? page) - 1) * queryParams.pageSize;
+  const refreshing = usersQuery.isFetching && !usersQuery.isPending;
   const rolesQuery = useRoles();
   const statusMutation = useToggleUserStatusMutation();
   const deleteMutation = useDeleteUserMutation();
@@ -51,85 +50,99 @@ export const UsersPage = () => {
 
   const resetFilters = (): void => { setSearch(''); setRoleId('all'); setStatus('all'); setPage(1); };
   const statusFilters = [
-    { value: 'all' as const, label: 'Todos', icon: UsersRound },
-    { value: 'active' as const, label: 'Activos', icon: CircleCheck },
-    { value: 'inactive' as const, label: 'Inactivos', icon: UserRoundX },
+    { value: 'all' as const, label: 'Todos' },
+    { value: 'active' as const, label: 'Activos' },
+    { value: 'inactive' as const, label: 'Inactivos' },
   ];
 
-  return <div className={`workspace-page workspace-users administration-page users-reference-page ${canManageSalesAccess ? 'users-sales-access-enabled' : ''}`}>
-    <header className="administration-heading"><h1>Usuarios</h1><p>Equipo, roles y acceso</p></header>
-    <div className="administration-tabs" role="tablist" aria-label="Administración de acceso">
-      <button type="button" role="tab" aria-selected={view === 'accounts'} aria-controls="accounts-panel"
-        id="accounts-tab" onClick={() => setView('accounts')}><UsersRound aria-hidden="true" />Cuentas</button>
-      <button type="button" role="tab" aria-selected={view === 'permissions'} aria-controls="permissions-panel"
-        id="permissions-tab" onClick={() => { setOpenedPermissions(true); setView('permissions'); }}><ShieldCheck aria-hidden="true" />Permisos por rol</button>
-    </div>
-    <div id="accounts-panel" role="tabpanel" aria-labelledby="accounts-tab" hidden={view !== 'accounts'} className="administration-accounts">
-      <div className="administration-toolbar">
-        <label className="administration-search"><Search aria-hidden="true" /><span className="sr-only">Buscar usuarios</span>
-          <input type="search" aria-label="Buscar usuarios" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nombre, usuario o correo" />
+  return <div className="workspace-page workspace-users administration-page users-reference-page">
+    <header className="administration-heading">
+      <h1>Usuarios</h1>
+      <p>{new Date().toLocaleDateString('es-CL', { dateStyle: 'full' })}</p>
+    </header>
+    <div className="users-directory">
+      <div className="users-tabs">
+        <button type="button" aria-haspopup="dialog" onClick={() => setPermissionsOpen(true)}>Permisos por rol</button>
+      </div>
+      <div id="accounts-panel" role="region" aria-label="Cuentas" className="users-accounts">
+        <label className="administration-search">
+          <input type="search" aria-label="Buscar usuarios" value={search} onChange={(event) => setSearch(event.target.value)}
+            placeholder="Buscar…" title="Buscar por nombre, usuario o correo" />
           {search && <button type="button" onClick={() => setSearch('')} aria-label="Limpiar búsqueda de usuarios"><X aria-hidden="true" /></button>}
         </label>
-        <nav className="administration-filter-pills" aria-label="Filtrar usuarios por estado">
-          {statusFilters.map(({ value, label, icon: Icon }) => <button key={value} type="button" aria-pressed={status === value}
-            onClick={() => setStatus(value)}><Icon aria-hidden="true" />{label}</button>)}
+        <nav className="users-states" aria-label="Filtrar usuarios por estado">
+          {statusFilters.map(({ value, label }) => <button key={value} type="button" aria-pressed={status === value}
+            onClick={() => setStatus(value)}>{label}</button>)}
         </nav>
-        {canCreate && <button type="button" className="administration-primary" onClick={() => setFormUser(null)}
-          disabled={rolesQuery.isPending || !rolesQuery.data?.length}><Plus aria-hidden="true" />Nuevo usuario</button>}
-      </div>
-      <div className="users-reference-list-tools">
         <label className="administration-role-filter"><span className="sr-only">Filtrar por rol</span>
           <select value={roleId} onChange={(event) => setRoleId(event.target.value)} disabled={rolesQuery.isPending || rolesQuery.isError}>
-            <option value="all">Todos los roles</option>
+            <option value="all">Todos los grupos</option>
             {rolesQuery.data?.map((role) => <option key={role.id} value={role.id}>{getRoleLabel(role.nombre)}</option>)}
           </select>
         </label>
+        <div className="users-tools">
+          <ListExportButtons target="users" filters={queryParams} disabled={usersQuery.isPending || usersQuery.isError} />
+          {canCreate && <button type="button" className="administration-primary" onClick={() => setFormUser(null)}
+            disabled={rolesQuery.isPending || !rolesQuery.data?.length}>Nuevo usuario</button>}
+        </div>
         {filtersActive && <button type="button" className="administration-clear" onClick={resetFilters}>Limpiar filtros</button>}
-        <ListExportButtons target="users" filters={queryParams} disabled={usersQuery.isPending || usersQuery.isError} className="users-reference-exports flex flex-wrap justify-end gap-2" />
-      </div>
-      {queryError && <div className="administration-alert" role="alert"><AlertCircle aria-hidden="true" />
-        {getApiErrorMessage(queryError, 'No fue posible cargar los usuarios o roles.')}
-        <button type="button" onClick={() => { void usersQuery.refetch(); void rolesQuery.refetch(); }}>Reintentar</button>
-      </div>}
-      <p className="administration-result-count" aria-live="polite"><strong>{usersQuery.data?.meta.total ?? 0}</strong> usuarios{usersQuery.isFetching && !usersQuery.isPending ? ' · Actualizando…' : ''}</p>
-      <section className="administration-directory" aria-label="Listado de usuarios" aria-busy={usersQuery.isPending}>
-        {usersQuery.isPending ? <div aria-label="Cargando usuarios" role="status">{Array.from({ length: 5 }, (_, row) =>
-          <div key={row} className="administration-row-skeleton animate-pulse"><span /><span /><span /></div>)}</div> :
-          usersQuery.data?.data.map((user) => {
-            const isSelf = currentUser?.id === user.id;
-            return <article key={user.id} className="administration-user-row" aria-label={user.nombre}>
-              <button type="button" className="administration-user-identity" onClick={() => setDetailUser(user)} aria-label={`Ver ${user.nombre}`}>
-                <UserAvatar user={user} size="sm" className="users-reference-avatar" /><span><strong>{user.nombre}{isSelf && <em>Tu cuenta</em>}</strong>
-                  <small className="users-reference-user-contact"><span>@{user.username}</span><span>{user.email}</span></small></span>
-              </button>
-              <div className="administration-user-role"><small>Rol</small><strong>{getRoleLabel(user.role.nombre)}</strong></div>
-              <div className="administration-user-state"><span className={`administration-status ${user.activo ? 'is-active' : 'is-inactive'}`}>{user.activo ? 'Activo' : 'Inactivo'}</span></div>
-              <div className="administration-row-actions">
-                <button type="button" onClick={() => setDetailUser(user)} aria-label={`Detalle de ${user.nombre}`} title="Ver detalle"><Eye aria-hidden="true" /></button>
-                {canManageSalesAccess && user.role.nombre === 'vendedor' && <button type="button" className="sales-access-action" onClick={() => setAccessUser(user)}
-                  disabled={!user.activo} aria-label={`Acceso OT/COT de ${user.nombre}`} title={user.activo ? 'Configurar acceso a OT y cotizaciones' : 'Activa la cuenta para configurar su acceso'}><Share2 aria-hidden="true" /></button>}
-                {canUpdate && <><button type="button" onClick={() => setFormUser(user)} aria-label={`Editar ${user.nombre}`} title="Editar"><Pencil aria-hidden="true" /></button>
-                  <button type="button" onClick={() => { statusMutation.reset(); setStatusTarget(user); }} disabled={isSelf && user.activo}
-                    aria-label={`${user.activo ? 'Desactivar' : 'Activar'} ${user.nombre}`}
-                    title={isSelf && user.activo ? 'No puede desactivar su propia cuenta' : user.activo ? 'Desactivar' : 'Activar'}><Power aria-hidden="true" /></button></>}
-                {canDelete && <button type="button" className="administration-danger-action" onClick={() => { deleteMutation.reset(); setDeleteTarget(user); }}
-                  disabled={isSelf} aria-label={`Eliminar ${user.nombre}`} title={isSelf ? 'No puede eliminar su propia cuenta' : 'Eliminar'}><Trash2 aria-hidden="true" /></button>}
-              </div>
-            </article>;
-          })}
-        {!usersQuery.isPending && !usersQuery.isError && usersQuery.data?.data.length === 0 && <div className="administration-empty"><UserCog aria-hidden="true" />
-          <h2>No se encontraron usuarios</h2>{filtersActive && <button type="button" onClick={resetFilters}>Limpiar filtros</button>}
+        {queryError && <div className="administration-alert" role="alert"><AlertCircle aria-hidden="true" />
+          {getApiErrorMessage(queryError, 'No fue posible cargar los usuarios o roles.')}
+          <button type="button" onClick={() => { void usersQuery.refetch(); void rolesQuery.refetch(); }}>Reintentar</button>
         </div>}
-      </section>
-      <Pagination page={page} totalPages={usersQuery.data?.meta.totalPages ?? 0} total={usersQuery.data?.meta.total ?? 0} onPageChange={setPage} />
+        <p className={refreshing ? 'administration-result-count' : 'sr-only'} aria-live="polite">
+          <strong>{usersQuery.data?.meta.total ?? 0}</strong> usuarios{refreshing ? ' · Actualizando…' : ''}
+        </p>
+        <section className="users-list" aria-label="Listado de usuarios" aria-busy={usersQuery.isPending}>
+          <div className="users-rows">
+            {usersQuery.isPending ? <div aria-label="Cargando usuarios" role="status">{Array.from({ length: 5 }, (_, row) =>
+              <div key={row} className="administration-row-skeleton animate-pulse"><span /><span /><span /></div>)}</div> :
+              usersQuery.data?.data.map((user, index) => {
+                const isSelf = currentUser?.id === user.id;
+                const role = getRoleLabel(user.role.nombre);
+                const state = user.activo ? 'Activo' : 'Inactivo';
+                return <article key={user.id} className="users-entry" aria-label={user.nombre}>
+                  <span className="users-number"># {firstRecord + index + 1}</span>
+                  <button type="button" className="users-identity" onClick={() => setDetailUser(user)} aria-label={`Ver ${user.nombre}`}
+                    aria-describedby={`users-contact-${user.id} users-meta-${user.id}`}>
+                    <strong title={user.nombre}>{user.nombre}{isSelf && <em>Tu cuenta</em>}</strong>
+                    <span className="users-contact" id={`users-contact-${user.id}`}>
+                      <span title={`@${user.username}`}>@{user.username}</span>
+                      <small title={user.email}>{user.email}</small>
+                    </span>
+                    <span className="users-meta" id={`users-meta-${user.id}`} title={`${role} · ${state}`}>
+                      <span>{role}</span> · <span>{state}</span>
+                    </span>
+                  </button>
+                  <div className="users-row-actions">
+                    <button type="button" onClick={() => setDetailUser(user)} aria-label={`Detalle de ${user.nombre}`} title="Ver detalle"><Eye aria-hidden="true" /></button>
+                    {canUpdate && <button type="button" onClick={() => setFormUser(user)} aria-label={`Editar ${user.nombre}`} title="Editar"><Pencil aria-hidden="true" /></button>}
+                    {canManageSalesAccess && user.role.nombre === 'vendedor' && <button type="button" onClick={() => setAccessUser(user)}
+                      disabled={!user.activo} aria-label={`Acceso OT/COT de ${user.nombre}`} title={user.activo ? 'Configurar acceso a OT y cotizaciones' : 'Activa la cuenta para configurar su acceso'}><Share2 aria-hidden="true" /></button>}
+                    {canUpdate && <button type="button" onClick={() => { statusMutation.reset(); setStatusTarget(user); }} disabled={isSelf && user.activo}
+                      aria-label={`${user.activo ? 'Desactivar' : 'Activar'} ${user.nombre}`}
+                      title={isSelf && user.activo ? 'No puede desactivar su propia cuenta' : user.activo ? 'Desactivar' : 'Activar'}><Power aria-hidden="true" /></button>}
+                    {canDelete && <button type="button" className="administration-danger-action" onClick={() => { deleteMutation.reset(); setDeleteTarget(user); }}
+                      disabled={isSelf} aria-label={`Eliminar ${user.nombre}`} title={isSelf ? 'No puede eliminar su propia cuenta' : 'Eliminar'}><Trash2 aria-hidden="true" /></button>}
+                  </div>
+                </article>;
+              })}
+            {!usersQuery.isPending && !usersQuery.isError && usersQuery.data?.data.length === 0 && <div className="administration-empty"><UserCog aria-hidden="true" />
+              <h2>No se encontraron usuarios</h2>{filtersActive && <button type="button" onClick={resetFilters}>Limpiar filtros</button>}
+            </div>}
+          </div>
+        </section>
+        <div className="users-pagination"><Pagination page={page} totalPages={usersQuery.data?.meta.totalPages ?? 0} total={usersQuery.data?.meta.total ?? 0} onPageChange={setPage} /></div>
+      </div>
+      {permissionsOpen && !rolesQuery.data?.length && <div className="administration-empty" role={rolesQuery.isError ? 'alert' : 'status'}>
+        <ShieldCheck aria-hidden="true" />
+        <p>{rolesQuery.isError ? getApiErrorMessage(rolesQuery.error, 'No fue posible cargar los roles.') : rolesQuery.isPending ? 'Cargando roles…' : 'No hay roles disponibles.'}</p>
+        {rolesQuery.isError && <button type="button" onClick={() => void rolesQuery.refetch()}>Reintentar</button>}
+        <button type="button" onClick={() => setPermissionsOpen(false)}>Cancelar</button>
+      </div>}
     </div>
-    <div id="permissions-panel" role="tabpanel" aria-labelledby="permissions-tab" hidden={view !== 'permissions'}>
-      {openedPermissions && (rolesQuery.data?.length ? <RolePermissionsPanel roles={rolesQuery.data} canUpdate={canUpdate} /> :
-        <div className="administration-empty" role={rolesQuery.isError ? 'alert' : 'status'}><ShieldCheck aria-hidden="true" />
-          <p>{rolesQuery.isError ? getApiErrorMessage(rolesQuery.error, 'No fue posible cargar los roles.') : rolesQuery.isPending ? 'Cargando roles…' : 'No hay roles disponibles.'}</p>
-          {rolesQuery.isError && <button type="button" onClick={() => void rolesQuery.refetch()}>Reintentar</button>}
-        </div>)}
-    </div>
+    {permissionsOpen !== null && rolesQuery.data && rolesQuery.data.length > 0 && <RolePermissionsPanel roles={rolesQuery.data}
+      open={permissionsOpen} onClose={() => setPermissionsOpen(false)} canUpdate={canUpdate} />}
     {detailUser && <UserDetailModal user={detailUser} canEdit={canUpdate} canManageAccess={canManageSalesAccess} onClose={() => setDetailUser(null)} onEdit={() => { setFormUser(detailUser); setDetailUser(null); }} onManageAccess={() => { setAccessUser(detailUser); setDetailUser(null); }} />}
     {accessUser && <UserSalesAccessSettingsModal key={accessUser.id} user={accessUser} onClose={() => setAccessUser(null)} />}
     {formUser !== undefined && rolesQuery.data && <UserFormModal key={formUser?.id ?? 'new'} user={formUser} roles={rolesQuery.data} onClose={() => setFormUser(undefined)} />}

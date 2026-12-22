@@ -56,9 +56,9 @@ export default function ContractSettlementPanel({ detail, canEdit, admin, disabl
     : extensionEnd.getTime() <= Date.parse(reserva.devolucionAt) ? 'La nueva devolución debe ser posterior a la pactada.' : '';
   const validExtension = Boolean(extensionEnd && !extensionError && extension.motivo.trim());
   const id = reserva.id;
-  return <section aria-label="Liquidación del contrato" className="grid min-w-0 gap-4 border-t border-brand-line pt-4">
+  return <section aria-label="Liquidación del contrato" className="rac-contract-settlement grid min-w-0 gap-4">
     <h3 className="font-bold text-brand-primaryInk">Liquidación</h3>
-    <dl className="grid grid-cols-2 gap-3 rounded-xl bg-brand-pale p-4 text-sm text-brand-primaryInk sm:grid-cols-4">
+    <dl className="rac-contract-balance">
       {([['Total', balance?.total ?? getRentalPayableTotal(reserva.detalle)], ...(agreement ? [] : [['Depósito aplicado', balance?.depositoAplicado ?? 0] as const]),
         ['Pagado', balance?.pagado ?? 0], ['Saldo', balance?.saldo ?? getRentalPayableTotal(reserva.detalle)]] as const).map(([label, value]) => <div key={label}>
         <dt className="text-xs">{label}</dt><dd className="font-bold">{formatClp(value)}</dd>

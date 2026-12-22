@@ -101,21 +101,21 @@ function VehicleCategoryRow({ category, card, edit, disabled }: {
     Object.assign(target, values);
   });
   return <tr data-active={card?.activa ?? true} data-configured={Boolean(card)}>
-    <th scope="row" className="rental-tariff-name-cell rental-tariff-category-cell">
+    <th data-label="Categoría" scope="row" className="rental-tariff-name-cell rental-tariff-category-cell">
       <span className="rental-tariff-category-name">{category.nombre}</span>
       {!category.activo && <small>Inactiva</small>}
     </th>
-    <td>{factorMode
+    <td data-label="Diario">{factorMode
       ? <output className="rental-tariff-output" aria-label={`Precio diario de ${category.nombre}`}>
         {formatClp(Math.round((card?.precioBase ?? 0) * (card?.factor ?? 1)))}
       </output>
       : <CurrencyInput aria-label={`Precio diario de ${category.nombre}`}
         value={numberValue(card?.precioDiario)} placeholder="0" disabled={disabled}
         onChange={(value) => change({ precioDiario: Number(value.slice(0, 9)) })} />}</td>
-    <td><CurrencyInput aria-label={`Precio mensual de ${category.nombre}`} allowDecimals
+    <td data-label="Mensual (UF)"><CurrencyInput aria-label={`Precio mensual de ${category.nombre}`} allowDecimals
       value={numberValue(card?.precioMensualUF)} placeholder="UF" disabled={disabled}
       onChange={(value) => change({ precioMensualUF: ufOrNull(value) })} /></td>
-    <td><input type="checkbox" aria-label={`Activar tarifa ${category.nombre}`} checked={card?.activa ?? true}
+    <td data-label="Activa"><input type="checkbox" aria-label={`Activar tarifa ${category.nombre}`} checked={card?.activa ?? true}
       disabled={disabled || !card} onChange={(event) => change({ activa: event.target.checked })} /></td>
     <td>
       <div className="rental-config-actions rental-tariff-row-actions">
@@ -189,14 +189,14 @@ export function RentalInsuranceRatesTable({ configuration, edit, disabled }: Ren
         <tbody>
           {categories.map((category) => (
             <tr key={category.id} data-active={category.activo}>
-              <th scope="row" className="rental-tariff-name-cell rental-tariff-category-cell">
+              <th data-label="Categoría" scope="row" className="rental-tariff-name-cell rental-tariff-category-cell">
                 <span className="rental-tariff-category-name">{category.nombre}</span>
                 {!category.activo && <small>Inactiva</small>}
               </th>
               {insurances.map((insurance, index) => {
                 const applies = rentalInsuranceApplies(insurance, category.id);
                 const label = `Precio de ${category.nombre} en el seguro ${index + 1}`;
-                return <td key={insurance.id}><CurrencyInput aria-label={label} disabled={disabled || !applies}
+                return <td key={insurance.id} data-label={`${insurance.nombre || `Seguro ${index + 1}`}${insurance.activo ? '' : ' (inactivo)'}`}><CurrencyInput aria-label={label} disabled={disabled || !applies}
                   value={numberValue(insurance.preciosPorCategoria?.[category.id])}
                   placeholder={applies ? formatClp(insurance.precio) : 'No aplica'}
                   onChange={(value) => change(insurance.id, (target) => {
@@ -258,21 +258,21 @@ export function RentalDeliveryRatesTable({ configuration, edit, disabled }: Rent
           {places.map((place, index) => {
             const name = place.nombre || `el lugar ${index + 1}`;
             return <tr key={place.id} data-active={place.activo}>
-              <td className="rental-tariff-name-cell">
-                <input aria-label={`Nombre del lugar ${index + 1}`} maxLength={180} value={place.nombre}
+              <td data-label="Lugar" className="rental-tariff-name-cell">
+                <input autoFocus={!place.nombre} aria-label={`Nombre del lugar ${index + 1}`} maxLength={180} value={place.nombre}
                   placeholder="Oficina, aeropuerto u hotel" disabled={disabled}
                   onChange={(event) => change(place.id, { nombre: event.target.value })} />
               </td>
-               {deliveryFields.map(([field, label]) => <td key={field} className={field === 'devolucion' ? 'rental-tariff-group-start' : undefined}>
+               {deliveryFields.map(([field, label]) => <td key={field} data-label={label} className={field === 'devolucion' ? 'rental-tariff-group-start' : undefined}>
                 <CurrencyInput aria-label={`${label} en ${name}`} value={numberValue(place[field])}
                   placeholder="0" disabled={disabled}
                    onChange={(value) => change(place.id, {
                      [field]: field === 'entrega' || field === 'devolucion' ? Number(value.slice(0, 9)) : numberOrNull(value),
                    })} />
               </td>)}
-              <td><input type="checkbox" aria-label={`Activar ${name}`} checked={place.activo} disabled={disabled}
+              <td data-label="Activo"><input type="checkbox" aria-label={`Activar ${name}`} checked={place.activo} disabled={disabled}
                 onChange={(event) => change(place.id, { activo: event.target.checked })} /></td>
-              <td>
+              <td data-label="Orden">
                 <div className="rental-config-actions rental-tariff-row-actions">
                   <button type="button" className="rental-config-icon" aria-label={`Subir ${name}`} title={`Subir ${name}`}
                      disabled={disabled || index === 0} onClick={() => move(edit, place.id, -1)}>
@@ -319,24 +319,24 @@ export function RentalExtraRatesTable({ configuration, edit, disabled }: RentalT
           {extras.map((concept, extraIndex) => {
             const name = concept.nombre || `el extra ${extraIndex + 1}`;
             return <tr key={concept.id} data-active={concept.activo}>
-              <td className="rental-tariff-name-cell">
-                <input aria-label={`Nombre del extra ${extraIndex + 1}`} maxLength={100} value={concept.nombre}
+              <td data-label="Extra" className="rental-tariff-name-cell">
+                <input autoFocus={!concept.nombre} aria-label={`Nombre del extra ${extraIndex + 1}`} maxLength={100} value={concept.nombre}
                   placeholder="Ej. Silla infantil" disabled={disabled}
                   onChange={(event) => change(concept.id, (target) => { target.nombre = event.target.value; })} />
               </td>
-              <td><CurrencyInput aria-label={`Precio diario del extra ${extraIndex + 1}`} value={String(concept.precio)}
+              <td data-label="Diario"><CurrencyInput aria-label={`Precio diario del extra ${extraIndex + 1}`} value={String(concept.precio)}
                 placeholder="0" disabled={disabled}
                 onChange={(value) => change(concept.id, (target) => { target.precio = Number(value.slice(0, 9)); })} /></td>
-               <td><CurrencyInput aria-label={`Precio mensual del extra ${extraIndex + 1}`} allowDecimals
+               <td data-label="Mensual (UF)"><CurrencyInput aria-label={`Precio mensual del extra ${extraIndex + 1}`} allowDecimals
                 value={numberValue(concept.precioMensualUF)} placeholder="UF" disabled={disabled}
                  onChange={(value) => change(concept.id, (target) => { target.precioMensualUF = ufOrNull(value); })} /></td>
-               <td><select aria-label={`Cobro del extra ${extraIndex + 1}`} value={concept.cobro} disabled={disabled}
+               <td data-label="Cobro"><select aria-label={`Cobro del extra ${extraIndex + 1}`} value={concept.cobro} disabled={disabled}
                  onChange={(event) => change(concept.id, (target) => {
                    target.cobro = event.target.value as RentalConcept['cobro'];
                  })}>
                  <option value="diario">Diario</option><option value="unico">Único</option>
                </select></td>
-              <td><input type="checkbox" aria-label={`Activar ${name}`} checked={concept.activo} disabled={disabled}
+              <td data-label="Activo"><input type="checkbox" aria-label={`Activar ${name}`} checked={concept.activo} disabled={disabled}
                 onChange={(event) => change(concept.id, (target) => { target.activo = event.target.checked; })} /></td>
             </tr>;
           })}

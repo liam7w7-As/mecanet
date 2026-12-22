@@ -9,7 +9,7 @@ import {
   WORK_ORDER_STATUS,
   WORK_ORDER_STATUS_LABELS,
 } from '@unithor/shared';
-import { Download, FileText, LoaderCircle, Search } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { useFinancialAnalytics } from '../../hooks/useFinance';
@@ -59,7 +59,7 @@ const DateFilters = ({
   to,
   setFilter,
 }: Pick<ReportPanelProps, 'from' | 'to' | 'setFilter'>) => (
-  <div className="report-date-filters grid gap-2 sm:grid-cols-2">
+  <>
     <label className="text-xs font-semibold text-brand-muted">
       Desde
       <input
@@ -82,7 +82,7 @@ const DateFilters = ({
         className="mt-1 h-10 w-full rounded-md border border-brand-line px-3 text-sm text-brand-ink"
       />
     </label>
-  </div>
+  </>
 );
 
 const SearchFilter = ({
@@ -94,12 +94,8 @@ const SearchFilter = ({
   onChange: (value: string) => void;
   placeholder: string;
 }) => (
-  <label className="report-filter-search relative block min-w-0">
-    <span className="sr-only">Buscar</span>
-    <Search
-      className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-brand-muted"
-      aria-hidden="true"
-    />
+  <label className="report-filter-search">
+    Buscar
     <input
       aria-label="Buscar"
       value={value}
@@ -112,19 +108,57 @@ const SearchFilter = ({
 
 const PanelHeader = ({
   title,
-  description,
-  action,
+  controls,
+  canExport,
+  disabled,
+  report,
+  onOpenPdf,
+  onDownloadExcel,
 }: {
   title: string;
-  description?: string;
-  action?: React.ReactNode;
-}) => (
-  <div className="report-panel-heading">
-    <div className="min-w-0">
-      <h2 className="text-lg font-bold text-brand-primaryInk">{title}</h2>
-      {description && <p className="mt-1 text-sm text-brand-muted">{description}</p>}
+  controls?: React.ReactNode;
+  canExport: boolean;
+  disabled: boolean;
+  report: ReturnType<typeof useReportDownload>;
+  onOpenPdf: () => void;
+  onDownloadExcel: () => void;
+}) => {
+  const pending = report.isPending ? report.variables?.format : undefined;
+  return (
+    <div className="report-panel-heading">
+      <h2>{title}</h2>
+      {controls}
+      {canExport && (
+        <div className="report-export-actions">
+          <button
+            type="button"
+            className="secondary-button"
+            aria-busy={pending === 'pdf'}
+            disabled={disabled || report.isPending}
+            onClick={onOpenPdf}
+          >
+            {pending === 'pdf' && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {pending === 'pdf' ? 'Generando PDF…' : 'Abrir PDF'}
+          </button>
+          <button
+            type="button"
+            className="primary-button"
+            aria-busy={pending === 'excel'}
+            disabled={disabled || report.isPending}
+            onClick={onDownloadExcel}
+          >
+            {pending === 'excel' && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
+            {pending === 'excel' ? 'Generando Excel…' : 'Excel'}
+          </button>
+        </div>
+      )}
     </div>
-    <div className="report-export-actions flex flex-wrap items-center gap-2">{action}</div>
+  );
+};
+
+const ReportTable = ({ children }: { children: React.ReactNode }) => (
+  <div className="report-scroll">
+    <table>{children}</table>
   </div>
 );
 
@@ -138,6 +172,13 @@ const QueryError = ({ error }: { error: unknown }) => (
     {getApiErrorMessage(error, 'No se pudieron cargar los datos.')}
   </p>
 );
+
+const SummaryAmount = ({ value }: { value: number }) => {
+  const amount = formatClp(value);
+  // Ajusta solo los importes que no caben a 20 px en el ancho útil del indicador.
+  const fontSize = `clamp(12px, calc(100cqi / ${amount.length * 0.58}), 20px)`;
+  return <span style={{ fontSize }}>{amount}</span>;
+};
 
 export const FinanceReportPanel = ({
   from,
@@ -175,57 +216,41 @@ export const FinanceReportPanel = ({
   const data = analytics.data;
 
   return (
-    <section className="min-w-0 space-y-4" aria-label="Reporte financiero">
+    <section className="report-area" aria-label="Reporte financiero">
       <PanelHeader
         title="Informe financiero ejecutivo"
-        action={
-          canExport && (
-            <>
-              <button
-                type="button"
-                className="secondary-button"
-                aria-busy={report.isPending && report.variables?.format === 'pdf'}
-                disabled={!validRange || report.isPending}
-                onClick={() => report.openPdf('finance', filters)}
+        controls={
+          <div className="report-finance-options">
+            <label>
+              Agrupar
+              <select
+                aria-label="Agrupar finanzas"
+                value={agruparPor}
+                onChange={(event) => setFilter('financeGrouping', event.target.value)}
               >
-                {report.isPending && report.variables?.format === 'pdf' ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : <FileText className="h-4 w-4" aria-hidden="true" />}
-                {report.isPending && report.variables?.format === 'pdf' ? 'Generando PDF…' : 'Abrir PDF'}
-              </button>
-              <button
-                type="button"
-                className="primary-button"
-                aria-busy={report.isPending && report.variables?.format === 'excel'}
-                disabled={!validRange || report.isPending}
-                onClick={() => report.downloadExcel('finance', filters)}
-              >
-                {report.isPending && report.variables?.format === 'excel' ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : <Download className="h-4 w-4" aria-hidden="true" />}
-                {report.isPending && report.variables?.format === 'excel' ? 'Generando Excel…' : 'Excel'}
-              </button>
-            </>
-          )
+                <option value="dia">Por día</option>
+                <option value="semana">Por semana</option>
+                <option value="mes">Por mes</option>
+              </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={comparar}
+                onChange={(event) => setFilter('financeCompare', String(event.target.checked))}
+              />
+              Comparar período
+            </label>
+          </div>
         }
+        canExport={canExport}
+        report={report}
+        disabled={!validRange}
+        onOpenPdf={() => report.openPdf('finance', filters)}
+        onDownloadExcel={() => report.downloadExcel('finance', filters)}
       />
-      <div className="report-filters grid gap-3 rounded-lg border border-brand-line bg-brand-light p-4 md:grid-cols-2 xl:grid-cols-6">
-        <div className="md:col-span-2">
-          <DateFilters from={from} to={to} setFilter={setFilter} />
-        </div>
-        <label className="text-xs font-semibold text-brand-muted">
-          Agrupar
-          <select
-            aria-label="Agrupar finanzas"
-            value={agruparPor}
-            onChange={(event) => setFilter('financeGrouping', event.target.value)}
-            className="mt-1 h-10 w-full rounded-md border border-brand-line bg-white px-3 text-sm text-brand-ink"
-          >
-            <option value="dia">Por día</option>
-            <option value="semana">Por semana</option>
-            <option value="mes">Por mes</option>
-          </select>
-        </label>
+      <div className="report-filters">
+        <DateFilters from={from} to={to} setFilter={setFilter} />
         <label className="text-xs font-semibold text-brand-muted">
           Vendedor
           <select
@@ -290,15 +315,6 @@ export const FinanceReportPanel = ({
             ))}
           </select>
         </label>
-        <label className="flex h-10 items-center gap-2 self-end text-sm font-semibold text-brand-ink">
-          <input
-            type="checkbox"
-            checked={comparar}
-            onChange={(event) => setFilter('financeCompare', String(event.target.checked))}
-            className="h-4 w-4 accent-brand-primary"
-          />
-          Comparar período
-        </label>
       </div>
       {!validRange && (
         <p role="alert" className="text-sm text-brand-coralInk">
@@ -318,11 +334,8 @@ export const FinanceReportPanel = ({
         ) : (
           data && (
             <>
-              <div className="report-table-panel report-summary-panel overflow-x-auto rounded-lg border border-brand-line bg-white">
-                <table
-                  role="table"
-                  className="workspace-table w-full min-w-[760px] text-left text-sm"
-                >
+              <div className="report-summary-panel">
+                <table role="table">
                   <thead
                     role="rowgroup"
                     className="bg-brand-primaryInk text-xs uppercase text-white"
@@ -351,36 +364,33 @@ export const FinanceReportPanel = ({
                   <tbody role="rowgroup">
                     <tr role="row" className="font-bold text-brand-primaryInk">
                       <td role="cell" data-label="Ventas" className="px-4 py-3">
-                        {formatClp(data.kpis.grossSales)}
+                        <SummaryAmount value={data.kpis.grossSales} />
                       </td>
                       <td role="cell" data-label="Recaudado" className="px-4 py-3">
-                        {formatClp(data.kpis.collected)}
+                        <SummaryAmount value={data.kpis.collected} />
                       </td>
                       <td role="cell" data-label="Egresos" className="px-4 py-3">
-                        {formatClp(data.kpis.expenses)}
+                        <SummaryAmount value={data.kpis.expenses} />
                       </td>
                       <td role="cell" data-label="Flujo neto" className="px-4 py-3">
-                        {formatClp(data.kpis.netCash)}
+                        <SummaryAmount value={data.kpis.netCash} />
                       </td>
                       <td role="cell" data-label="Por cobrar" className="px-4 py-3">
-                        {formatClp(data.kpis.receivable)}
+                        <SummaryAmount value={data.kpis.receivable} />
                       </td>
                       <td role="cell" data-label="Ticket promedio" className="px-4 py-3">
-                        {formatClp(data.kpis.averageTicket)}
+                        <SummaryAmount value={data.kpis.averageTicket} />
                       </td>
                     </tr>
                   </tbody>
                 </table>
               </div>
-              <div className="report-preview-grid grid gap-4 xl:grid-cols-2">
-                <div className="report-table-panel overflow-x-auto rounded-lg border border-brand-line bg-white">
+              <div className="report-preview-grid">
+                <div className="report-table-panel">
                   <div className="border-b border-brand-line px-4 py-3">
                     <h3 className="font-bold text-brand-primaryInk">Vista previa por vendedor</h3>
                   </div>
-                  <table
-                    role="table"
-                    className="workspace-table w-full min-w-[480px] text-left text-sm"
-                  >
+                  <ReportTable>
                     <thead
                       role="rowgroup"
                       className="bg-brand-line/40 text-xs uppercase text-brand-muted"
@@ -422,19 +432,16 @@ export const FinanceReportPanel = ({
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </ReportTable>
                   {data.topSellers.length === 0 && <Empty />}
                 </div>
-                <div className="report-table-panel overflow-x-auto rounded-lg border border-brand-line bg-white">
+                <div className="report-table-panel">
                   <div className="border-b border-brand-line px-4 py-3">
                     <h3 className="font-bold text-brand-primaryInk">
                       Vista previa de productos y servicios
                     </h3>
                   </div>
-                  <table
-                    role="table"
-                    className="workspace-table w-full min-w-[480px] text-left text-sm"
-                  >
+                  <ReportTable>
                     <thead
                       role="rowgroup"
                       className="bg-brand-line/40 text-xs uppercase text-brand-muted"
@@ -450,7 +457,7 @@ export const FinanceReportPanel = ({
                           Cantidad
                         </th>
                         <th role="columnheader" className="px-4 py-2.5 text-right">
-                          Venta
+                          Venta neta
                         </th>
                       </tr>
                     </thead>
@@ -466,13 +473,13 @@ export const FinanceReportPanel = ({
                           <td role="cell" data-label="Cantidad" className="px-3 py-2.5 text-right">
                             {item.quantity.toLocaleString('es-CL')}
                           </td>
-                          <td role="cell" data-label="Venta" className="px-4 py-2.5 text-right">
+                          <td role="cell" data-label="Venta neta" className="px-4 py-2.5 text-right">
                             {formatClp(item.revenue)}
                           </td>
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </ReportTable>
                   {data.topItems.length === 0 && <Empty />}
                 </div>
               </div>
@@ -504,41 +511,16 @@ export const CommercialReportPanel = ({
   const report = useReportDownload();
 
   return (
-    <section className="min-w-0 space-y-4" aria-label="Reporte comercial">
+    <section className="report-area" aria-label="Reporte comercial">
       <PanelHeader
         title="Reporte comercial de cotizaciones"
-        action={
-          canExport && (
-            <>
-              <button
-                type="button"
-                className="secondary-button"
-                aria-busy={report.isPending && report.variables?.format === 'pdf'}
-                disabled={!validRange || report.isPending || searchValue !== search}
-                onClick={() => report.openPdf('commercial', filters)}
-              >
-                {report.isPending && report.variables?.format === 'pdf' ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : <FileText className="h-4 w-4" aria-hidden="true" />}
-                {report.isPending && report.variables?.format === 'pdf' ? 'Generando PDF…' : 'Abrir PDF'}
-              </button>
-              <button
-                type="button"
-                className="primary-button"
-                aria-busy={report.isPending && report.variables?.format === 'excel'}
-                disabled={!validRange || report.isPending || searchValue !== search}
-                onClick={() => report.downloadExcel('commercial', filters)}
-              >
-                {report.isPending && report.variables?.format === 'excel' ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : <Download className="h-4 w-4" aria-hidden="true" />}
-                {report.isPending && report.variables?.format === 'excel' ? 'Generando Excel…' : 'Excel'}
-              </button>
-            </>
-          )
-        }
+        canExport={canExport}
+        report={report}
+        disabled={!validRange || searchValue !== search}
+        onOpenPdf={() => report.openPdf('commercial', filters)}
+        onDownloadExcel={() => report.downloadExcel('commercial', filters)}
       />
-      <div className="report-filters grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(260px,340px)_180px_180px]">
+      <div className="report-filters">
         <SearchFilter
           value={searchValue}
           onChange={setSearch}
@@ -590,15 +572,9 @@ export const CommercialReportPanel = ({
           />
         ) : (
           <>
-            <p className="text-sm text-brand-muted">
-              <strong className="text-brand-primaryInk">{query.data?.total ?? 0}</strong>{' '}
-              cotizaciones en el período
-            </p>
-            <div className="report-table-panel overflow-x-auto">
-              <table
-                role="table"
-                className="workspace-table w-full min-w-[640px] text-left text-sm"
-              >
+            <div className="report-table-panel">
+              <h3>Vista previa · {query.data?.total ?? 0} cotizaciones en el período</h3>
+              <ReportTable>
                 <thead
                   role="rowgroup"
                   className="border-b border-brand-line text-xs uppercase text-brand-muted"
@@ -651,9 +627,9 @@ export const CommercialReportPanel = ({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ReportTable>
+              {query.data?.items.length === 0 && <Empty />}
             </div>
-            {query.data?.items.length === 0 && <Empty />}
           </>
         ))}
     </section>
@@ -687,41 +663,16 @@ export const WorkshopReportPanel = ({
   const report = useReportDownload();
 
   return (
-    <section className="min-w-0 space-y-4" aria-label="Reporte de taller">
+    <section className="report-area" aria-label="Reporte de taller">
       <PanelHeader
         title="Reporte de taller y progreso de OT"
-        action={
-          canExport && (
-            <>
-              <button
-                type="button"
-                className="secondary-button"
-                aria-busy={report.isPending && report.variables?.format === 'pdf'}
-                disabled={!validRange || report.isPending || searchValue !== search}
-                onClick={() => report.openPdf('workshop', filters)}
-              >
-                {report.isPending && report.variables?.format === 'pdf' ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : <FileText className="h-4 w-4" aria-hidden="true" />}
-                {report.isPending && report.variables?.format === 'pdf' ? 'Generando PDF…' : 'Abrir PDF'}
-              </button>
-              <button
-                type="button"
-                className="primary-button"
-                aria-busy={report.isPending && report.variables?.format === 'excel'}
-                disabled={!validRange || report.isPending || searchValue !== search}
-                onClick={() => report.downloadExcel('workshop', filters)}
-              >
-                {report.isPending && report.variables?.format === 'excel' ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : <Download className="h-4 w-4" aria-hidden="true" />}
-                {report.isPending && report.variables?.format === 'excel' ? 'Generando Excel…' : 'Excel'}
-              </button>
-            </>
-          )
-        }
+        canExport={canExport}
+        report={report}
+        disabled={!validRange || searchValue !== search}
+        onOpenPdf={() => report.openPdf('workshop', filters)}
+        onDownloadExcel={() => report.downloadExcel('workshop', filters)}
       />
-      <div className="report-filters grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(260px,340px)_180px_220px]">
+      <div className="report-filters">
         <SearchFilter
           value={searchValue}
           onChange={setSearch}
@@ -778,15 +729,9 @@ export const WorkshopReportPanel = ({
           />
         ) : (
           <>
-            <p className="text-sm text-brand-muted">
-              <strong className="text-brand-primaryInk">{query.data?.total ?? 0}</strong> órdenes en
-              el período
-            </p>
-            <div className="report-table-panel overflow-x-auto">
-              <table
-                role="table"
-                className="workspace-table w-full min-w-[540px] text-left text-sm"
-              >
+            <div className="report-table-panel">
+              <h3>Vista previa · {query.data?.total ?? 0} órdenes en el período</h3>
+              <ReportTable>
                 <thead
                   role="rowgroup"
                   className="border-b border-brand-line text-xs uppercase text-brand-muted"
@@ -839,9 +784,9 @@ export const WorkshopReportPanel = ({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ReportTable>
+              {query.data?.items.length === 0 && <Empty />}
             </div>
-            {query.data?.items.length === 0 && <Empty />}
           </>
         ))}
     </section>
@@ -873,41 +818,16 @@ export const InventoryReportPanel = ({
   const report = useReportDownload();
 
   return (
-    <section className="min-w-0 space-y-4" aria-label="Reporte de almacenes">
+    <section className="report-area" aria-label="Reporte de almacenes">
       <PanelHeader
         title="Reporte de almacenes, stock y transferencias"
-        action={
-          canExport && (
-            <>
-              <button
-                type="button"
-                className="secondary-button"
-                aria-busy={report.isPending && report.variables?.format === 'pdf'}
-                disabled={!validRange || report.isPending || searchValue !== search}
-                onClick={() => report.openPdf('inventory', filters)}
-              >
-                {report.isPending && report.variables?.format === 'pdf' ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : <FileText className="h-4 w-4" aria-hidden="true" />}
-                {report.isPending && report.variables?.format === 'pdf' ? 'Generando PDF…' : 'Abrir PDF'}
-              </button>
-              <button
-                type="button"
-                className="primary-button"
-                aria-busy={report.isPending && report.variables?.format === 'excel'}
-                disabled={!validRange || report.isPending || searchValue !== search}
-                onClick={() => report.downloadExcel('inventory', filters)}
-              >
-                {report.isPending && report.variables?.format === 'excel' ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : <Download className="h-4 w-4" aria-hidden="true" />}
-                {report.isPending && report.variables?.format === 'excel' ? 'Generando Excel…' : 'Excel'}
-              </button>
-            </>
-          )
-        }
+        canExport={canExport}
+        report={report}
+        disabled={!validRange || searchValue !== search}
+        onOpenPdf={() => report.openPdf('inventory', filters)}
+        onDownloadExcel={() => report.downloadExcel('inventory', filters)}
       />
-      <div className="report-filters grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(260px,340px)_180px_220px_190px]">
+      <div className="report-filters">
         <SearchFilter
           value={searchValue}
           onChange={setSearch}
@@ -978,23 +898,17 @@ export const InventoryReportPanel = ({
           />
         ) : (
           <>
-            <section className="report-table-panel overflow-x-auto" aria-label="Vista previa de existencias">
+            <section className="report-table-panel" aria-label="Vista previa de existencias">
               <h3 className="border-b border-brand-line px-4 py-3 font-bold text-brand-primaryInk">Existencias actuales · {movements.data?.balances?.total ?? 0}</h3>
-              <table className="workspace-table w-full text-left text-sm">
+              <ReportTable>
                 <thead className="border-b border-brand-line text-xs uppercase text-brand-muted"><tr><th className="px-4 py-3">Almacén</th><th className="px-4 py-3">Repuesto</th><th className="px-4 py-3">Código</th><th className="px-4 py-3 text-right">Unidades</th></tr></thead>
                 <tbody>{movements.data?.balances?.items.map((item) => <tr key={`${item.warehouseId}:${item.catalogItemId}`} className="border-b border-brand-line last:border-0"><td className="px-4 py-3" data-label="Almacén">{item.warehouseNombre}</td><td className="px-4 py-3" data-label="Repuesto">{item.nombre}</td><td className="px-4 py-3 font-mono" data-label="Código">{item.codigo ?? '—'}</td><td className="px-4 py-3 text-right font-semibold" data-label="Unidades">{item.cantidad.toLocaleString('es-CL')}</td></tr>)}</tbody>
-              </table>
+              </ReportTable>
               {!movements.data?.balances?.items.length && <Empty />}
             </section>
-            <p className="text-sm text-brand-muted">
-              <strong className="text-brand-primaryInk">{movements.data?.total ?? 0}</strong>{' '}
-              movimientos en el período
-            </p>
-            <div className="report-table-panel overflow-x-auto">
-              <table
-                role="table"
-                className="workspace-table w-full min-w-[600px] text-left text-sm"
-              >
+            <div className="report-table-panel">
+              <h3>Vista previa · {movements.data?.total ?? 0} movimientos en el período</h3>
+              <ReportTable>
                 <thead
                   role="rowgroup"
                   className="border-b border-brand-line text-xs uppercase text-brand-muted"
@@ -1046,9 +960,9 @@ export const InventoryReportPanel = ({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ReportTable>
+              {movements.data?.items.length === 0 && <Empty />}
             </div>
-            {movements.data?.items.length === 0 && <Empty />}
           </>
         ))}
     </section>
@@ -1078,41 +992,16 @@ export const CatalogReportPanel = ({
   const report = useReportDownload();
 
   return (
-    <section className="min-w-0 space-y-4" aria-label="Reporte de catálogo">
+    <section className="report-area" aria-label="Reporte de catálogo">
       <PanelHeader
         title="Reporte de catálogo, servicios y repuestos"
-        action={
-          canExport && (
-            <>
-              <button
-                type="button"
-                className="secondary-button"
-                aria-busy={report.isPending && report.variables?.format === 'pdf'}
-                disabled={!validRange || report.isPending || searchValue !== search}
-                onClick={() => report.openPdf('catalog', filters)}
-              >
-                {report.isPending && report.variables?.format === 'pdf' ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : <FileText className="h-4 w-4" aria-hidden="true" />}
-                {report.isPending && report.variables?.format === 'pdf' ? 'Generando PDF…' : 'Abrir PDF'}
-              </button>
-              <button
-                type="button"
-                className="primary-button"
-                aria-busy={report.isPending && report.variables?.format === 'excel'}
-                disabled={!validRange || report.isPending || searchValue !== search}
-                onClick={() => report.downloadExcel('catalog', filters)}
-              >
-                {report.isPending && report.variables?.format === 'excel' ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : <Download className="h-4 w-4" aria-hidden="true" />}
-                {report.isPending && report.variables?.format === 'excel' ? 'Generando Excel…' : 'Excel'}
-              </button>
-            </>
-          )
-        }
+        canExport={canExport}
+        report={report}
+        disabled={!validRange || searchValue !== search}
+        onOpenPdf={() => report.openPdf('catalog', filters)}
+        onDownloadExcel={() => report.downloadExcel('catalog', filters)}
       />
-      <div className="report-filters grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(260px,340px)_190px_190px]">
+      <div className="report-filters">
         <SearchFilter
           value={searchValue}
           onChange={setSearch}
@@ -1165,15 +1054,9 @@ export const CatalogReportPanel = ({
           />
         ) : (
           <>
-            <p className="text-sm text-brand-muted">
-              <strong className="text-brand-primaryInk">{items.data?.total ?? 0}</strong> items
-              filtrados.
-            </p>
-            <div className="report-table-panel overflow-x-auto">
-              <table
-                role="table"
-                className="workspace-table w-full min-w-[640px] text-left text-sm"
-              >
+            <div className="report-table-panel">
+              <h3>Vista previa · {items.data?.total ?? 0} ítems filtrados</h3>
+              <ReportTable>
                 <thead
                   role="rowgroup"
                   className="border-b border-brand-line text-xs uppercase text-brand-muted"
@@ -1229,9 +1112,9 @@ export const CatalogReportPanel = ({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ReportTable>
+              {items.data?.items.length === 0 && <Empty />}
             </div>
-            {items.data?.items.length === 0 && <Empty />}
           </>
         ))}
     </section>
@@ -1268,41 +1151,16 @@ export const FleetReportPanel = ({
   const report = useReportDownload();
 
   return (
-    <section className="min-w-0 space-y-4" aria-label="Reporte de clientes y vehículos">
+    <section className="report-area" aria-label="Reporte de clientes y vehículos">
       <PanelHeader
         title="Reporte de clientes, vehículos e historial"
-        action={
-          canExport && (
-            <>
-              <button
-                type="button"
-                className="secondary-button"
-                aria-busy={report.isPending && report.variables?.format === 'pdf'}
-                disabled={!validRange || report.isPending || searchValue !== search}
-                onClick={() => report.openPdf('fleet', filters)}
-              >
-                {report.isPending && report.variables?.format === 'pdf' ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : <FileText className="h-4 w-4" aria-hidden="true" />}
-                {report.isPending && report.variables?.format === 'pdf' ? 'Generando PDF…' : 'Abrir PDF'}
-              </button>
-              <button
-                type="button"
-                className="primary-button"
-                aria-busy={report.isPending && report.variables?.format === 'excel'}
-                disabled={!validRange || report.isPending || searchValue !== search}
-                onClick={() => report.downloadExcel('fleet', filters)}
-              >
-                {report.isPending && report.variables?.format === 'excel' ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : <Download className="h-4 w-4" aria-hidden="true" />}
-                {report.isPending && report.variables?.format === 'excel' ? 'Generando Excel…' : 'Excel'}
-              </button>
-            </>
-          )
-        }
+        canExport={canExport}
+        report={report}
+        disabled={!validRange || searchValue !== search}
+        onOpenPdf={() => report.openPdf('fleet', filters)}
+        onDownloadExcel={() => report.downloadExcel('fleet', filters)}
       />
-      <div className="report-filters grid gap-3 rounded-lg border border-brand-line bg-brand-light p-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(260px,340px)_190px_190px_210px]">
+      <div className="report-filters">
         <SearchFilter
           value={searchValue}
           onChange={setSearch}
@@ -1357,9 +1215,9 @@ export const FleetReportPanel = ({
       {(clients.isError || vehicles.isError || report.isError) && (
         <QueryError error={clients.error ?? vehicles.error ?? report.error} />
       )}
-      {validRange && <div className={`grid gap-4 ${scope === 'all' ? 'xl:grid-cols-2' : ''}`}>
+      {validRange && <div className={`report-fleet-grid grid gap-4 ${scope === 'all' ? 'xl:grid-cols-2' : ''}`}>
         {scope !== 'vehicles' && (
-          <div className="report-table-panel min-w-0 overflow-x-auto rounded-lg border border-brand-line bg-white">
+          <div className="report-table-panel">
             <div className="flex items-center justify-between border-b border-brand-line px-4 py-3">
               <h3 className="font-bold text-brand-primaryInk">
                 Vista previa de clientes · {clients.data?.total ?? 0}
@@ -1371,10 +1229,7 @@ export const FleetReportPanel = ({
               </p>
             ) : (
               <>
-                <table
-                  role="table"
-                  className="workspace-table w-full min-w-[620px] text-left text-sm"
-                >
+                <ReportTable>
                   <thead
                     role="rowgroup"
                     className="bg-brand-line/40 text-xs uppercase text-brand-muted"
@@ -1422,14 +1277,14 @@ export const FleetReportPanel = ({
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </ReportTable>
                 {clients.data?.items.length === 0 && <Empty />}
               </>
             )}
           </div>
         )}
         {scope !== 'clients' && (
-          <div className="report-table-panel min-w-0 overflow-x-auto rounded-lg border border-brand-line bg-white">
+          <div className="report-table-panel">
             <div className="flex items-center justify-between border-b border-brand-line px-4 py-3">
               <h3 className="font-bold text-brand-primaryInk">
                 Vista previa de vehículos · {vehicles.data?.total ?? 0}
@@ -1441,10 +1296,7 @@ export const FleetReportPanel = ({
               </p>
             ) : (
               <>
-                <table
-                  role="table"
-                  className="workspace-table w-full min-w-[620px] text-left text-sm"
-                >
+                <ReportTable>
                   <thead
                     role="rowgroup"
                     className="bg-brand-line/40 text-xs uppercase text-brand-muted"
@@ -1492,7 +1344,7 @@ export const FleetReportPanel = ({
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </ReportTable>
                 {vehicles.data?.items.length === 0 && <Empty />}
               </>
             )}
@@ -1531,41 +1383,16 @@ export const AdministrationReportPanel = ({
   const report = useReportDownload();
 
   return (
-    <section className="min-w-0 space-y-4" aria-label="Reporte de cuentas">
+    <section className="report-area" aria-label="Reporte de cuentas">
       <PanelHeader
         title="Cuentas, roles y accesos"
-        action={
-          canExport && (
-            <>
-              <button
-                type="button"
-                className="secondary-button"
-                aria-busy={report.isPending && report.variables?.format === 'pdf'}
-                disabled={!validRange || report.isPending || searchValue !== search}
-                onClick={() => report.openPdf('administration', filters)}
-              >
-                {report.isPending && report.variables?.format === 'pdf' ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : <FileText className="h-4 w-4" aria-hidden="true" />}
-                {report.isPending && report.variables?.format === 'pdf' ? 'Generando PDF…' : 'Abrir PDF'}
-              </button>
-              <button
-                type="button"
-                className="primary-button"
-                aria-busy={report.isPending && report.variables?.format === 'excel'}
-                disabled={!validRange || report.isPending || searchValue !== search}
-                onClick={() => report.downloadExcel('administration', filters)}
-              >
-                {report.isPending && report.variables?.format === 'excel' ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : <Download className="h-4 w-4" aria-hidden="true" />}
-                {report.isPending && report.variables?.format === 'excel' ? 'Generando Excel…' : 'Excel'}
-              </button>
-            </>
-          )
-        }
+        canExport={canExport}
+        report={report}
+        disabled={!validRange || searchValue !== search}
+        onOpenPdf={() => report.openPdf('administration', filters)}
+        onDownloadExcel={() => report.downloadExcel('administration', filters)}
       />
-      <div className="report-filters grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(260px,340px)_200px_160px_170px]">
+      <div className="report-filters">
         <SearchFilter
           value={searchValue}
           onChange={setSearch}
@@ -1630,11 +1457,9 @@ export const AdministrationReportPanel = ({
         />
       ) : (
         <>
-          <p className="text-sm text-brand-muted">
-            <strong className="text-brand-primaryInk">{users.data?.meta.total ?? 0}</strong> cuentas
-          </p>
-          <div className="report-table-panel overflow-x-auto">
-            <table role="table" className="workspace-table w-full min-w-[480px] text-left text-sm">
+          <div className="report-table-panel">
+            <h3>Vista previa · {users.data?.meta.total ?? 0} cuentas</h3>
+            <ReportTable>
               <thead
                 role="rowgroup"
                 className="border-b border-brand-line text-xs uppercase text-brand-muted"
@@ -1672,9 +1497,9 @@ export const AdministrationReportPanel = ({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ReportTable>
+            {users.data?.data.length === 0 && <Empty />}
           </div>
-          {users.data?.data.length === 0 && <Empty />}
         </>
       ))}
     </section>

@@ -1,21 +1,5 @@
-import {
-  AlertCircle,
-  ArrowDownUp,
-  ArrowLeftRight,
-  Boxes,
-  CheckCircle2,
-  ChevronDown,
-  History,
-  MapPin,
-  Package,
-  PackageCheck,
-  Pencil,
-  Plus,
-  Search,
-  Truck,
-  Warehouse as WarehouseIcon,
-} from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, Boxes, ChevronRight, PackageCheck, Pencil, Warehouse as WarehouseIcon } from 'lucide-react';
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { CatalogItemModal } from '../../components/catalog/CatalogItemModal';
@@ -71,6 +55,18 @@ const firstDayOfMonth = (): string => {
   const now = new Date();
   return toDateInput(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)));
 };
+
+function WarehousePagination(props: ComponentProps<typeof Pagination>) {
+  return (
+    <div className="wh-pagination">
+      {props.totalPages > 1 || props.page > 1 ? (
+        <Pagination {...props} />
+      ) : (
+        <p>{props.total} {props.total === 1 ? 'registro' : 'registros'}</p>
+      )}
+    </div>
+  );
+}
 
 export const WarehousesPage = () => {
   const user = useAuthStore((state) => state.user);
@@ -128,6 +124,8 @@ export const WarehousesPage = () => {
 
   const warehouses = useMemo(() => warehousesQuery.data?.items ?? [], [warehousesQuery.data]);
   const selected = warehouses.find((warehouse) => warehouse.id === selectedId) ?? null;
+  const loadingInventory = warehousesQuery.isPending ||
+    (warehouses.length > 0 && (!selected || balancesQuery.isPending));
 
   useEffect(() => {
     if (warehousesQuery.isSuccess && !warehouses.some((warehouse) => warehouse.id === selectedId)) setSelectedId(warehouses[0]?.id ?? null);
@@ -141,8 +139,16 @@ export const WarehousesPage = () => {
     if (requestedTab !== 'requests' || !dispatchRef.current) return;
     dispatchRef.current.open = true;
     dispatchRef.current.querySelector('summary')?.focus({ preventScroll: true });
-    dispatchRef.current.scrollIntoView?.({ block: 'start' });
   }, [requestedTab]);
+
+  // The inventory above the panel can grow by twenty cards after the first render.
+  useEffect(() => {
+    const panel = dispatchRef.current;
+    if (requestedTab !== 'requests' || loadingInventory || !panel?.open) return;
+    if (panel.querySelector('summary') === document.activeElement) {
+      panel.scrollIntoView?.({ block: 'start' });
+    }
+  }, [requestedTab, loadingInventory]);
 
   const balanceFilters = {
     warehouseId: selectedId ?? undefined,
@@ -159,218 +165,193 @@ export const WarehousesPage = () => {
     );
   }, [balancesQuery.data, balanceFilters.search]);
 
+  const pendingCount = pendingRequestsCountQuery.data?.total ?? 0;
+  const lowStockCount = balancesQuery.data?.filter((balance) => balance.bajoMinimo).length ?? 0;
+
   return (
-    <div className="workspace-page workspace-warehouses inventory-module min-w-0 space-y-5">
-      <header className="inventory-page-heading">
-        <div>
+    <>
+      <div className="workspace-warehouses wh-page">
+        <header className="wh-header">
           <h1>Almacenes</h1>
-        </div>
-        <p>Inventario y abastecimiento del taller</p>
-      </header>
-      <div className="inventory-toolbar">
-        <label className="inventory-search">
-          <Search aria-hidden="true" />
-          <span className="sr-only">Buscar en stock</span>
-          <input
-            type="search"
-            value={balanceSearch}
-            onChange={(event) => setBalanceSearch(event.target.value)}
-            placeholder="Buscar producto o código"
-          />
-        </label>
-        {canCreate && (
-          <button
-            type="button"
-            className="inventory-primary"
-            onClick={() => {
-              setEditingWarehouse(null);
-              setShowWarehouseModal(true);
-            }}
-          >
-            <Plus aria-hidden="true" />
-            Nuevo almacén
-          </button>
-        )}
-      </div>
-
-      {(warehousesQuery.isError ||
-        balancesQuery.isError ||
-        movementsQuery.isError ||
-        requestsQuery.isError) && (
-        <div
-          className="flex items-center gap-2 rounded-lg border border-brand-coral/30 bg-brand-coralPale px-4 py-3 text-sm text-brand-coralInk"
-          role="alert"
-        >
-          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {getApiErrorMessage(
-            warehousesQuery.error ??
-              balancesQuery.error ??
-              movementsQuery.error ??
-              requestsQuery.error,
-          )}
-        </div>
-      )}
-
-      <section aria-label="Almacenes" className="inventory-context-bar">
-        <ListExportButtons target="warehouses" filters={warehouseFilters}
-          disabled={warehousesQuery.isPending || warehousesQuery.isError} className="inventory-context-exports" />
-        {warehousesQuery.isPending ? (
-          <div className="h-16 animate-pulse rounded-xl bg-white" role="status">
-            <span className="sr-only">Cargando almacenes…</span>
-          </div>
-        ) : warehouses.length === 0 ? (
-          <div className="flex min-h-40 flex-col items-center justify-center rounded-xl border border-dashed border-brand-line bg-white px-4 text-center">
-            <WarehouseIcon className="h-10 w-10 text-brand-muted/40" aria-hidden="true" />
-            <p className="mt-3 font-semibold text-brand-ink">{user?.role === 'bodeguero' ? 'No tienes un almacén asignado' : 'Sin almacenes registrados'}</p>
-          </div>
-        ) : (
-          <div className="inventory-warehouse-selector">
-            <label>
-              <span>Almacén actual</span>
-              <select
-                aria-label="Seleccionar almacén"
-                value={selectedId ?? ''}
-                onChange={(event) => setSelectedId(Number(event.target.value))}
-              >
-                {warehouses.map((warehouse) => (
-                  <option key={warehouse.id} value={warehouse.id}>
-                    {warehouse.nombre}
-                    {warehouse.activo ? '' : ' · Inactivo'}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="inventory-location-actions">
-              {canCreate && selected && (
-                <button
-                  type="button"
-                  aria-label="Registrar movimiento"
-                  title="Registrar movimiento"
-                  disabled={!selected.activo}
-                  onClick={() => {
-                    setMovementPart(null);
-                    setShowMovementModal(true);
-                  }}
-                >
-                  <ArrowDownUp aria-hidden="true" />
-                  Registrar movimiento
-                </button>
-              )}
-              {canCreate && warehouses.filter((warehouse) => warehouse.activo).length > 1 && (
-                <button
-                  type="button"
-                  aria-label="Trasladar stock"
-                  title="Trasladar stock"
-                  onClick={() => setShowTransferModal(true)}
-                >
-                  <ArrowLeftRight aria-hidden="true" />
-                  Trasladar stock
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-      </section>
-
-      {selected !== null && (
-        <section className="inventory-warehouse-content" aria-label={'Stock de ' + selected.codigo}>
-          <div className="inventory-warehouse-heading">
-            <div>
-              <h2>Inventario de {selected.nombre}</h2>
-              <span className="inventory-address">
-                <MapPin aria-hidden="true" />
-                {selected.direccion || 'Sin dirección registrada'}
-              </span>
-              {!selected.activo && <span className="inventory-inactive">Inactivo</span>}
-              {selected.bodegueroNombre && <span className="inventory-address">Responsable: {selected.bodegueroNombre}</span>}
-            </div>
-            <div className="inventory-heading-actions">
-              {canCreate && <button className="inventory-secondary" type="button" disabled={!selected.activo}
-                onClick={() => setNewProduct(true)}><Plus aria-hidden="true" />Añadir producto</button>}
-              <ListExportButtons target="stock-balances" filters={balanceFilters}
-                disabled={balancesQuery.isPending || balancesQuery.isError} />
-            {canUpdate && (
+          <div className="wh-search">
+            <input
+              type="search"
+              aria-label="Buscar en stock"
+              value={balanceSearch}
+              onChange={(event) => setBalanceSearch(event.target.value)}
+              placeholder="Buscar producto o código"
+            />
+            {canCreate && (
               <button
-                className="inventory-secondary"
                 type="button"
-                aria-label={'Editar ' + selected.codigo}
+                className="wh-primary"
                 onClick={() => {
-                  setEditingWarehouse(selected);
+                  setEditingWarehouse(null);
                   setShowWarehouseModal(true);
                 }}
               >
-                <Pencil aria-hidden="true" />
-                Editar almacén
+                Nuevo almacén
               </button>
             )}
-            </div>
           </div>
-          <div className="inventory-stock-panel">
-            <div className="inventory-table-scroll">
-              <table className="inventory-stock-table">
-                <thead>
-                  <tr>
-                    <th>Producto / código</th>
-                    <th>Stock</th>
-                    <th>Precio de venta</th>
-                    <th>
-                      <span className="sr-only">Acciones</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {balancesQuery.isPending ? (
+        </header>
+
+        {(warehousesQuery.isError ||
+          balancesQuery.isError ||
+          movementsQuery.isError ||
+          requestsQuery.isError) && (
+          <p className="wh-alert" role="alert">
+            <AlertCircle size={16} aria-hidden="true" />
+            {getApiErrorMessage(
+              warehousesQuery.error ??
+                balancesQuery.error ??
+                movementsQuery.error ??
+                requestsQuery.error,
+            )}
+          </p>
+        )}
+
+        <section aria-label={selected ? 'Stock de ' + selected.codigo : undefined}>
+          <div className="wh-toolbar">
+            <section aria-label="Almacenes" className="wh-filters">
+              {warehousesQuery.isPending ? (
+                <p role="status">Cargando almacenes…</p>
+              ) : warehouses.length === 0 ? (
+                <p className="wh-empty">
+                  <WarehouseIcon aria-hidden="true" />
+                  {user?.role === 'bodeguero' ? 'No tienes un almacén asignado' : 'Sin almacenes registrados'}
+                </p>
+              ) : (
+                <>
+                  <div className="wh-location">
+                    <label>
+                      Inventario de
+                      <select
+                        aria-label="Seleccionar almacén"
+                        value={selectedId ?? ''}
+                        onChange={(event) => setSelectedId(Number(event.target.value))}
+                      >
+                        {warehouses.map((warehouse) => (
+                          <option key={warehouse.id} value={warehouse.id}>
+                            {warehouse.nombre}
+                            {warehouse.activo ? '' : ' · Inactivo'}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {canUpdate && selected && (
+                      <button
+                        type="button"
+                        aria-label={'Editar ' + selected.codigo}
+                        title="Editar almacén"
+                        onClick={() => {
+                          setEditingWarehouse(selected);
+                          setShowWarehouseModal(true);
+                        }}
+                      >
+                        <Pencil size={15} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  {canCreate && selected && (
+                    <button
+                      type="button"
+                      disabled={!selected.activo}
+                      onClick={() => {
+                        setMovementPart(null);
+                        setShowMovementModal(true);
+                      }}
+                    >
+                      Registrar movimiento
+                    </button>
+                  )}
+                  {canCreate && warehouses.filter((warehouse) => warehouse.activo).length > 1 && (
+                    <button type="button" onClick={() => setShowTransferModal(true)}>
+                      Trasladar stock
+                    </button>
+                  )}
+                </>
+              )}
+              <ListExportButtons
+                target="warehouses"
+                filters={warehouseFilters}
+                disabled={warehousesQuery.isPending || warehousesQuery.isError}
+              />
+            </section>
+            {selected && (
+              <div className="wh-stock-actions">
+                {canCreate && (
+                  <button
+                    type="button"
+                    className="wh-primary"
+                    disabled={!selected.activo}
+                    onClick={() => setNewProduct(true)}
+                  >
+                    Añadir producto
+                  </button>
+                )}
+                <ListExportButtons
+                  target="stock-balances"
+                  filters={balanceFilters}
+                  disabled={balancesQuery.isPending || balancesQuery.isError}
+                />
+              </div>
+            )}
+          </div>
+          {selected && (
+            <>
+              <div className="wh-tablebox">
+                <table className="wh-table" aria-label="Inventario">
+                  <thead>
                     <tr>
-                      <td colSpan={4}>Cargando stock…</td>
+                      <th scope="col">Producto / código</th>
+                      <th scope="col">Stock</th>
+                      <th scope="col">Precio de venta</th>
+                      {canCreate && <th scope="col"><span className="sr-only">Acciones</span></th>}
                     </tr>
-                  ) : filteredBalances.length === 0 ? (
-                    <tr>
-                      <td colSpan={4}>
-                        <div className="inventory-empty">
-                          <Boxes aria-hidden="true" />
-                          <p>Sin saldos para estos filtros.</p>
-                        </div>
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredBalances
-                      .slice((balancePage - 1) * 20, balancePage * 20)
-                      .map((balance) => (
+                  </thead>
+                  <tbody>
+                    {balancesQuery.isPending || filteredBalances.length === 0 ? (
+                      <tr>
+                        <td colSpan={canCreate ? 4 : 3}>
+                          <div className="wh-empty" role="status">
+                            <Boxes aria-hidden="true" />
+                            {balancesQuery.isPending ? 'Cargando stock…' : 'Sin saldos para estos filtros.'}
+                          </div>
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredBalances.slice((balancePage - 1) * 20, balancePage * 20).map((balance) => (
                         <tr key={balance.catalogItemId}>
-                          <td data-label="Producto">
-                            <button type="button" className="inventory-product text-left" aria-label={`Ver producto ${balance.nombre}`} onClick={() => setViewProductId(balance.catalogItemId)}>
-                              {balance.imagenPrincipal ? <CatalogProductThumbnail image={balance.imagenPrincipal} /> : <Package aria-hidden="true" />}
+                          <td data-label="Producto / código">
+                            <button
+                              type="button"
+                              className="wh-product"
+                              aria-label={`Ver producto ${balance.nombre}`}
+                              onClick={() => setViewProductId(balance.catalogItemId)}
+                            >
+                              {balance.imagenPrincipal && (
+                                <CatalogProductThumbnail image={balance.imagenPrincipal} className="wh-thumb" />
+                              )}
                               <span>
-                                <strong>{balance.nombre}</strong>
+                                <span>{balance.nombre}</span>
                                 <small>{balance.codigo ?? 'Sin código'}</small>
                               </span>
                             </button>
                           </td>
                           <td data-label="Stock">
-                            <span
-                              className={
-                                'inventory-stock-amount' +
-                                (balance.cantidad === 0
-                                  ? ' is-empty'
-                                  : balance.bajoMinimo
-                                    ? ' is-low'
-                                    : '')
-                              }
-                            >
+                            <span className={balance.cantidad === 0 ? 'wh-zero' : undefined}>
                               {balance.cantidad}
                             </span>
-                            {balance.bajoMinimo && (
-                              <small className="inventory-low-stock">Bajo mínimo</small>
-                            )}
+                            {balance.bajoMinimo && <small className="wh-low">Bajo mínimo</small>}
                           </td>
-                          <td data-label="Precio de venta" className="inventory-stock-price">
+                          <td data-label="Precio de venta" className="wh-price">
                             {formatClp(balance.precio)}
                           </td>
-                          <td data-label="Acciones">
-                            {canCreate && (
+                          {canCreate && (
+                            <td className="wh-action">
                               <button
                                 type="button"
-                                className="inventory-row-movement"
                                 disabled={!selected.activo}
                                 aria-label={'Registrar movimiento de ' + balance.nombre}
                                 onClick={() => {
@@ -378,333 +359,223 @@ export const WarehousesPage = () => {
                                   setShowMovementModal(true);
                                 }}
                               >
-                                <ArrowDownUp aria-hidden="true" />
-                                <span>Movimiento</span>
+                                Movimiento
                               </button>
-                            )}
-                          </td>
+                            </td>
+                          )}
                         </tr>
                       ))
-                  )}
-                </tbody>
-              </table>
+                    )}
+                  </tbody>
+                </table>
+                <WarehousePagination
+                  page={balancePage}
+                  totalPages={Math.ceil(filteredBalances.length / 20)}
+                  total={filteredBalances.length}
+                  onPageChange={setBalancePage}
+                />
+              </div>
+              <div className="wh-overview">
+                <p aria-label="Resumen del inventario">
+                  {selected.totalUnidades.toLocaleString('es-CL')} unidades en este almacén ·{' '}
+                  {lowStockCount} {lowStockCount === 1 ? 'repuesto' : 'repuestos'} bajo mínimo
+                </p>
+                <p>
+                  {!selected.activo && <span className="wh-zero">Inactivo · </span>}
+                  {selected.direccion || 'Sin dirección registrada'}
+                  {selected.bodegueroNombre && <span> · Responsable: {selected.bodegueroNombre}</span>}
+                </p>
+              </div>
+            </>
+          )}
+        </section>
+
+        <details
+          ref={dispatchRef}
+          className="wh-panel"
+          aria-label="Solicitudes de repuestos para órdenes de trabajo"
+        >
+          <summary>
+            <span>
+              <span>Despacho a órdenes de trabajo</span>
+              {pendingCount > 0 && <span> · {pendingCount} {pendingCount === 1 ? 'pendiente' : 'pendientes'}</span>}
+            </span>
+            <ChevronRight aria-hidden="true" />
+          </summary>
+          <div className="wh-panel-tools">
+            <div className="wh-status">
+              <button
+                type="button"
+                aria-pressed={requestStatus === 'aprobada'}
+                onClick={() => setRequestStatus('aprobada')}
+              >
+                Pendientes ({pendingCount})
+              </button>
+              <button
+                type="button"
+                aria-pressed={requestStatus === 'entregada'}
+                onClick={() => setRequestStatus('entregada')}
+              >
+                Entregados
+              </button>
             </div>
-            <Pagination
-              page={balancePage}
-              totalPages={Math.ceil(filteredBalances.length / 20)}
-              total={filteredBalances.length}
-              onPageChange={setBalancePage}
+            <input
+              type="search"
+              aria-label="Buscar solicitud de repuesto"
+              value={requestSearch}
+              onChange={(event) => setRequestSearch(event.target.value)}
+              placeholder="OT, patente, cliente o repuesto"
+            />
+            <ListExportButtons
+              target="warehouse-requests"
+              filters={requestFilters}
+              disabled={requestsQuery.isPending || requestsQuery.isError}
             />
           </div>
-          <p className="inventory-stock-summary" aria-label="Resumen del inventario">
-            <span>{selected.totalUnidades.toLocaleString('es-CL')} unidades en este almacén</span>
-            <span>
-              {(balancesQuery.data ?? []).filter((balance) => balance.bajoMinimo).length} repuestos{' '}
-              bajo mínimo
-            </span>
-          </p>
-        </section>
-      )}
-
-      <details
-        ref={dispatchRef}
-        className="inventory-dispatch-panel inventory-history"
-        aria-label="Solicitudes de repuestos para órdenes de trabajo"
-      >
-        <summary>
-          <Truck aria-hidden="true" />
-          <span>Despacho a órdenes de trabajo</span>
-          <small>{pendingRequestsCountQuery.data?.total ?? 0} pendientes</small>
-          <ChevronDown aria-hidden="true" />
-        </summary>
-        <div className="inventory-dispatch-toolbar">
-          <ListExportButtons target="warehouse-requests" filters={requestFilters}
-            disabled={requestsQuery.isPending || requestsQuery.isError} className="mb-3 flex flex-wrap justify-end gap-2" />
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <p className="text-sm text-brand-muted">
-                Entrega únicamente repuestos aprobados por el jefe de taller.
-              </p>
-            </div>
-            <label className="relative w-full lg:w-80">
-              <span className="sr-only">Buscar solicitud de repuesto</span>
-              <Search
-                className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-brand-muted"
-                aria-hidden="true"
-              />
-              <input
-                value={requestSearch}
-                onChange={(event) => setRequestSearch(event.target.value)}
-                className="h-10 w-full rounded-lg border border-white/20 bg-white pl-9 pr-3 text-sm text-brand-ink outline-none focus:ring-2 focus:ring-brand-primary"
-                placeholder="OT, patente, cliente o repuesto"
-              />
-            </label>
-          </div>
-        </div>
-        <div className="inventory-dispatch-filters">
-          <button
-            type="button"
-            aria-pressed={requestStatus === 'aprobada'}
-            onClick={() => setRequestStatus('aprobada')}
-            className={`h-9 px-4 text-sm font-semibold ${requestStatus === 'aprobada' ? 'rounded-md bg-white text-brand-primaryInk shadow-sm' : 'text-brand-muted'}`}
-          >
-            Pendientes ({pendingRequestsCountQuery.data?.total ?? 0})
-          </button>
-          <button
-            type="button"
-            aria-pressed={requestStatus === 'entregada'}
-            onClick={() => setRequestStatus('entregada')}
-            className={`h-9 px-4 text-sm font-semibold ${requestStatus === 'entregada' ? 'rounded-md bg-white text-brand-primaryInk shadow-sm' : 'text-brand-muted'}`}
-          >
-            Entregados
-          </button>
-        </div>
-        <div className="divide-y divide-brand-line">
-          {requestsQuery.isPending ? (
-            Array.from({ length: 3 }, (_, index) => (
-              <div key={index} className="h-28 animate-pulse bg-brand-line/40" />
-            ))
-          ) : (requestsQuery.data?.items.length ?? 0) === 0 ? (
-            <div className="px-4 py-10 text-center">
-              <PackageCheck className="mx-auto h-9 w-9 text-brand-muted/40" aria-hidden="true" />
-              <p className="mt-2 font-semibold text-brand-ink">
-                {requestStatus === 'aprobada'
-                  ? 'No hay entregas pendientes'
-                  : 'No hay entregas registradas'}
-              </p>
-              <p className="mt-1 text-sm text-brand-muted">
-                Las solicitudes aprobadas desde una OT aparecerán aquí.
-              </p>
-            </div>
-          ) : (
-            requestsQuery.data?.items.map((request) => (
-              <article
-                key={request.id}
-                className="grid gap-4 px-4 py-4 transition hover:bg-brand-pale sm:px-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] lg:items-center"
-              >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md bg-brand-primaryInk px-2 py-1 font-mono text-xs font-bold text-white">
-                      {request.workOrder.codigo}
-                    </span>
-                    <span className="rounded-md bg-brand-pale px-2 py-1 font-mono text-xs font-bold text-brand-ink">
-                      {request.workOrder.vehicle?.patente ?? 'SIN PATENTE'}
-                    </span>
-                    {request.estado === 'entregada' && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-brand-mintPale px-2 py-1 text-xs font-bold text-brand-mintInk">
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Entregado
-                      </span>
-                    )}
-                    {request.catalogItem.subtipo === 'a_pedido' && (
-                      <span className="inline-flex items-center rounded-md bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">
-                        A pedido
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-2 truncate font-bold text-brand-ink">
-                    {request.catalogItem.nombre}
-                  </p>
-                  <p className="mt-1 text-sm text-brand-muted">
-                    {request.catalogItem.codigo ?? 'Sin código'} · Solicitó{' '}
-                    {request.requester?.nombre ?? 'Taller'}
-                  </p>
-                </div>
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <p className="text-xs font-semibold uppercase text-brand-muted">Cantidad</p>
-                    <p className="mt-1 font-bold text-brand-primaryInk">
-                      {request.cantidad} unidades
-                    </p>
+          <p className="wh-hint">Entrega únicamente repuestos aprobados por el jefe de taller.</p>
+          <div className="wh-requests">
+            {requestsQuery.isPending || requestsQuery.isPlaceholderData ? (
+              <p className="wh-empty" role="status">Cargando solicitudes…</p>
+            ) : (requestsQuery.data?.items.length ?? 0) === 0 ? (
+              <div className="wh-empty">
+                <PackageCheck aria-hidden="true" />
+                <p>
+                  {requestStatus === 'aprobada'
+                    ? 'No hay entregas pendientes'
+                    : 'No hay entregas registradas'}
+                  <small>Las solicitudes aprobadas desde una OT aparecerán aquí.</small>
+                </p>
+              </div>
+            ) : (
+              requestsQuery.data?.items.map((request) => (
+                <article key={request.id}>
+                  <div className="wh-request-part">
+                    <div className="wh-badges">
+                      <span>{request.workOrder.codigo}</span>
+                      <span>{request.workOrder.vehicle?.patente ?? 'SIN PATENTE'}</span>
+                      {request.estado === 'entregada' && <span className="wh-success">Entregado</span>}
+                      {request.catalogItem.subtipo === 'a_pedido' && <span className="wh-warning">A pedido</span>}
+                    </div>
+                    <strong>{request.catalogItem.nombre}</strong>
+                    <small>
+                      {request.catalogItem.codigo ?? 'Sin código'} · Solicitó{' '}
+                      {request.requester?.nombre ?? 'Taller'}
+                    </small>
                   </div>
                   <div>
-                    <p className="text-xs font-semibold uppercase text-brand-muted">
-                      Vehículo / cliente
-                    </p>
-                    <p className="mt-1 truncate font-semibold text-brand-ink">
-                      {request.workOrder.vehicle
-                        ? `${request.workOrder.vehicle.marca ?? ''} ${request.workOrder.vehicle.modelo ?? ''}`.trim() ||
-                          request.workOrder.vehicle.patente
-                        : 'Sin vehículo'}
-                    </p>
-                    <p className="truncate text-xs text-brand-muted">
-                      {request.workOrder.client?.nombre ?? 'Sin cliente'}
-                    </p>
+                    <small>Cantidad</small>
+                    {request.cantidad} unidades
+                  </div>
+                  <div>
+                    <small>Vehículo / cliente</small>
+                    {request.workOrder.vehicle
+                      ? `${request.workOrder.vehicle.marca ?? ''} ${request.workOrder.vehicle.modelo ?? ''}`.trim() ||
+                        request.workOrder.vehicle.patente
+                      : 'Sin vehículo'}
+                    <small>{request.workOrder.client?.nombre ?? 'Sin cliente'}</small>
                   </div>
                   {request.estado === 'entregada' && (
-                    <div className="col-span-2">
-                      <p className="text-xs text-brand-muted">
-                        {request.deliveredWarehouse?.codigo} ·{' '}
-                        {request.deliverer?.nombre ?? 'Bodega'} ·{' '}
-                        {request.deliveredAt ? formatDateTime(request.deliveredAt) : ''}
-                      </p>
-                    </div>
+                    <small className="wh-delivery">
+                      {request.deliveredWarehouse?.codigo && `${request.deliveredWarehouse.codigo} · `}
+                      {request.deliverer?.nombre ?? 'Bodega'}
+                      {request.deliveredAt && ` · ${formatDateTime(request.deliveredAt)}`}
+                    </small>
                   )}
-                </div>
-                {request.estado === 'aprobada' && canCreate ? (
-                  <button
-                    type="button"
-                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-brand-primaryInk px-4 text-sm font-bold text-white hover:bg-brand-primaryInkHover"
-                    onClick={() => setSelectedRequest(request)}
-                  >
-                    <PackageCheck className="h-4 w-4" aria-hidden="true" />
-                    Entregar
-                  </button>
-                ) : (
-                  <a
-                    href={`/work-orders/${request.workOrderId}`}
-                    className="inline-flex h-10 items-center justify-center rounded-lg border border-brand-line px-4 text-sm font-semibold text-brand-ink hover:border-brand-primary hover:text-brand-primaryInk"
-                  >
-                    Ver OT
-                  </a>
-                )}
-              </article>
-            ))
-          )}
-        </div>
-        <Pagination
-          page={requestPage}
-          totalPages={requestsQuery.data?.totalPages ?? 0}
-          total={requestsQuery.data?.total ?? 0}
-          onPageChange={setRequestPage}
-        />
-      </details>
-
-      <details className="inventory-history" aria-label="Kardex de movimientos">
-        <summary>
-          <History aria-hidden="true" />
-          <span>Historial de movimientos</span>
-          <small>{movementsQuery.data?.total ?? 0}</small>
-          <ChevronDown aria-hidden="true" />
-        </summary>
-        <div className="grid gap-3 border-b border-brand-line p-4 lg:grid-cols-[170px_170px_1fr]">
-          <label className="text-xs font-semibold uppercase text-brand-muted">
-            Fecha desde
-            <input
-              type="date"
-              value={fechaDesde}
-              onChange={(event) => setFechaDesde(event.target.value)}
-              className="h-10 w-full rounded-lg border border-brand-line px-3 text-sm font-normal text-brand-ink"
-              aria-label="Fecha desde"
-            />
-          </label>
-          <label className="text-xs font-semibold uppercase text-brand-muted">
-            Fecha hasta
-            <input
-              type="date"
-              value={fechaHasta}
-              min={fechaDesde}
-              onChange={(event) => setFechaHasta(event.target.value)}
-              className="h-10 w-full rounded-lg border border-brand-line px-3 text-sm font-normal text-brand-ink"
-              aria-label="Fecha hasta"
-            />
-          </label>
-          <div className="inventory-history-scope flex items-end gap-2 text-sm text-brand-muted">
-            <History className="mb-2.5 h-4 w-4" aria-hidden="true" />
-            <p className="pb-2">
-              {selected?.nombre ?? ''}
-            </p>
+                  {request.estado === 'aprobada' && canCreate ? (
+                    <button type="button" className="wh-primary" onClick={() => setSelectedRequest(request)}>
+                      Entregar
+                    </button>
+                  ) : (
+                    <a href={`/work-orders/${request.workOrderId}`}>Ver OT</a>
+                  )}
+                </article>
+              ))
+            )}
           </div>
-        </div>
-        <ListExportButtons target="stock-movements" filters={movementFilters}
-          disabled={movementsQuery.isPending || movementsQuery.isError || selectedId === null || !validDateRange}
-          className="flex flex-wrap justify-end gap-2 px-4 py-3" />
-        {!validDateRange && (
-          <p className="inventory-alert" role="alert">
-            La fecha desde no puede ser posterior a la fecha hasta.
-          </p>
-        )}
-        {validDateRange && (
-          <>
-            <div className="inventory-table-scroll">
-              <table
-                role="table"
-                className="workspace-table w-full min-w-[860px] text-left text-sm"
-              >
-                <thead
-                  role="rowgroup"
-                  className="bg-brand-line/40 text-xs uppercase text-brand-muted"
-                >
-                  <tr role="row">
-                    <th role="columnheader" className="px-4 py-3 font-semibold">
-                      Fecha
-                    </th>
-                    <th role="columnheader" className="px-4 py-3 font-semibold">
-                      Tipo
-                    </th>
-                    <th role="columnheader" className="px-4 py-3 font-semibold">
-                      Repuesto
-                    </th>
-                    <th role="columnheader" className="px-4 py-3 font-semibold">
-                      Almacén
-                    </th>
-                    <th role="columnheader" className="px-4 py-3 text-right font-semibold">
-                      Cantidad
-                    </th>
-                    <th role="columnheader" className="px-4 py-3 text-right font-semibold">
-                      Saldo
-                    </th>
-                    <th role="columnheader" className="px-4 py-3 font-semibold">
-                      Motivo
-                    </th>
+          <WarehousePagination
+            page={requestPage}
+            totalPages={requestsQuery.data?.totalPages ?? 0}
+            total={requestsQuery.data?.total ?? 0}
+            onPageChange={setRequestPage}
+          />
+        </details>
+
+        <details className="wh-panel" aria-label="Kardex de movimientos">
+          <summary>
+            <span>
+              <span>Historial de movimientos</span> · {movementsQuery.data?.total ?? 0}
+            </span>
+            <ChevronRight aria-hidden="true" />
+          </summary>
+          <div className="wh-panel-tools">
+            <label>
+              Fecha desde
+              <input
+                type="date"
+                value={fechaDesde}
+                onChange={(event) => setFechaDesde(event.target.value)}
+              />
+            </label>
+            <label>
+              Fecha hasta
+              <input
+                type="date"
+                value={fechaHasta}
+                min={fechaDesde}
+                onChange={(event) => setFechaHasta(event.target.value)}
+              />
+            </label>
+            <p>{selected && `Almacén: ${selected.nombre}`}</p>
+            <ListExportButtons
+              target="stock-movements"
+              filters={movementFilters}
+              disabled={movementsQuery.isPending || movementsQuery.isError || selectedId === null || !validDateRange}
+            />
+          </div>
+          {!validDateRange ? (
+            <p className="wh-alert" role="alert">
+              La fecha desde no puede ser posterior a la fecha hasta.
+            </p>
+          ) : (
+            <div className="wh-tablebox">
+              <table className="wh-table wh-kardex" aria-label="Movimientos">
+                <thead>
+                  <tr>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Tipo</th>
+                    <th scope="col">Repuesto</th>
+                    <th scope="col">Almacén</th>
+                    <th scope="col">Cantidad</th>
+                    <th scope="col">Saldo</th>
+                    <th scope="col">Motivo</th>
                   </tr>
                 </thead>
-                <tbody role="rowgroup">
-                  {movementsQuery.isPending ? (
-                    <tr role="row">
-                      <td
-                        role="cell"
-                        colSpan={7}
-                        className="px-4 py-8 text-center text-sm text-brand-muted"
-                      >
-                        Cargando movimientos...
-                      </td>
-                    </tr>
-                  ) : (movementsQuery.data?.items.length ?? 0) === 0 ? (
-                    <tr role="row">
-                      <td
-                        role="cell"
-                        colSpan={7}
-                        className="px-4 py-8 text-center text-sm text-brand-muted"
-                      >
-                        Sin movimientos en el período.
+                <tbody>
+                  {selectedId === null || movementsQuery.isPending || !movementsQuery.data?.items.length ? (
+                    <tr>
+                      <td colSpan={7}>
+                        <p className="wh-empty" role="status">
+                          {selectedId !== null && movementsQuery.isPending
+                            ? 'Cargando movimientos...'
+                            : 'Sin movimientos en el período.'}
+                        </p>
                       </td>
                     </tr>
                   ) : (
-                    movementsQuery.data?.items.map((movement) => (
-                      <tr role="row" key={movement.id} className="border-t border-brand-line">
-                        <td
-                          role="cell"
-                          data-label="Fecha"
-                          className="whitespace-nowrap px-4 py-3 text-brand-muted"
-                        >
-                          {formatDateTime(movement.fecha)}
-                        </td>
-                        <td role="cell" data-label="Tipo" className="px-4 py-3">
-                          <span
-                            className={`rounded-md px-2 py-1 text-xs font-bold ${MOVEMENT_TYPE_STYLES[movement.tipo]}`}
-                          >
+                    movementsQuery.data.items.map((movement) => (
+                      <tr key={movement.id}>
+                        <td data-label="Fecha">{formatDateTime(movement.fecha)}</td>
+                        <td data-label="Tipo">
+                          <span className={`wh-badge ${MOVEMENT_TYPE_STYLES[movement.tipo]}`}>
                             {MOVEMENT_TYPE_LABELS[movement.tipo]}
                           </span>
                         </td>
-                        <td role="cell" data-label="Repuesto" className="px-4 py-3">
-                          <span className="font-medium text-brand-ink">{movement.nombre}</span>
-                          <span className="block font-mono text-xs text-brand-muted">
-                            {movement.codigo ?? 'Sin código'}
-                          </span>
+                        <td data-label="Repuesto">
+                          {movement.nombre}
+                          <small>{movement.codigo ?? 'Sin código'}</small>
                         </td>
-                        <td
-                          role="cell"
-                          data-label="Almacén"
-                          className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-brand-ink"
-                        >
-                          {movement.warehouseCodigo}
-                        </td>
-                        <td
-                          role="cell"
-                          data-label="Cantidad"
-                          className="px-4 py-3 text-right font-semibold text-brand-ink"
-                        >
+                        <td data-label="Almacén">{movement.warehouseCodigo}</td>
+                        <td data-label="Cantidad">
                           {movement.tipo === 'salida' ||
                           movement.tipo === 'traslado_salida' ||
                           movement.tipo === 'consumo_ot'
@@ -713,41 +584,26 @@ export const WarehousesPage = () => {
                               ? movement.cantidad
                               : `+${movement.cantidad}`}
                         </td>
-                        <td
-                          role="cell"
-                          data-label="Saldo"
-                          className="px-4 py-3 text-right font-bold text-brand-primaryInk"
-                        >
-                          {movement.saldoResultante}
-                        </td>
-                        <td
-                          role="cell"
-                          data-label="Motivo"
-                          className="max-w-64 truncate px-4 py-3 text-brand-muted"
-                          title={movement.motivo}
-                        >
+                        <td data-label="Saldo">{movement.saldoResultante}</td>
+                        <td data-label="Motivo">
                           {movement.motivo}
-                          {movement.referencia && (
-                            <small className="inventory-movement-reference">
-                              {movement.referencia}
-                            </small>
-                          )}
+                          {movement.referencia && <small>{movement.referencia}</small>}
                         </td>
                       </tr>
                     ))
                   )}
                 </tbody>
               </table>
+              <WarehousePagination
+                page={movementPage}
+                totalPages={movementsQuery.data?.totalPages ?? 0}
+                total={movementsQuery.data?.total ?? 0}
+                onPageChange={setMovementPage}
+              />
             </div>
-            <Pagination
-              page={movementPage}
-              totalPages={movementsQuery.data?.totalPages ?? 0}
-              total={movementsQuery.data?.total ?? 0}
-              onPageChange={setMovementPage}
-            />
-          </>
-        )}
-      </details>
+          )}
+        </details>
+      </div>
 
       {showWarehouseModal && (
         <WarehouseFormModal
@@ -782,7 +638,7 @@ export const WarehousesPage = () => {
           onClose={() => setSelectedRequest(null)}
         />
       )}
-    </div>
+    </>
   );
 };
 

@@ -44,10 +44,10 @@ const normalizePieceSearch = (text: string) => text.toLowerCase().normalize('NFD
 function getPartPalette(selected: boolean, status?: PieceVisualStatus) {
   if (selected) {
     return {
-      fill: '#ede9fe',
-      stroke: '#6d28d9',
+      fill: '#18335c',
+      stroke: '#18335c',
       strokeWidth: 2.5,
-      textColor: '#4c1d95',
+      textColor: '#ffffff',
     };
   }
   if (status?.hasReplacement) {
@@ -75,10 +75,10 @@ function getPartPalette(selected: boolean, status?: PieceVisualStatus) {
     };
   }
   return {
-    fill: '#f8fafc',
-    stroke: '#cbd5e1',
+    fill: '#ffffff',
+    stroke: '#b3c4d8',
     strokeWidth: 1.5,
-    textColor: '#475569',
+    textColor: '#344d70',
   };
 }
 
@@ -104,7 +104,13 @@ function SvgCarPart({
   const selected = selectedPieceKey === key;
   const status = configuredPieces.get(key);
   const palette = getPartPalette(selected, status);
-  const displayLabel = status?.damageLabel ? status.damageLabel : shortCode;
+  // Los nombres de daño configurables pueden ser más largos que la pieza.
+  // Conservamos el nombre completo en la ayuda del mapa, la lista y el presupuesto.
+  const damage = status?.damageLabel;
+  const tall = width && height && height > width;
+  const labelLimit = tall ? 7 : width && width < 30 ? 3 : 14;
+  const displayLabel = damage && damage.length <= labelLimit ? damage : shortCode;
+  const verticalLabel = tall && displayLabel.length > 3;
 
   const handleKeyDown = (event: React.KeyboardEvent<SVGGElement>) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -118,12 +124,13 @@ function SvgCarPart({
       role="button"
       tabIndex={0}
       aria-label={label}
+      aria-description={damage || undefined}
       aria-pressed={selected}
       onClick={() => onSelect(pieceId, positionId)}
       onKeyDown={handleKeyDown}
-      className="cursor-pointer outline-none [&>path]:transition-colors [&>rect]:transition-colors hover:[&>path]:stroke-purple-600 hover:[&>rect]:stroke-purple-600 focus-visible:[&>path]:stroke-purple-700 focus-visible:[&>path]:stroke-[3px] focus-visible:[&>rect]:stroke-purple-700 focus-visible:[&>rect]:stroke-[3px]"
+      className="dp-map-part"
     >
-      <title>{label}</title>
+      <title>{damage ? `${label} · ${damage}` : label}</title>
       {shape === 'path' ? (
         <path
           d={d}
@@ -149,8 +156,9 @@ function SvgCarPart({
         y={textY}
         textAnchor="middle"
         dominantBaseline="central"
-        fontSize="9.5"
-        fontWeight="700"
+        transform={verticalLabel ? `rotate(-90 ${textX} ${textY})` : undefined}
+        fontSize={width && width < 30 && !verticalLabel ? 10 : 12}
+        fontWeight="600"
         fill={palette.textColor}
         style={{ pointerEvents: 'none', userSelect: 'none' }}
       >
@@ -214,8 +222,8 @@ export default function DpVehicleMap({
   const showPieces = expanded || filtering;
 
   return (
-    <div className="dp-vehicle-map min-w-0 rounded-2xl border border-brand-line bg-white p-4 shadow-2xs">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-brand-line/70 pb-2.5">
+    <div className="dp-vehicle-map dp-quote-panel">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="dp-quote-section-title text-brand-primaryInk">Mapa de piezas</h2>
         <div className="dp-quote-secondary flex flex-wrap items-center gap-3 text-brand-muted">
           <span className="inline-flex items-center gap-1">
@@ -233,9 +241,9 @@ export default function DpVehicleMap({
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)] sm:items-start">
+      <div className="dp-map-layout grid items-start">
         {/* Diagrama cenital interactivo */}
-        <div className="mx-auto w-full max-w-[260px] rounded-xl border border-slate-100 bg-[#fafcff] p-2">
+        <div className="dp-map-diagram mx-auto w-full">
           <svg
             viewBox="0 0 340 370"
             className="h-auto w-full"
@@ -568,37 +576,33 @@ export default function DpVehicleMap({
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-muted" aria-hidden="true" />
             <input type="search" aria-label="Buscar pieza o ubicación" placeholder="Buscar pieza o ubicación…"
               value={search} onChange={(event) => setSearch(event.target.value)}
-              className="dp-quote-field h-10 w-full min-w-0 rounded-lg border border-brand-line bg-[#f8fafc] pl-9 pr-2 text-brand-ink outline-none focus:border-purple-600 focus:bg-white" />
+              className="dp-quote-field w-full min-w-0" />
           </label>
 
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
+          <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
             {!filtering && matchingRates.length > 0 && (
               <button type="button" aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}
-                className="dp-quote-control inline-flex min-h-9 items-center gap-1.5 rounded px-1 text-purple-800 hover:underline focus-visible:outline focus-visible:outline-purple-700">
+                className="dp-quote-action">
                 {expanded ? 'Ocultar piezas' : 'Otras piezas'}
                 <ChevronDown className={`h-3.5 w-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
               </button>
             )}
             {(configuredPieces.size > 0 || onlyConfigured) && <button type="button" aria-pressed={onlyConfigured} onClick={() => setOnlyConfigured((current) => !current)}
-              className={`dp-quote-control inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 focus-visible:outline focus-visible:outline-purple-700 ${
-                onlyConfigured ? 'bg-purple-50 text-purple-800' : 'text-brand-muted hover:bg-brand-pale'
-              }`}>
+              className="dp-quote-action">
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
               Cotizadas ({configuredPieces.size})
             </button>}
           </div>
 
           {showPieces && (matchingRates.length > 0 ? (
-            <div aria-label="Piezas disponibles" role="group" className="dp-available-pieces flex flex-wrap gap-1.5">
+            <div aria-label="Piezas disponibles" role="group" className="dp-available-pieces">
               {matchingRates.map((rate) => {
                 const key = `${rate.pieceId}:${rate.positionId}`;
                 const selected = selectedPieceKey === key;
                 const status = configuredPieces.get(key);
                 return (
                   <button key={key} type="button" aria-pressed={selected} onClick={() => onSelectPiece(rate.pieceId, rate.positionId)}
-                    className={`dp-quote-control inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 py-1 text-left transition focus-visible:outline focus-visible:outline-purple-700 ${
-                      selected ? 'bg-purple-700 text-white' : status ? 'bg-purple-50 text-purple-800' : 'bg-[#f6f8fb] text-brand-ink hover:bg-brand-pale'
-                    }`}>
+                    className="dp-quote-action" data-configured={status ? true : undefined}>
                     {status && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                     <span className="min-w-0 break-words">{labelFor(rate.pieceId, rate.positionId)}</span>
                     {status?.damageLabel && <span className="dp-quote-secondary">{status.damageLabel}</span>}

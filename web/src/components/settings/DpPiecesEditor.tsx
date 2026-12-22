@@ -2,7 +2,7 @@ import { Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 
 import { nextDpId } from './dp-configuration-ui';
-import { DpActiveField, DpField, DpNumberField } from './DpConfigurationFields';
+import { DpActiveField, DpEditorTable, DpField, DpNumberField } from './DpConfigurationFields';
 
 import type { DpEditorProps } from './DpConfigurationFields';
 
@@ -26,13 +26,12 @@ export default function DpPiecesEditor({ configuration: config, edit, disabled }
     <div className="dp-section-title"><h3 id="dp-pieces-heading">Piezas</h3>
       <button type="button" className="dp-secondary" onClick={() => edit((c) => c.pieces.push({ id: nextDpId('pieza', c.pieces), label: '', active: true }))}><Plus aria-hidden="true" />Nueva pieza</button>
     </div>
-    <div className="dp-rate-table-wrapper"><table className="dp-table dp-pieces-table"><caption className="sr-only">Piezas disponibles</caption>
-      <thead><tr><th scope="col">Pieza</th><th scope="col">Estado</th></tr></thead>
-      <tbody>{config.pieces.map((piece, index) => <tr key={piece.id}>
-        <td><DpField label="Nombre de pieza"><input maxLength={180} placeholder="Nombre de pieza" value={piece.label} onChange={(e) => edit((c) => { c.pieces[index].label = e.target.value; })} /></DpField></td>
+    <DpEditorTable title="Piezas disponibles" className="dp-pieces-table" columns={['Pieza', 'Estado']}>
+      {config.pieces.map((piece, index) => <tr key={piece.id}>
+        <td><DpField label="Nombre de pieza"><input maxLength={180} placeholder="Nombre de pieza" autoFocus={!piece.label} value={piece.label} onChange={(e) => edit((c) => { c.pieces[index].label = e.target.value; })} /></DpField></td>
         <td><DpActiveField label={`Activar pieza ${piece.label}`} active={piece.active} onChange={(value) => edit((c) => { c.pieces[index].active = value; })} /></td>
-      </tr>)}</tbody>
-    </table></div>
+      </tr>)}
+    </DpEditorTable>
     </section>
     <section className="dp-location-section" aria-labelledby="dp-locations-heading">
     <div className="dp-section-title"><h3 id="dp-locations-heading">Ubicaciones y factores</h3></div>
@@ -46,22 +45,22 @@ export default function DpPiecesEditor({ configuration: config, edit, disabled }
       <DpField label="Buscar ubicación"><span className="dp-search"><Search aria-hidden="true" /><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Pieza o ubicación" /></span></DpField>
       <button type="button" className="dp-secondary" disabled={!bodyId} onClick={() => { setSearch(''); addRate(); }}><Plus aria-hidden="true" />Nueva ubicación</button>
     </div>
-    <div className="dp-rate-table-wrapper"><table className="dp-table dp-rate-table"><caption className="sr-only">Factores por pieza y ubicación</caption>
-      <thead><tr><th scope="col">Pieza</th><th scope="col">Ubicación</th><th scope="col">Pintura</th><th scope="col">Reparación</th><th scope="col">Desmontaje / montaje</th><th scope="col">Estado</th></tr></thead>
-      <tbody>{rows.map(({ rate, index }) => {
+    <DpEditorTable title="Factores por pieza y ubicación" className="dp-rate-table"
+      columns={['Pieza', 'Ubicación', 'Pintura', 'Reparación', 'Desmontaje / montaje', 'Estado']}>
+      {rows.map(({ rate, index }) => {
         const name = `${config.pieces.find((piece) => piece.id === rate.pieceId)?.label ?? ''} ${rate.positionLabel}`;
         return <tr key={`${rate.bodyTypeId}:${rate.pieceId}:${rate.positionId}`}>
           <td><DpField label={`Pieza de ubicación ${index + 1}`}><select value={rate.pieceId} onChange={(e) => edit((c) => { c.rates[index].pieceId = e.target.value; })}>
             {config.pieces.map((piece) => <option key={piece.id} value={piece.id}>{piece.label || 'Sin nombre'}</option>)}
           </select></DpField></td>
-          <td><DpField label={`Ubicación de ${name}`}><input value={rate.positionLabel} placeholder="Delantera izquierda…" onChange={(e) => edit((c) => { c.rates[index].positionLabel = e.target.value; })} /></DpField></td>
+          <td><DpField label={`Ubicación de ${name}`}><input autoFocus={!rate.positionLabel} value={rate.positionLabel} placeholder="Delantera izquierda…" onChange={(e) => edit((c) => { c.rates[index].positionLabel = e.target.value; })} /></DpField></td>
           <td><DpNumberField label={`Pintura de ${name}`} value={rate.paintingFactor} min={0.0001} step="any" onChange={(value) => edit((c) => { c.rates[index].paintingFactor = value ?? Number.NaN; })} /></td>
           <td><DpNumberField label={`Reparación de ${name}`} value={rate.repairFactor} min={0.0001} step="any" onChange={(value) => edit((c) => { c.rates[index].repairFactor = value ?? Number.NaN; })} /></td>
           <td><DpNumberField label={`Desmontaje de ${name}`} value={rate.dismantlingFactor} min={0.0001} step="any" onChange={(value) => edit((c) => { c.rates[index].dismantlingFactor = value ?? Number.NaN; })} /></td>
           <td><DpActiveField label={`Activar ubicación ${name}`} active={rate.active} onChange={(value) => edit((c) => { c.rates[index].active = value; })} /></td>
         </tr>;
-      })}</tbody>
-    </table></div>
+      })}
+    </DpEditorTable>
     {rows.length === 0 && <p className="dp-empty">Sin ubicaciones para estos filtros.</p>}
     </section>
   </fieldset>;

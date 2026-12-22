@@ -195,7 +195,7 @@ describe('UsersPage', () => {
   it('selecciona permisos por módulo y bloquea el guardado sin permisos', async () => {
     vi.mocked(api.put).mockResolvedValue({ data: { permissions } } as AxiosResponse);
     renderPage();
-    fireEvent.click(screen.getByRole('tab', { name: 'Permisos por rol' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Permisos por rol' }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Vendedor' }));
     await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Creación' })).toBeChecked());
     fireEvent.click(screen.getByRole('button', { name: /Marcar todos los permisos de/ }));
@@ -213,7 +213,7 @@ describe('UsersPage', () => {
     vi.mocked(api.put).mockResolvedValue({ data: { permissions: permissions.slice(0, 3) } } as AxiosResponse);
     renderPage();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Permisos por rol' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Permisos por rol' }));
     expect(await screen.findByText('Matriz dinámica de permisos')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Vendedor' }));
     await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Creación' })).toBeChecked());
@@ -242,9 +242,9 @@ describe('UsersPage', () => {
     await screen.findByText('Ana Administradora');
     expect(screen.getByRole('button', { name: 'Nuevo usuario' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Editar Víctor Ventas' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Permisos por rol' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Permisos por rol' }));
     expect(await screen.findByRole('checkbox', { name: 'Lectura' })).toBeDisabled();
-    expect(screen.getByText('Módulos y Acciones (4 de 4 activos)')).toBeInTheDocument();
+    expect(screen.getByText('4 de 4 activos')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Guardar permisos' })).not.toBeInTheDocument();
   });
 
@@ -260,7 +260,7 @@ describe('UsersPage', () => {
     expect(exportProps('users').filters).toEqual(vi.mocked(api.get).mock.calls
       .filter(([url]) => url === '/users').at(-1)![1]!.params);
     expect(screen.getByTestId('export-users')).toBeEnabled();
-    expect(screen.getByRole('tabpanel', { name: 'Cuentas' })).toContainElement(screen.getByTestId('export-users'));
+    expect(screen.getByRole('region', { name: 'Cuentas' })).toContainElement(screen.getByTestId('export-users'));
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
     await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/users', { params: {
       page: 1, pageSize: 20, search: undefined, roleId: undefined, activo: undefined,
@@ -323,16 +323,16 @@ describe('UsersPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  it('conserva permisos sin guardar al cambiar de pestaña o actualizar la consulta y avisa al cambiar de rol', async () => {
+  it('conserva permisos sin guardar al cerrar la matriz o actualizar la consulta y avisa al cambiar de rol', async () => {
     const { queryClient } = renderPage();
-    fireEvent.click(screen.getByRole('tab', { name: 'Permisos por rol' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Permisos por rol' }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Vendedor' }));
     await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Creación' })).toBeChecked());
     fireEvent.click(screen.getByRole('checkbox', { name: 'Edición' }));
     await act(async () => { await queryClient.invalidateQueries({ queryKey: ['roles', 4, 'permissions'] }); });
     expect(screen.getByRole('checkbox', { name: 'Edición' })).toBeChecked();
-    fireEvent.click(screen.getByRole('tab', { name: 'Cuentas' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Permisos por rol' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar permisos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Permisos por rol' }));
     expect(screen.getByRole('checkbox', { name: 'Edición' })).toBeChecked();
     fireEvent.click(screen.getByRole('tab', { name: 'Desarrollador' }));
     expect(screen.getByRole('alertdialog', { name: 'Cambiar de rol sin guardar' })).toBeInTheDocument();
@@ -352,19 +352,19 @@ describe('UsersPage', () => {
     expect(screen.queryByRole('button', { name: 'Editar Víctor Ventas' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Eliminar Víctor Ventas' })).not.toBeInTheDocument();
     expect(screen.getByTestId('export-users')).toBeEnabled();
-    fireEvent.click(screen.getByRole('tab', { name: 'Permisos por rol' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Permisos por rol' }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Vendedor' }));
     expect(await screen.findByRole('checkbox', { name: 'Lectura' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Guardar permisos' })).not.toBeInTheDocument();
     expect(screen.getByTestId('export-role-permissions')).toBeEnabled();
     expect(exportProps('role-permissions').filters).toEqual({ roleId: 4 });
-    expect(screen.getByRole('tabpanel', { name: 'Permisos por rol' }))
+    expect(screen.getByRole('dialog', { name: 'Matriz dinámica de permisos' }))
       .toContainElement(screen.getByTestId('export-role-permissions'));
   });
 
   it('exporta el rol seleccionado y conserva el destino al cancelar un cambio con borrador', async () => {
     renderPage();
-    fireEvent.click(screen.getByRole('tab', { name: 'Permisos por rol' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Permisos por rol' }));
     await screen.findByRole('checkbox', { name: 'Lectura' });
     expect(exportProps('role-permissions').filters).toEqual({ roleId: 2 });
     fireEvent.click(screen.getByRole('tab', { name: 'Vendedor' }));
@@ -391,13 +391,16 @@ describe('UsersPage', () => {
     let rejectSave!: (reason: Error) => void;
     vi.mocked(api.put).mockImplementation(() => new Promise((_resolve, reject) => { rejectSave = reject; }));
     renderPage();
-    fireEvent.click(screen.getByRole('tab', { name: 'Permisos por rol' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Permisos por rol' }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Vendedor' }));
     await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Creación' })).toBeChecked());
     fireEvent.click(screen.getByRole('checkbox', { name: 'Edición' }));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar permisos' }));
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
     expect(screen.getByRole('tab', { name: 'Desarrollador' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cerrar permisos' })).toBeDisabled();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: 'Matriz dinámica de permisos' })).toBeVisible();
     expect(screen.getByRole('checkbox', { name: 'Edición' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Descartar' })).toBeDisabled();
     await act(async () => rejectSave(new Error('Sin conexión')));

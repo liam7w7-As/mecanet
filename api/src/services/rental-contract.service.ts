@@ -126,12 +126,13 @@ export const applyRentalContractPrices = (detail: RentalBookingDetails, input: R
     if (!change) return { ...line };
     const precioUnitario = checkedAmount(change.precioUnitario);
     const incluido = change.incluido ?? line.incluido ?? false;
-    if (precioUnitario === line.precioUnitario && incluido === (line.incluido ?? false)) return { ...line };
+    const previousPrice = line.incluido ? line.precioReferencia ?? line.precioUnitario : line.precioUnitario;
+    if (precioUnitario === previousPrice && incluido === (line.incluido ?? false)) return { ...line };
     return {
       ...line, precioUnitario, incluido, renta: undefined,
       total: incluido ? 0
         : checkedAmount(precioUnitario * line.cantidad * (line.cobro === 'diario' ? detail.dias : 1)),
-      ...(incluido ? { precioReferencia: precioUnitario } : {}),
+      precioReferencia: incluido ? precioUnitario : undefined,
     };
   };
   const cargos = { ...detail.cargos };

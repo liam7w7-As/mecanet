@@ -28,7 +28,8 @@ function mockRead(estado: AgreementState, items: AgreementBillingPeriod[] = []) 
   const agreement = { ...company, estado };
   vi.mocked(api.get).mockImplementation(async (path) => {
     if (path === base) return response({ items: [agreement] });
-    if (path === `${base}/40`) return response({ ...agreement, decisiones: [], documentos: [] });
+    if (path === `${base}/40`) return response({ ...agreement, decisiones: estado === 'pendiente_admin'
+      ? [{ etapa: 'finanzas', decision: 'aprobar', createdAt: '2026-11-02T01:30:00Z', actorId: 2, motivo: null }] : [], documentos: [] });
     if (path === `${base}/40/billing`) return response({ items });
     throw new Error(`GET inesperado: ${path}`);
   });
@@ -89,6 +90,7 @@ describe('Convenios de Rent a Car', () => {
       etapa: 'finanzas', decision: 'aprobar', motivo: 'Revisado',
     }));
     await within(detail).findByText('Pendiente de Administración');
+    expect(within(detail).getByText('01-11-26, 22:30 · Hora de Chile · 24 h')).toHaveAttribute('datetime', '2026-11-02T01:30:00Z');
     expect(within(detail).queryByRole('button', { name: 'Registrar decisión' })).toBeNull();
   });
 

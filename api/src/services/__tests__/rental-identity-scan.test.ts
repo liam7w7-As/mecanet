@@ -1,3 +1,4 @@
+import { PDFDocument } from 'pdf-lib';
 import sharp from 'sharp';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -61,7 +62,24 @@ describe('Lectura de CI/licencia Rent a Car', () => {
     await expect(scanRentalIdentity(file, 'ci', actor)).rejects.toMatchObject({ statusCode: 503 });
     expect(fetch).not.toHaveBeenCalled();
   });
-  it('rechaza archivo ausente, contenido falso y PDF antes de gastar una lectura', async () => {
+  it('lee ambas caras de una licencia PDF sin enviar el nombre original y mantiene las garantías restringidas a imágenes', async () => {
+    const pdf = await PDFDocument.create();
+    pdf.setTitle('Datos privados');
+    pdf.addPage(); pdf.addPage();
+    const input = { ...file, buffer: Buffer.from(await pdf.save()), mimetype: 'application/pdf', originalname: 'personal.pdf' };
+    vi.mocked(fetch).mockResolvedValue(success({ ...identity, documento: 'licencia', licencia: 'LIC-QA', clase: 'B' }));
+    expect(await scanRentalIdentity(input, 'licencia', actor)).toMatchObject({ licencia: 'LIC-QA', clase: 'B' });
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(body.store).toBe(false);
+    expect(body.input[0].content[1]).toMatchObject({ type: 'input_file', filename: 'identidad.pdf' });
+    const sent = await PDFDocument.load(Buffer.from(body.input[0].content[1].file_data.split(',')[1], 'base64'));
+    expect(sent.getPageCount()).toBe(2);
+    expect(sent.getTitle()).toBeUndefined();
+    await expect(scanRentalGuarantee(input, 'tarjeta_enmascarada', actor)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(scanRentalGuarantee(input, 'voucher', actor)).rejects.toMatchObject({ statusCode: 400 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it('rechaza archivo ausente, contenido falso y PDF inválido antes de gastar una lectura', async () => {
     await expect(scanRentalIdentity(undefined, 'ci', actor)).rejects.toMatchObject({ statusCode: 400 });
     await expect(scanRentalIdentity({ ...file, buffer: Buffer.from('texto falso') }, 'ci', actor)).rejects.toMatchObject({ statusCode: 400 });
     await expect(scanRentalIdentity({ ...file, buffer: Buffer.from('%PDF-1.4'), mimetype: 'application/pdf' }, 'ci', actor)).rejects.toMatchObject({ statusCode: 400 });

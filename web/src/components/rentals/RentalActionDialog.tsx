@@ -3,7 +3,7 @@ import { Camera, ImagePlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { rentalInput } from './rental-style';
-import { changeReservation, formatRentalDate, submitRentalDeposit, useRentalMutation } from '../../hooks/useRentals';
+import { changeReservation, formatRentalDate, rentalTimeLabel, submitRentalDeposit, useRentalMutation } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { INSPECTION_PHOTO_ACCEPT } from '../../lib/inspection-photos';
 import { notifySuccess } from '../../stores/toast.store';
@@ -112,7 +112,7 @@ export default function RentalActionDialog({ booking, action, onClose }: {
             <p className="font-semibold">{booking.detalle.nombre} · {booking.detalle.patente}</p>
             <p className="mt-1 text-brand-muted">
               {action === 'cancelar' ? 'Al cancelar, el horario quedará disponible.' :
-                `Retiro pactado: ${formatRentalDate(booking.retiroAt)}`}
+                `Retiro pactado · ${formatRentalDate(booking.retiroAt)} · ${rentalTimeLabel}`}
             </p>
             {action === 'cancelar' && booking.depositoConfirmadoAt && <p className="mt-2 font-semibold text-amber-900">El depósito seguirá registrado en Finanzas.</p>}
           </div>

@@ -46,6 +46,26 @@ describe('Rent a Car · configuración fase 3', () => {
     expect(screen.getByRole('button', { name: 'Guardar configuración' })).toBeDisabled();
   });
 
+  it('guarda horas de apertura y cierre en 24 h, incluidos minutos sueltos y días cerrados', async () => {
+    mount(<RentalConfigurationPanel />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Horario' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Configurar horario' }));
+    expect(screen.getByLabelText('Hora de apertura del sábado')).toBeDisabled();
+    expect(screen.getByLabelText('Minutos de cierre del sábado')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Hora de apertura del lunes'), { target: { value: '00' } });
+    fireEvent.change(screen.getByLabelText('Minutos de apertura del lunes'), { target: { value: '07' } });
+    fireEvent.change(screen.getByLabelText('Hora de cierre del lunes'), { target: { value: '23' } });
+    fireEvent.change(screen.getByLabelText('Minutos de cierre del lunes'), { target: { value: '59' } });
+    fireEvent.click(screen.getByLabelText('Atiende el Domingo'));
+    expect(screen.getByLabelText('Hora de apertura del domingo')).toHaveValue('09');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    const input = vi.mocked(api.put).mock.calls[0][1] as UpdateRentalConfiguration;
+    expect(input.configuration.horario?.dias).toMatchObject({
+      lunes: { desde: '00:07', hasta: '23:59' }, sabado: null, domingo: { desde: '09:00', hasta: '18:00' },
+    });
+  });
+
   it('guarda lugares y sus tarifas, pero exige conservar al menos uno activo', async () => {
     mount(<RentalConfigurationPanel />);
     fireEvent.click(screen.getByRole('tab', { name: 'Conceptos y extras' }));

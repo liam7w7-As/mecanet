@@ -129,6 +129,19 @@ describe('Category pricing in Rental API services', () => {
     expect(JSON.stringify(detail)).not.toContain('PRIVATE OWNER');
   });
 
+  it('uses a unique active location name for legacy requests and ignores ambiguous or unknown names', async () => {
+    const config = configuration.configuration;
+    config.horario = { dias: {}, feriados: [] };
+    Object.assign(config.lugares[0], { entrega: 3000, entregaFueraHorario: 12000, devolucionFueraHorario: 25000 });
+    const input = phase2Input({ lugarRetiro: ' Céntral ', lugarDevolucion: 'Otra dirección', horarioRetiro: 'normal' });
+    const detail = await resolveRentalBookingDetails(input, tx);
+    expect(detail).toMatchObject({ lugarRetiroId: 'central', lugarRetiro: 'Central', horarioRetiro: 'fueraHorario', total: 58035 });
+    expect(detail.cargos).toEqual({ entrega: 12000, seguro: 9000 });
+    expect(detail.lugarDevolucionId).toBeUndefined();
+    config.lugares.push({ ...config.lugares[0], id: 'segunda' });
+    expect((await resolveRentalBookingDetails(input, tx)).cargos).toEqual({ seguro: 9000 });
+  });
+
   it('keeps weekly prices and duration suggestions from automatically reducing a new booking', async () => {
     const card = configuration.configuration.tarifas[0];
     card.precioSemanal = 1;
@@ -214,6 +227,30 @@ describe('Rental tariff revision tokens', () => {
 });
 
 describe('Frozen quotations, direct contracts and saved exports', () => {
+  it.each(['quote', 'reservation', 'direct'] as const)('uses Chilean special rates instead of the included normal services for a %s', async (mode) => {
+    const config = configuration.configuration;
+    config.tarifas[0].incluidos = ['entrega', 'devolucion'];
+    config.horario = { dias: { lunes: { desde: '09:00', hasta: '18:00' } }, feriados: ['2030-01-08'] };
+    Object.assign(config.lugares[0], { entrega: 8000, devolucion: 10000,
+      entregaFueraHorario: 12000, devolucionFueraHorario: 15000, devolucionFeriado: 25000 });
+    const input = phase2Input({ lugarRetiroId: 'central', lugarDevolucionId: 'central', horarioRetiro: 'normal',
+      horarioDevolucion: 'normal', retiroAt: '2030-01-07T21:00:00.000Z', devolucionAt: '2030-01-09T00:15:00.000Z',
+      precioDiario: 50000, cargos: ['entrega'], descuento: { tipo: 'porcentaje', valor: 10 } });
+    if (mode === 'direct') await createDirectRentalContract({ arriendo: input }, 5);
+    else if (mode === 'reservation') await createRentalBooking(input, 5);
+    else await createRentalQuotation(input, 5);
+    const detail = mode === 'quote' ? savedQuote!.detalle : savedBooking!.detalle;
+    expect(detail).toMatchObject({ dias: 2, horarioRetiro: 'fueraHorario', horarioDevolucion: 'feriado',
+      cargos: { entrega: 12000, devolucion: 25000, seguro: 6000 }, descuento: { monto: 10000 },
+      total: 133000, impuestos: getQuotationTaxBreakdown(133000) });
+    expect(detail.cargosDetalle).toHaveLength(2);
+    if (mode === 'quote') {
+      config.lugares[0].devolucionFeriado = 99999;
+      const converted = await convertRentalQuotation(savedQuote!.id, 1, 5);
+      expect(converted.detalle).toEqual(detail);
+    }
+  });
+
   it('converts and retries a quote with exactly its saved coverage and prices after config changes', async () => {
     const quote = await createRentalQuotation(phase2Input({ descuento: { tipo: 'porcentaje', valor: 10 } }), 5);
     expect(quote.input.seguroId).toBe('full');

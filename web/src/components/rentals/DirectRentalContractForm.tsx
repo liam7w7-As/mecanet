@@ -1,21 +1,25 @@
 import {
-  calculateRentalCharges, calculateRentalDiscount, calculateRentalRent, createDefaultRentalConfiguration, createRentalReservationSchema, fromRentalLocalTime, getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES,
-  DEFAULT_RENTAL_CONTRACT_CONDITIONS, getQuotationTaxBreakdown, rentalPersonNameMismatch, resolveRentalLocationId, toRentalLocalTime,
+  calculateRentalCharges, calculateRentalDiscount, calculateRentalRent, createDefaultRentalConfiguration, createRentalReservationSchema, rentalContractFieldsSchema, resolveRentalGuarantee, RENTAL_DOCUMENT_LABELS, fromRentalLocalTime, getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES,
+  DEFAULT_RENTAL_CONTRACT_CONDITIONS, getQuotationTaxBreakdown, rentalPersonNameMismatch, resolveRentalLocationCharge, resolveRentalLocationId, toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
 import { CalendarPlus, Search } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+import { ContractDrivers, ContractGuarantee, ContractTerms } from './ContractFormSections';
 import { rentalInput } from './rental-style';
+import { rentalGuaranteeFields } from './RentalContractGuaranteeSelect';
 import RentalDateRangeField from './RentalDateRangeField';
 import RentalDiscountEditor, { useRentalDiscount } from './RentalDiscountEditor';
+import { RentalDocumentPicker } from './RentalDocumentsEditor';
 import { matchesRentalCategory, RentalCategorySelect } from './RentalFiltersPanel';
-import RentalIdentityScanner, { rentalIdentityAttachment } from './RentalIdentityScanner';
+import RentalIdentityScanner, { rentalIdentityAttachment, rentalIdentityCaptureForDocument } from './RentalIdentityScanner';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
 import RentalLocationScheduleSelect, { RENTAL_SCHEDULE_LABELS } from './RentalLocationScheduleSelect';
 import { useRentalAgreementCompanies } from '../../hooks/useRentalAgreements';
 import { useRentalConfiguration, useRentalUf } from '../../hooks/useRentalConfiguration';
 import { createDirectRentalContract, uploadRentalDocument } from '../../hooks/useRentalContracts';
+import { useRentalIdentityScan } from '../../hooks/useRentalIdentityScan';
 import { useRentalClientSearch, useRentalMutation, useRentalVehicles } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
@@ -26,22 +30,30 @@ import CurrencyInput from '../common/CurrencyInput';
 import FormDialog from '../common/FormDialog';
 import { SearchableSelect } from '../common/SearchableSelect';
 
+import type { ContractFiles } from './ContractFormSections';
 import type { RentalIdentityCapture } from './RentalIdentityScanner';
-import type { CreateRentalReservation, RentalContractDetail, RentalExtraSelection, RentalFee, RentalLocationSchedule, RentalVehicle } from '@unithor/shared';
+import type { CreateRentalReservation, RentalContractDetail, RentalContractFields, RentalDocumentType, RentalExtraSelection, RentalFee, RentalLocationSchedule, RentalVehicle } from '@unithor/shared';
 import type { FormEvent } from 'react';
 
 import './rental-dialog.css';
+import './rental-contract.css';
 import './rental-quotations.css';
 
 const field = 'grid min-w-0 gap-1 text-sm font-semibold text-brand-primaryInk';
 const labelVehicle = (vehicle: RentalVehicle) => [vehicle.marca, vehicle.modelo].filter(Boolean).join(' ');
 const plateKey = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const defaultContact = { clientId: null as number | null, nombre: '', rut: '', email: '', telefono: '' };
+const emptyFields: RentalContractFields = {
+  nombre: '', rut: '', email: '', telefono: '', domicilio: '', conductor: { nombre: '', licencia: '', clase: '', vencimiento: '' },
+  conductoresAdicionales: [], kilometrajeSalida: null, combustibleSalida: '', montoGarantia: null,
+  ultimosCuatro: '', autorizacion: '', notas: '', condiciones: DEFAULT_RENTAL_CONTRACT_CONDITIONS,
+};
 const defaultConfiguration = createDefaultRentalConfiguration();
+const pendingReviewMessage = 'Revisa la lectura del documento antes de guardar. Puedes aplicar los datos o descartar la lectura.';
 const durationOptions = [[1, '1 día'], [7, '1 semana'], [30, '30 días']] as const;
 
 function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
-  vehicles: RentalVehicle[]; onClose: () => void; onCreated: (detail: RentalContractDetail, capture?: RentalIdentityCapture, scannedName?: string) => void;
+  vehicles: RentalVehicle[]; onClose: () => void; onCreated: (detail: RentalContractDetail, pendingFiles?: ContractFiles, toSignature?: boolean) => void;
 }) {
   const title = 'Nuevo contrato'; const submitLabel = 'Guardar como borrador';
   const successMessage = 'Contrato creado'; const errorMessage = 'No se pudo crear el contrato.';
@@ -53,21 +65,27 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   const [seguroId, setSeguroId] = useState<string | null>(null);
   const [fees, setFees] = useState<RentalFee[]>([]);
   const [extras, setExtras] = useState<RentalExtraSelection[]>([]);
-  const [places, setPlaces] = useState({ lugarRetiroId: '', lugarDevolucionId: '' });
-  const [manualSchedules, setManualSchedules] = useState<Record<keyof typeof places, RentalLocationSchedule>>({ lugarRetiroId: 'normal', lugarDevolucionId: 'normal' });
+  const [placeChoice, setPlaces] = useState<{ lugarRetiroId?: string; lugarDevolucionId?: string }>({});
+  const [manualSchedules, setManualSchedules] = useState<Record<keyof typeof placeChoice, RentalLocationSchedule>>({ lugarRetiroId: 'normal', lugarDevolucionId: 'normal' });
   const [contact, setContact] = useState(defaultContact);
-  const [document, setDocument] = useState({
-    domicilio: '', conductor: { nombre: '', licencia: '', clase: '', vencimiento: '' },
-  });
-  const [capture, setCapture] = useState<RentalIdentityCapture>();
-  const [scannedName, setScannedName] = useState('');
+  const [draft, setDraft] = useState(emptyFields);
+  const [files, setFiles] = useState<ContractFiles>({});
+  const [incoming, setIncoming] = useState<RentalIdentityCapture>();
+  const [reviewedVoucher, setReviewedVoucher] = useState<File>();
+  const [fileErrors, setFileErrors] = useState<Partial<Record<RentalDocumentType, string>>>({});
+  const maxFileSize = useRentalIdentityScan().data?.maxFileSizeMb ?? 10;
   const [scanning, setScanning] = useState(false);
+  const [reviewPending, setReviewPending] = useState(false);
   const [saving, setSaving] = useState(false);
   const [contractType, setContractType] = useState<'normal' | 'convenio'>('normal');
   const [monthlyPrice, setMonthlyPrice] = useState('');
   const isAgreement = contractType === 'convenio';
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
+  const alertRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) alertRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
   const [configurationChanged, setConfigurationChanged] = useState(false);
   const [tariffChanged, setTariffChanged] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -84,19 +102,22 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
     return createDirectRentalContract({
       tipo: contractType, ...(isAgreement ? { tarifaMensual: Number(monthlyPrice), agreementClientId: contact.clientId ?? undefined } : {}),
       arriendo: { ...input, clientId: isAgreement ? null : input.clientId, ...(tariffRevision ? { tariffRevision } : {}) },
-      ...(scannedName || document.conductor.nombre ? { campos: {
-        nombre: input.nombre, rut: input.rut, email: input.email, telefono: input.telefono, ...document,
-        ...(scannedName ? { nombreDocumentoIdentidad: scannedName } : {}),
-        conductoresAdicionales: [], kilometrajeSalida: null, combustibleSalida: '',
-        montoGarantia: null, ultimosCuatro: '', autorizacion: '', notas: input.notas,
-        condiciones: DEFAULT_RENTAL_CONTRACT_CONDITIONS,
-      } } : {}),
+      ...(draft !== emptyFields ? { campos: rentalContractFieldsSchema.parse({
+        ...fields, nombre: input.nombre, rut: input.rut, email: input.email, telefono: input.telefono,
+        conductor: { ...fields.conductor, nombre: fields.conductor.nombre.trim() || (isAgreement ? '' : input.nombre) },
+        notas: input.notas,
+      }) } : {}),
     });
   });
   const configurationQuery = useRentalConfiguration();
   const vehiclesQuery = useRentalVehicles(false);
   const currentVehicles = vehiclesQuery.data ?? vehicles;
   const configuration = configurationQuery.data?.configuration ?? defaultConfiguration;
+  const preferredPlace = resolveRentalLocationId(configuration, null, 'Central') ?? '';
+  const places = {
+    lugarRetiroId: placeChoice.lugarRetiroId ?? preferredPlace,
+    lugarDevolucionId: placeChoice.lugarDevolucionId ?? preferredPlace,
+  };
   const insurances = configuration.seguros;
   const hasInsurances = insurances.length > 0;
   const generalClients = useRentalClientSearch(isAgreement ? '' : search);
@@ -119,6 +140,29 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   const days = start && end ? getRentalDays(start, end) : 0;
   const price = priceOverride ?? (tariff ? String(getRentalDailyPrice(tariff, days || 1)) : '');
   const effectiveSeguroId = seguroId ?? tariff?.seguroIncluidoId ?? null;
+  const guaranteeCategory = tariff?.categoriaRentacar;
+  const guarantee = resolveRentalGuarantee(configuration, guaranteeCategory, effectiveSeguroId, draft.garantiaTarifaId)
+    ?? resolveRentalGuarantee(configuration, guaranteeCategory, effectiveSeguroId);
+  const fields: RentalContractFields = { ...draft, nombre: contact.nombre, rut: contact.rut, email: contact.email, telefono: contact.telefono, ...rentalGuaranteeFields(guarantee) };
+  const updateDraft = (patch: Partial<RentalContractFields>) => {
+    setDraft((current) => ({ ...current, ...patch }));
+    setDirty(true);
+  };
+  const edit = <K extends keyof RentalContractFields>(key: K, value: RentalContractFields[K]) => updateDraft({ [key]: value });
+  const pick = (type: RentalDocumentType, file: File) => {
+    if (!file.size || file.size > maxFileSize * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type)) {
+      setFileErrors((current) => ({ ...current, [type]: `Elige un PDF, JPG, PNG o WebP de hasta ${maxFileSize} MB.` }));
+      return;
+    }
+    setFileErrors((current) => ({ ...current, [type]: undefined }));
+    setFiles((current) => ({ ...current, [type]: file }));
+    setDirty(true);
+  };
+  const clear = (type: RentalDocumentType) => {
+    setFiles((current) => ({ ...current, [type]: undefined }));
+    setFileErrors((current) => ({ ...current, [type]: undefined }));
+    if (incoming && rentalIdentityAttachment(incoming) === type) setIncoming(undefined);
+  };
   const visibleConcepts = configuration.conceptos.filter((concept) => !hasInsurances || concept.categoria !== 'seguro' && concept.id !== 'seguro');
   const selectedExtras = extras.filter((extra) => !hasInsurances || !configuration.conceptos.some((concept) => concept.id === extra.conceptoId && concept.categoria === 'seguro'));
   const resolvedPlaces = {
@@ -140,6 +184,7 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   const ufQuery = useRentalUf(needsUf);
   const uf = needsUf ? ufQuery.data : undefined;
   let total = 0;
+  let charges: ReturnType<typeof calculateRentalCharges> | undefined;
   let chargeError = '';
   try {
     for (const id of Object.values(places).filter(Boolean)) {
@@ -149,7 +194,8 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
     if (tariff && days > 0 && Number(price) > 0) {
       const rent = calculateRentalRent({ days, dailyPrice: Number(price) });
       const discountAmount = calculateRentalDiscount(rent.subtotal, isAgreement ? null : discount);
-      total = rent.subtotal - discountAmount + calculateRentalCharges(configuration, tariff, days, { ...selection, useDurationRates: !isAgreement }, uf).total;
+      charges = calculateRentalCharges(configuration, tariff, days, { ...selection, useDurationRates: !isAgreement }, uf);
+      total = rent.subtotal - discountAmount + charges.total;
       if (total > 999_999_999) throw new Error('El total supera el máximo permitido.');
     }
   } catch (cause) { chargeError = cause instanceof Error ? cause.message : 'Revisa los cargos seleccionados.'; }
@@ -159,7 +205,7 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
     setPlaces((current) => ({ ...current, [key]: id }));
     setFees((current) => current.filter((item) => item !== fee));
     const place = configuration.lugares.find((item) => item.id === id);
-    if (place) setTrip((current) => ({ ...current, [key === 'lugarRetiroId' ? 'lugarRetiro' : 'lugarDevolucion']: place.nombre }));
+    setTrip((current) => ({ ...current, [key === 'lugarRetiroId' ? 'lugarRetiro' : 'lugarDevolucion']: place?.nombre ?? '' }));
   };
   const setTripField = (key: keyof typeof trip, value: string) => {
     if (key === 'retiro') {
@@ -171,13 +217,24 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting.current || scanning) return;
+    const toSignature = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'sign';
     setError('');
+    if (reviewPending) {
+      setError(pendingReviewMessage); return;
+    }
     if (isAgreement && (!contact.clientId || Number(monthlyPrice) <= 0)) {
       setError('Selecciona una empresa de convenio aprobada e indica la mensualidad.'); return;
     }
     if (configurationChanged || tariffChanged || configurationQuery.isFetching || vehiclesQuery.isFetching || vehiclesQuery.isError) return;
     if (!configurationQuery.data?.revision || configurationQuery.isError) {
       setError(`Carga la configuración antes de guardar ${subject === 'contrato' ? 'el' : 'la'} ${subject}.`); return;
+    }
+    if (files.garantia_voucher?.type.startsWith('image/') && files.garantia_voucher !== reviewedVoucher) {
+      setError('Confirma que el voucher oculta el número completo y el código de seguridad.'); return;
+    }
+    const validated = rentalContractFieldsSchema.safeParse(fields);
+    if (draft !== emptyFields && !validated.success) {
+      setError(validated.error.issues[0]?.message ?? 'Revisa los datos del contrato.'); return;
     }
     if (chargeError) { setError(chargeError); return; }
     if (!start || !end) {
@@ -200,17 +257,22 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
       submitting.current = true;
       setSaving(true);
       const created = await mutation.mutateAsync(data.data);
-      let pendingCapture = capture;
-      if (capture) {
+      const pending: ContractFiles = {};
+      for (const [type, file] of Object.entries(files) as [RentalDocumentType, File | undefined][]) {
+        if (!file || created.documentos.some(({ tipo }) => tipo === type)) continue;
         try {
-          const type = rentalIdentityAttachment(capture);
-          const existing = created.documentos.find(({ tipo }) => tipo === type);
-          if (!existing) created.documentos.push(await uploadRentalDocument(created.reserva.id, type, 0, capture.file));
-          pendingCapture = undefined;
-        } catch { /* The contract already exists; carry the file to its workspace for retry. */ }
+          created.documentos.push(await uploadRentalDocument(created.reserva.id, type, 0, file));
+        } catch {
+          // The contract exists. Keep only failed uploads for retry, without creating another booking.
+          pending[type] = file;
+        }
       }
-      notifySuccess(successMessage);
-      if (pendingCapture) onCreated(created, pendingCapture); else onCreated(created);
+      if (Object.keys(pending).length) onCreated(created, pending);
+      else {
+        notifySuccess(successMessage);
+        if (toSignature) onCreated(created, undefined, true);
+        else onCreated(created);
+      }
     } catch (cause) {
       const code = axios.isAxiosError<{ error?: { code?: string } }>(cause) ? cause.response?.data?.error?.code : undefined;
       if (code === 'RENTAL_CONFIGURATION_CHANGED') setConfigurationChanged(true);
@@ -223,26 +285,12 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
     }
   };
   return (
-    <FormDialog id="rental-create" title={title} code="Rent a Car" headerVariant="brand" className="rental-dialog"
+    <FormDialog id="rental-create" title={title} code="Rent a Car" headerVariant="brand" className="rental-dialog rental-contract-dialog contract-workspace" pendingText={scanning ? 'Leyendo documento…' : undefined}
       headerIcon={<CalendarPlus aria-hidden="true" />} dirty={dirty} pending={saving || scanning} scrollBody
       onClose={onClose} onSubmit={submit} submitLabel={submitLabel}
       submitDisabled={!tariff || !configurationQuery.data?.revision || configurationQuery.isError || configurationQuery.isFetching || vehiclesQuery.isFetching || vehiclesQuery.isError || configurationChanged || tariffChanged || Boolean(chargeError)}>
-      <div className="grid gap-5 p-4 sm:p-6" onChange={() => setDirty(true)}>
-        <RentalIdentityScanner key={contractType} fields={{ ...contact, ...document }} disabled={saving}
-          documentTypes={isAgreement ? ['licencia'] : ['ci', 'pasaporte']} conductorOnly={isAgreement} attachByDefault autoFill
-          onBusyChange={setScanning} onDirtyChange={(changed) => { if (changed) setDirty(true); }}
-          onApply={(next, photo, reading) => {
-            setContact((current) => ({ ...current, nombre: next.nombre, rut: next.rut,
-              ...(!isAgreement && (current.nombre !== next.nombre || current.rut !== next.rut) ? { clientId: null } : {}) }));
-            setDocument({ domicilio: next.domicilio, conductor: next.conductor });
-            if (photo) setCapture(photo);
-            if (reading?.nombre && !isAgreement) setScannedName(reading.nombre);
-            setDirty(true);
-          }} />
-        {rentalPersonNameMismatch(scannedName, contact.nombre) && <p role="alert" className="text-amber-900">
-          El arrendatario seleccionado no coincide con el nombre del documento escaneado.
-        </p>}
-        {error && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800" role="alert">{error}</p>}
+      <div className="contract-create-body grid gap-4" onChange={() => setDirty(true)}>
+        {error && <p ref={alertRef} className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800" role="alert">{error}</p>}
         {configurationChanged && <button type="button" className="justify-self-start text-sm font-semibold text-brand-primaryInk underline"
           disabled={configurationQuery.isFetching} onClick={async () => {
             const refreshed = await configurationQuery.refetch();
@@ -271,48 +319,58 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
         {configurationQuery.isPending && <p role="status" className="text-sm text-brand-muted">Cargando configuración…</p>}
         {chargeError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{chargeError}</p>}
         {needsUf && ufQuery.isError && <button type="button" onClick={() => void ufQuery.refetch()}>Reintentar consulta UF</button>}
-        <label className={field}>Tipo de contrato<select className={rentalInput} value={contractType} onChange={(event) => {
+        <label className="contract-type">Tipo de contrato<select className={rentalInput} value={contractType} onChange={(event) => {
           setContractType(event.target.value === 'convenio' ? 'convenio' : 'normal'); setDirty(true);
            setContact(defaultContact); setSearch('');
-          setCapture(undefined); setScannedName('');
-          setDocument({ domicilio: '', conductor: { nombre: '', licencia: '', clase: '', vencimiento: '' } });
+          setDraft(emptyFields); setFiles({}); setIncoming(undefined); setReviewedVoucher(undefined); setFileErrors({});
         }}>
           <option value="normal">Normal</option><option value="convenio">Convenio</option>
         </select></label>
+        <div className="contract-columns">
+          <div className="contract-column">
         <section className="grid gap-3">
-          <h3 className="font-bold text-brand-primaryInk">Vehículo</h3>
-           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-             <RentalCategorySelect categories={configuration.categorias} value={categoryFilter} onChange={setCategoryFilter} />
-            <div className={field}>
-              <label htmlFor="rental-plate">Patente</label>
-              <SearchableSelect id="rental-plate" value={vehicleId} listLabel="Patentes de flota"
-                clearLabel="Quitar patente" placeholder="Buscar patente" className={rentalInput}
-                exactMatch={(option, query) => plateKey(option.label) === plateKey(query)}
-                 options={currentVehicles.filter((item) => String(item.id) === vehicleId || matchesRentalCategory(item, categoryFilter)).map((item) => ({
-                  value: String(item.id), label: item.patente, description: item.tarifa
-                    ? labelVehicle(item) : 'Sin tarifa configurada',
-                  keywords: [plateKey(item.patente), labelVehicle(item)],
-                }))}
-                onChange={(value) => {
-                  setDirty(true);
-                  setVehicleId(value);
-                  setFees([]);
-                  setExtras([]);
-                }} />
-            </div>
-            <label className={field}>Tipo de vehículo<input className={`${rentalInput} bg-slate-50`} readOnly value={tariff?.tipoVehiculo ?? ''} /></label>
-            <label className={field}>Modelo<input className={`${rentalInput} bg-slate-50`} readOnly value={vehicle ? labelVehicle(vehicle) : ''} /></label>
-          </div>
-          {vehicle?.categoriaRentacarNombre && <p className="text-sm text-brand-muted">Categoría de Flota: {vehicle.categoriaRentacarNombre}</p>}
-           {vehicle && !tariff && <p role="status" className="text-sm text-amber-800">Revisa la categoría en Flota y su precio en Tarifas.</p>}
-          {!currentVehicles.length && <p role="status" className="text-sm text-brand-muted">Aún no hay vehículos disponibles en Flota.</p>}
-        </section>
-        <section className="grid gap-3 border-t border-brand-line pt-4">
-          <h3 className="font-bold text-brand-primaryInk">{isAgreement ? 'Empresa' : 'Cliente'}</h3>
+          <h3 className="font-bold text-brand-primaryInk">{isAgreement ? 'Empresa' : 'Arrendatario'}</h3>
           {isAgreement && <p className="text-sm text-brand-muted">{contact.clientId ? 'Convenio aprobado' : 'Busca una empresa aprobada en Clientes de convenio.'}</p>}
+          <RentalIdentityScanner key={contractType} fields={fields} disabled={saving}
+            incomingCapture={incoming} conductorOnly={isAgreement}
+            documentTypes={isAgreement ? ['licencia'] : ['ci', 'pasaporte', 'licencia']} attachByDefault autoFill
+            onBusyChange={setScanning} onDirtyChange={(changed) => {
+              setReviewPending(changed);
+              if (changed) setDirty(true);
+              else setError((previous) => previous === pendingReviewMessage ? '' : previous);
+            }}
+            onApply={(next, photo, reading) => {
+              if (!isAgreement) setContact((current) => ({ ...current, nombre: next.nombre, rut: next.rut,
+                ...(current.nombre !== next.nombre || current.rut !== next.rut ? { clientId: null } : {}) }));
+              updateDraft({ domicilio: next.domicilio, conductor: next.conductor,
+                ...(reading?.nombre && reading.documento !== 'licencia' && !isAgreement ? { nombreDocumentoIdentidad: reading.nombre } : {}) });
+              if (photo) pick(rentalIdentityAttachment(photo), photo.file);
+            }} />
+          {rentalPersonNameMismatch(fields.nombreDocumentoIdentidad ?? '', contact.nombre) && <p role="alert" className="text-amber-900">
+            El nombre del documento difiere del arrendatario.
+          </p>}
+          <details className="contract-attachments">
+            <summary>Adjuntos de identidad ({Object.keys(files).filter((type) => files[type as RentalDocumentType] &&
+              !['tarjeta_credito', 'garantia_voucher'].includes(type)).length})</summary>
+            {(['ci_frente', 'ci_reverso', 'pasaporte', 'licencia_frente', 'licencia_reverso'] as const)
+              .filter((type) => !isAgreement || type.startsWith('licencia')).map((type) => (
+              <div className="contract-attachment" key={type}>
+                <span>{RENTAL_DOCUMENT_LABELS[type]}</span>
+                <RentalDocumentPicker type={type} file={files[type]} existing={false} disabled={saving || scanning}
+                  onPick={(file) => {
+                    pick(type, file);
+                    if (file.size <= maxFileSize * 1024 * 1024) setIncoming(rentalIdentityCaptureForDocument(type, file));
+                  }} />
+                {files[type] && <button className="contract-remove-file" type="button" onClick={() => clear(type)}>
+                  Quitar {files[type]?.name}
+                </button>}
+                {fileErrors[type] && <span role="alert">{fileErrors[type]}</span>}
+              </div>
+            ))}
+          </details>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-brand-muted" aria-hidden="true" />
-            <input type="search" aria-label="Buscar cliente por nombre o RUT" placeholder="Buscar cliente por nombre o RUT"
+            <input type="search" aria-label="Buscar cliente por nombre o RUT" placeholder="Buscar por nombre o RUT"
               className={`${rentalInput} pl-9`} value={search} onChange={(event) => setSearch(event.target.value)} maxLength={100} />
             {search.trim().length >= 2 && (
               <div className="mt-1 max-h-36 overflow-y-auto rounded-xl border border-brand-line bg-white">
@@ -339,7 +397,50 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
               value={contact.email} onChange={(event) => setContact({ ...contact, email: event.target.value })} /></label>
             <label className={field}>Teléfono<input type="tel" maxLength={30} className={rentalInput}
               value={contact.telefono} onChange={(event) => setContact({ ...contact, telefono: event.target.value })} /></label>
+            <label className={`${field} sm:col-span-2`}>Domicilio<input className={rentalInput} maxLength={220} value={draft.domicilio}
+              onChange={(event) => edit('domicilio', event.target.value)} /></label>
           </div>
+        </section>
+
+        <ContractDrivers fields={fields} edit={edit} files={files} busy={scanning || saving} onBusy={setScanning}
+          pick={pick} clear={clear} draftEditable onError={setError} />
+        <section className="grid min-w-0 gap-2 border-t border-brand-line pt-3">
+          <h3 className="font-bold text-brand-primaryInk">Garantía</h3>
+          <ContractGuarantee fields={fields} edit={edit} files={files} busy={scanning || saving} onBusy={setScanning}
+            pick={pick} configuration={configuration} isAgreement={isAgreement} guaranteeCategory={guaranteeCategory}
+            guaranteeCategoryName={tariff?.categoriaRentacarNombre} guaranteeInsurance={effectiveSeguroId}
+            locked={false} fileErrors={fileErrors} onChange={updateDraft} onVoucherReviewed={setReviewedVoucher} />
+          {(['tarjeta_credito', 'garantia_voucher'] as const).map((type) => files[type] &&
+            <button type="button" className="contract-remove-file" key={type} onClick={() => clear(type)}>Quitar {RENTAL_DOCUMENT_LABELS[type]}</button>)}
+        </section>
+          </div>
+          <div className="contract-column">
+        <section className="grid gap-3">
+          <h3 className="font-bold text-brand-primaryInk">Vehículo</h3>
+           <div className="contract-vehicle-data grid gap-3 sm:grid-cols-2">
+             <RentalCategorySelect categories={configuration.categorias} value={categoryFilter} onChange={setCategoryFilter} />
+            <div className={field}>
+              <label htmlFor="rental-plate">Patente</label>
+              <SearchableSelect id="rental-plate" value={vehicleId} listLabel="Patentes de flota"
+                clearLabel="Quitar patente" placeholder="Buscar patente" className={rentalInput}
+                exactMatch={(option, query) => plateKey(option.label) === plateKey(query)}
+                 options={currentVehicles.filter((item) => String(item.id) === vehicleId || matchesRentalCategory(item, categoryFilter)).map((item) => ({
+                  value: String(item.id), label: item.patente, description: item.tarifa
+                    ? labelVehicle(item) : 'Sin tarifa configurada',
+                  keywords: [plateKey(item.patente), labelVehicle(item)],
+                }))}
+                onChange={(value) => {
+                  setDirty(true);
+                  setVehicleId(value); setPriceOverride(null); setSeguroId(null);
+                  setFees([]);
+                  setExtras([]);
+                }} />
+            </div>
+            <label className={field}>Tipo de vehículo<input className={`${rentalInput} bg-slate-50`} readOnly value={tariff?.tipoVehiculo ?? ''} /></label>
+            <label className={field}>Modelo<input className={`${rentalInput} bg-slate-50`} readOnly value={vehicle ? labelVehicle(vehicle) : ''} /></label>
+          </div>
+           {vehicle && !tariff && <p role="status" className="text-sm text-amber-800">Revisa la categoría en Flota y su precio en Tarifas.</p>}
+          {!currentVehicles.length && <p role="status" className="text-sm text-brand-muted">Aún no hay vehículos disponibles en Flota.</p>}
         </section>
         <section className="grid gap-3 border-t border-brand-line pt-4">
           <h3 className="font-bold text-brand-primaryInk">Retiro y devolución <span className="text-xs font-normal text-brand-muted">· Hora de Chile</span></h3>
@@ -362,10 +463,20 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
               <div key={idKey} className="rental-quote-leg">
                 <label className={field}>Lugar de {title}<select className={rentalInput} value={places[idKey]} onChange={(event) => selectPlace(idKey, event.target.value)}>
                   <option value="">Dirección libre</option>
-                   {configuration.lugares.filter((place) => place.activo).map((place) => <option key={place.id} value={place.id}>{place.nombre} · {formatClp(getRentalLocationPrice(place, fee, schedules[idKey]))}</option>)}
+                  {configuration.lugares.filter((place) => place.activo).map((place) => {
+                    const charge = resolveRentalLocationCharge(place, fee, schedules[idKey], tariff?.incluidos?.includes(fee));
+                    return <option key={place.id} value={place.id}>{place.nombre} · {charge.incluido ? 'Incluido' : formatClp(charge.precioUnitario)}</option>;
+                  })}
                   {places[idKey] && !configuration.lugares.some((place) => place.id === places[idKey] && place.activo) && <option value={places[idKey]}>Lugar no disponible</option>}
                  </select></label>
-                 {hours ? <p className="rental-quote-muted" aria-live="polite">{RENTAL_SCHEDULE_LABELS[schedules[idKey]]}</p>
+                 {hours ? <p className="rental-quote-muted" aria-label={`Cargo de ${title}`} aria-live="polite">
+                   <span>{RENTAL_SCHEDULE_LABELS[schedules[idKey]]}</span>
+                   {!isAgreement && charges && resolvedPlaces[idKey] && <>
+                     {' · '}<strong>{formatClp(charges.cargos[fee] ?? 0)}</strong>
+                     {charges.cargosDetalle.find((line) => line.conceptoId === fee)?.incluido && ' · Incluido'}
+                   </>}
+                   {!resolvedPlaces[idKey] && schedules[idKey] !== 'normal' && <span className="block text-amber-800">Dirección sin tarifa de lugar</span>}
+                 </p>
                    : places[idKey] && <RentalLocationScheduleSelect title={title} value={schedules[idKey]}
                       onChange={(value) => { setManualSchedules((current) => ({ ...current, [idKey]: value })); setDirty(true); }} />}
                 {!places[idKey] && <label className={field}>Dirección de {title}<input required maxLength={180} className={rentalInput} value={trip[nameKey]}
@@ -374,10 +485,9 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
             ))}
             </div>
           </RentalDateRangeField>
-          <label className={field}>Observaciones<textarea className={`${rentalInput} h-auto py-2`} rows={2}
-            maxLength={2000} value={trip.notas} onChange={(event) => setTripField('notas', event.target.value)} /></label>
         </section>
-        <section className="grid gap-3 rounded-2xl bg-brand-pale p-4">
+        <section className="contract-costs grid gap-3 rounded-2xl bg-brand-pale p-4">
+          <h3 className="font-bold text-brand-primaryInk">Tarifa y servicios</h3>
           {isAgreement && <div className="grid gap-1 sm:max-w-xs">
             <label className={field} htmlFor="rental-monthly-price">Mensualidad pactada
               <CurrencyInput id="rental-monthly-price" className={rentalInput} value={monthlyPrice}
@@ -390,8 +500,8 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
               <CurrencyInput id="rental-price" className={rentalInput} value={price} disabled={!tariff}
                 onChange={(value) => { setPriceOverride(value.slice(0, 9)); setDirty(true); }} />
             </label>
-            <div className="flex items-end justify-between gap-3 text-brand-primaryInk">
-              <span className="text-sm">{days} {days === 1 ? 'bloque' : 'bloques'} de 24 h</span>
+            <div className="flex flex-wrap items-end justify-between gap-2 text-brand-primaryInk">
+              <span className="whitespace-nowrap text-xs">{days} {days === 1 ? 'día' : 'días'}</span>
               <div className="text-right"><span className="block text-xs">Total del contrato</span><strong className="text-xl">{formatClp(isAgreement ? total : tax.total)}</strong>
                 {!isAgreement && <span className="block text-xs">Neto {formatClp(tax.neto)} · IVA {formatClp(tax.iva)}</span>}</div>
             </div>
@@ -408,7 +518,8 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
           {tariff && <div className="grid gap-2 sm:grid-cols-2">
             {visibleConcepts.filter((concept) => concept.activo).map((concept) => {
               const legacy = RENTAL_FEES.find((fee) => fee === concept.id);
-              const selected = legacy ? selectedFees.includes(legacy) : extras.some((extra) => extra.conceptoId === concept.id);
+              const included = tariff.incluidos?.includes(concept.id);
+              const selected = Boolean(included || (legacy ? selectedFees.includes(legacy) : extras.some((extra) => extra.conceptoId === concept.id)));
               const automatic = legacy && autoFees.includes(legacy);
               const quantity = extras.find((extra) => extra.conceptoId === concept.id)?.cantidad ?? 1;
               let amount = 0;
@@ -417,14 +528,15 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
                 amount = legacy ? result.cargos[legacy] ?? 0 : result.adicionales[0]?.total ?? 0;
               }
               catch { /* A selected unavailable place is reported above. */ }
+              const description = automatic && legacy === 'devolucion' ? 'Devolución' : automatic && legacy === 'entrega' ? 'Retiro' : concept.nombre;
               return <div key={concept.id} className="grid content-start gap-1 text-sm text-brand-primaryInk">
-                <label className="flex items-center gap-2"><input type="checkbox" className="accent-brand-primary" checked={selected} disabled={Boolean(automatic)}
+                <label className="flex items-center gap-2"><input type="checkbox" className="accent-brand-primary" checked={selected} disabled={Boolean(automatic || included)}
                   onChange={(event) => {
                     if (legacy) setFees(event.target.checked ? [...fees, legacy] : fees.filter((item) => item !== legacy));
                     else setExtras(event.target.checked ? [...extras, { conceptoId: concept.id, cantidad: 1 }] : extras.filter((item) => item.conceptoId !== concept.id));
-                  }} />{concept.nombre}{!isAgreement && ` · ${formatClp(amount)}`}{!isAgreement && concept.cobro === 'diario' ? ` · ${days || 1} días` : ''}{automatic ? ' · Incluido por lugar' : ''}
+                  }} />{description}{!isAgreement && ` · ${formatClp(amount)}`}{!isAgreement && concept.cobro === 'diario' ? ` · ${days || 1} días` : ''}{included && !amount ? ' · Incluido' : automatic ? ' · Según lugar' : ''}
                 </label>
-                {!legacy && selected && <label className="flex items-center gap-2 text-xs">Cantidad de {concept.nombre}<input type="number" min={1} max={99} step={1}
+                {!legacy && selected && !included && <label className="flex items-center gap-2 text-xs">Cantidad de {concept.nombre}<input type="number" min={1} max={99} step={1}
                   className={`${rentalInput} !w-20`} value={quantity} onChange={(event) => setExtras(extras.map((extra) => extra.conceptoId === concept.id
                     ? { ...extra, cantidad: Number(event.target.value) } : extra))} /></label>}
               </div>;
@@ -435,13 +547,20 @@ function DirectContractReservationForm({ vehicles, onClose, onCreated }: {
               onClick={() => setExtras(extras.filter((item) => item.conceptoId !== extra.conceptoId))}>Quitar extra no disponible: {extra.conceptoId}</button>)}
           </div>}
         </section>
+          <label className={field}>Observaciones<textarea className={`${rentalInput} h-auto py-2`} rows={2}
+            maxLength={2000} value={trip.notas} onChange={(event) => setTripField('notas', event.target.value)} /></label>
+        <ContractTerms value={draft.condiciones} onChange={(value) => edit('condiciones', value)} />
+          </div>
+        </div>
+        {files.garantia_voucher?.type.startsWith('image/') && <button className="insights-primary justify-self-end" type="submit" value="sign"
+          disabled={!tariff || !fields.montoGarantia || Boolean(chargeError)}>Guardar y pasar a firma</button>}
       </div>
     </FormDialog>
   );
 }
 
 export default function DirectRentalContractForm(props: {
-  vehicles: RentalVehicle[]; onClose: () => void; onCreated: (detail: RentalContractDetail, capture?: RentalIdentityCapture, scannedName?: string) => void;
+  vehicles: RentalVehicle[]; onClose: () => void; onCreated: (detail: RentalContractDetail, pendingFiles?: ContractFiles, toSignature?: boolean) => void;
 }) {
   const user = useAuthStore((state) => state.user);
   if (!user || !(['read', 'create', 'update'] as const).every((action) => hasUserPermission(user, 'rent_a_car', action))) return null;

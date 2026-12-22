@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   calculateRentalCharges, calculateRentalDiscount, calculateRentalRent, createRentalQuotationSchema, describeRentalBlocks, formatRentalUfAmount, fromRentalLocalTime,
-  getQuotationGrossTotal, getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, normalizeRentalCategoryName, rentalNeedsUf, RENTAL_FEES, toRentalLocalTime,
+  getQuotationGrossTotal, getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, normalizeRentalCategoryName, rentalNeedsUf, RENTAL_FEES,
+  resolveRentalLocationCharge, resolveRentalLocationId, toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
 import { ArrowLeft, ArrowRight, CalendarDays, CarFront, Check, FileText, Minus, PackagePlus, Plus, Search, UserRound, X } from 'lucide-react';
@@ -13,7 +14,7 @@ import RentalDateRangeField from './RentalDateRangeField';
 import RentalDiscountEditor, { useRentalDiscount } from './RentalDiscountEditor';
 import { matchesRentalCategory, RentalCategorySelect } from './RentalFiltersPanel';
 import RentalInsuranceSelect from './RentalInsuranceSelect';
-import RentalLocationScheduleSelect from './RentalLocationScheduleSelect';
+import RentalLocationScheduleSelect, { RENTAL_SCHEDULE_LABELS } from './RentalLocationScheduleSelect';
 import RentalQuotationClientDialog, { rentalQuotationClientsKey, rentalQuotationClientsPath } from './RentalQuotationClientDialog';
 import { RentalQuotationBudget } from './RentalQuotationSummary';
 import RentalReferenceImages from './RentalReferenceImages';
@@ -47,8 +48,8 @@ const quoteSections = [
   ['servicios', 'Servicios', PackagePlus], ['cliente', 'Cliente', UserRound],
 ] as const;
 const placeFields = [
-  ['lugarRetiroId', 'Lugar de retiro', 'entrega'],
-  ['lugarDevolucionId', 'Lugar de devolución', 'devolucion'],
+  ['lugarRetiroId', 'retiro', 'entrega'],
+  ['lugarDevolucionId', 'devolución', 'devolucion'],
 ] as const;
 const formatLocalDateTime = (value: string): string => {
   const [date, time = ''] = value.split('T');
@@ -185,18 +186,22 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
     lugarDevolucionId: end ? getRentalBusinessSchedule(hours, end) : 'normal' as const,
   } : manualSchedules;
   const days = start && end ? getRentalDays(start, end) : 0;
-  // A quote without an explicit place starts at the first configured one; clearing it later is respected.
+  // Only new quotes default to the first active location. Respect legacy names on edits.
   useEffect(() => {
     if (defaultsApplied.current || !configuration?.lugares.length) return;
     defaultsApplied.current = true;
-    const first = configuration.lugares.find((place) => place.activo) ?? configuration.lugares[0];
-    setPlaces({ lugarRetiroId: places.lugarRetiroId || first.id, lugarDevolucionId: places.lugarDevolucionId || first.id });
-    setTrip((current) => ({
-      ...current,
-      ...(!places.lugarRetiroId ? { lugarRetiro: first.nombre } : {}),
-      ...(!places.lugarDevolucionId ? { lugarDevolucion: first.nombre } : {}),
-    }));
-  }, [configuration, places]);
+    if (input) {
+      setPlaces({
+        lugarRetiroId: resolveRentalLocationId(configuration, input.lugarRetiroId ?? sourceQuote?.detalle.lugarRetiroId, input.lugarRetiro) ?? '',
+        lugarDevolucionId: resolveRentalLocationId(configuration, input.lugarDevolucionId ?? sourceQuote?.detalle.lugarDevolucionId, input.lugarDevolucion) ?? '',
+      });
+      return;
+    }
+    const first = configuration.lugares.find((place) => place.activo);
+    if (!first) return;
+    setPlaces({ lugarRetiroId: first.id, lugarDevolucionId: first.id });
+    setTrip((current) => ({ ...current, lugarRetiro: first.nombre, lugarDevolucion: first.nombre }));
+  }, [configuration, input, sourceQuote]);
   const price = priceOverride ?? (tariff ? String(getRentalDailyPrice(tariff, days || 1)) : '');
   const effectiveSeguroId = seguroId ?? tariff?.seguroIncluidoId ?? null;
   const visibleConcepts = configuration?.conceptos.filter((concept) => !hasInsurances || concept.categoria !== 'seguro' && concept.id !== 'seguro') ?? [];
@@ -468,8 +473,8 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
             {!placeEditor && <div className="rental-quote-places">
               {placeFields.map(([idKey, title, fee]) =>
                 <fieldset key={idKey} className="rental-quote-leg">
-                  <legend>{title}</legend>
-                  <label className={field}>{title}
+                  <legend>Lugar de {title}</legend>
+                  <label className={field}>Lugar de {title}
                     <select required className={rentalInput} value={places[idKey]} onChange={(event) => {
                       if (event.target.value === '__new') {
                         setPlaceEditor({ target: idKey, nombre: '', entrega: '0', devolucion: '0' });
@@ -478,19 +483,24 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
                       selectPlace(idKey, event.target.value);
                     }}>
                       <option value="">Selecciona un lugar</option>
-                      {configuration?.lugares.filter((place) => place.activo).map((place) =>
-                        <option key={place.id} value={place.id}>{place.nombre} · {formatClp(getRentalLocationPrice(place, fee, schedules[idKey]))}</option>)}
+                      {configuration?.lugares.filter((place) => place.activo).map((place) => {
+                        const charge = resolveRentalLocationCharge(place, fee, schedules[idKey], tariff?.incluidos?.includes(fee));
+                        return <option key={place.id} value={place.id}>{place.nombre} · {charge.incluido ? 'Incluido' : formatClp(charge.precioUnitario)}</option>;
+                      })}
                       {places[idKey] && !configuration?.lugares.some((place) => place.id === places[idKey] && place.activo) &&
                         <option value={places[idKey]}>Lugar no disponible</option>}
                       {canEditConfiguration && <option value="__new">+ Agregar lugar…</option>}
                     </select>
                   </label>
-                  {places[idKey] && (layout === 'page' || hours
-                    ? <p className="rental-quote-muted" aria-live="polite">
-                      {{ normal: 'Horario normal', fueraHorario: 'Fuera de horario', feriado: 'Feriado' }[schedules[idKey]]}
+                  {places[idKey] && (hours
+                    ? <p className="rental-quote-muted" aria-live="polite" aria-label={`Cargo de ${title}`}>
+                      <span>{RENTAL_SCHEDULE_LABELS[schedules[idKey]]}</span>
+                      {budget && <> · <strong>{formatClp(budget.cargos[fee] ?? 0)}</strong>
+                        {budget.cargosDetalle?.find((line) => line.conceptoId === fee)?.incluido && ' · Incluido'}
+                      </>}
                     </p>
                     : <RentalLocationScheduleSelect title={title} value={schedules[idKey]}
-                      onChange={(value) => setSchedules((current) => ({ ...current, [idKey]: value }))} />)}
+                      onChange={(value) => { setSchedules((current) => ({ ...current, [idKey]: value })); setDirty(true); }} />)}
                   {idKey === 'lugarDevolucionId' && places.lugarRetiroId &&
                     <button type="button" className="rental-quote-copy-place" onClick={copyPickup}>Usar lugar de retiro</button>}
                 </fieldset>)}
@@ -531,24 +541,28 @@ export default function RentalQuotationForm({ vehicles, quote, onClose, onSaved,
           <div className="rental-quote-grid rental-quote-extras">
             {visibleConcepts.filter((concept) => concept.activo).map((concept) => {
               const legacy = RENTAL_FEES.find((fee) => fee === concept.id);
-              const selected = legacy ? selection.cargos.includes(legacy) : extras.some((extra) => extra.conceptoId === concept.id);
               const automatic = Boolean(legacy && autoFees.includes(legacy));
+              const location = legacy === 'entrega' || legacy === 'devolucion';
+              const fixed = automatic || (location && Boolean(tariff?.incluidos?.includes(legacy)));
+              const selected = legacy ? fixed || selection.cargos.includes(legacy) : extras.some((extra) => extra.conceptoId === concept.id);
               const quantity = extras.find((extra) => extra.conceptoId === concept.id)?.cantidad ?? 1;
               let unit: number | undefined;
+              let included = tariff?.incluidos?.includes(concept.id);
               if (tariff && configuration) {
                 try {
                   const result = calculateRentalCharges(configuration, tariff, 1, { ...selection,
                     cargos: legacy ? [legacy] : [], extras: legacy ? [] : [{ conceptoId: concept.id, cantidad: 1 }] });
                   unit = legacy ? result.cargos[legacy] ?? 0 : result.adicionales[0]?.total;
+                  if (location) included = result.cargosDetalle.find(({ conceptoId }) => conceptoId === legacy)?.incluido;
                 } catch { /* The invalid selection is shown above and blocks saving. */ }
               }
               if (layout === 'page' && (legacy ? !selected && !unit : !selected)) return null;
               return <div key={concept.id} className={`rental-quote-extra${selected ? ' is-selected' : ''}`}>
-                <label>{(layout === 'dialog' || legacy) && <input type="checkbox" checked={selected} disabled={automatic || !tariff}
+                <label>{(layout === 'dialog' || legacy) && <input type="checkbox" checked={selected} disabled={fixed || !tariff}
                   onChange={(event) => {
                     if (legacy) setFees(event.target.checked ? [...fees, legacy] : fees.filter((fee) => fee !== legacy));
                     else setExtras(event.target.checked ? [...extras, { conceptoId: concept.id, cantidad: 1 }] : extras.filter((extra) => extra.conceptoId !== concept.id));
-                  }} />}<span>{concept.nombre}<small>{unit === undefined ? '—' : formatClp(unit)} · {concept.cobro === 'diario' ? 'Diario' : 'Cobro único'}{tariff?.incluidos?.includes(concept.id) ? ' · Incluido' : ''}{automatic ? ' · Por lugar' : ''}</small></span></label>
+                  }} />}<span>{concept.nombre}<small>{unit === undefined ? '—' : formatClp(unit)} · {concept.cobro === 'diario' ? 'Diario' : 'Cobro único'}{included ? ' · Incluido' : automatic ? ' · Por lugar' : ''}</small></span></label>
                 {!legacy && selected && <label className="rental-quote-quantity">Cantidad de {concept.nombre}<input type="number" min={1} max={99} step={1}
                   className={rentalInput} value={quantity} onChange={(event) => setExtras(extras.map((extra) => extra.conceptoId === concept.id
                     ? { ...extra, cantidad: Number(event.target.value) } : extra))} /></label>}

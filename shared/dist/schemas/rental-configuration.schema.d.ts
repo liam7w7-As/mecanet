@@ -1838,6 +1838,8 @@ export interface RentalAdditionalCharge {
     renta?: RentalRentBreakdown;
     incluido?: boolean;
     precioReferencia?: number;
+    /** Normal inclusion before a special location price and any subsequent commercial edits. */
+    incluidoHorarioNormal?: boolean;
 }
 export interface RentalInsuranceSnapshot {
     id: string;
@@ -1850,6 +1852,12 @@ export interface RentalInsuranceSnapshot {
     deducible?: string;
 }
 export declare function rentalInsuranceApplies(insurance: RentalInsuranceType, categoriaRentacar?: string | null): boolean;
+/** The unit price remains available for commercial edits even when the service is included. */
+export declare function resolveRentalLocationCharge(place: z.infer<typeof rentalLocationSchema>, fee: 'entrega' | 'devolucion', schedule?: RentalLocationSchedule, normalIncluded?: boolean): {
+    incluidoHorarioNormal?: boolean | undefined;
+    precioUnitario: number;
+    incluido: boolean;
+};
 export declare function getRentalLocationPrice(place: z.infer<typeof rentalLocationSchema> | undefined, fee: 'entrega' | 'devolucion', schedule?: RentalLocationSchedule): number;
 /** Resolves current charges; saved reservations retain the resulting amounts and labels. */
 export declare function calculateRentalCharges(configuration: RentalConfiguration, tariff: RentalTariff, days: number, selection: {

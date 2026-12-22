@@ -57,6 +57,42 @@ describe('formulario de cotización Rent a Car', () => {
     expect(api.post).toHaveBeenCalledTimes(1);
   });
 
+  it('actualiza el precio y la etiqueta de la devolución incluida al cruzar la hora de cierre', async () => {
+    const config = configurationRecord();
+    config.configuration.horario = { dias: { sabado: { desde: '09:00', hasta: '18:00' } }, feriados: [] };
+    config.configuration.lugares[1].devolucionFueraHorario = 21000;
+    const entry = { ...quoteVehicle, tarifa: { ...quoteVehicle.tarifa!, incluidos: ['devolucion'] } };
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/vehicles') ? [entry] : config));
+    mount(<RentalQuotationForm vehicles={[entry]} onClose={vi.fn()} />); await fill();
+    fireEvent.change(screen.getByLabelText('Lugar de devolución'), { target: { value: 'aeropuerto' } });
+    const service = screen.getByRole('checkbox', { name: /Devolución fuera de central.*Incluido/ });
+    expect(service).toBeChecked();
+    expect(screen.getByLabelText('Cargo de devolución')).toHaveTextContent('Horario normal · $0 · Incluido');
+    fireEvent.change(screen.getByLabelText('Hora de devolución'), { target: { value: '21' } });
+    expect(screen.getByLabelText('Cargo de devolución')).toHaveTextContent('Fuera de horario · $21.000');
+    expect(service).toHaveAccessibleName(/21.000.*Por lugar/);
+    expect(service).not.toHaveAccessibleName(/Incluido/);
+    expect(screen.getByRole('region', { name: 'Presupuesto' })).toHaveTextContent('$203.490');
+    save();
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/quotations',
+      expect.objectContaining({ horarioDevolucion: 'fueraHorario', lugarDevolucionId: 'aeropuerto', cargos: ['devolucion'] })));
+  });
+
+  it('reconoce el lugar por nombre en una cotización anterior sin ID y permite clasificarlo sin horario semanal', async () => {
+    const previous = quotation();
+    previous.input.lugarDevolucion = '  AEROPUERTO ';
+    const config = configurationRecord();
+    config.configuration.lugares[1].devolucionFueraHorario = 18000;
+    vi.mocked(api.get).mockResolvedValue(response(config));
+    mount(<RentalQuotationForm quote={previous} vehicles={[quoteVehicle]} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByLabelText('Lugar de devolución')).toHaveValue('aeropuerto'));
+    fireEvent.change(screen.getByLabelText('Horario de devolución'), { target: { value: 'fueraHorario' } });
+    expect(screen.getByLabelText('Lugar de devolución')).toHaveDisplayValue('Aeropuerto · $18.000');
+    fireEvent.click(screen.getByText('Desglose del presupuesto'));
+    expect(screen.getByRole('region', { name: 'Total actual al guardar' })).toHaveTextContent('$18.000');
+    expect(screen.getByRole('region', { name: 'Precios originales' })).not.toHaveTextContent('$18.000');
+  });
+
   it('usa bloques de 24 h y recalcula el cargo al cambiar de lugar sin dejar el anterior', async () => {
     mount(<RentalQuotationForm vehicles={[quoteVehicle]} onClose={vi.fn()} />); await fill();
     fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-11T09:01' } });

@@ -415,6 +415,7 @@ export default function WorkOrderLaborBoard({ workOrder, onDirtyChange, onPendin
   };
   const focusedItems = mineItems.filter((item) => !supervisor || assignmentFocus !== 'unassigned' || isUnassigned(item));
   const visibleItems = focusedItems.filter((item) => status === 'all' || item.estadoOperativo === status);
+  const visibleMechanicCount = visibleItems.filter((item) => mecItems.some((entry) => entry.id === item.id)).length;
   const goTo = (itemId: number): void => {
     setStatus('all');
     setFocusTarget((current) => ({ itemId, revision: current.revision + 1 }));
@@ -470,7 +471,7 @@ export default function WorkOrderLaborBoard({ workOrder, onDirtyChange, onPendin
           <span className="rounded-md bg-[#1d396a] px-3 py-1 text-sm font-black tracking-wider text-white shadow-xs">
             MEC:
           </span>
-          {compact && <><h3>Mecánica · Estándar y específico</h3><span className="work-order-division-count">{visibleItems.filter((item) => mecItems.some((entry) => entry.id === item.id)).length} trabajos</span></>}
+          {compact && <><h3>Mecánica · Estándar y específico</h3><span className="work-order-division-count">{visibleMechanicCount} {visibleMechanicCount === 1 ? 'trabajo' : 'trabajos'}</span></>}
         </div>
         {compact && <div className="workshop-mec-table-heading" aria-hidden="true"><span>Servicio</span><span>Mecánico / equipo</span><span>Estado</span><span>Precio</span><span>Notas</span></div>}
         <div className="workshop-labor-list">

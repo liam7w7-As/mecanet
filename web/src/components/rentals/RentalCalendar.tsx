@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 
-import { formatRentalDate, rentalPath, useRentalCalendar } from '../../hooks/useRentals';
+import { formatRentalDate, rentalPath, rentalTimeLabel, useRentalCalendar } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
 import FormDialog from '../common/FormDialog';
@@ -67,7 +67,7 @@ function CalendarBookingDialog({ booking, vehicle, onClose, onContract }: {
     <FormDialog id="rental-calendar-booking" title="Detalle del arriendo" code={booking.codigo}
       context={vehicle.patente} headerVariant="brand" headerIcon={<CalendarDays aria-hidden="true" />}
       className="rental-calendar-dialog" dirty={false} pending={false} onClose={onClose} scrollBody
-      onSubmit={(event) => event.preventDefault()} submitLabel="" hideSubmit submitDisabled statusText="">
+      onSubmit={(event) => event.preventDefault()} submitLabel="" hideSubmit submitDisabled statusText={rentalTimeLabel}>
       <div className="grid gap-4 p-4 text-sm text-brand-primaryInk sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl bg-brand-pale p-3">
           <div className="min-w-0 break-words">

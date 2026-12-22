@@ -25,17 +25,19 @@ import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 
 import WorkOrderMechanicPanel from './WorkOrderMechanicPanel';
+import WorkOrderReceptionInspectionModal from './WorkOrderReceptionInspectionModal';
 import WorkOrderStatusBadge from './WorkOrderStatusBadge';
 import { useManagedWorkOrder } from '../../hooks/useManagedWorkOrder';
 import { useModalOverlay } from '../../hooks/useModalOverlay';
 import { useSalesAccessRecord } from '../../hooks/useSalesAccessRecord';
+import { useDownloadWorkOrderReceptionPdf } from '../../hooks/useWorkOrders';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { formatClp, formatDate, formatDateTime } from '../../lib/formatters';
+import { hasUserPermission } from '../../lib/permissions';
 import { getWorkOrderAssigneeLabel } from '../../lib/work-order-assignees';
 import { getWorkOrderPricing, getWorkOrderTotal } from '../../lib/work-order-pricing';
 import {
   PROGRESS_TIER_STYLES,
-  TASK_DOT_STYLES,
   getElapsedInfo,
   getWorkOrderProgress,
 } from '../../lib/work-order-progress';
@@ -178,6 +180,13 @@ export const WorkOrderQuickDetailModal = ({
   const progress = workOrder ? getWorkOrderProgress(workOrder) : null;
   const tier = progress ? PROGRESS_TIER_STYLES[progress.tier] : null;
   const elapsed = workOrder ? getElapsedInfo(workOrder, now) : null;
+  const [editReception, setEditReception] = useState(false);
+  const [showInspection, setShowInspection] = useState(false);
+  const receipt = useDownloadWorkOrderReceptionPdf();
+  const canEditReception = user && showFinancials && hasUserPermission(user, 'taller', 'update')
+    && workOrder && !['entregada', 'cancelada'].includes(workOrder.estado);
+  const inspectionPhotos = workOrder?.inspection?.photos ?? [];
+  const photo = showFinancials ? inspectionPhotos[0] : undefined;
   const estimatedTotal = workOrder ? getWorkOrderTotal(workOrder) : 0;
 
   return createPortal(
@@ -198,11 +207,11 @@ export const WorkOrderQuickDetailModal = ({
         <header className="workshop-dialog-header">
           <ModalHeader
             id="work-order-quick-detail-title"
-            title={workOrder?.codigo ?? 'Cargando detalle...'}
-            variant="brand"
-            eyebrow={workOrder ? ENTRY_TYPE_LABELS[workOrder.tipoIngreso ?? ''] ?? 'Orden de trabajo' : 'Orden de trabajo'}
-            description={workOrder ? `Ingreso ${formatDate(workOrder.fechaIngreso)}${workOrder.fechaEntrega ? ` · Entrega prometida ${formatDate(workOrder.fechaEntrega)}` : ''}` : undefined}
-            actions={workOrder ? <>
+            title={workOrder ? <>{view === 'summary' ? 'Orden de trabajo' : 'Gestionar trabajos'} · <span>{workOrder.codigo}</span></> : 'Cargando detalle...'}
+            variant="plain"
+            badge={<ClipboardCheck aria-hidden="true" />}
+            description={workOrder && ENTRY_TYPE_LABELS[workOrder.tipoIngreso ?? '']}
+            actions={workOrder && view !== 'summary' ? <>
               {showFinancials && <div className="workshop-header-tools" role="group" aria-label="Documentos y detalle de la orden">
                 <button type="button" disabled={savePending} aria-label="Vista previa PDF" onClick={() => requestLeave('pdf')}><Download aria-hidden="true" /><span className="workshop-tool-label">Vista previa PDF</span><span className="workshop-tool-compact" aria-hidden="true">PDF</span></button>
                 <Link to={`/work-orders/${workOrder.id}`} onClick={(event) => { event.preventDefault(); requestLeave('detail'); }} aria-label="Abrir detalle completo">Detalle completo<ArrowUpRight aria-hidden="true" /></Link>
@@ -246,41 +255,63 @@ export const WorkOrderQuickDetailModal = ({
 
         {workOrder && progress && tier && elapsed && (
           <div className="workshop-summary p-5 sm:p-6" hidden={view !== 'summary' && canOperate}>
-            <div className="workshop-summary-people grid gap-3 sm:grid-cols-2">
+            <div className="ot-overview">
               <SummaryRow
                 kind="vehicle"
-                icon={<Car className="h-4 w-4" aria-hidden="true" />}
+                icon={photo ? <img src={photo.url} alt="" /> : <Car aria-hidden="true" />}
                 label="Vehículo"
                 value={workOrder.vehicle?.patente ?? 'Sin patente'}
                 hint={[workOrder.vehicle?.marca, workOrder.vehicle?.modelo].filter(Boolean).join(' ') || 'Sin datos'}
               />
               {showFinancials && <SummaryRow
-                icon={<UserRound className="h-4 w-4" aria-hidden="true" />}
+                icon={<UserRound aria-hidden="true" />}
                 label="Cliente"
                 value={workOrder.client?.nombre ?? 'Sin cliente'}
                 hint={workOrder.client?.telefono ?? workOrder.client?.rut ?? null}
               />}
+              <div><p>Estado</p><WorkOrderStatusBadge status={workOrder.estado} /><small>Ingreso · {formatDate(workOrder.fechaIngreso)}</small></div>
+              <MetricTile
+                label="Avance"
+                value={progress.total === 0 ? '—' : `${progress.percent}%`}
+                hint={`${progress.completed}/${progress.total} tareas`}
+                tone={progress.percent === 100 ? 'text-brand-mintInk' : 'text-brand-primaryInk'}
+              />
+            </div>
+            {showFinancials && <div className="ot-summary-links" role="group" aria-label="Acciones de la orden">
+              {canOperate && <button type="button" disabled={savePending} onClick={() => { setView('execution'); setOpenedExecution(true); }}>Gestionar trabajos</button>}
+              {canEditReception && <button type="button" disabled={savePending || hasDirtyChanges} onClick={() => setEditReception(true)}>Editar recepción</button>}
+              <button type="button" onClick={() => setShowInspection(!showInspection)} aria-expanded={showInspection}>Inspección y fotos</button>
+              <button type="button" disabled={savePending} className="ot-summary-pdf" aria-label="Vista previa PDF" onClick={() => requestLeave('pdf')}>OT / PDF</button>
+              <button type="button" disabled={receipt.isPending || savePending} onClick={() => receipt.downloadPdf(workOrder.id, workOrder.codigo)}>{receipt.isPending ? 'Descargando…' : 'Comprobante de recepción'}</button>
+              <Link to={`/work-orders/${workOrder.id}`} onClick={(event) => { event.preventDefault(); requestLeave('detail'); }} aria-label="Abrir detalle completo">Detalle completo<ArrowUpRight aria-hidden="true" /></Link>
+            </div>}
+            {showFinancials && showInspection && <section className="ot-inspection-preview">
+              <h3>Inspección de ingreso</h3>
+              <p>{workOrder.inspection?.observaciones || 'Sin observaciones'}</p>
+              {inspectionPhotos.length ? <div>{inspectionPhotos.map((image) => <a key={image.id} href={image.url} target="_blank" rel="noreferrer"><img loading="lazy" src={image.url} alt={`Foto de ingreso · ${image.slot}`} /></a>)}</div> : <p>Sin fotos de ingreso</p>}
+            </section>}
+            <h3>Resumen de la orden</h3>
+            <div className="ot-summary-data">
               {showFinancials && <SummaryRow
-                icon={<UserCog className="h-4 w-4" aria-hidden="true" />}
+                icon={<UserCog aria-hidden="true" />}
                 label="Mecánico responsable"
                 value={getWorkOrderAssigneeLabel(workOrder)}
                 hint={workOrder.items?.some((item) => item.assignedUserId) ? 'Asignaciones por servicio' : null}
               />}
               {showFinancials && <SummaryRow
-                icon={<Building2 className="h-4 w-4" aria-hidden="true" />}
+                icon={<Building2 aria-hidden="true" />}
                 label="Facturación"
                 value={workOrder.billing?.nombre ?? workOrder.billingClient?.nombre ?? 'Cliente de la orden'}
                 hint={workOrder.billing?.rut ?? workOrder.billingClient?.rut ?? null}
               />}
               <SummaryRow
                 kind="delivery"
-                icon={<CalendarClock className="h-4 w-4" aria-hidden="true" />}
+                icon={<CalendarClock aria-hidden="true" />}
                 label={workOrder.delivery ? 'Entrega registrada' : 'Entrega prometida'}
                 value={workOrder.delivery ? formatDateTime(workOrder.delivery.deliveredAt) : workOrder.fechaEntrega ? formatDateTime(workOrder.fechaEntrega) : 'Sin fecha prometida'}
               />
             </div>
-
-            {workOrder.vehicleOwner && workOrder.vehicleOwner.nombre !== workOrder.client?.nombre && (
+            {showFinancials && workOrder.vehicleOwner && workOrder.vehicleOwner.nombre !== workOrder.client?.nombre && (
               <div className="workshop-owner-note flex items-start gap-2 rounded-lg border border-brand-line bg-brand-goldPale px-4 py-3 text-sm text-brand-ink">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>
@@ -291,12 +322,6 @@ export const WorkOrderQuickDetailModal = ({
             )}
 
             <div className="workshop-summary-metrics grid gap-3 sm:grid-cols-4">
-              <MetricTile
-                label="Avance"
-                value={progress.total === 0 ? '—' : `${progress.percent}%`}
-                hint={`${progress.completed}/${progress.total} tareas`}
-                tone={progress.percent === 100 ? 'text-brand-mintInk' : 'text-brand-primaryInk'}
-              />
               <MetricTile
                 label="Tiempo en taller"
                 value={elapsed.running ? elapsed.text.replace('En taller ', '') : elapsed.text.replace('Duración total: ', '')}
@@ -347,53 +372,31 @@ export const WorkOrderQuickDetailModal = ({
                       <ListChecks className="h-4 w-4" aria-hidden="true" />
                       Trabajos y repuestos ({workOrder.items?.length ?? 0})
                     </p>
-                    <div className="mt-3 space-y-4">
-                      {grouped.map((group) => (
-                        <div key={group.type} className="overflow-hidden rounded-lg border border-brand-line">
-                          <div className="flex items-center justify-between gap-2 bg-brand-line/40 px-3 py-2">
-                            <p className="text-xs font-bold uppercase tracking-wide text-brand-muted">
-                              {TYPE_LABELS[group.type]}
-                            </p>
-                            {showFinancials && <p className="text-xs font-semibold text-brand-muted">
-                              {formatClp(group.items.reduce((sum, { price }) => sum + price.subtotal, 0))} neto
-                            </p>}
-                          </div>
-                          <ul className="divide-y divide-brand-line">
+                    <div className="ot-lines-scroll">
+                      <table className="ot-lines">
+                        <thead><tr><th>Trabajo o repuesto</th><th>Cant.</th><th>Estado</th>{showFinancials && <th>Subtotal neto</th>}</tr></thead>
+                        {grouped.map((group) => (
+                          <tbody key={group.type}>
                             {group.items.map(({ item, price }) => (
-                              <li key={item.id} className="flex items-start gap-3 px-3 py-2.5">
-                                <span
-                                  className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${TASK_DOT_STYLES[item.estadoOperativo] ?? 'bg-brand-line'}`}
-                                  aria-hidden="true"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <p className="text-sm font-medium text-brand-ink">{item.descripcion}</p>
-                                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-brand-muted">
-                                    <span>
-                                      {item.cantidad} {UNIT_MEASURE_LABELS[item.unidadMedida]?.toLowerCase() ?? item.unidadMedida}
-                                    </span>
-                                    <span aria-hidden="true">·</span>
-                                    <span>{STATUS_LABELS[item.estadoOperativo]}</span>
-                                    {item.catalogItem?.codigo && (
-                                      <>
-                                        <span aria-hidden="true">·</span>
-                                        <span className="font-mono">{item.catalogItem.codigo}</span>
-                                      </>
-                                    )}
-                                  </p>
-                                  {item.notasOperativas && (
-                                    <p className="mt-1 text-xs italic text-brand-muted">{item.notasOperativas}</p>
-                                  )}
-                                </div>
-                                {showFinancials && <div className="shrink-0 text-right">
-                                  <p className="text-sm font-semibold text-brand-ink">{formatClp(price.subtotal)} neto</p>
-                                  <p className="text-[11px] text-brand-muted">{formatClp(item.precioUnitario)} c/u</p>
-                                  {price.descuentoMonto > 0 && <p className="text-[11px] text-brand-muted">Dto. −{formatClp(price.descuentoMonto)}</p>}
-                                </div>}
-                              </li>
+                              <tr key={item.id}>
+                                <td>
+                                  {item.descripcion}
+                                  <small>{item.division === 'DP' ? 'D&P' : item.division || (group.type === 'parte' ? 'ACC' : 'MEC')} {item.catalogItem?.codigo}</small>
+                                  {item.notasOperativas && <small>{item.notasOperativas}</small>}
+                                </td>
+                                <td>{item.cantidad} {UNIT_MEASURE_LABELS[item.unidadMedida]?.toLowerCase() ?? item.unidadMedida}</td>
+                                <td>{STATUS_LABELS[item.estadoOperativo]}</td>
+                                {showFinancials && <td>
+                                  {formatClp(price.subtotal)} neto
+                                  <small>{formatClp(item.precioUnitario)} c/u</small>
+                                  {price.descuentoMonto > 0 && <small>Dto. −{formatClp(price.descuentoMonto)}</small>}
+                                </td>}
+                              </tr>
                             ))}
-                          </ul>
-                        </div>
-                      ))}
+                            {showFinancials && <tr className="ot-group-total"><td colSpan={3}>{TYPE_LABELS[group.type]}</td><td>{formatClp(group.items.reduce((sum, { price }) => sum + price.subtotal, 0))} neto</td></tr>}
+                          </tbody>
+                        ))}
+                      </table>
                     </div>
                     {showFinancials && pricing && <dl className="mt-3 space-y-1 text-xs text-brand-muted">
                       {pricing.descuentoTotal > 0 && <div className="flex justify-between gap-3"><dt>Subtotal bruto</dt><dd>{formatClp(pricing.subtotal)}</dd></div>}
@@ -487,6 +490,7 @@ export const WorkOrderQuickDetailModal = ({
           </div>
         </footer>}
       </motion.section>
+      {editReception && canEditReception && <WorkOrderReceptionInspectionModal workOrder={workOrder} onClose={() => setEditReception(false)} />}
     </div>,
     document.body,
   );

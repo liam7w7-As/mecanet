@@ -120,6 +120,33 @@ describe('Rent a Car · precios dinámicos fase 3', () => {
       expect.objectContaining({ horarioRetiro: 'fueraHorario', horarioDevolucion: 'feriado' })));
   });
 
+  it('cobra la entrega especial en vez de la entrega normal incluida y actualiza el total con IVA', async () => {
+    const config = record();
+    config.configuration.horario = { dias: { jueves: { desde: '09:00', hasta: '18:00' } }, feriados: [] };
+    config.configuration.lugares[1].entregaFueraHorario = 17000;
+    vi.mocked(api.get).mockResolvedValue(response(config));
+    const entry = { ...vehicle, tarifa: { ...vehicle.tarifa!, incluidos: ['entrega'] } };
+    mount(<ReservationForm vehicles={[entry]} onClose={vi.fn()} />);
+    fillReservation();
+    await screen.findByRole('option', { name: 'Aeropuerto · Incluido' });
+    fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: 'aeropuerto' } });
+    expect(screen.getByLabelText('Cargo de retiro')).toHaveTextContent('Horario normal · $0 · Incluido');
+    expect(screen.getByRole('checkbox', { name: /Entrega fuera de central.*\$0.*Incluido/ })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Hora de retiro'), { target: { value: '18' } });
+    expect(screen.getByLabelText('Lugar de retiro')).toHaveDisplayValue('Aeropuerto · $17.000');
+    expect(screen.getByLabelText('Cargo de retiro')).toHaveTextContent('Fuera de horario · $17.000');
+    expect(screen.getByRole('checkbox', { name: /Entrega fuera de central.*17.000.*Por lugar/ })).toBeChecked();
+    expect(screen.getByText('$139.230')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Lugar de retiro'), { target: { value: '' } });
+    expect(screen.getByLabelText('Dirección de retiro')).toHaveValue('');
+    expect(screen.getByText('$119.000')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Dirección de retiro'), { target: { value: '  AEROPUERTO  ' } });
+    expect(screen.getByText('$139.230')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar reserva' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations',
+      expect.objectContaining({ horarioRetiro: 'fueraHorario', lugarRetiroId: 'aeropuerto', cargos: ['entrega'] })));
+  });
+
   it('permite cobrar entrega y devolución fuera de horario si el horario semanal no está definido', async () => {
     const config = record();
     const airport = config.configuration.lugares.find(({ id }) => id === 'aeropuerto')!;

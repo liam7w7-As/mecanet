@@ -10,7 +10,7 @@ import {
   addRentalAgreement, decideRentalAgreement, rentalAgreementDocumentPath, uploadRentalAgreementDocument,
   useRentalAgreement, useRentalAgreements,
 } from '../../hooks/useRentalAgreements';
-import { formatDateTime } from '../../lib/formatters';
+import { formatRentalDate, rentalTimeLabel } from '../../hooks/useRentals';
 import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
 
@@ -98,7 +98,7 @@ function AgreementApprovals({ agreement, stage }: { agreement: AgreementDetail; 
       {agreement.decisiones.map((entry) => <li key={`${entry.createdAt}-${entry.actorId}-${entry.etapa}-${entry.decision}`} className="rounded-xl border border-brand-line p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <strong>{stageLabels[entry.etapa]} · {decisionLabels[entry.decision]}</strong>
-          <time className="text-brand-muted" dateTime={entry.createdAt}>{formatDateTime(entry.createdAt)}</time>
+          <time className="text-brand-muted" dateTime={entry.createdAt}>{formatRentalDate(entry.createdAt)} · {rentalTimeLabel}</time>
         </div>
         {entry.motivo && <p className="mt-1 whitespace-pre-wrap break-words">{entry.motivo}</p>}
       </li>)}

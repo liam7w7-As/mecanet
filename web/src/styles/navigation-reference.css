@@ -1,5 +1,4 @@
-/* Navigation refinements from index.html, including its final account card.
-   Import after the existing presentation styles. */
+/* Navegación v38. La barra plegada conserva los accesos de cada usuario. */
 .shell-rail-tooltip {
   position: fixed;
   z-index: 60;
@@ -29,11 +28,11 @@
 
 @media (min-width: 1024px) {
   .redesign-shell .shell-brand {
-    height: 76px;
-    padding: 12px 18px;
+    height: 71px;
+    padding: 18px 12px 14px 17px;
   }
 
-  .redesign-shell .shell-brand img { width: 174px; height: auto; }
+  .redesign-shell .shell-brand img { width: 160px; height: auto; }
   .redesign-shell .shell-sidebar-toggle {
     width: 32px;
     height: 32px;
@@ -53,12 +52,12 @@
     display: grid;
     flex: none;
     gap: 10px;
-    margin: 10px 12px 14px;
+    margin: 0 12px 15px;
     padding: 12px;
-    border: 1px solid #e7edf5;
-    border-radius: 18px;
+    border: 0;
+    border-radius: 15px;
     background: #fff;
-    box-shadow: 0 3px 14px rgb(29 57 106 / 3%);
+    box-shadow: none;
   }
   .redesign-shell .shell-account-tools {
     display: flex;
@@ -108,7 +107,7 @@
     border-top: 1px solid #edf2f8;
   }
   .redesign-shell .shell-account .user-menu-trigger {
-    min-height: 44px;
+    min-height: 42px;
     gap: 9px;
     padding: 4px 0;
     border-radius: 11px;
@@ -123,14 +122,15 @@
   .redesign-shell .shell-account .user-menu-trigger > div:nth-child(2) { flex: 1; }
   .redesign-shell .shell-account .user-menu-trigger p {
     max-width: 100%;
-    color: #294d7b;
-    font-size: 13px;
+    color: #334d6b;
+    font-size: 12px;
     font-weight: 600;
     line-height: 19px;
   }
   .redesign-shell .shell-account .user-menu-trigger > div > span {
     margin-top: 1px;
-    color: #8b9fba;
+    color: #647488;
+    font-weight: 400;
     font-size: 11px;
     line-height: 16px;
   }
@@ -191,29 +191,29 @@
   .redesign-shell.shell-collapsed .user-menu-trigger > div:nth-child(2),
   .redesign-shell.shell-collapsed .user-menu-trigger > svg { display: none; }
   .redesign-shell.shell-collapsed .sidebar-user-popover { inset: auto auto 0 calc(100% + 12px); }
-  .redesign-shell.shell-collapsed .shell-account .popover-notifications {
-    inset: auto auto 16px 88px;
-    max-height: calc(100dvh - 32px);
-  }
+
 }
 
 @media (max-width: 1023.98px) {
   .redesign-shell > .sidebar, .shell-rail-tooltip { display: none; }
   .redesign-shell > .tabbar {
-    padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+    height: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+    padding: 10px max(5px, env(safe-area-inset-right)) calc(9px + env(safe-area-inset-bottom)) max(5px, env(safe-area-inset-left));
     border: 0;
-    border-radius: 20px 20px 0 0;
+    border-radius: 22px 22px 0 0;
     background: #fff;
     box-shadow: 0 -4px 28px rgb(29 57 106 / 7%);
   }
-  .redesign-shell .tabbar-inner { max-width: 600px; }
+  .redesign-shell .tabbar-inner { max-width: 760px; gap: 0; }
   .redesign-shell .tab-item {
     justify-content: flex-start;
     min-height: 58px;
-    padding: 6px 2px 4px;
-    border-radius: 13px;
-    color: #8b9bb1;
-    font-size: 10px;
+    padding: 3px 0;
+    gap: 3px;
+    border-radius: 10px;
+    color: #67778b;
+    font-size: clamp(9px, 2.5vw, 11px);
+    font-weight: 400;
     line-height: 1.4;
     touch-action: manipulation;
   }
@@ -224,10 +224,10 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
   }
-  .redesign-shell .tab-item .tab-icon { width: 44px; height: 31px; border-radius: 13px; }
-  .redesign-shell .tab-item .tab-icon svg { width: 21px; height: 21px; stroke-width: 1.7; }
-  .redesign-shell .tab-item.active { background: transparent; color: #1d396a; font-weight: 600; }
-  .redesign-shell .tab-item.active .tab-icon { background: #edf2f9; color: #1d396a; }
+  .redesign-shell .tab-item .tab-icon { width: 42px; height: 28px; border-radius: 11px; }
+  .redesign-shell .tab-item .tab-icon svg { width: 18px; height: 18px; stroke-width: 1.7; }
+  .redesign-shell .tab-item.active { background: transparent; color: #18335c; font-weight: 500; }
+  .redesign-shell .tab-item.active .tab-icon { background: #ecf2f8; color: #18335c; }
   .redesign-shell .tab-item[aria-expanded="true"] .tab-icon { background: #1d396a; color: #fff; }
   .redesign-shell .tab-item:focus-visible { outline: 2px solid #91afd7; outline-offset: -2px; }
 }
@@ -243,3 +243,80 @@
   .shell-rail-tooltip { display: none; }
   .redesign-shell.shell-collapsed > .shell-main { margin-left: 0; }
 }
+
+/* Cuando el título ya está en la barra móvil, conservar el h1 semántico
+   sin ocupar una segunda fila. Los botones contiguos permanecen visibles. */
+@media (max-width: 1023.98px) {
+  .redesign-shell :is(.clients-heading, .workspace-finance > .insights-page-heading, .workspace-users > .administration-heading, .commercial-heading:has(h1:only-child)),
+  .redesign-shell :is(.commercial-heading, .express-page-heading, .workspace-catalog .inventory-page-heading) h1,
+  .redesign-shell .workspace-settings .administration-heading:not(.sidebar-editor-heading) > div:first-child:has(h1),
+  .redesign-shell .insights-page:not(.workspace-page) > div:first-child > h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  .redesign-shell .shell-main > .container:has(.clients-heading, .workspace-finance, .workspace-users, .commercial-heading, .express-page-heading, .insights-page:not(.workspace-page)) {
+    padding-top: 0;
+  }
+  .redesign-shell .shell-main .daily-journal-heading { min-height: 34px; padding: 0; border: 0; }
+  .daily-journal-heading .daily-journal-eyebrow { display: none; }
+  .redesign-shell .daily-journal-heading .dashboard-heading-logo { display: block; width: min(26vw, 124px); height: 32px; object-fit: contain; }
+}
+
+.profile-tabs {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-inline: var(--modal-inset);
+}
+.profile-tabs button, .profile-dialog .profile-actions button {
+  flex: 1 0 auto;
+  min-height: var(--modal-button-height);
+  padding: 7px 10px;
+  border-radius: 20px;
+  background: #f2f5f8;
+  border: 0;
+  color: #18335c;
+  font-size: 12px;
+  font-weight: 500;
+}
+.profile-tabs button[aria-pressed="true"] { background: #18335c; color: white; }
+.profile-body { padding: 12px var(--modal-inset); overflow-wrap: anywhere; overscroll-behavior: contain; }
+.profile-dialog .profile-details dt { font-size: 12px; text-transform: none; }
+.profile-dialog .profile-details dd { font-size: 13px; font-weight: 500; }
+.profile-actions { flex: none; padding: 0 var(--modal-inset) 15px; text-align: right; }
+.profile-dialog .profile-actions button { padding-inline: 18px; width: auto; }
+
+.sidebar-user-menu .sidebar-user-popover {
+  border: 0;
+  border-radius: 15px;
+  box-shadow: 0 10px 36px rgb(24 51 92 / 12%);
+}
+.sidebar-user-menu .sidebar-user-popover > div:first-child { background: #f2f5f8; border: 0; }
+.sidebar-user-menu .sidebar-user-popover [role="menuitem"] { font-size: 13px; font-weight: 400; }
+
+.reception-edit-overlay.notification-overlay { z-index: 90; }
+.reference-dialog.notification-dialog { width: min(680px, 100%); }
+.notification-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 var(--modal-inset) 8px;
+  font-size: 12px;
+  color: #63758c;
+}
+.notification-actions button { min-height: var(--modal-button-height); border: 0; border-radius: 20px; font-size: 12px; font-weight: 500; background: #f2f5f8; }
+.notification-items { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px var(--modal-inset); scrollbar-width: thin; }
+.notification-entry { display: flex; align-items: start; gap: 12px; width: 100%; padding: 10px 6px; border: 0; border-radius: 10px; text-align: left; overflow-wrap: anywhere; }
+.notification-entry:hover { background: #f5f7fa; }
+.notification-icon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; background: #eef2f7; border-radius: 10px; }

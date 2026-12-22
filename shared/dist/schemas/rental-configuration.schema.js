@@ -233,42 +233,47 @@ export const rentalExtraSelectionSchema = z.object({ conceptoId: key, cantidad: 
 export function rentalInsuranceApplies(insurance, categoriaRentacar) {
     return !insurance.categorias?.length || Boolean(categoriaRentacar && insurance.categorias.includes(categoriaRentacar));
 }
+/** The unit price remains available for commercial edits even when the service is included. */
+export function resolveRentalLocationCharge(place, fee, schedule, normalIncluded = false) {
+    const special = schedule === 'feriado' ? place[`${fee}Feriado`]
+        : schedule === 'fueraHorario' ? place[`${fee}FueraHorario`] : undefined;
+    return { precioUnitario: special ?? place[fee], incluido: normalIncluded && special == null,
+        ...(special == null ? {} : { incluidoHorarioNormal: normalIncluded }) };
+}
 export function getRentalLocationPrice(place, fee, schedule) {
-    if (!place)
-        return 0;
-    if (schedule === 'feriado')
-        return place[`${fee}Feriado`] ?? place[fee];
-    if (schedule === 'fueraHorario')
-        return place[`${fee}FueraHorario`] ?? place[fee];
-    return place[fee];
+    return place ? resolveRentalLocationCharge(place, fee, schedule).precioUnitario : 0;
 }
 /** Resolves current charges; saved reservations retain the resulting amounts and labels. */
 export function calculateRentalCharges(configuration, tariff, days, selection, _uf) {
     if (!Number.isInteger(days) || days < 1)
         throw new Error('Revisa la duración del arriendo');
     const concepts = new Map(configuration.conceptos.map((entry) => [entry.id, entry]));
+    const locationCharge = (fee, id, schedule) => {
+        if (!id)
+            return undefined;
+        const place = configuration.lugares.find((entry) => entry.id === id && entry.activo);
+        if (!place)
+            throw new Error('El lugar seleccionado ya no está disponible');
+        return resolveRentalLocationCharge(place, fee, schedule, tariff.incluidos?.includes(fee));
+    };
+    const pickup = locationCharge('entrega', selection.lugarRetiroId, selection.horarioRetiro);
+    const dropoff = locationCharge('devolucion', selection.lugarDevolucionId, selection.horarioDevolucion);
     const resolve = (id, cantidad) => {
         const concept = concepts.get(id);
         if (!concept?.activo)
             throw new Error('Cambió un cargo seleccionado. Revisa los servicios de la reserva');
-        const included = tariff.incluidos?.includes(id) ?? false;
+        const location = id === 'entrega' ? pickup : id === 'devolucion' ? dropoff : undefined;
+        const tariffIncluded = tariff.incluidos?.includes(id) ?? false;
+        const included = location?.incluido ?? tariffIncluded;
         const legacy = RENTAL_FEES.find((fee) => fee === id);
-        const reference = tariff.conceptos?.[id] ?? (legacy ? tariff[legacy] : concept.precio);
-        const price = included ? 0 : reference;
-        const locationId = id === 'entrega' ? selection.lugarRetiroId : id === 'devolucion' ? selection.lugarDevolucionId : null;
-        let unitPrice = price;
-        if (!included && locationId) {
-            const place = configuration.lugares.find((entry) => entry.id === locationId && entry.activo);
-            if (!place)
-                throw new Error('El lugar seleccionado ya no está disponible');
-            const fee = id === 'entrega' ? 'entrega' : 'devolucion';
-            unitPrice = getRentalLocationPrice(place, fee, fee === 'entrega' ? selection.horarioRetiro : selection.horarioDevolucion);
-        }
+        const reference = location?.precioUnitario ?? tariff.conceptos?.[id] ?? (legacy ? tariff[legacy] : concept.precio);
+        const unitPrice = included ? 0 : reference;
         const total = unitPrice * (concept.cobro === 'diario' ? days : 1) * cantidad;
         if (!Number.isSafeInteger(total) || total > 999_999_999)
             throw new Error('El importe de los cargos supera el máximo permitido');
         return { conceptoId: id, nombre: concept.nombre, categoria: concept.categoria, cobro: concept.cobro, cantidad, precioUnitario: unitPrice, total,
-            ...(included ? { incluido: true, precioReferencia: reference } : {}) };
+            ...(included ? { incluido: true, precioReferencia: reference } : {}),
+            ...(location?.incluidoHorarioNormal === undefined ? {} : { incluido: false, incluidoHorarioNormal: location.incluidoHorarioNormal }) };
     };
     const cargos = {};
     const cargoNombres = {};
@@ -294,6 +299,10 @@ export function calculateRentalCharges(configuration, tariff, days, selection, _
     else if (tariff.seguroObligatorio)
         throw new Error('Selecciona el tipo de seguro obligatorio');
     const selectedFees = new Set(selection.cargos);
+    if (pickup?.precioUnitario)
+        selectedFees.add('entrega');
+    if (dropoff?.precioUnitario)
+        selectedFees.add('devolucion');
     const selectedExtras = [...(selection.extras ?? [])];
     for (const id of tariff.incluidos ?? []) {
         if (id === 'seguro' && configuration.seguros.length)

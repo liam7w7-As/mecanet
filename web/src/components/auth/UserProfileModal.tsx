@@ -1,4 +1,4 @@
-import { AtSign, Check, Mail, ShieldCheck, Sparkles, UserRound, X } from 'lucide-react';
+import { AtSign, Check, Mail, ShieldCheck, UserRound } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useState } from 'react';
 
@@ -14,6 +14,7 @@ import {
   MODERNIZE_AVATARS,
   setCustomAvatar,
 } from '../../lib/user-avatar';
+import ModalHeader from '../common/ModalHeader';
 import UserAvatar from '../common/UserAvatar';
 
 import type { UserPublic } from '../../stores/auth.store';
@@ -52,7 +53,6 @@ export const UserProfileModal = ({ user, onClose }: UserProfileModalProps) => {
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto px-4 py-4 sm:items-center sm:py-6"
       role="presentation"
     >
-      {/* Backdrop Modernize con desenfoque */}
       <button
         type="button"
         className="fixed inset-0 bg-[#18273c55] backdrop-blur-sm transition-opacity"
@@ -65,126 +65,58 @@ export const UserProfileModal = ({ user, onClose }: UserProfileModalProps) => {
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 14 }}
         transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-        className="relative flex max-h-[92vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-brand-line bg-white shadow-2xl"
+        className="profile-dialog relative flex max-h-[92dvh] w-full max-w-[560px] flex-col overflow-hidden bg-white"
         role="dialog"
         ref={setPanelNode}
         aria-modal="true"
         aria-labelledby="profile-title"
       >
-        {/* Banner Cover Modernize */}
-        <div className="relative h-28 w-full shrink-0 overflow-hidden bg-gradient-to-r from-[#5d87ff] via-[#49beff] to-[#13deb9]">
-          {/* Círculos decorativos abstractos de fondo */}
-          <div className="absolute -left-6 -top-6 h-28 w-28 rounded-full bg-white/10 blur-sm" />
-          <div className="absolute right-12 -bottom-10 h-36 w-36 rounded-full bg-white/15 blur-sm" />
-
-          {/* Botón cerrar flotante */}
-          <button
-            type="button"
-            className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/20 text-white backdrop-blur-md transition hover:bg-black/40 focus:outline-none"
-            aria-label="Cerrar perfil"
-            title="Cerrar"
-            onClick={onClose}
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-
-        {/* Identidad de Usuario con Anillo Modernize */}
-        <div className="relative flex flex-col items-center px-6 -mt-12 text-center">
-          <UserAvatar
-            user={user}
-            size="2xl"
-            ring="modernize"
-            className="shadow-xl"
-          />
-
-          <h2 id="profile-title" className="mt-3 text-xl font-bold tracking-tight text-brand-ink">
-            {user.nombre}
-          </h2>
-
-          <div className="mt-1 flex items-center justify-center gap-2">
-            <span className="status-chip sky font-semibold">
-              {getRoleLabel(user.role)}
-            </span>
-            <span className="text-xs text-brand-muted">
-              #{user.id}
-            </span>
-          </div>
-
-          <p className="mt-0.5 text-xs text-brand-muted">
-            {user.username ? `@${user.username} · ` : ''}{user.email}
-          </p>
-        </div>
-
-        {/* Pestañas de Navegación del Perfil */}
-        <div className="mt-4 flex border-b border-brand-line px-6">
-          <button
-            type="button"
-            className={`border-b-2 px-4 py-2 text-xs font-semibold transition ${
-              activeTab === 'info'
-                ? 'border-brand-primary text-brand-primary'
-                : 'border-transparent text-brand-muted hover:text-brand-ink'
-            }`}
-            onClick={() => setActiveTab('info')}
-          >
-            Detalles de Cuenta
-          </button>
-          <button
-            type="button"
-            className={`flex items-center gap-1.5 border-b-2 px-4 py-2 text-xs font-semibold transition ${
-              activeTab === 'avatars'
-                ? 'border-brand-primary text-brand-primary'
-                : 'border-transparent text-brand-muted hover:text-brand-ink'
-            }`}
-            onClick={() => setActiveTab('avatars')}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            Elegir Avatar
-          </button>
-          <button
-            type="button"
-            className={`border-b-2 px-4 py-2 text-xs font-semibold transition ${
-              activeTab === 'permissions'
-                ? 'border-brand-primary text-brand-primary'
-                : 'border-transparent text-brand-muted hover:text-brand-ink'
-            }`}
-            onClick={() => setActiveTab('permissions')}
-          >
-            Permisos ({permissions.length})
-          </button>
+        <ModalHeader
+          id="profile-title"
+          title={user.nombre}
+          description={getRoleLabel(user.role)}
+          badge={<UserAvatar user={user} size="md" />}
+          variant="brand"
+          closeLabel="Cerrar perfil"
+          onClose={onClose}
+        />
+        <div className="profile-tabs" role="group" aria-label="Perfil">
+          <button type="button" aria-pressed={activeTab === 'info'} onClick={() => setActiveTab('info')}>Cuenta</button>
+          <button type="button" aria-pressed={activeTab === 'avatars'} onClick={() => setActiveTab('avatars')}>Avatar</button>
+          <button type="button" aria-pressed={activeTab === 'permissions'} onClick={() => setActiveTab('permissions')}>Permisos ({permissions.length})</button>
         </div>
 
         {/* Contenido según Pestaña */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="profile-body min-h-0 flex-1 overflow-y-auto">
           {activeTab === 'info' && (
-            <dl className="divide-y divide-brand-line rounded-xl border border-brand-line bg-brand-page px-4">
-              <div className="grid grid-cols-[8.5rem_1fr] items-center py-3 text-sm">
+            <dl className="profile-details">
+              <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-2 py-3 text-sm">
                 <dt className="flex items-center gap-2 text-xs font-medium uppercase text-brand-muted">
                   <UserRound className="h-4 w-4" aria-hidden="true" /> ID Usuario
                 </dt>
                 <dd className="font-semibold text-brand-ink">#{user.id}</dd>
               </div>
 
-              <div className="grid grid-cols-[8.5rem_1fr] items-center py-3 text-sm">
+              <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-2 py-3 text-sm">
                 <dt className="flex items-center gap-2 text-xs font-medium uppercase text-brand-muted">
                   <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Rol
                 </dt>
                 <dd className="font-semibold text-brand-ink">{getRoleLabel(user.role)}</dd>
               </div>
 
-              <div className="grid grid-cols-[8.5rem_1fr] items-center py-3 text-sm">
+              <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-2 py-3 text-sm">
                 <dt className="text-xs font-medium uppercase text-brand-muted">Nombre</dt>
                 <dd className="font-semibold text-brand-ink">{user.nombre}</dd>
               </div>
 
-              <div className="grid grid-cols-[8.5rem_1fr] items-center py-3 text-sm">
+              <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-2 py-3 text-sm">
                 <dt className="flex items-center gap-2 text-xs font-medium uppercase text-brand-muted">
                   <AtSign className="h-4 w-4" aria-hidden="true" /> Usuario
                 </dt>
                 <dd className="font-semibold text-brand-ink">{user.username ?? 'Sin asignar'}</dd>
               </div>
 
-              <div className="grid grid-cols-[8.5rem_1fr] items-center py-3 text-sm">
+              <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-2 py-3 text-sm">
                 <dt className="flex items-center gap-2 text-xs font-medium uppercase text-brand-muted">
                   <Mail className="h-4 w-4" aria-hidden="true" /> Correo
                 </dt>
@@ -195,16 +127,7 @@ export const UserProfileModal = ({ user, onClose }: UserProfileModalProps) => {
 
           {activeTab === 'avatars' && (
             <div>
-              <div className="mb-4">
-                <h3 className="text-sm font-semibold text-brand-ink">
-                  Selecciona tu Avatar Modernize
-                </h3>
-                <p className="mt-0.5 text-xs text-brand-muted">
-                  Elige un avatar oficial de la plantilla para personalizar tu foto de perfil en todo el sistema.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-4 gap-3 sm:grid-cols-4">
+              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
                 {MODERNIZE_AVATARS.map((avatarFile, index) => {
                   const isCurrent =
                     selectedAvatar === avatarFile ||
@@ -220,9 +143,9 @@ export const UserProfileModal = ({ user, onClose }: UserProfileModalProps) => {
                           ? 'bg-brand-pale ring-2 ring-brand-primary'
                           : 'hover:bg-brand-pale/50'
                       }`}
-                      title={`Avatar Modernize #${index + 1}`}
+                      title={`Avatar #${index + 1}`}
                     >
-                      <div className="relative h-16 w-16 overflow-hidden rounded-full border-2 border-white shadow-md transition group-hover:scale-105">
+                      <div className="relative aspect-square w-full max-w-16 overflow-hidden rounded-full transition group-hover:scale-105">
                         <img
                           src={`/assets/images/users/${avatarFile}`}
                           alt={`Avatar ${index + 1}`}
@@ -247,17 +170,15 @@ export const UserProfileModal = ({ user, onClose }: UserProfileModalProps) => {
           {activeTab === 'permissions' && (
             <div>
               <h3 className="text-sm font-semibold text-brand-ink">
-                Permisos del Rol: {getRoleLabel(user.role)}
+                Permisos de {getRoleLabel(user.role)}
               </h3>
-              <p className="mt-0.5 text-xs text-brand-muted">
-                Módulos y acciones autorizadas para tu cuenta.
-              </p>
+
 
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {permissions.map(([module, actions]) => (
                   <div
                     key={module}
-                    className="rounded-xl border border-brand-line bg-brand-page p-3"
+                    className="rounded-xl bg-slate-50 p-3"
                   >
                     <p className="text-xs font-bold uppercase tracking-wider text-brand-primary">
                       {MODULE_LABELS[module] ?? module}
@@ -279,11 +200,10 @@ export const UserProfileModal = ({ user, onClose }: UserProfileModalProps) => {
           )}
         </div>
 
-        {/* Footer Modernize */}
-        <div className="dialog-buttons border-t border-brand-line bg-brand-page/50 px-6 py-4">
+        <div className="profile-actions">
           <button
             type="button"
-            className="secondary-button"
+            className="profile-dismiss"
             onClick={onClose}
           >
             Cerrar

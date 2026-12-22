@@ -187,25 +187,6 @@ body,
   color: var(--muted);
 }
 
-/* El panel de notificaciones lleva encabezado y pie propios, asi que no puede
- * heredar el `padding:18px` de `.popover`. Comparte la superficie (borde,
- * radio, sombra, fondo) y solo ajusta el ancho que necesita la lista. Tampoco
- * se resuelve con utilidades de Tailwind: los CSS portados se importan
- * despues, asi que le ganarian por especificidad. */
-.popover-notifications {
-  width: 352px;
-  max-width: calc(100vw - 24px);
-  padding: 0;
-}
-
-@media (max-width: 600px) {
-  .popover-notifications {
-    width: min(352px, calc(100vw - 24px));
-  }
-}
-
-/* Mismo motivo que la anterior: el menu de usuario son solo filas, sin marco
- * interior, asi que no usa el padding de 18px de `.popover`. */
 .popover-menu {
   padding: 8px 0;
 }
@@ -360,7 +341,7 @@ body.dark .tabbar {
 
   /* Toasts y avisos flotantes suben de sitio para no quedar tapados. */
   .tabbar-safe {
-    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--mobile-nav-height) + 4px + env(safe-area-inset-bottom, 0px));
   }
 }
 

@@ -1,7 +1,4 @@
-import {
-  Ban, CalendarDays, CheckCheck, ChevronDown, CirclePlay, LayoutGrid,
-  PackageSearch, Plus, Search, Truck, X,
-} from 'lucide-react';
+import { CalendarDays, ChevronDown, X } from 'lucide-react';
 import { useCallback, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -14,12 +11,12 @@ export type WorkOrderStatusFilter = WorkOrderStatus | 'all';
 export type WorkOrderDateFilter = 'all' | '3_days' | '15_days' | 'month' | 'date';
 
 const statuses = [
-  { value: 'all', label: 'Todas', icon: LayoutGrid },
-  { value: 'en_progreso', label: 'Iniciadas', icon: CirclePlay },
-  { value: 'esperando_repuesto', label: 'Esperando repuesto', icon: PackageSearch },
-  { value: 'finalizada', label: 'Finalizadas', icon: CheckCheck },
-  { value: 'entregada', label: 'Entregadas', icon: Truck },
-  { value: 'cancelada', label: 'Anuladas', icon: Ban },
+  { value: 'all', label: 'Todas' },
+  { value: 'en_progreso', label: 'Iniciadas' },
+  { value: 'esperando_repuesto', label: 'Esperando repuesto' },
+  { value: 'finalizada', label: 'Finalizadas' },
+  { value: 'entregada', label: 'Entregadas' },
+  { value: 'cancelada', label: 'Anuladas' },
 ] as const;
 
 const periods = [
@@ -54,13 +51,11 @@ export default function WorkOrderFilters({
   const periodTrigger = useRef<HTMLButtonElement>(null);
   const periodId = useId();
   const closePeriod = useCallback(() => setPeriodOpen(false), []);
-  const compactPeriodLabel = { all: 'Fecha', '3_days': '3 días', '15_days': '15 días', month: 'Mes', date: 'Fecha' }[period];
 
   return (
     <div className="workshop-filters">
       <div className="workshop-toolbar">
         <label className="workshop-search">
-          <Search aria-hidden="true" />
           <span className="sr-only">Buscar órdenes de trabajo</span>
           <input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Buscar OT, patente o cliente" />
           {search && <button type="button" aria-label="Limpiar búsqueda" onClick={() => onSearch('')}><X aria-hidden="true" /></button>}
@@ -79,7 +74,6 @@ export default function WorkOrderFilters({
           >
             <CalendarDays aria-hidden="true" />
             <span className="workshop-period-full">{periods.find((option) => option.value === period)?.label}</span>
-            <span className="workshop-period-compact" aria-hidden="true">{compactPeriodLabel}</span>
             <ChevronDown aria-hidden="true" />
           </button>
           {periodOpen && (
@@ -101,11 +95,11 @@ export default function WorkOrderFilters({
             </WorkOrderCardPopover>
           )}
         </div>
-        {canCreate && <Link to="/work-orders/new" className="primary-button workshop-new-order" aria-label="Nueva Orden de Trabajo" title="Nueva Orden de Trabajo"><Plus aria-hidden="true" /><span>Nueva orden</span></Link>}
+        {canCreate && <Link to="/work-orders/new" state={{ fromWorkshop: true }} className="primary-button workshop-new-order" aria-label="Nueva Orden de Trabajo" title="Nueva Orden de Trabajo"><span>Nueva orden</span></Link>}
         <div className="workshop-status-filters" role="tablist" aria-label="Filtrar por estado">
-          {statuses.map(({ value, label, icon: Icon }) => (
-            <button key={value} type="button" role="tab" aria-selected={status === value} aria-label={label} title={label} onClick={() => onStatus(value)}>
-              <Icon aria-hidden="true" /><span>{label}</span>
+          {statuses.map(({ value, label }) => (
+            <button key={value} type="button" role="tab" aria-selected={status === value} aria-label={label} title={label} onClick={(event) => { onStatus(value); event.currentTarget.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); }}>
+              <span>{label}</span>
             </button>
           ))}
         </div>

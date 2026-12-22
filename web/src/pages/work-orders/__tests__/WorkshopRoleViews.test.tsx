@@ -125,7 +125,7 @@ describe('Updated workshop role workspaces', () => {
     Object.assign(report.usuarios[0], { sesiones: 0, eventos: 0, enCurso: false });
     vi.mocked(api.get).mockResolvedValue({ data: { report } });
     renderPage(<WorkshopDailyReportPage />);
-    expect(await screen.findByText('1 personas con actividad')).toBeInTheDocument();
+    expect(await screen.findByText('1 persona con actividad')).toBeInTheDocument();
     expect(screen.getByTestId('daily-running')).toHaveTextContent('0');
   });
 

@@ -39,6 +39,79 @@ describe('Contrato directo · formulario', () => {
     })));
   });
 
+  it('cobra solo la tarifa especial aunque la devolución normal esté incluida y revierte al cambiar la hora', async () => {
+    const config = record();
+    config.configuration.horario = { dias: { martes: { desde: '09:00', hasta: '18:00' }, miercoles: { desde: '09:00', hasta: '18:00' } }, feriados: [] };
+    Object.assign(config.configuration.lugares[0], { devolucion: 10000, devolucionFueraHorario: 15000 });
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/calendar') ? { reservas: [] } : config));
+    mount(<DirectRentalContractForm vehicles={[{ ...vehicle, tarifa: { ...vehicle.tarifa!, incluidos: ['devolucion'] } }]}
+      onClose={vi.fn()} onCreated={vi.fn()} />);
+    fillDirectForm();
+    fireEvent.change(screen.getByLabelText('Fecha y hora de retiro'), { target: { value: '2026-12-15T10:15' } });
+    fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-16T17:59' } });
+    expect(await screen.findByLabelText('Cargo de devolución')).toHaveTextContent('Horario normal · $0 · Incluido');
+    expect(screen.getByRole('option', { name: 'Central · Incluido' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Fecha y hora de devolución'), { target: { value: '2026-12-16T18:00' } });
+    expect(screen.getByLabelText('Cargo de devolución')).toHaveTextContent('Fuera de horario · $15.000');
+    expect(screen.getByRole('option', { name: 'Central · $15.000' })).toBeInTheDocument();
+    expect(screen.getByText('$129.710')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Hora de devolución'), { target: { value: '17' } });
+    expect(screen.getByLabelText('Cargo de devolución')).toHaveTextContent('Horario normal · $0 · Incluido');
+    expect(screen.getByText('$111.860')).toBeVisible();
+  });
+
+  it('crea con cédula y licencia, conductor, garantía y condiciones y conserva solo el archivo fallido', async () => {
+    const person = { nombre: 'Cliente directo', rut: 'Documento 123', domicilio: 'Dirección de prueba', advertencias: [] };
+    const licence = { ...person, documento: 'licencia', licencia: 'LIC-427', clase: 'B', vencimiento: '2033-02-05' };
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/identity/scanner')
+      ? { configured: true, maxFileSizeMb: 8 } : url.endsWith('/calendar') ? { reservas: [] } : record()));
+    vi.mocked(api.post).mockImplementation(async (url, data) => response(url.endsWith('/identity/scan')
+      ? (data as FormData).get('tipo') === 'licencia' ? licence : { ...person, documento: 'ci' }
+      : { ...detail, documentos: [] }));
+    vi.mocked(api.put).mockImplementation(async (url) => {
+      if (url.endsWith('/licencia_frente')) throw new Error('offline');
+      return response({ tipo: 'ci_frente', revision: 1 });
+    });
+    const onCreated = vi.fn();
+    mount(<DirectRentalContractForm vehicles={[{ ...vehicle, categoriaRentacar: 'sedan' }]} onClose={vi.fn()} onCreated={onCreated} />);
+    fillDirectForm();
+    fireEvent.change(screen.getByLabelText('Elegir documento de galería'), { target: { files: [new File(['ci'], 'ci.jpg', { type: 'image/jpeg' })] } });
+    await waitFor(() => expect(screen.getByLabelText('Domicilio')).toHaveValue(person.domicilio));
+    const file = new File(['lic'], 'lic.jpg', { type: 'image/jpeg' });
+    fireEvent.change(screen.getByLabelText('Archivo · Licencia de conducir · Frente'), { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByLabelText('N.º de licencia')).toHaveValue('LIC-427'));
+    expect(screen.getByLabelText('Vencimiento')).toHaveValue('2033-02-05');
+    fireEvent.change(screen.getByLabelText('Condiciones generales'), { target: { value: 'Texto acordado' } });
+    fireEvent.change(screen.getByLabelText('Últimos cuatro dígitos de la tarjeta'), { target: { value: '4321' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar como borrador' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ revision: 1 }), { licencia_frente: file }));
+    expect(api.post).toHaveBeenLastCalledWith('/rent-a-car/contracts/direct', expect.objectContaining({
+      campos: expect.objectContaining({ nombre: person.nombre, rut: person.rut, domicilio: person.domicilio,
+        nombreDocumentoIdentidad: person.nombre, conductor: { nombre: person.nombre, licencia: 'LIC-427', clase: 'B', vencimiento: '2033-02-05' },
+        condiciones: 'Texto acordado', montoGarantia: 400000, ultimosCuatro: '4321' }),
+    }));
+    expect(api.put).toHaveBeenCalledTimes(2);
+  });
+
+  it('conserva la captura si falla el lector y permite adjuntarla con los datos manuales', async () => {
+    vi.mocked(api.get).mockImplementation(async (url) => response(url.endsWith('/identity/scanner')
+      ? { configured: true, maxFileSizeMb: 8 } : url.endsWith('/calendar') ? { reservas: [] } : record()));
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(response({ ...detail, documentos: [] }));
+    vi.mocked(api.put).mockResolvedValue(response({ tipo: 'ci_frente', revision: 1, mimeType: 'image/jpeg', sizeBytes: 5, updatedAt: detail.updatedAt }));
+    const onCreated = vi.fn();
+    mount(<DirectRentalContractForm vehicles={[vehicle]} onClose={vi.fn()} onCreated={onCreated} />);
+    fillDirectForm();
+    fireEvent.change(screen.getByLabelText('Elegir documento de galería'), { target: { files: [new File(['image'], 'ci.jpg', { type: 'image/jpeg' })] } });
+    const attach = await screen.findByRole('button', { name: 'Adjuntar sin leer' });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar como borrador' }));
+    expect(screen.getByText(/Revisa la lectura del documento/)).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    fireEvent.click(attach);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar como borrador' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    expect(api.put).toHaveBeenCalledWith('/rent-a-car/reservations/14/documents/ci_frente', expect.any(FormData));
+  });
+
   it('completa nombre y RUT al cargar la cédula, conserva contacto manual y guarda la captura con el contrato', async () => {
     const reading = { documento: 'ci', nombre: 'Cliente leído', rut: '12345678-5', domicilio: 'Dirección leída',
       licencia: null, clase: null, vencimiento: null, advertencias: [] };

@@ -125,6 +125,9 @@ describe('DashboardPage', () => {
     expect(screen.getByTestId('monthly-revenue')).toHaveTextContent('$1.250.000');
     expect(screen.getByTestId('pending-balance')).toHaveTextContent('$380.000');
     expect(screen.getByTestId('low-stock-count')).toHaveTextContent('1');
+    expect(screen.getByRole('link', { name: 'OTs en taller · 8' })).toHaveAttribute('href', '/work-orders');
+    expect(screen.getByRole('link', { name: 'Alerta de stock · 1' })).toHaveAttribute('href', '/warehouses');
+    expect(screen.getByRole('link', { name: 'Recaudación del mes · $1.250.000' })).toHaveAttribute('href', '/finance');
   });
 
   it('expone las rutas correctas en las acciones rápidas', async () => {
@@ -170,6 +173,8 @@ describe('DashboardPage', () => {
     expect(screen.queryByRole('link', { name: /Nueva cotización/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Dar de alta cliente/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ajustar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^(OTs en taller|Alerta de stock|Recaudación del mes|COT sin OT) ·/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Revisar inventario' })).not.toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: /Búsqueda rápida/ })).toBeInTheDocument();
   });
 

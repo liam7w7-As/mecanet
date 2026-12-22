@@ -104,7 +104,10 @@ describe('página de cotizaciones Rent a Car', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Crear reserva · COT-RAC-26-18' }));
     const dialog = await screen.findByRole('dialog', { name: 'Crear reserva' });
     expect(within(dialog).getByText('RACQ-01 · Toyota Hilux')).toBeInTheDocument();
-    expect(within(dialog).getByText('Retiro · Hora de Chile')).toBeInTheDocument();
+    expect(within(dialog).getByText('Retiro · Hora de Chile · 24 h')).toBeInTheDocument();
+    expect(within(dialog).getByText('Devolución · Hora de Chile · 24 h')).toBeInTheDocument();
+    expect(within(dialog).getByText('10-12-26, 09:00')).toBeInTheDocument();
+    expect(within(dialog).getByText('12-12-26, 09:00')).toBeInTheDocument();
     expect(within(dialog).getByText('Silla original')).toBeInTheDocument(); expect(within(dialog).getByText('$90.000')).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar y crear reserva' }));

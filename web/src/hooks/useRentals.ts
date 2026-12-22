@@ -100,7 +100,8 @@ export const changeReservation = async ({ id, action }: { id: number; action: 'c
 export const registerReturn = async ({ id, input }: { id: number; input: RentalReturnInput }) =>
   (await api.post<RentalReservation>(`${rentalPath}/reservations/${id}/actions/devolver`, input)).data;
 
+export const rentalTimeLabel = 'Hora de Chile · 24 h';
 const rentalDate = new Intl.DateTimeFormat('es-CL', {
-  timeZone: RENTAL_TIMEZONE, dateStyle: 'short', timeStyle: 'short',
+  timeZone: RENTAL_TIMEZONE, dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23',
 });
 export const formatRentalDate = (date: string): string => rentalDate.format(new Date(date));

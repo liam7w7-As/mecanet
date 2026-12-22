@@ -7,12 +7,13 @@ import { Camera, ClipboardCheck, ImagePlus, Printer, Trash2 } from 'lucide-react
 import { useEffect, useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
+import RentalDateTimeField from './RentalDateTimeField';
 import RentalSignaturePad from './RentalSignaturePad';
 import {
   confirmRentalAct, deleteRentalActPhoto, fetchRentalAct, rentalActKey, rentalActPdfUrl, rentalActPhotoUrl,
   rentalActSignatureUrl, saveRentalAct, saveRentalActSignature, uploadRentalActPhoto, useRentalAct,
 } from '../../hooks/useRentalActs';
-import { formatRentalDate } from '../../hooks/useRentals';
+import { formatRentalDate, rentalTimeLabel } from '../../hooks/useRentals';
 import { api } from '../../lib/api';
 import { getApiErrorMessage, isApiConflict } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
@@ -58,6 +59,8 @@ const showValue = (value: RentalActFields[FieldName]): string => Array.isArray(v
   ? value.map((row) => typeof row === 'string' ? RENTAL_ACT_INVENTORY_LABELS[row]
     : `${row.nombre} × ${row.cantidad} · ${RENTAL_ACT_EXTRA_STATE_LABELS[row.estado]}${row.notas ? ` · ${row.notas}` : ''}`).join('\n') || '—'
   : value === undefined || value === null || value === '' ? '—' : String(value);
+const showField = (campos: RentalActFields, key: FieldName) =>
+  key === 'fecha' && campos.fecha ? formatRentalDate(campos.fecha) : showValue(campos[key]);
 
 function PhotoPreview({ file, src, slot }: { file?: File; src: string; slot: number }) {
   const [localUrl, setLocalUrl] = useState('');
@@ -84,7 +87,7 @@ function PhotoPreview({ file, src, slot }: { file?: File; src: string; slot: num
 function ReadonlyFields({ campos }: { campos: RentalActFields }) {
   return <dl className="rental-act-readonly rental-act-grid">
     {fieldNames.filter((key) => key !== 'extras' && key !== 'responsableId').map((key) => <div key={key}>
-      <dt>{labels[key]}</dt><dd>{key === 'fecha' && campos.fecha ? formatRentalDate(campos.fecha) : showValue(campos[key])}</dd>
+      <dt>{labels[key]}</dt><dd>{showField(campos, key)}</dd>
     </div>)}
     {campos.extras.length > 0 && <div><dt>Extras</dt><dd>{showValue(campos.extras)}</dd></div>}
   </dl>;
@@ -344,6 +347,8 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
           {confirmed && canExport && <a className="rental-act-button" href={rentalActPdfUrl(booking.id, stage)} target="_blank" rel="noopener noreferrer"><Printer aria-hidden="true" />Imprimir PDF</a>}
         </div>
         <p>{headerPlate} · Retiro {formatRentalDate(snapshot?.retiroAt ?? booking.retiroAt)} · Devolución {formatRentalDate(snapshot?.devolucionAt ?? booking.devolucionAt)}</p>
+        {stage === 'entrega' && booking.entregadoAt && <p>Entrega registrada · {formatRentalDate(booking.entregadoAt)}</p>}
+        {(stage === 'entrega' || !editable) && <p className="text-xs text-brand-muted">{rentalTimeLabel}</p>}
         {snapshot && <p>{snapshot.rut} {snapshot.email} {snapshot.telefono}</p>}
         {confirmedDetail.confirmedAt && confirmed && <p>Confirmada el {formatRentalDate(confirmedDetail.confirmedAt)}</p>}
       </section>
@@ -352,13 +357,10 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
         ? 'Puedes guardar la preparación y la firma. Confirma la operación cuando corresponda.'
         : `La reserva no permite preparar esta ${stage === 'entrega' ? 'entrega' : 'devolución'}.`}</p>}
       {!editable ? <ReadonlyFields campos={shown} /> : <>
-        {stage === 'devolucion' && <label className="rental-act-field">Fecha y hora real de devolución
-          <input type="datetime-local" aria-label="Fecha y hora real de devolución" required className={rentalInput} value={localTime} max={toRentalLocalTime(new Date())}
-            min={booking.entregadoAt ? toRentalLocalTime(new Date(booking.entregadoAt)) : undefined} aria-invalid={Boolean(timeError)}
-            onChange={(event) => { setLocalTime(event.target.value); edit('fecha', fromRentalLocalTime(event.target.value)?.toISOString() ?? null); }} />
-          <span className="text-xs font-normal text-brand-muted">Hora de Chile</span>
-        </label>}
-        {timeError && <p role="alert" className="rental-act-error">{timeError}</p>}
+        {stage === 'devolucion' && <RentalDateTimeField label="Fecha y hora real de devolución" timeLabel="devolución real"
+          required value={localTime} error={timeError} max={toRentalLocalTime(new Date())}
+          min={booking.entregadoAt ? toRentalLocalTime(new Date(booking.entregadoAt)) : undefined}
+          onChange={(next) => { setLocalTime(next); edit('fecha', fromRentalLocalTime(next)?.toISOString() ?? null); }} />}
         <div className="rental-act-grid">
           <label className="rental-act-field">Kilometraje<input className={rentalInput} type="number" min={0} max={9999999} step={1}
             value={fields.kilometraje ?? ''} onChange={(event) => edit('kilometraje', event.target.value === '' ? null : Number(event.target.value))} /></label>
@@ -471,7 +473,7 @@ function ActWorkspace({ booking, stage, detail, onClose, onConfirmed, canWrite, 
       {review && !confirmed && <section aria-label="Revisar versión actual" className="rental-act-review">
         <h3 className="font-bold">Revisar cambios de la versión {review.detail.revision}</h3>
         {review.changed.map((name) => <details key={name} open><summary>{labels[name]}</summary>
-          <div className="rental-act-grid"><div><strong>Versión actual</strong><pre>{showValue(review.detail.campos[name])}</pre></div><div><strong>Mi borrador</strong><pre>{showValue(fields[name])}</pre></div></div>
+          <div className="rental-act-grid"><div><strong>Versión actual</strong><pre>{showField(review.detail.campos, name)}</pre></div><div><strong>Mi borrador</strong><pre>{showField(fields, name)}</pre></div></div>
           <label className="rental-act-field">Resolver {labels[name].toLowerCase()}<select className={rentalInput} value={review.choices[name] ?? ''} onChange={(event) => setReview({ ...review, choices: { ...review.choices, [name]: event.target.value as 'draft' | 'server' } })}>
             <option value="">Elegir…</option><option value="server">Usar versión actual</option><option value="draft">Conservar mi borrador</option>
           </select></label>

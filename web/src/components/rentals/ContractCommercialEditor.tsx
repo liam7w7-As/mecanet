@@ -1,9 +1,17 @@
-import { calculateRentalDiscount, describeRentalBlocks, formatRentalUfAmount, fromRentalLocalTime, getQuotationTaxBreakdown, getRentalBusinessSchedule, getRentalDays, getRentalLocationPrice, RENTAL_FEE_LABELS, resolveRentalLocationId, toRentalLocalTime } from '@unithor/shared';
+import {
+  calculateRentalDiscount, describeRentalBlocks, formatRentalUfAmount, fromRentalLocalTime, getQuotationTaxBreakdown,
+  getRentalBusinessSchedule, getRentalDays, RENTAL_FEE_LABELS, resolveRentalLocationCharge, resolveRentalLocationId, toRentalLocalTime,
+} from '@unithor/shared';
 
 import { rentalInput } from './rental-style';
+import RentalDateRangeField from './RentalDateRangeField';
 import RentalDiscountEditor from './RentalDiscountEditor';
+import RentalLocationScheduleSelect, { RENTAL_SCHEDULE_LABELS } from './RentalLocationScheduleSelect';
+import { formatRentalDate, rentalTimeLabel } from '../../hooks/useRentals';
 import { formatClp } from '../../lib/formatters';
 import CurrencyInput from '../common/CurrencyInput';
+
+import './rental-quotations.css';
 
 import type { ContractPriceWrite } from '../../hooks/useRentalContracts';
 import type { RentalConfiguration, RentalDiscount, RentalFee, RentalLocationSchedule, RentalReservation, RentalVehicle } from '@unithor/shared';
@@ -16,6 +24,8 @@ export interface ContractCommercialDraft {
 }
 export interface ContractRentalDraft {
   fleetVehicleId: number; retiro: string; devolucion: string; lugarRetiro: string; lugarDevolucion: string;
+  lugarRetiroId?: string | null; lugarDevolucionId?: string | null;
+  horarioRetiro?: RentalLocationSchedule; horarioDevolucion?: RentalLocationSchedule;
 }
 interface CommercialLine {
   id: string; nombre: string; precioUnitario: number; incluido: boolean; cantidad: number; cobro: 'unico' | 'diario';
@@ -23,6 +33,10 @@ interface CommercialLine {
   horario?: RentalLocationSchedule;
 }
 const field = 'grid min-w-0 gap-1 text-sm font-semibold text-brand-primaryInk';
+const locations = [
+  { fee: 'entrega', name: 'lugarRetiro', id: 'lugarRetiroId', schedule: 'horarioRetiro', title: 'retiro' },
+  { fee: 'devolucion', name: 'lugarDevolucion', id: 'lugarDevolucionId', schedule: 'horarioDevolucion', title: 'devolución' },
+] as const;
 
 export const contractRentalDraft = (booking: RentalReservation): ContractRentalDraft => ({
   fleetVehicleId: booking.fleetVehicleId, retiro: toRentalLocalTime(new Date(booking.retiroAt)),
@@ -32,16 +46,24 @@ export const contractRentalDraft = (booking: RentalReservation): ContractRentalD
 
 export function contractLocationSelection(booking: RentalReservation, draft: ContractRentalDraft, configuration?: RentalConfiguration) {
   const detail = booking.detalle;
-  const id = (key: 'lugarRetiro' | 'lugarDevolucion') => {
-    const storedId = draft[key] === detail[key] ? detail[key === 'lugarRetiro' ? 'lugarRetiroId' : 'lugarDevolucionId'] : null;
-    return configuration ? resolveRentalLocationId(configuration, storedId, draft[key]) : storedId;
+  const id = ({ name, id }: typeof locations[number]) => {
+    const storedId = draft[id] === undefined && draft[name] === detail[name] ? detail[id] : draft[id];
+    return configuration ? resolveRentalLocationId(configuration, storedId, draft[name]) : storedId;
   };
   const schedule = (time: string, saved?: RentalLocationSchedule): RentalLocationSchedule => {
     const date = fromRentalLocalTime(time);
     return configuration?.horario && date ? getRentalBusinessSchedule(configuration.horario, date) : saved ?? 'normal';
   };
-  return { lugarRetiroId: id('lugarRetiro'), lugarDevolucionId: id('lugarDevolucion'),
-    horarioRetiro: schedule(draft.retiro, detail.horarioRetiro), horarioDevolucion: schedule(draft.devolucion, detail.horarioDevolucion) };
+  return { lugarRetiroId: id(locations[0]), lugarDevolucionId: id(locations[1]),
+    horarioRetiro: schedule(draft.retiro, draft.horarioRetiro ?? detail.horarioRetiro),
+    horarioDevolucion: schedule(draft.devolucion, draft.horarioDevolucion ?? detail.horarioDevolucion) };
+}
+
+function normalLocationIncluded(booking: RentalReservation, configuration: RentalConfiguration, fee: 'entrega' | 'devolucion') {
+  const detail = booking.detalle;
+  const tariff = configuration.tarifas.find(({ id }) => id === detail.tarifaId);
+  const snapshot = detail.cargosDetalle?.find(({ conceptoId }) => conceptoId === fee);
+  return tariff?.incluidos.includes(fee) ?? snapshot?.incluidoHorarioNormal ?? snapshot?.incluido ?? false;
 }
 
 export function contractCommercialLines(booking: RentalReservation, configuration?: RentalConfiguration, draft?: ContractRentalDraft): CommercialLine[] {
@@ -55,7 +77,7 @@ export function contractCommercialLines(booking: RentalReservation, configuratio
     const cobro = insurance?.cobro ?? snapshot?.cobro ?? concept?.cobro ?? (fee === 'seguro' ? 'diario' : 'unico');
     const included = insurance?.incluido ?? snapshot?.incluido ?? (total === 0 && Boolean(tariff?.incluidos.includes(fee)));
     return { id: fee, nombre: detail.cargoNombres?.[fee] ?? insurance?.nombre ?? snapshot?.nombre ?? RENTAL_FEE_LABELS[fee], cantidad: snapshot?.cantidad ?? 1, cobro,
-      incluido: included, precioUnitario: insurance?.precioUnitario ?? snapshot?.precioReferencia ?? snapshot?.precioUnitario ?? (included
+      incluido: included, precioUnitario: insurance?.precioUnitario ?? (included ? snapshot?.precioReferencia : undefined) ?? snapshot?.precioUnitario ?? (included
         ? tariff?.conceptos[fee] ?? concept?.precio ?? 0 : (total ?? 0) / (cobro === 'diario' ? detail.dias : 1)) };
   });
   for (const extra of detail.adicionales ?? []) {
@@ -63,27 +85,43 @@ export function contractCommercialLines(booking: RentalReservation, configuratio
     const included = extra.incluido ?? (extra.total === 0 && Boolean(tariff?.incluidos.includes(extra.conceptoId)));
     lines.push({ id: extra.conceptoId, nombre: extra.nombre, cantidad: extra.cantidad, cobro: extra.cobro,
       renta: extra.renta,
-      incluido: included, precioUnitario: extra.precioReferencia ?? (extra.precioUnitario || (included ? tariff?.conceptos[extra.conceptoId] ?? concept?.precio ?? 0 : 0)) });
+      incluido: included, precioUnitario: included
+        ? extra.precioReferencia ?? (extra.precioUnitario || (tariff?.conceptos[extra.conceptoId] ?? concept?.precio ?? 0)) : extra.precioUnitario });
   }
   if (configuration && draft) {
     const selection = contractLocationSelection(booking, draft, configuration);
-    const original = contractRentalDraft(booking);
-    for (const [fee, id, horario, previousSchedule, placeKey] of [
-      ['entrega', selection.lugarRetiroId, selection.horarioRetiro, detail.horarioRetiro, 'lugarRetiro'],
-      ['devolucion', selection.lugarDevolucionId, selection.horarioDevolucion, detail.horarioDevolucion, 'lugarDevolucion'],
-    ] as const) {
-      const place = configuration.lugares.find((entry) => entry.id === id && entry.activo);
+    const original = contractLocationSelection(booking, contractRentalDraft(booking), configuration);
+    for (const { fee, id, name, schedule } of locations) {
+      const place = configuration.lugares.find((entry) => entry.id === selection[id] && entry.activo);
       const concept = configuration.conceptos.find((entry) => entry.id === fee && entry.activo);
-      if (!place || !concept) continue;
+      if (!concept) continue;
       const index = lines.findIndex((line) => line.id === fee);
-      const current = index >= 0 ? lines[index] : undefined;
-      const price = getRentalLocationPrice(place, fee, horario);
-      const changed = draft[placeKey] !== original[placeKey] || horario !== (previousSchedule ?? 'normal');
-      if (!changed && current) { lines[index] = { ...current, horario }; continue; }
-      if (!current && price === 0 && !tariff?.incluidos.includes(fee)) continue;
+      const changedPlace = draft[name] !== detail[name] || selection[id] !== original[id];
+      const changedSchedule = selection[schedule] !== (detail[schedule] ?? 'normal');
+      const normalIncluded = normalLocationIncluded(booking, configuration, fee);
+      if (!place) {
+        // Switching to a free address must not carry over the previous location's charge.
+        if (changedPlace && original[id] && !selection[id] && index >= 0) {
+          if (normalIncluded) lines[index] = { ...lines[index], incluido: true, precioUnitario: tariff?.conceptos[fee] ?? concept.precio };
+          else lines.splice(index, 1);
+        }
+        continue;
+      }
+      const charge = resolveRentalLocationCharge(place, fee, selection[schedule], normalIncluded);
+      if (index >= 0 && !changedPlace && !changedSchedule) {
+        // Old drafts could carry the normal automatic inclusion into a special schedule.
+        // Keep negotiated prices and any explicit waiver of the special price.
+        const snapshot = detail.cargosDetalle?.find(({ conceptoId }) => conceptoId === fee);
+        const legacyInclusion = charge.incluidoHorarioNormal && lines[index].incluido
+          && detail.cargos[fee] === 0 && snapshot?.incluidoHorarioNormal === undefined;
+        if (!legacyInclusion) {
+          lines[index].horario = selection[schedule];
+          continue;
+        }
+      }
+      if (index < 0 && charge.precioUnitario === 0 && !normalIncluded) continue;
       const line: CommercialLine = { id: fee, nombre: detail.cargoNombres?.[fee] ?? concept.nombre,
-        precioUnitario: price, incluido: current?.incluido ?? tariff?.incluidos.includes(fee) ?? false,
-        cantidad: 1, cobro: concept.cobro, horario };
+        precioUnitario: charge.precioUnitario, incluido: charge.incluido, horario: selection[schedule], cantidad: 1, cobro: concept.cobro };
       if (index >= 0) lines[index] = line;
       else lines.push(line);
     }
@@ -110,17 +148,34 @@ export function contractPriceWrite(draft: ContractCommercialDraft): ContractPric
     ...(draft.descuento === undefined ? {} : { descuento: draft.descuento }), lineas };
 }
 
-export default function ContractCommercialEditor({ booking, value, onChange, arriendo, onRentalChange, vehicles, configuration, disabled, monthly }: {
+export default function ContractCommercialEditor({ booking, value, onChange, arriendo: draft, onRentalChange, vehicles, configuration, disabled, monthly }: {
   booking: RentalReservation; value: ContractCommercialDraft; onChange: (value: ContractCommercialDraft) => void;
   arriendo: ContractRentalDraft; onRentalChange: (value: ContractRentalDraft) => void;
   vehicles: RentalVehicle[]; configuration?: RentalConfiguration; disabled: boolean;
   monthly?: { value: number | null | undefined; onChange: (value: number | null) => void };
 }) {
+  const arriendo = disabled ? contractRentalDraft(booking) : draft;
   const start = fromRentalLocalTime(arriendo.retiro); const end = fromRentalLocalTime(arriendo.devolucion);
-  const days = start && end ? getRentalDays(start, end) : 0;
-  const lines = contractCommercialLines(booking, configuration, disabled ? undefined : arriendo);
-  const schedules = contractLocationSelection(booking, arriendo, configuration);
-  const scheduleLabel = (schedule: RentalLocationSchedule) => ({ normal: 'Horario normal', fueraHorario: 'Fuera de horario', feriado: 'Feriado' })[schedule];
+  const days = disabled ? booking.detalle.dias : start && end ? getRentalDays(start, end) : 0;
+  const catalog = disabled ? undefined : configuration;
+  const lines = contractCommercialLines(booking, catalog, disabled ? undefined : arriendo);
+  const selection = contractLocationSelection(booking, arriendo, catalog);
+  const places = catalog?.lugares.filter(({ activo }) => activo) ?? [];
+  const changedVehicle = !disabled && arriendo.fleetVehicleId !== booking.fleetVehicleId;
+  const changeRental = (patch: Partial<ContractRentalDraft>) => {
+    const next = { ...arriendo, ...patch };
+    const selected = contractLocationSelection(booking, next, catalog);
+    const lineas = { ...value.lineas };
+    for (const { fee, name, id, schedule } of locations) {
+      if (selected[id] !== selection[id] || next[name] !== arriendo[name] || selected[schedule] !== selection[schedule]) {
+        delete lineas[fee];
+      }
+      if (next[schedule] === (booking.detalle[schedule] ?? 'normal')) delete next[schedule];
+      if (next[id] && next[name] === booking.detalle[name] && next[id] === booking.detalle[id]) delete next[id];
+    }
+    if (Object.keys(lineas).length !== Object.keys(value.lineas).length) onChange({ ...value, lineas });
+    onRentalChange(next);
+  };
   const lineValue = (line: CommercialLine) => value.lineas[line.id] ?? { precioUnitario: String(line.precioUnitario), incluido: line.incluido };
   const subtotal = (line: CommercialLine) => {
     const draft = lineValue(line);
@@ -139,8 +194,8 @@ export default function ContractCommercialEditor({ booking, value, onChange, arr
   let discountError = '';
   try { discountAmount = monthly ? 0 : calculateRentalDiscount(subtotalRent, discount); }
   catch (cause) { discountError = cause instanceof Error ? cause.message : 'Revisa el descuento.'; }
-  const total = subtotalRent - discountAmount + lines.reduce((sum, line) => sum + subtotal(line), 0);
-  const tax = getQuotationTaxBreakdown(total);
+  const total = disabled ? booking.detalle.total : subtotalRent - discountAmount + lines.reduce((sum, line) => sum + subtotal(line), 0);
+  const tax = disabled && booking.detalle.impuestos ? booking.detalle.impuestos : getQuotationTaxBreakdown(total);
   const taxable = !monthly && (!disabled || Boolean(booking.detalle.impuestos));
   const updateLine = (line: CommercialLine, patch: Partial<ReturnType<typeof lineValue>>) => onChange({
     ...value, lineas: { ...value.lineas, [line.id]: { ...lineValue(line), ...patch } },
@@ -162,18 +217,52 @@ export default function ContractCommercialEditor({ booking, value, onChange, arr
         <CurrencyInput id="contract-daily-price" className={rentalInput} value={value.precioDiario ?? String(booking.detalle.precioDiario)}
           onChange={(precioDiario) => onChange({ ...value, precioDiario })} />
       </label>}
-      {([['retiro', 'Fecha y hora de retiro'], ['devolucion', 'Fecha y hora de devolución']] as const).map(([key, label]) => (
-        <label className={field} key={key}>{label}<input aria-label={label} type="datetime-local" required className={rentalInput} value={arriendo[key]}
-          onChange={(event) => onRentalChange({ ...arriendo, [key]: event.target.value })} />
-          {(configuration?.horario || booking.detalle[key === 'retiro' ? 'horarioRetiro' : 'horarioDevolucion']) &&
-            <span className="text-xs text-brand-muted">{scheduleLabel(schedules[key === 'retiro' ? 'horarioRetiro' : 'horarioDevolucion'])}</span>}
-        </label>
-      ))}
-      {([['lugarRetiro', 'Lugar de retiro'], ['lugarDevolucion', 'Lugar de devolución']] as const).map(([key, label]) => (
-        <label className={field} key={key}>{label}<input required maxLength={180} className={rentalInput} value={arriendo[key]}
-          onChange={(event) => onRentalChange({ ...arriendo, [key]: event.target.value })} /></label>
-      ))}
     </div>
+    <RentalDateRangeField retiro={arriendo.retiro} devolucion={arriendo.devolucion} onChange={changeRental}
+      vehicleId={changedVehicle ? arriendo.fleetVehicleId : undefined} showAvailability={changedVehicle}>
+      <p className="rental-quote-duration-summary" aria-live="polite">
+        <strong>{rentalTimeLabel}</strong>
+        {start && end && <span>{formatRentalDate(start.toISOString())} → {formatRentalDate(end.toISOString())}</span>}
+      </p>
+      {!disabled && days <= 0 && <p role="alert" className="rental-quote-error">La devolución debe ser posterior al retiro.</p>}
+      <div className="rental-quote-places">
+        {locations.map(({ fee, name, id, schedule, title }) => {
+          const placeId = arriendo[id] === null ? '' : selection[id] ?? '';
+          const line = lines.find((entry) => entry.id === fee);
+          const normalIncluded = catalog && normalLocationIncluded(booking, catalog, fee);
+          const manual = catalog && !catalog.horario && selection[id];
+          return <div key={id} className="grid min-w-0 gap-1">
+            {catalog && <label className={field}>Lugar de {title}
+              <select className={rentalInput} value={placeId} onChange={(event) => {
+                const place = places.find((entry) => entry.id === event.target.value);
+                changeRental({ [id]: place?.id ?? null, [name]: place?.nombre ?? '' });
+              }}>
+                <option value="">Dirección libre</option>
+                {places.map((place) => {
+                  const charge = resolveRentalLocationCharge(place, fee, selection[schedule], normalIncluded);
+                  return <option key={place.id} value={place.id}>
+                    {place.nombre} · {charge.incluido ? 'Incluido' : formatClp(charge.precioUnitario)}
+                  </option>;
+                })}
+                {placeId && !places.some((place) => place.id === placeId) &&
+                  <option value={placeId} disabled>{arriendo[name]} · No disponible</option>}
+              </select>
+            </label>}
+            {(!catalog || !placeId) && <label className={field}>{catalog ? 'Dirección' : 'Lugar'} de {title}
+              <input required maxLength={180} className={rentalInput} value={arriendo[name]}
+                onChange={(event) => changeRental({ [name]: event.target.value, [id]: null })} />
+            </label>}
+            {manual && <RentalLocationScheduleSelect title={title} value={selection[schedule]}
+              onChange={(next) => changeRental({ [schedule]: next })} />}
+            <p className="text-xs text-brand-muted" aria-live="polite" aria-label={`Cargo de ${title}`}>
+              {!manual && <span>{RENTAL_SCHEDULE_LABELS[selection[schedule]]}</span>}
+              {!manual && ' · '}<strong>{formatClp(line ? subtotal(line) : 0)}</strong>
+              {line && lineValue(line).incluido && ' · Incluido'}
+            </p>
+          </div>;
+        })}
+      </div>
+    </RentalDateRangeField>
     {!monthly && <RentalDiscountEditor value={discount} days={days} disabled={disabled}
       tariff={vehicles.find(({ id }) => id === arriendo.fleetVehicleId)?.tarifa ?? undefined}
       onChange={(descuento) => onChange({ ...value, descuento })} />}
@@ -187,7 +276,6 @@ export default function ContractCommercialEditor({ booking, value, onChange, arr
         </li>;
         return <li key={line.id} className="contract-commercial-line rounded-xl border border-brand-line p-3">
           <div className="min-w-0 text-sm text-brand-primaryInk"><p className="font-semibold">{line.nombre}</p>
-            {line.horario && line.horario !== 'normal' && <p className="text-xs text-brand-muted">{scheduleLabel(line.horario)}</p>}
             <p className="text-xs text-brand-muted">{line.cantidad} × {line.renta ? describeRentalBlocks(line.renta) : line.cobro === 'diario' ? `${days} días` : 'único'}</p>
           </div>
           <label className={field} htmlFor={`contract-line-${line.id}`}>Precio unitario · {line.nombre}

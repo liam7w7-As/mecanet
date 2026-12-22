@@ -3,10 +3,12 @@ import { Camera, Eye, FilePlus2, LoaderCircle, Paperclip, X } from 'lucide-react
 import { useEffect, useRef, useState } from 'react';
 
 import RentalCardCapture from './RentalCardCapture';
+import { rentalIdentityCaptureForDocument } from './RentalIdentityScanner';
 import { rentalResourceFileUrl, useRentalResources } from '../../hooks/useRentalConfiguration';
 import { rentalContractPdfUrl, rentalDocumentUrl } from '../../hooks/useRentalContracts';
 import { formatBytes, INSPECTION_PHOTO_ACCEPT } from '../../lib/inspection-photos';
 
+import type { RentalIdentityCapture } from './RentalIdentityScanner';
 import type { RentalContractDetail, RentalDocumentType } from '@unithor/shared';
 import type { ChangeEvent } from 'react';
 
@@ -56,11 +58,12 @@ export function RentalDocumentPreview({ file }: { file: File }) {
 }
 
 export default function RentalDocumentsEditor({ detail, canEdit, canExport, pending, files, errors, onPick, onClear, onUpload,
-  canReadPrivate = canEdit, canEditType = () => canEdit, selected, onSelect }: {
+  canReadPrivate = canEdit, canEditType = () => canEdit, selected, onSelect, onScan }: {
   detail: RentalContractDetail; canEdit: boolean; canExport: boolean; pending: RentalDocumentType | null;
   files: Partial<Record<RentalDocumentType, File>>;
   errors: Partial<Record<RentalDocumentType, string>>;
   onPick: (type: RentalDocumentType, file: File) => void;
+  onScan?: (capture: RentalIdentityCapture) => void;
   onClear: (type: RentalDocumentType) => void;
   onUpload: (type: RentalDocumentType) => void;
   canReadPrivate?: boolean;
@@ -71,6 +74,12 @@ export default function RentalDocumentsEditor({ detail, canEdit, canExport, pend
   const resources = useRentalResources(true);
   const active = (resources.data?.items ?? []).filter(({ activo }) => activo);
   const selectedIds = selected ?? active.filter(({ envios }) => envios.includes('entrega')).map(({ id }) => id);
+  const pickDocument = (type: RentalDocumentType, file: File) => {
+    onPick(type, file);
+    if (!onScan || file.size > detail.maxFileSizeMb * 1024 * 1024) return;
+    const capture = rentalIdentityCaptureForDocument(type, file);
+    if (capture) onScan(capture);
+  };
   const sections = [
     { title: 'Adjuntos anteriores del arriendo', types: publicTypes.filter((type) => detail.documentos.some(({ tipo }) => tipo === type)), private: false },
     ...(canReadPrivate ? [{
@@ -129,9 +138,9 @@ export default function RentalDocumentsEditor({ detail, canEdit, canExport, pend
                 <li key={type} className="grid min-w-0 content-start gap-2 rounded-xl border border-brand-line p-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
-                       <p className="text-sm font-semibold text-brand-primaryInk">{RENTAL_DOCUMENT_LABELS[type]}</p>
+                      <p className="text-sm font-semibold text-brand-primaryInk">{RENTAL_DOCUMENT_LABELS[type]}</p>
                       {driver && <p className="text-xs">{driver.nombre}</p>}
-                      <p className="text-xs text-brand-muted">{saved ? formatBytes(saved.sizeBytes) : 'Sin adjunto'}</p>
+                      {saved && <p className="text-xs text-brand-muted">{formatBytes(saved.sizeBytes)}</p>}
                     </div>
                     {saved && <a className={button} href={rentalDocumentUrl(detail.reserva.id, type)}
                       target="_blank" rel="noopener noreferrer" aria-label={`Ver ${RENTAL_DOCUMENT_LABELS[type]}`}>
@@ -147,7 +156,7 @@ export default function RentalDocumentsEditor({ detail, canEdit, canExport, pend
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       <RentalDocumentPicker type={type} existing={Boolean(saved)} file={file} disabled={pending !== null}
-                        onPick={(next) => onPick(type, next)} />
+                        onPick={(next) => pickDocument(type, next)} />
                     </div>
                   ))}
                   {editable && file && <div className="grid gap-2 rounded-lg bg-brand-pale p-2">

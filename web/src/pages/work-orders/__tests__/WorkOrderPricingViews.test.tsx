@@ -60,7 +60,7 @@ describe.each(['quick', 'detail'] as const)('Work order pricing in %s read view'
     if (loaded) order.quotation = { id: 202, codigo: 'COT-2026-0202', estadoPago: 'por_pagar', total: 74970, pagado: 0, saldoPendiente: 74970 };
     const before = JSON.stringify(order);
     const { root, summary, total } = await open(order);
-    const item = within(summary).getByText('Servicio con descuento').closest('li');
+    const item = within(summary).getByText('Servicio con descuento').closest(view === 'quick' ? 'tr' : 'li');
     expect(item).toHaveTextContent('$55.000 neto');
     expect(item).toHaveTextContent('Dto. −$10.000');
     for (const [label, amount] of [
@@ -91,7 +91,7 @@ describe.each(['quick', 'detail'] as const)('Work order pricing in %s read view'
     delete order.descuentoValor;
     order.items!.forEach((item) => { delete item.descuentoTipo; delete item.descuentoValor; });
     const { summary, total } = await open(order);
-    expect(within(summary).getByText('Servicio con descuento').closest('li')).toHaveTextContent('$65.000 neto');
+    expect(within(summary).getByText('Servicio con descuento').closest(view === 'quick' ? 'tr' : 'li')).toHaveTextContent('$65.000 neto');
     expect(total).toHaveTextContent('$95.200');
     expect(within(summary).queryByText('Descuentos por ítem')).not.toBeInTheDocument();
   });

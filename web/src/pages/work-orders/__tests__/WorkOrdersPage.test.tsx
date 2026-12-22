@@ -281,6 +281,40 @@ describe('WorkOrdersPage', () => {
     expect(screen.queryByRole('tab', { name: 'Borrador' })).not.toBeInTheDocument();
   });
 
+  it('abre Nueva OT sobre Taller y vuelve al listado con Escape sin crear datos', async () => {
+    createWrapper(
+      <Routes>
+        <Route path="/work-orders" element={<WorkOrdersPage />} />
+        <Route path="/work-orders/new" element={<WorkOrderCreatePage />} />
+      </Routes>, '/work-orders',
+    );
+    fireEvent.click(await screen.findByRole('link', { name: 'Nueva Orden de Trabajo' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Nuevo registro · Orden de trabajo' });
+    expect(within(dialog).getByRole('region', { name: 'Responsable del ingreso' })).toBeInTheDocument();
+    const search = within(dialog).getByPlaceholderText('Buscar por nombre, RUT o teléfono');
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(search).toHaveAttribute('aria-expanded', 'false');
+    expect(dialog).toBeInTheDocument();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('article', { name: 'Orden ' + workOrder.codigo })).toBeVisible());
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('mantiene el resumen sin edición ni gestión para el vendedor de solo lectura', async () => {
+    useAuthStore.setState({ user: {
+      id: 2, nombre: 'Vendedor', email: 'vendedor@unithor.local', role: 'vendedor',
+      permissions: [{ modulo: 'taller', accion: 'read' }],
+    } });
+    createWrapper(<WorkOrdersPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle de ' + workOrder.codigo }));
+    const summary = within(await screen.findByRole('dialog'));
+    expect(await summary.findByRole('button', { name: 'Inspección y fotos' })).toBeVisible();
+    expect(summary.queryByRole('button', { name: 'Editar recepción' })).not.toBeInTheDocument();
+    expect(summary.queryByRole('button', { name: 'Gestionar trabajos' })).not.toBeInTheDocument();
+    expect(summary.queryByRole('button', { name: 'Precios' })).not.toBeInTheDocument();
+  });
+
   it('comparte búsqueda, estado y rango mensual con la exportación de OT', async () => {
     createWrapper(<WorkOrdersPage />);
     await screen.findByText('OT-2026-0012');

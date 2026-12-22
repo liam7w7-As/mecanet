@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
   calculateRentalCharges, calculateRentalDiscount, calculateRentalRent, createDefaultRentalConfiguration, createRentalReservationSchema, fromRentalLocalTime, getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES,
-  getQuotationTaxBreakdown, toRentalLocalTime,
+  getQuotationTaxBreakdown, resolveRentalLocationCharge, resolveRentalLocationId, toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
 import { CalendarPlus, Plus, Search } from 'lucide-react';
@@ -145,21 +145,26 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
   const effectiveSeguroId = seguroId ?? tariff?.seguroIncluidoId ?? null;
   const visibleConcepts = configuration.conceptos.filter((concept) => !hasInsurances || concept.categoria !== 'seguro' && concept.id !== 'seguro');
   const selectedExtras = extras.filter((extra) => !hasInsurances || !configuration.conceptos.some((concept) => concept.id === extra.conceptoId && concept.categoria === 'seguro'));
+  const resolvedPlaces = {
+    lugarRetiroId: resolveRentalLocationId(configuration, places.lugarRetiroId, trip.lugarRetiro),
+    lugarDevolucionId: resolveRentalLocationId(configuration, places.lugarDevolucionId, trip.lugarDevolucion),
+  };
   const autoFees: RentalFee[] = [];
-  if (getRentalLocationPrice(configuration.lugares.find((place) => place.id === places.lugarRetiroId && place.activo), 'entrega', schedules.lugarRetiroId) > 0) autoFees.push('entrega');
-  if (getRentalLocationPrice(configuration.lugares.find((place) => place.id === places.lugarDevolucionId && place.activo), 'devolucion', schedules.lugarDevolucionId) > 0) autoFees.push('devolucion');
+  if (getRentalLocationPrice(configuration.lugares.find((place) => place.id === resolvedPlaces.lugarRetiroId && place.activo), 'entrega', schedules.lugarRetiroId) > 0) autoFees.push('entrega');
+  if (getRentalLocationPrice(configuration.lugares.find((place) => place.id === resolvedPlaces.lugarDevolucionId && place.activo), 'devolucion', schedules.lugarDevolucionId) > 0) autoFees.push('devolucion');
   const selectedFees = [...new Set([...fees, ...autoFees])].filter((fee) => !hasInsurances || fee !== 'seguro');
   const selection = { cargos: selectedFees, extras: selectedExtras,
     ...(hasInsurances || effectiveSeguroId ? { seguroId } : {}),
-    ...(places.lugarRetiroId ? { lugarRetiroId: places.lugarRetiroId } : {}),
-    ...(places.lugarDevolucionId ? { lugarDevolucionId: places.lugarDevolucionId } : {}),
-    ...(places.lugarRetiroId && schedules.lugarRetiroId !== 'normal' ? { horarioRetiro: schedules.lugarRetiroId } : {}),
-    ...(places.lugarDevolucionId && schedules.lugarDevolucionId !== 'normal' ? { horarioDevolucion: schedules.lugarDevolucionId } : {}),
+    ...(resolvedPlaces.lugarRetiroId ? { lugarRetiroId: resolvedPlaces.lugarRetiroId } : {}),
+    ...(resolvedPlaces.lugarDevolucionId ? { lugarDevolucionId: resolvedPlaces.lugarDevolucionId } : {}),
+    ...(resolvedPlaces.lugarRetiroId && schedules.lugarRetiroId !== 'normal' ? { horarioRetiro: schedules.lugarRetiroId } : {}),
+    ...(resolvedPlaces.lugarDevolucionId && schedules.lugarDevolucionId !== 'normal' ? { horarioDevolucion: schedules.lugarDevolucionId } : {}),
   };
   const needsUf = rentalNeedsUf(configuration, tariff, days, Number(price), selectedExtras);
   const ufQuery = useRentalUf(needsUf);
   const uf = needsUf ? ufQuery.data : undefined;
   let total = 0;
+  let charges: ReturnType<typeof calculateRentalCharges> | undefined;
   let chargeError = '';
   try {
     for (const id of Object.values(places).filter(Boolean)) {
@@ -169,7 +174,8 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
     if (tariff && days > 0 && Number(price) > 0) {
       const rent = calculateRentalRent({ days, dailyPrice: Number(price) });
       const discountAmount = calculateRentalDiscount(rent.subtotal, discount);
-      total = rent.subtotal - discountAmount + calculateRentalCharges(configuration, tariff, days, selection, uf).total;
+      charges = calculateRentalCharges(configuration, tariff, days, selection, uf);
+      total = rent.subtotal - discountAmount + charges.total;
       if (total > 999_999_999) throw new Error('El total supera el máximo permitido.');
     }
   } catch (cause) { chargeError = cause instanceof Error ? cause.message : 'Revisa los cargos seleccionados.'; }
@@ -180,7 +186,7 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
     setPlaces((current) => ({ ...current, [key]: id }));
     setFees((current) => current.filter((item) => item !== fee));
     const place = configuration.lugares.find((item) => item.id === id);
-    if (place) setTrip((current) => ({ ...current, [key === 'lugarRetiroId' ? 'lugarRetiro' : 'lugarDevolucion']: place.nombre }));
+    setTrip((current) => ({ ...current, [key === 'lugarRetiroId' ? 'lugarRetiro' : 'lugarDevolucion']: place?.nombre ?? '' }));
   };
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -346,11 +352,19 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
                 <div key={idKey} className="rental-quote-leg">
                   <label className={field}>Lugar de {label}<select className={rentalInput} value={places[idKey]} onChange={(event) => selectPlace(idKey, event.target.value)}>
                     <option value="">Dirección libre</option>
-                    {configuration.lugares.filter((place) => place.activo).map((place) => <option key={place.id} value={place.id}>{place.nombre} · {formatClp(getRentalLocationPrice(place, fee, schedules[idKey]))}</option>)}
+                    {configuration.lugares.filter((place) => place.activo).map((place) => {
+                      const charge = resolveRentalLocationCharge(place, fee, schedules[idKey], tariff?.incluidos?.includes(fee));
+                      return <option key={place.id} value={place.id}>{place.nombre} · {charge.incluido ? 'Incluido' : formatClp(charge.precioUnitario)}</option>;
+                    })}
                     {places[idKey] && !configuration.lugares.some((place) => place.id === places[idKey] && place.activo) && <option value={places[idKey]}>Lugar no disponible</option>}
                   </select></label>
-                   {hours ? <p className="rental-quote-muted" aria-live="polite">{RENTAL_SCHEDULE_LABELS[schedules[idKey]]}</p>
-                     : places[idKey] && <RentalLocationScheduleSelect title={label} value={schedules[idKey]}
+                   {hours ? <p className="rental-quote-muted" aria-live="polite" aria-label={`Cargo de ${label}`}>
+                     <span>{RENTAL_SCHEDULE_LABELS[schedules[idKey]]}</span>
+                     {charges && resolvedPlaces[idKey] && <> · <strong>{formatClp(charges.cargos[fee] ?? 0)}</strong>
+                       {charges.cargosDetalle.find((line) => line.conceptoId === fee)?.incluido && ' · Incluido'}
+                     </>}
+                   </p>
+                     : resolvedPlaces[idKey] && <RentalLocationScheduleSelect title={label} value={schedules[idKey]}
                        onChange={(value) => { setManualSchedules((current) => ({ ...current, [idKey]: value })); setDirty(true); }} />}
                   {!places[idKey] && <label className={`${field} col-span-full`}>Dirección de {label}<input required maxLength={180} className={rentalInput} value={trip[nameKey]}
                     onChange={(event) => setTrip({ ...trip, [nameKey]: event.target.value })} /></label>}
@@ -390,21 +404,25 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
           {tariff && <div className="grid gap-2 sm:grid-cols-2">
             {visibleConcepts.filter((concept) => concept.activo).map((concept) => {
               const legacy = RENTAL_FEES.find((fee) => fee === concept.id);
-              const selected = legacy ? selectedFees.includes(legacy) : extras.some((extra) => extra.conceptoId === concept.id);
-              const automatic = legacy && autoFees.includes(legacy);
+              const automatic = Boolean(legacy && autoFees.includes(legacy));
+              const location = legacy === 'entrega' || legacy === 'devolucion';
+              const fixed = automatic || (location && Boolean(tariff.incluidos?.includes(legacy)));
+              const selected = legacy ? fixed || selectedFees.includes(legacy) : extras.some((extra) => extra.conceptoId === concept.id);
               const quantity = extras.find((extra) => extra.conceptoId === concept.id)?.cantidad ?? 1;
               let amount = 0;
+              let included = false;
               try {
-                 const result = calculateRentalCharges(configuration, tariff, days || 1, { ...selection, cargos: legacy ? [legacy] : [], extras: legacy ? [] : [{ conceptoId: concept.id, cantidad: quantity }] }, uf);
+                const result = calculateRentalCharges(configuration, tariff, days || 1, { ...selection, cargos: legacy ? [legacy] : [], extras: legacy ? [] : [{ conceptoId: concept.id, cantidad: quantity }] }, uf);
                 amount = legacy ? result.cargos[legacy] ?? 0 : result.adicionales[0]?.total ?? 0;
+                if (location) included = Boolean(result.cargosDetalle.find(({ conceptoId }) => conceptoId === legacy)?.incluido);
               }
               catch { /* A selected unavailable place is reported above. */ }
               return <div key={concept.id} className="grid content-start gap-1 text-sm text-brand-primaryInk">
-                <label className="flex items-center gap-2"><input type="checkbox" className="accent-brand-primary" checked={selected} disabled={Boolean(automatic)}
+                <label className="flex items-center gap-2"><input type="checkbox" className="accent-brand-primary" checked={selected} disabled={fixed}
                   onChange={(event) => {
                     if (legacy) setFees(event.target.checked ? [...fees, legacy] : fees.filter((item) => item !== legacy));
                     else setExtras(event.target.checked ? [...extras, { conceptoId: concept.id, cantidad: 1 }] : extras.filter((item) => item.conceptoId !== concept.id));
-                  }} />{concept.nombre} · {formatClp(amount)}{concept.cobro === 'diario' ? ` · ${days || 1} días` : ''}{automatic ? ' · Incluido por lugar' : ''}
+                  }} />{concept.nombre} · {formatClp(amount)}{concept.cobro === 'diario' ? ` · ${days || 1} días` : ''}{included ? ' · Incluido' : automatic ? ' · Por lugar' : ''}
                 </label>
                 {!legacy && selected && <label className="flex items-center gap-2 text-xs">Cantidad de {concept.nombre}<input type="number" min={1} max={99} step={1}
                   className={`${rentalInput} !w-20`} value={quantity} onChange={(event) => setExtras(extras.map((extra) => extra.conceptoId === concept.id

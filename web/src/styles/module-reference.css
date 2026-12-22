@@ -61,22 +61,8 @@
 .vehicle-directory-row:last-child { border-bottom: 0; }
 .vehicle-directory-actions button { background: transparent; }
 .vehicle-directory-identity strong { font-size: 17px; }
-.workspace-dashboard .dashboard-shortcuts { background: transparent; }
-.dashboard-shortcuts .view-panel-title { padding: 0; }
-.dashboard-shortcuts .view-panel-title h2 { font-size: 12px; font-weight: 500; text-transform: none; }
-.dashboard-shortcuts .view-panel-body { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(210px, 1.5fr); gap: 9px; padding: 10px 0 0; }
-.dashboard-shortcuts .view-panel-body > :is(a, button) { justify-content: flex-start; min-height: 56px; padding: 12px 16px; border: 0; border-radius: 12px; background: #e9effb; color: #1d396a; font-size: 13px; font-weight: 500; }
-.dashboard-shortcuts .view-panel-body > a:first-child { background: #1d396a; color: white; }
-.dashboard-shortcuts .view-panel-body > div { min-width: 0; align-self: center; }
-.dashboard-shortcuts .view-panel-body > :is(a, button) svg { width: 20px; height: 20px; flex-shrink: 0; }
-.dashboard-shortcuts input { min-height: 56px; border-radius: 12px; border: 0; font-size: 12px; background: white; }
-.workspace-dashboard .dashboard-kpi { border: 0; border-radius: 22px; }
-.workspace-dashboard .dashboard-kpi-icon { background: #edf2ff; color: #1d396a; }
-.workspace-dashboard .dashboard-kpi-value { font-weight: 600; }
 @container workspace (max-width: 1000px) {
   .vehicle-toolbar-fleet { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dashboard-shortcuts .view-panel-body { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .dashboard-shortcuts .view-panel-body > div { grid-column: 1 / -1; }
 }
 @container workspace (max-width: 760px) {
   .vehicle-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
@@ -84,7 +70,6 @@
   .vehicle-toolbar-fleet .vehicle-toolbar-fields > label:first-child { grid-column: 1 / -1; }
   .vehicle-toolbar-fleet .vehicle-toolbar-actions { grid-column: 1 / -1; }
   .vehicle-directory-row { min-height: 135px; }
-  .dashboard-shortcuts .view-panel-body > :is(a, button) { flex-direction: column; justify-content: center; gap: 6px; min-height: 74px; padding: 10px 4px; font-size: 11px; text-align: center; }
 }
 
 /* Record directories retain their existing toolbar presentation. */

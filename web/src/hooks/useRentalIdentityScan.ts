@@ -23,10 +23,11 @@ export const useRentalIdentityScan = (id?: number) => useQuery({
   refetchOnWindowFocus: false,
 });
 
-export async function scanRentalGuarantee(id: number, file: File, tipo: RentalGuaranteeScanType, signal: AbortSignal) {
+export async function scanRentalGuarantee(id: number | undefined, file: File, tipo: RentalGuaranteeScanType, signal: AbortSignal) {
+  const path = id === undefined ? '/rent-a-car/contracts' : `/rent-a-car/reservations/${id}`;
   const data = new FormData();
   data.append('file', file);
   data.append('tipo', tipo);
   data.append('masked', '1');
-  return (await api.post<RentalGuaranteeScanResult>(`/rent-a-car/reservations/${id}/guarantee/scan`, data, { signal, timeout: 50_000 })).data;
+  return (await api.post<RentalGuaranteeScanResult>(`${path}/guarantee/scan`, data, { signal, timeout: 50_000 })).data;
 }

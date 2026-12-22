@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { api } from '../lib/api';
 import { useAuthStore } from '../stores/auth.store';
@@ -151,41 +151,7 @@ export const getNotificationPresentation = (
   NOTIFICATION_PRESENTATION[tipo] ?? { label: 'Notificación', dot: 'bg-brand-muted', icon: 'bell' };
 
 export const NOTIFICATION_LEVEL_STYLES: Record<NotificationLevel, string> = {
-  info: 'border-l-brand-primary',
-  warning: 'border-l-brand-gold',
-  critical: 'border-l-brand-coral',
-};
-
-export const useNotificationPanel = (onClose: () => void) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [open, setOpen] = useState(false);
-  const toggle = useCallback(() => setOpen((current) => !current), []);
-  const close = useCallback(() => {
-    setOpen(false);
-    onClose();
-  }, [onClose]);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const handlePointerDown = (event: MouseEvent): void => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open]);
-
-  return { containerRef, open, toggle, close };
+  info: 'text-brand-primary',
+  warning: 'text-brand-gold',
+  critical: 'text-brand-coral',
 };

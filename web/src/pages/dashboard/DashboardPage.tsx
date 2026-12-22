@@ -19,12 +19,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Stagger, StaggerItem } from '../../components/animate-ui';
 import StockAdjustmentModal from '../../components/catalog/StockAdjustmentModal';
 import ClientFormModal from '../../components/clients/ClientFormModal';
+import { useCompanyBranding } from '../../components/common/BrandingContext';
 import BrandLogo from '../../components/common/BrandLogo';
 import QuickVehicleSearch from '../../components/common/QuickVehicleSearch';
 import KpiCard from '../../components/dashboard/DashboardKpi';
 import OperationalInbox from '../../components/dashboard/OperationalInbox';
 import WorkshopTeamSummary from '../../components/dashboard/WorkshopTeamSummary';
-import WorkOrderStatusBadge from '../../components/work-orders/WorkOrderStatusBadge';
+import { WORK_ORDER_STATUS_LABELS } from '../../components/work-orders/WorkOrderStatusBadge';
 import { useDashboardSummary } from '../../hooks/useDashboard';
 import { useWorkshopDailyReport } from '../../hooks/useWorkOrderLabor';
 import { getApiErrorMessage } from '../../lib/api-error';
@@ -45,13 +46,12 @@ const DashboardSkeleton = () => (
 );
 
 const formatCurrentDate = (): string => {
-  const formatted = new Intl.DateTimeFormat('es-CL', {
+  return new Intl.DateTimeFormat('es-CL', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
   }).format(new Date());
-  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 };
 
 export const DashboardPage = () => {
@@ -69,6 +69,7 @@ export const DashboardPage = () => {
   const navigate = useNavigate();
   const [showClientForm, setShowClientForm] = useState(false);
   const [stockItem, setStockItem] = useState<DashboardSummary['lowStockItems'][number] | null>(null);
+  const company = useCompanyBranding();
   const firstName = user?.nombre.trim().split(/\s+/)[0] ?? 'usuario';
   const canCreateWorkOrder = Boolean(user && hasUserPermission(user, 'taller', 'create'));
   const canCreateQuotation = Boolean(user && hasUserPermission(user, 'comercial', 'create'));
@@ -78,36 +79,35 @@ export const DashboardPage = () => {
   const summary = dashboardQuery.data;
 
   return (
-    <div className="workspace-page workspace-dashboard min-w-0 space-y-6">
-      <header className="page-banner">
-        <div className="dashboard-heading">
-          <h1>Bienvenido de vuelta, {firstName}</h1>
-          <BrandLogo className="dashboard-heading-logo" />
-        </div>
+    <div className="workspace-dashboard">
+      <header className="dashboard-heading">
+        <h1>
+          <span className="dashboard-welcome">Bienvenido de vuelta, <strong>{company.razonSocial?.trim() || company.nombreComercial || firstName}</strong></span>
+          <span className="dashboard-welcome-mobile">Bienvenido de vuelta, {firstName}</span>
+        </h1>
+        <BrandLogo className="dashboard-heading-logo" />
         <p className="dashboard-date">{formatCurrentDate()}</p>
       </header>
 
-      <section className="dashboard-shortcuts view-panel" aria-labelledby="quick-actions-title">
-        <div className="view-panel-title">
-          <h2 id="quick-actions-title" className="text-sm font-semibold uppercase text-brand-muted">Acciones rápidas</h2>
-        </div>
-        <div className="view-panel-body dashboard-quick-actions" data-action-count={quickActionCount}>
-          {isWarehouse && canReadWarehouse && <><Link to="/warehouses" className="primary-button"><PackageX aria-hidden="true" />Almacenes</Link><Link to="/warehouses?tab=requests" className="secondary-button"><PackageCheck aria-hidden="true" />Despachos pendientes</Link></>}
-          {isFinance && canReadFinance && <><Link to="/finance?tab=payments" className="primary-button"><ReceiptText aria-hidden="true" />Revisar abonos</Link><Link to="/finance?tab=cash" className="secondary-button"><Coins aria-hidden="true" />Caja del día</Link></>}
+      <section className="dashboard-panel dashboard-shortcuts" aria-labelledby="quick-actions-title">
+        <h2 id="quick-actions-title">Acciones rápidas</h2>
+        <div className="dashboard-quick-actions" data-action-count={quickActionCount}>
+          {isWarehouse && canReadWarehouse && <><Link to="/warehouses"><PackageX aria-hidden="true" />Almacenes</Link><Link to="/warehouses?tab=requests"><PackageCheck aria-hidden="true" />Despachos pendientes</Link></>}
+          {isFinance && canReadFinance && <><Link to="/finance?tab=payments"><ReceiptText aria-hidden="true" />Revisar abonos</Link><Link to="/finance?tab=cash"><Coins aria-hidden="true" />Caja del día</Link></>}
           {canCreateWorkOrder && (
-            <Link to="/work-orders/new" className="primary-button" aria-label="Ingresar vehículo / Nueva OT">
+            <Link to="/work-orders/new" aria-label="Ingresar vehículo / Nueva OT">
               <Wrench className="h-4 w-4" aria-hidden="true" />
               Nueva OT
             </Link>
           )}
           {canCreateQuotation && (
-            <Link to="/quotations/new" className="primary-button" aria-label="Nueva cotización">
+            <Link to="/quotations/new" aria-label="Nueva cotización">
               <FilePlus2 className="h-4 w-4" aria-hidden="true" />
               Cotización
             </Link>
           )}
           {canCreateClient && (
-            <button type="button" className="secondary-button inline-flex items-center gap-2 text-sm font-medium text-brand-ink transition-colors hover:border-brand-primary hover:text-brand-primaryInk" aria-label="Dar de alta cliente" onClick={() => setShowClientForm(true)}>
+            <button type="button" aria-label="Dar de alta cliente" onClick={() => setShowClientForm(true)}>
               <UserPlus className="h-4 w-4" aria-hidden="true" />
               Cliente
             </button>
@@ -129,91 +129,81 @@ export const DashboardPage = () => {
         <>
           <Stagger className="dashboard-metrics" data-metric-count={isFinance || isWarehouse ? 3 : 6} aria-label="Indicadores principales">
             {isFinance ? <>
-              <StaggerItem className="dashboard-kpi dashboard-kpi-green"><KpiCard title="Recaudación del mes" value={formatClp(summary.metrics.monthlyRevenue)} detail="Pagos registrados desde el día 1" icon={Coins} testId="monthly-revenue" /></StaggerItem>
-              <StaggerItem className="dashboard-kpi"><KpiCard title="Saldos por cobrar" value={formatClp(summary.metrics.pendingBalance)} detail={`${summary.metrics.pendingQuotations} cotización(es) pendientes`} icon={ReceiptText} testId="pending-balance" /></StaggerItem>
-              <StaggerItem className="dashboard-kpi dashboard-kpi-amber"><KpiCard title="Abonos por verificar" value={String(summary.operationalInbox.counts.paymentVerifications)} detail="Pagos pendientes de revisión" icon={ClipboardCheck} testId="finance-verifications" /></StaggerItem>
+              <StaggerItem className="dashboard-kpi dashboard-kpi-green"><KpiCard title="Recaudación del mes" value={formatClp(summary.metrics.monthlyRevenue)} detail="Pagos registrados desde el día 1" icon={Coins} testId="monthly-revenue" to={canReadFinance && '/finance'} /></StaggerItem>
+              <StaggerItem className="dashboard-kpi"><KpiCard title="Saldos por cobrar" value={formatClp(summary.metrics.pendingBalance)} detail={`${summary.metrics.pendingQuotations} cotización(es) pendientes`} icon={ReceiptText} testId="pending-balance" to={canReadCommercial && '/quotations'} /></StaggerItem>
+              <StaggerItem className="dashboard-kpi dashboard-kpi-amber"><KpiCard title="Abonos por verificar" value={String(summary.operationalInbox.counts.paymentVerifications)} detail="Pagos pendientes de revisión" icon={ClipboardCheck} testId="finance-verifications" to={canReadFinance && '/finance?tab=payments'} /></StaggerItem>
             </> : isWarehouse ? <>
-              <StaggerItem className="dashboard-kpi"><KpiCard title="Despachos pendientes" value={String(summary.operationalInbox.counts.warehouseDeliveries)} detail="Solicitudes aprobadas por entregar" icon={PackageCheck} testId="warehouse-deliveries" /></StaggerItem>
-              <StaggerItem className="dashboard-kpi dashboard-kpi-amber"><KpiCard title="Esperando repuestos" value={String(summary.metrics.waitingForParts)} detail="Vehículos detenidos por piezas" icon={PackageX} testId="waiting-for-parts" /></StaggerItem>
-              <StaggerItem className={cn('dashboard-kpi', summary.lowStockCount > 0 ? 'dashboard-kpi-coral' : 'dashboard-kpi-green')}><KpiCard title="Alerta de stock" value={String(summary.lowStockCount)} detail="Repuestos entre 0 y 5 unidades" icon={PackageX} testId="low-stock-count" /></StaggerItem>
+              <StaggerItem className="dashboard-kpi"><KpiCard title="Por despachar" value={String(summary.operationalInbox.counts.warehouseDeliveries)} detail="Solicitudes aprobadas por entregar" icon={PackageCheck} testId="warehouse-deliveries" to={canReadWarehouse && '/warehouses?tab=requests'} /></StaggerItem>
+              <StaggerItem className="dashboard-kpi dashboard-kpi-amber"><KpiCard title="Esperando repuestos" value={String(summary.metrics.waitingForParts)} detail="Vehículos detenidos por piezas" icon={PackageX} testId="waiting-for-parts" to={canReadWorkshop && '/work-orders'} /></StaggerItem>
+              <StaggerItem className={cn('dashboard-kpi', summary.lowStockCount > 0 ? 'dashboard-kpi-coral' : 'dashboard-kpi-green')}><KpiCard title="Alerta de stock" value={String(summary.lowStockCount)} detail="Repuestos entre 0 y 5 unidades" icon={PackageX} testId="low-stock-count" to={canReadWarehouse && '/warehouses'} /></StaggerItem>
             </> : <>
-            <StaggerItem className="dashboard-kpi"><KpiCard title="OTs en taller" value={String(summary.metrics.activeWorkOrders)} detail={isSeller ? 'Órdenes disponibles según tu acceso' : 'Iniciadas o esperando repuesto'} icon={Wrench} testId="active-work-orders" /></StaggerItem>
-            <StaggerItem className="dashboard-kpi dashboard-kpi-amber"><KpiCard title="Esperando repuestos" value={String(summary.metrics.waitingForParts)} detail="Vehículos detenidos por piezas" icon={PackageX} testId="waiting-for-parts" /></StaggerItem>
+            <StaggerItem className="dashboard-kpi"><KpiCard title="OTs en taller" value={String(summary.metrics.activeWorkOrders)} detail={isSeller ? 'Órdenes disponibles según tu acceso' : 'Iniciadas o esperando repuesto'} icon={Wrench} testId="active-work-orders" to={canReadWorkshop && '/work-orders'} /></StaggerItem>
+            <StaggerItem className="dashboard-kpi dashboard-kpi-amber"><KpiCard title="Esperando repuestos" value={String(summary.metrics.waitingForParts)} detail="Vehículos detenidos por piezas" icon={PackageX} testId="waiting-for-parts" to={canReadWorkshop && '/work-orders'} /></StaggerItem>
             {isWorkshopChief ? <>
-              <StaggerItem className="dashboard-kpi"><KpiCard title="Solicitudes por aprobar" value={String(summary.operationalInbox.counts.approvals)} detail="Repuestos y revisiones del taller" icon={ClipboardCheck} testId="workshop-approvals" /></StaggerItem>
-              <StaggerItem className="dashboard-kpi"><KpiCard title="Horas de hoy" value={todayQuery.data ? `${new Intl.NumberFormat('es-CL', { maximumFractionDigits: 2 }).format(todayQuery.data.totalHoras)} h` : '—'} detail={todayQuery.isError ? 'Actividad no disponible · reintenta abajo' : 'Tiempo registrado por el equipo'} icon={Clock3} testId="workshop-today-hours" /></StaggerItem>
+              <StaggerItem className="dashboard-kpi"><KpiCard title="Solicitudes por aprobar" value={String(summary.operationalInbox.counts.approvals)} detail="Repuestos y revisiones del taller" icon={ClipboardCheck} testId="workshop-approvals" to={'/work-orders'} /></StaggerItem>
+              <StaggerItem className="dashboard-kpi"><KpiCard title="Horas de hoy" value={todayQuery.data ? `${new Intl.NumberFormat('es-CL', { maximumFractionDigits: 2 }).format(todayQuery.data.totalHoras)} h` : '—'} detail={todayQuery.isError ? 'Actividad no disponible · reintenta abajo' : 'Tiempo registrado por el equipo'} icon={Clock3} testId="workshop-today-hours" to={'/work-orders/daily-report'} /></StaggerItem>
             </> : <>
-              <StaggerItem className="dashboard-kpi dashboard-kpi-green"><KpiCard title="Recaudación del mes" value={formatClp(summary.metrics.monthlyRevenue)} detail={isSeller ? 'Cobros de las cotizaciones disponibles' : 'Pagos registrados desde el día 1'} icon={Coins} testId="monthly-revenue" /></StaggerItem>
-              <StaggerItem className="dashboard-kpi"><KpiCard title="Saldos por cobrar" value={formatClp(summary.metrics.pendingBalance)} detail={`${summary.metrics.pendingQuotations} cotización(es) pendientes`} icon={ReceiptText} testId="pending-balance" /></StaggerItem>
+              <StaggerItem className="dashboard-kpi dashboard-kpi-green"><KpiCard title="Recaudación del mes" value={formatClp(summary.metrics.monthlyRevenue)} detail={isSeller ? 'Cobros de las cotizaciones disponibles' : 'Pagos registrados desde el día 1'} icon={Coins} testId="monthly-revenue" to={canReadFinance && '/finance'} /></StaggerItem>
+              <StaggerItem className="dashboard-kpi"><KpiCard title="Saldos por cobrar" value={formatClp(summary.metrics.pendingBalance)} detail={`${summary.metrics.pendingQuotations} cotización(es) pendientes`} icon={ReceiptText} testId="pending-balance" to={canReadCommercial && '/quotations'} /></StaggerItem>
             </>}
-            <StaggerItem className={cn('dashboard-kpi', summary.lowStockCount > 0 ? 'dashboard-kpi-coral' : 'dashboard-kpi-green')}><KpiCard title="Alerta de stock" value={String(summary.lowStockCount)} detail="Repuestos entre 0 y 5 unidades" icon={PackageX} testId="low-stock-count" /></StaggerItem>
-            {isWorkshopChief ? <StaggerItem className="dashboard-kpi"><KpiCard title="Equipo en curso" value={todayQuery.data ? String(todayQuery.data.usuarios.filter((person) => person.enCurso).length) : '—'} detail="Personas con cronómetro activo" icon={Users} testId="workshop-running-team" /></StaggerItem> : <StaggerItem className="dashboard-kpi"><KpiCard title="COT sin OT" value={String(summary.metrics.quotationsWithoutWorkOrder)} detail="Pendientes de convertir a orden" icon={FileText} testId="quotations-without-work-order" /></StaggerItem>}
+            <StaggerItem className={cn('dashboard-kpi', summary.lowStockCount > 0 ? 'dashboard-kpi-coral' : 'dashboard-kpi-green')}><KpiCard title="Alerta de stock" value={String(summary.lowStockCount)} detail="Repuestos entre 0 y 5 unidades" icon={PackageX} testId="low-stock-count" to={canReadWarehouse && '/warehouses'} /></StaggerItem>
+            {isWorkshopChief ? <StaggerItem className="dashboard-kpi"><KpiCard title="Equipo en curso" value={todayQuery.data ? String(todayQuery.data.usuarios.filter((person) => person.enCurso).length) : '—'} detail="Personas con cronómetro activo" icon={Users} testId="workshop-running-team" to={'/work-orders/daily-report'} /></StaggerItem> : <StaggerItem className="dashboard-kpi"><KpiCard title="COT sin OT" value={String(summary.metrics.quotationsWithoutWorkOrder)} detail="Pendientes de convertir a orden" icon={FileText} testId="quotations-without-work-order" to={canReadCommercial && '/quotations'} /></StaggerItem>}
             </>}
           </Stagger>
 
           <OperationalInbox inbox={summary.operationalInbox} />
 
-          <section className="dashboard-content-grid">
-            {canReadWorkshop ? <div className="view-panel dashboard-recent-work">
-              <div className="view-panel-title flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-semibold text-brand-ink">Últimos trabajos en taller</h2>
-                </div>
-                <Link to="/work-orders" className="group inline-flex items-center gap-1.5 text-sm font-semibold text-brand-primaryInk hover:underline">
-                  Ver todas
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-                </Link>
+          <section className="dashboard-content-grid" aria-label="Resumen operativo">
+            {canReadWorkshop ? <section className="dashboard-panel">
+              <div className="dashboard-panel-heading">
+                <h2>Últimos trabajos en taller</h2>
+                <Link to="/work-orders">Ver todas <ArrowRight aria-hidden="true" /></Link>
               </div>
-              {summary.recentWorkOrders.length === 0 ? <p className="empty-row">Aún no hay órdenes de trabajo registradas.</p> : (
-                <div className="data-scroll dashboard-table-wrap">
-                  <table role="table" className="workspace-table data-table dashboard-recent-table">
-                    <thead role="rowgroup">
-                      <tr role="row"><th role="columnheader">Orden</th><th role="columnheader">Patente</th><th role="columnheader">Cliente</th><th role="columnheader">Estado</th><th role="columnheader">Ingreso</th><th role="columnheader" className="text-right">Detalle</th></tr>
-                    </thead>
-                    <tbody role="rowgroup">
-                      {summary.recentWorkOrders.map((workOrder) => (
-                        <tr role="row" key={workOrder.id}>
-                          <td role="cell" data-label="Orden" className="nowrap font-semibold text-brand-ink">{workOrder.codigo}</td>
-                          <td role="cell" data-label="Patente" className="nowrap text-brand-ink">{workOrder.vehicle?.patente ?? 'Sin vehículo'}</td>
-                          <td role="cell" data-label="Cliente" className="max-w-44"><span className="block truncate text-brand-ink">{workOrder.client?.nombre ?? 'Sin cliente'}</span></td>
-                          <td role="cell" data-label="Estado"><WorkOrderStatusBadge status={workOrder.estado} /></td>
-                          <td role="cell" data-label="Ingreso" className="whitespace-nowrap text-brand-muted">{formatDate(workOrder.fechaIngreso)}</td>
-                          <td role="cell" data-label="Detalle" className="text-right">
-                            <Link to={`/work-orders/${workOrder.id}`} className="table-action" aria-label={`Ver ${workOrder.codigo}`}>Ver</Link>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div> : <div className="view-panel"><div className="view-panel-title"><h2 className="text-base font-semibold text-brand-ink">Gestión de cobros</h2></div><div className="view-panel-body dashboard-finance-links">{canReadFinance && <><Link to="/finance?tab=payments"><ClipboardCheck aria-hidden="true" /><span><strong>Verificación de abonos</strong><small>{summary.operationalInbox.counts.paymentVerifications} pendiente(s)</small></span><ArrowRight aria-hidden="true" /></Link><Link to="/finance?tab=cash"><Coins aria-hidden="true" /><span><strong>Caja del día</strong><small>Ingresos, egresos y cierre diario</small></span><ArrowRight aria-hidden="true" /></Link></>}{canReadCommercial && <><Link to="/quotations"><ReceiptText aria-hidden="true" /><span><strong>Cotizaciones y saldos</strong><small>{summary.metrics.pendingQuotations} con cobro pendiente</small></span><ArrowRight aria-hidden="true" /></Link><Link to={canReadFinance ? '/reports?section=finance' : '/reports?section=commercial'}><FileText aria-hidden="true" /><span><strong>{canReadFinance ? 'Reportes financieros' : 'Reportes comerciales'}</strong></span><ArrowRight aria-hidden="true" /></Link></>}</div></div>}
-
-            <div className="view-panel" aria-label="Alertas operativas">
-              {!isFinance && <section className="view-panel-body">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-semibold text-brand-ink">Inventario crítico</h2>
-                  <span className={cn('status-chip round', summary.lowStockCount > 0 ? 'red' : 'green')}>{summary.lowStockCount} alerta(s)</span>
-                </div>
-                <div className="mt-3 divide-y divide-brand-line">
-                  {summary.lowStockItems.length === 0 ? <p className="py-5 text-sm text-brand-muted">No hay repuestos con stock crítico.</p> : summary.lowStockItems.map((item) => <div key={item.id} className="flex items-center gap-3 py-3 transition-colors hover:bg-brand-pale/60"><span className={cn('square-icon', item.stock === 0 ? 'coral' : 'gold')}><span className="text-sm font-semibold">{item.stock}</span></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-brand-ink">{item.nombre}</span><span className="block truncate font-mono text-xs text-brand-muted">{item.codigo ?? 'Sin código'}</span></span>{canAdjustStock && <button type="button" className="table-action" onClick={() => setStockItem(item)}>Ajustar</button>}</div>)}
-                </div>
-                <Link to="/catalog" className="group mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-primaryInk hover:underline">
-                  Revisar inventario
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+              {summary.recentWorkOrders.length === 0 && <p>Aún no hay órdenes de trabajo registradas.</p>}
+              {summary.recentWorkOrders.map((order) => (
+                <Link key={order.id} to={`/work-orders/${order.id}`} className="dashboard-entry" aria-label={`Ver ${order.codigo}`}>
+                  <span>
+                    <span>{order.vehicle?.patente ?? 'Sin vehículo'}</span> <ArrowRight aria-hidden="true" />
+                    <small><span>{order.codigo}</span> · <span>{order.client?.nombre ?? 'Sin cliente'}</span></small>
+                  </span>
+                  <span>{WORK_ORDER_STATUS_LABELS[order.estado]}<small>{formatDate(order.fechaIngreso)}</small></span>
                 </Link>
-              </section>}
+              ))}
+            </section> : <div className="dashboard-panel"><h2>Gestión de cobros</h2><div className="dashboard-finance-links">{canReadFinance && <><Link to="/finance?tab=payments"><ClipboardCheck aria-hidden="true" /><span><strong>Verificación de abonos</strong><small>{summary.operationalInbox.counts.paymentVerifications} pendiente(s)</small></span><ArrowRight aria-hidden="true" /></Link><Link to="/finance?tab=cash"><Coins aria-hidden="true" /><span><strong>Caja del día</strong><small>Ingresos, egresos y cierre diario</small></span><ArrowRight aria-hidden="true" /></Link></>}{canReadCommercial && <><Link to="/quotations"><ReceiptText aria-hidden="true" /><span><strong>Cotizaciones y saldos</strong><small>{summary.metrics.pendingQuotations} con cobro pendiente</small></span><ArrowRight aria-hidden="true" /></Link><Link to={canReadFinance ? '/reports?section=finance' : '/reports?section=commercial'}><FileText aria-hidden="true" /><span><strong>{canReadFinance ? 'Reportes financieros' : 'Reportes comerciales'}</strong></span><ArrowRight aria-hidden="true" /></Link></>}</div></div>}
 
-              {isWorkshopChief ? <WorkshopTeamSummary report={todayQuery.data} pending={todayQuery.isPending} failed={todayQuery.isError} onRetry={() => void todayQuery.refetch()} /> : !isWarehouse && canReadCommercial && <section className="view-panel-body border-t border-brand-line">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-semibold text-brand-ink">COT sin OT</h2>
-                  <span className="status-chip round gold">{summary.metrics.quotationsWithoutWorkOrder} pendiente(s)</span>
+            {!isFinance && (
+              <section className="dashboard-panel">
+                <div className="dashboard-panel-heading">
+                  <h2>Inventario crítico</h2>
+                  {(canReadWorkshop || canReadCommercial || canReadWarehouse) && (
+                    <Link to={canReadWorkshop || canReadCommercial ? '/catalog' : '/warehouses'} aria-label="Revisar inventario">Revisar <ArrowRight aria-hidden="true" /></Link>
+                  )}
                 </div>
-                <div className="mt-3 divide-y divide-brand-line">
-                  {summary.unlinkedQuotations.length === 0 ? <p className="py-5 text-sm text-brand-muted">No hay cotizaciones pendientes de vincular.</p> : summary.unlinkedQuotations.map((quotation) => <Link key={quotation.id} to={`/quotations/${quotation.id}`} className="flex items-center justify-between gap-3 py-3 transition-colors hover:bg-brand-pale/60"><span className="min-w-0"><span className="nowrap block text-sm font-semibold text-brand-ink">{quotation.codigo}</span><span className="block truncate text-xs text-brand-muted">{quotation.client?.nombre ?? 'Sin cliente asignado'}</span></span><span className="whitespace-nowrap text-sm font-semibold text-brand-ink">{formatClp(quotation.total)}</span></Link>)}
-                </div>
-              </section>}
-            </div>
+                {summary.lowStockItems.length === 0 && <p>No hay repuestos con stock crítico.</p>}
+                {summary.lowStockItems.map((item) => {
+                  const description = <>
+                    <span>{item.nombre} {canAdjustStock && <ArrowRight aria-hidden="true" />}<small>{item.codigo ?? 'Sin código'}</small></span>
+                    <span>{item.stock} {item.stock === 1 ? 'unidad' : 'unidades'}</span>
+                  </>;
+                  return canAdjustStock
+                    ? <button type="button" key={item.id} className="dashboard-entry" aria-label="Ajustar" title={`Ajustar stock de ${item.nombre}`} onClick={() => setStockItem(item)}>{description}</button>
+                    : <div key={item.id} className="dashboard-entry">{description}</div>;
+                })}
+              </section>
+            )}
+
+            {isWorkshopChief ? <WorkshopTeamSummary report={todayQuery.data} pending={todayQuery.isPending} failed={todayQuery.isError} onRetry={() => void todayQuery.refetch()} /> : !isWarehouse && canReadCommercial && (
+              <section className="dashboard-panel">
+                <h2>COT sin OT</h2>
+                {summary.unlinkedQuotations.length === 0 && <p>No hay cotizaciones pendientes de vincular.</p>}
+                {summary.unlinkedQuotations.map((quote) => (
+                  <Link key={quote.id} className="dashboard-entry" to={`/quotations/${quote.id}`}>
+                    <span>{quote.client?.nombre ?? 'Sin cliente asignado'} <ArrowRight aria-hidden="true" /><small>{quote.codigo}</small></span>
+                    <span>{formatClp(quote.total)}</span>
+                  </Link>
+                ))}
+              </section>
+            )}
           </section>
         </>
       )}

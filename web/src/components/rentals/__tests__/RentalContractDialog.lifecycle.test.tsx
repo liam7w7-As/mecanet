@@ -100,7 +100,7 @@ describe('Ciclo del contrato en la UI', () => {
     expect(screen.queryByLabelText('Monto de la garantía')).not.toBeInTheDocument();
   });
 
-  it('revisa el voucher enmascarado sin cambiar el monto fijo y muestra el número de tarjeta enmascarado', async () => {
+  it('lee al confirmar el voucher y solo reemplaza los datos elegidos, sin cambiar monto ni retención', async () => {
     server = { ...draft(), campos: { ...draft().campos, nombreDocumentoIdentidad: 'Cliente directo' } };
     vi.mocked(api.post).mockResolvedValue(response({
       documento: 'voucher', titularTarjeta: 'Otra persona', marcaTarjeta: 'Visa',
@@ -108,22 +108,73 @@ describe('Ciclo del contrato en la UI', () => {
     }));
     open();
     const voucher = await screen.findByLabelText('Archivo · Voucher de garantía');
-    fireEvent.change(voucher, { target: { files: [new File(['voucher'], 'voucher.jpg', { type: 'image/jpeg' })] } });
+    const file = new File(['voucher'], 'voucher.jpg', { type: 'image/jpeg' });
+    fireEvent.change(voucher, { target: { files: [file] } });
     const read = screen.getByRole('button', { name: 'Leer voucher con IA' });
     expect(read).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('checkbox', { name: /Confirmo que el voucher/ }));
-    fireEvent.click(read);
     await screen.findByText('El titular leído no coincide con el del documento de identidad.');
+    expect(screen.getByText(/Voucher leído:.*150.000.*difiere.*400.000/)).toHaveAttribute('role', 'alert');
+    expect(screen.getByText(/La lectura difiere/)).toHaveTextContent('Titular, Últimos cuatro dígitos');
     expect(screen.getByLabelText('Garantía por categoría')).toHaveDisplayValue('Seguro A · $400.000');
+    expect(screen.getByLabelText('Titular de la tarjeta')).toHaveValue('Cliente directo');
+    expect(screen.getByLabelText('Últimos cuatro dígitos de la tarjeta')).toHaveValue('1234');
+    expect(api.post).toHaveBeenCalledOnce();
     const [url, payload] = vi.mocked(api.post).mock.calls[0];
     expect(url).toBe('/rent-a-car/reservations/14/guarantee/scan');
     expect((payload as FormData).get('masked')).toBe('1');
-    fireEvent.click(screen.getByRole('button', { name: 'Aplicar datos revisados' }));
+    expect((payload as FormData).get('file')).toBe(file);
+    expect((payload as FormData).get('tipo')).toBe('voucher');
+    const apply = screen.getByRole('button', { name: 'Aplicar datos revisados' });
+    const replace = screen.getByRole('checkbox', { name: 'Reemplazar Últimos cuatro dígitos' });
+    expect(apply).toBeDisabled(); expect(replace).not.toBeChecked();
+    fireEvent.click(replace);
+    fireEvent.change(screen.getByLabelText('Últimos cuatro dígitos de la tarjeta'), { target: { value: '3456' } });
+    expect(apply).toBeDisabled(); expect(replace).not.toBeChecked();
+    expect(screen.getByLabelText('Número de tarjeta')).toHaveValue('•••• •••• •••• 3456');
+    fireEvent.click(replace);
+    fireEvent.click(apply);
+    expect(screen.getByLabelText('Titular de la tarjeta')).toHaveValue('Cliente directo');
     expect(screen.getByLabelText('Garantía por categoría')).toHaveDisplayValue('Seguro A · $400.000');
     expect(screen.getByLabelText('Últimos cuatro dígitos de la tarjeta')).toHaveValue('2345');
     expect(screen.getByLabelText('Número de tarjeta')).toHaveValue('•••• •••• •••• 2345');
     expect(screen.getByLabelText('Número de tarjeta')).toHaveAttribute('readonly');
     expect(screen.getByRole('checkbox', { name: 'Marcar garantía retenida' })).toBeDisabled();
+    expect(api.post).toHaveBeenCalledOnce(); expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it('desde Documentos lee la tarjeta preparada una vez y espera confirmación para el voucher', async () => {
+    server = { ...draft(), documentos: [], campos: { ...draft().campos, nombreDocumentoIdentidad: 'Cliente directo',
+      marcaTarjeta: '', ultimosCuatro: '' } };
+    vi.mocked(api.post).mockResolvedValueOnce(response({
+      documento: 'tarjeta_enmascarada', titularTarjeta: 'Cliente directo', marcaTarjeta: 'Visa',
+      bancoTarjeta: 'Otro banco', ultimosCuatro: '5678', montoGarantia: null,
+    })).mockResolvedValueOnce(response({
+      documento: 'voucher', titularTarjeta: null, marcaTarjeta: null, bancoTarjeta: null, ultimosCuatro: '5678', montoGarantia: 400000,
+    }));
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Documentos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preparar tarjeta de prueba' }));
+    await waitFor(() => expect(screen.getByLabelText('Últimos cuatro dígitos de la tarjeta')).toHaveValue('5678'));
+    expect(screen.getByLabelText('Marca de la tarjeta')).toHaveValue('Visa');
+    expect(screen.getByLabelText('Banco de la tarjeta')).toHaveValue('Banco');
+    expect(screen.getByText(/La lectura difiere/)).toHaveTextContent('Banco');
+    const body = vi.mocked(api.post).mock.calls[0][1] as FormData;
+    expect(body.get('tipo')).toBe('tarjeta_enmascarada');
+    expect(body.get('masked')).toBe('1');
+    expect((body.get('file') as File).name).toBe('tarjeta-enmascarada.jpg');
+    fireEvent.click(screen.getByRole('button', { name: 'Documentos' }));
+    const voucher = new File(['voucher'], 'voucher.jpg', { type: 'image/jpeg' });
+    fireEvent.change(screen.getByLabelText('Archivo · Voucher de garantía'), { target: { files: [voucher] } });
+    const confirm = await screen.findByRole('checkbox', { name: /Confirmo que el voucher/ });
+    expect(confirm).not.toBeChecked(); expect(api.post).toHaveBeenCalledOnce();
+    fireEvent.click(confirm);
+    await screen.findByText(/Voucher leído:.*coincide/);
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect((vi.mocked(api.post).mock.calls[1][1] as FormData).get('file')).toBe(voucher);
+    expect(screen.getByRole('checkbox', { name: 'Marcar garantía retenida' })).toBeDisabled();
+    expect(api.put).not.toHaveBeenCalled();
   });
 
   it.each(['pendiente', 'diferente', 'ilegible'] as const)('bloquea retener con voucher %s aunque los datos de tarjeta estén completos', async (estado) => {

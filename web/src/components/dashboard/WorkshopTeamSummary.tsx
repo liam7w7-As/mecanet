@@ -12,7 +12,7 @@ interface Props {
 
 export default function WorkshopTeamSummary({ report, pending, failed, onRetry }: Props) {
   const people = [...(report?.usuarios ?? [])].sort((a, b) => Number(b.enCurso) - Number(a.enCurso) || b.horas - a.horas).slice(0, 5);
-  return <section className="view-panel-body dashboard-team border-t border-brand-line" aria-label="Actividad del equipo">
+  return <section className="dashboard-panel dashboard-team" aria-label="Actividad del equipo">
     <div className="flex flex-wrap items-center justify-between gap-2"><h2>Equipo de hoy</h2><Link className="dashboard-team-report" to="/work-orders/daily-report">Reporte diario<ArrowRight aria-hidden="true" /></Link></div>
     {pending ? <p className="py-5 animate-pulse" role="status">Cargando actividad del taller…</p> : failed ? <div className="py-4" role="alert"><p>No se pudo cargar la actividad del equipo.</p><button type="button" className="table-action" onClick={onRetry}>Reintentar</button></div> : <>
       {people.length === 0 && <p className="py-5">Sin actividad registrada hoy.</p>}

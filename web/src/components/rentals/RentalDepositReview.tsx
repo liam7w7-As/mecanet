@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { rentalInput } from './rental-style';
 import RentalDepositReceiptDialog from './RentalDepositReceiptDialog';
 import { RentalPagination, RentalStatusBadge } from './RentalListControls';
-import { formatRentalDate, reviewRentalDeposit, useRentalDeposits, useRentalMutation } from '../../hooks/useRentals';
+import { formatRentalDate, rentalTimeLabel, reviewRentalDeposit, useRentalDeposits, useRentalMutation } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
 import { notifySuccess } from '../../stores/toast.store';
@@ -48,7 +48,10 @@ export default function RentalDepositReview({ canReview }: { canReview: boolean 
   return (
     <section className="grid min-w-0 gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold text-brand-primaryInk">{view === 'surcharges' ? 'Recargos de Rent a Car' : 'Depósitos de Rent a Car'}</h2>
+        <div>
+          <h2 className="text-lg font-bold text-brand-primaryInk">{view === 'surcharges' ? 'Recargos de Rent a Car' : 'Depósitos de Rent a Car'}</h2>
+          <p className="text-xs text-brand-muted">{rentalTimeLabel}</p>
+        </div>
         <div className="insights-tabs" role="group" aria-label="Mostrar movimientos de Rent a Car">
           {([{ value: 'pending', label: 'Por verificar' }, { value: 'history', label: 'Revisados' }, { value: 'surcharges', label: 'Recargos' }] as const)
             .map(({ value, label }) => <button type="button" key={value} aria-current={view === value ? 'page' : undefined}

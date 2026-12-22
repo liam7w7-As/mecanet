@@ -1,0 +1,155 @@
+/* Taller v38. El cuerpo conserva el desplazamiento y las acciones permanecen visibles. */
+[role=dialog]:is(.workshop-manage-dialog, .workshop-operations-dialog, .workshop-action-dialog, .daily-entry-dialog),
+.ot-reception {
+  --ui-font-size-step: 0pt;
+  --ui-font-weight-normal: 400;
+  font-weight: 400;
+  font-size: 14px;
+  color: #253143;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: none;
+}
+.daily-history-dialog { position: relative; display: flex; flex-direction: column; width: 100%; max-height: 92dvh; background: white; overflow: hidden; }
+[role=dialog].workshop-operations-dialog { max-width: 820px; }
+.workshop-dialog-overlay .workshop-manage-dialog {
+  max-width: 820px;
+  max-height: calc(100dvh - 32px);
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+.workshop-dialog-overlay .workshop-manage-dialog:not([data-work-view=summary]) { max-width: 1000px; }
+.workshop-manage-dialog.workshop-dialog .workshop-dialog-body, .workshop-operations-dialog > .overflow-y-auto {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 14px;
+  scrollbar-width: thin;
+  padding: 8px 28px 18px;
+  background: white;
+}
+.workshop-manage-dialog.workshop-dialog .workshop-dialog-header { background: white; padding: 0; margin: 0; border: 0; }
+[role=dialog]:is(.workshop-manage-dialog, .workshop-operations-dialog, .workshop-action-dialog) .ui-modal-header {
+  background: white; border: 0; color: #1b2635; padding: 24px 28px 16px;
+  gap: 12px; min-height: 0; align-items: flex-start;
+}
+[role=dialog]:is(.workshop-manage-dialog, .workshop-operations-dialog, .workshop-action-dialog) .ui-modal-header .ui-modal-badge {
+  width: 52px; height: 52px; display: grid; place-items: center; margin: 0 0 15px;
+  color: #18335c; background: #eef2f7; border-radius: 50%;
+}
+[role=dialog]:is(.workshop-manage-dialog, .workshop-operations-dialog, .workshop-action-dialog) .ui-modal-header :is(h1,h2) {
+  color: #1b2635; font-size: 20px; font-weight: 500; line-height: 1.35; letter-spacing: 0;
+}
+.workshop-dialog.workshop-manage-dialog .ui-modal-description { color: #63748a; font-size: 12px; }
+.workshop-dialog.workshop-manage-dialog .workshop-header-tools > :is(button,a) { color: #18335c; background: #eef2f7; border: 0; }
+.workshop-dialog.workshop-manage-dialog .workshop-header-status { background: #edf2f8; color: #18335c; }
+.workshop-dialog.workshop-manage-dialog .workshop-dialog-tabs, .workshop-operations-dialog > [role=tablist] {
+  display: flex; align-items: center; justify-content: flex-start; flex-wrap: nowrap; flex: none;
+  overflow-x: auto; scrollbar-width: none; gap: 7px; border: 0; padding: 0 28px 12px; background: white;
+}
+.workshop-dialog.workshop-manage-dialog .workshop-dialog-tabs button,
+.workshop-operations-dialog [role=tablist] button, .ot-summary-links > :is(a,button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 9px 13px;
+  min-height: 36px;
+  border: 0;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 9px;
+  background: #eef2f7;
+  color: #18335c;
+  white-space: nowrap;
+  box-shadow: none;
+}
+.workshop-dialog.workshop-manage-dialog .workshop-dialog-tabs button[aria-pressed=true],
+.workshop-operations-dialog [role=tablist] button[aria-selected=true], .ot-summary-links > .ot-summary-pdf {
+  background: #18335c; color: white;
+}
+.workshop-dialog.workshop-manage-dialog .workshop-dialog-footer {
+  padding: 10px 28px 18px; border: 0; margin: 0; box-shadow: none;
+}
+.workshop-dialog.workshop-manage-dialog .workshop-dialog-footer-actions button { background: #eef2f7; border: 0; color: #18335c; border-radius: 8px; }
+.workshop-dialog .workshop-summary:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; padding: 0; }
+.ot-overview { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.ot-overview:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.ot-overview > div, .ot-overview > div.workshop-summary-fact { display: block; padding: 14px; border: 0; border-radius: 9px; background: #f5f8fb; min-width: 0; overflow-wrap: anywhere; }
+.ot-overview .workshop-summary-fact > span { display: none; }
+.ot-overview .workshop-summary-fact--vehicle > span { display: grid; width: 72px; height: 46px; margin: 0 0 9px; background: #edf2f8; border-radius: 8px; }
+.ot-overview img { width: 100%; height: 46px; border-radius: 8px; object-fit: cover; }
+.ot-overview p, .ot-overview small { display: block; font-size: 11px; font-weight: 400; letter-spacing: 0; color: #647488; text-transform: none; margin: 0; white-space: normal; }
+.ot-overview p:nth-child(2), .ot-overview > div > span:not(.mt-0\.5) { margin: 6px 0; color: #18335c; font-size: 13px; font-weight: 500; }
+.ot-summary-links { display: flex; flex-wrap: wrap; gap: 2px; }
+.ot-summary-links > :is(a, button) { border-radius: 24px; background: white; padding-inline: 5px; gap: 4px; }
+.ot-summary-links > :is(a,button):hover { background: #eaf0f6; color: #18335c; }
+.ot-summary-links svg { width: 14px; height: 14px; }
+.ot-inspection-preview > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.ot-inspection-preview img { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; }
+.workshop-summary h3, .workshop-summary .workshop-summary-items > p { font-size: 14px; color: #182131; font-weight: 500; }
+.ot-summary-data { display: grid; gap: 5px; }
+.ot-summary-data .workshop-summary-fact { display: block; padding: 0; background: none; }
+.ot-summary-data .workshop-summary-fact > span { display: none; }
+.ot-summary-data .workshop-summary-fact p { display: inline; font-weight: 400; font-size: 13px; color: #42546a; text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+.ot-summary-data p:first-child::after { content: ': '; }
+.ot-summary-data p:nth-child(3)::before { content: ' · '; }
+.workshop-dialog .workshop-summary-metrics { display: flex; flex-wrap: wrap; gap: 12px 25px; }
+.workshop-dialog .workshop-summary-metrics > div { background: transparent; padding: 0; }
+.workshop-dialog .workshop-summary-metrics > div > p:nth-child(2) { font-size: 14px; font-weight: 500; }
+.workshop-dialog.workshop-manage-dialog :is(.workshop-summary-columns,.workshop-summary-work) { display: grid; grid-template-columns: minmax(0,1fr); min-width: 0; gap: 15px; padding: 0; background: white; border: 0; }
+.workshop-dialog.workshop-manage-dialog .workshop-summary-progress { border: 0; margin: 0; padding: 0; }
+.workshop-dialog.workshop-manage-dialog .workshop-summary-items { padding: 0; margin: 0; background: none; border: 0; }
+.ot-lines-scroll { overflow-x: auto; margin-block: 10px; border-radius: 9px; }
+.ot-lines { width: 100%; min-width: 458px; border-collapse: collapse; color: #253143; font-size: 13px; }
+.ot-lines :is(th,td) { padding: 12px 10px; text-align: left; vertical-align: top; border: 0; }
+.ot-lines th { background: #f2f5f8; text-transform: uppercase; font-weight: 600; font-size: 11px; }
+.ot-lines td:first-child { overflow-wrap: anywhere; min-width: 130px; }
+.ot-lines td:not(:first-child) { white-space: nowrap; }
+.ot-lines small { display: block; margin-top: 4px; font-size: 11px; color: #65758b; }
+.ot-group-total { background: #fafbfc; }
+.workshop-dialog.workshop-manage-dialog .workshop-summary-total { background: white; color: #18335c; padding-inline: 0; font-weight: 500; }
+.workshop-manage-dialog .workshop-summary-sidebar .border { border: 0; }
+
+/* Las filas de trabajo no llevan marco. Las alertas y las decisiones de calidad conservan su color. */
+.workshop-manage-dialog .workshop-execution-view { padding: 0; }
+.workshop-dialog .workshop-operational-priorities > button,
+.workshop-dialog .workshop-operational-heading > button,
+.workshop-dialog .workshop-labor-filters > button { border: 0; box-shadow: none; }
+.workshop-dialog .workshop-operational-heading > button { background: #eef2f7; color: #18335c; }
+.workshop-dialog .workshop-operational-overview button:hover:not(:disabled) { background: #e3eaf1; }
+.workshop-manage-dialog .workshop-execution-view .workshop-labor-task,
+.workshop-operations-dialog .workshop-labor-details, .workshop-operations-dialog .workshop-labor-hours {
+  background: white; border: 0; border-radius: 0; padding: 10px 0; box-shadow: none;
+}
+.workshop-manage-dialog .workshop-execution-view .workshop-labor-task-title h3 { font-size: 14px; font-weight: 500; color: #1b2635; }
+.workshop-operations-dialog .workshop-labor-detail-body { padding-inline: 0; border: 0; }
+[role=dialog]:is(.workshop-operations-dialog,.workshop-manage-dialog,.workshop-action-dialog) :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden],[type=range]),select,textarea):not(.sr-only) {
+  min-width: 0; max-width: 100%; min-height: 40px; padding: 9px 11px; border-radius: 9px; font-size: 13px; box-shadow: none;
+  background-color: #f2f5f8; color: #253143; border: 1px solid transparent;
+}
+[role=dialog]:is(.workshop-operations-dialog,.workshop-manage-dialog,.workshop-action-dialog) :is(input,select,textarea):focus-visible { outline: 2px solid #7299c4; }
+[role=dialog]:is(.workshop-operations-dialog,.workshop-manage-dialog,.workshop-action-dialog) [aria-invalid=true]:not(.sr-only) { border-color: #bc4051; }
+@media (max-width: 700px), (max-height: 600px) {
+  .workshop-dialog-overlay .workshop-manage-dialog, [role=dialog].workshop-operations-dialog { max-height: calc(100dvh - 26px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  [role=dialog]:is(.workshop-manage-dialog,.workshop-operations-dialog,.workshop-action-dialog) .ui-modal-header { padding: 14px; gap: 8px; }
+  [role=dialog]:is(.workshop-manage-dialog,.workshop-operations-dialog,.workshop-action-dialog) .ui-modal-header .ui-modal-badge { width: 36px; height: 36px; margin-bottom: 7px; }
+  [role=dialog]:is(.workshop-manage-dialog,.workshop-operations-dialog,.workshop-action-dialog) .ui-modal-header :is(h1,h2) { font-size: 17px; }
+  .workshop-manage-dialog .ui-modal-header-controls { max-width: 100%; flex-wrap: wrap; }
+  .workshop-dialog.workshop-manage-dialog .workshop-dialog-tabs, .workshop-operations-dialog > [role=tablist] { padding: 0 14px 8px; gap: 5px; }
+  .workshop-dialog.workshop-manage-dialog .workshop-dialog-tabs > button, .workshop-operations-dialog > [role=tablist] button { padding: 8px 10px; font-size: 11px; min-height: 39px; }
+  .workshop-dialog.workshop-manage-dialog .workshop-dialog-footer { padding: 8px 14px 12px; }
+  .workshop-manage-dialog.workshop-dialog .workshop-dialog-body, .workshop-operations-dialog > .overflow-y-auto { padding: 6px 14px 14px; }
+  .ot-overview, .ot-overview:has(> :nth-child(3):last-child) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .ot-overview > div, .ot-overview > div.workshop-summary-fact { padding: 10px; }
+  .ot-summary-links { gap: 4px; }
+  .ot-summary-links > :is(a,button) { font-size: 11px; padding-inline: 8px; }
+  [role=dialog]:is(.workshop-operations-dialog,.workshop-manage-dialog,.workshop-action-dialog) :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden],[type=range]),select,textarea):not(.sr-only) { min-height: 44px; font-size: 16px; }
+}
+@media (max-height: 560px) {
+  [role=dialog]:is(.workshop-manage-dialog,.workshop-operations-dialog,.workshop-action-dialog) .ui-modal-header .ui-modal-badge { display: none; }
+  .workshop-dialog.workshop-manage-dialog .workshop-dialog-footer { padding-block: 4px; }
+}

@@ -1,0 +1,23 @@
+.rental-date-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 26rem;
+}
+.rental-date-time > input { flex: 1 1 10.5rem; max-width: 100%; }
+.rental-time-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.rental-time-select select { width: 3.75rem; padding-inline: 6px; }
+.rental-time-select select:disabled { opacity: .6; }
+.rental-time-select select:focus-visible, .rental-date-time input:focus-visible {
+  outline: 2px solid #5275a9;
+  outline-offset: 2px;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .rental-time-select select, .rental-date-time input { min-height: 44px; font-size: 16px; }
+}

@@ -158,6 +158,7 @@ export default function WorkOrderAccSection({
     );
   };
 
+  const visibleCount = visibleItemIds ? items.filter((item) => visibleItemIds.includes(item.id)).length : items.length;
   return (
     <section aria-label="ACC · Accesorios y repuestos" className={`${compact ? 'work-order-division work-order-division--acc ' : ''}rounded-2xl border border-sky-200 bg-[#edf4f9] p-4 sm:p-5 shadow-xs mb-5`}>
       {/* Header ACC */}
@@ -170,11 +171,11 @@ export default function WorkOrderAccSection({
             Accesorios y Repuestos
           </h3>
         </div>
-        {compact && <span className="work-order-division-count">{items.filter((item) => visibleItemIds === undefined || visibleItemIds.includes(item.id)).length} repuestos</span>}
+        {compact && <span className="work-order-division-count">{visibleCount} {visibleCount === 1 ? 'repuesto' : 'repuestos'}</span>}
       </div>
 
       {/* Table Header: Bodeguero & Armador */}
-      <div className={`${compact ? 'division-acc-table-heading ' : ''}hidden md:grid md:grid-cols-[14rem_1fr_1fr_auto] gap-3 px-3 py-1.5 text-xs font-bold text-slate-600 mb-2`} aria-hidden="true">
+      {(!compact || items.length > 0) && <div className={`${compact ? 'division-acc-table-heading ' : ''}hidden md:grid md:grid-cols-[14rem_1fr_1fr_auto] gap-3 px-3 py-1.5 text-xs font-bold text-slate-600 mb-2`} aria-hidden="true">
         <span>Ítem</span>
         <div className="flex items-center gap-1">
           <span>Bodeguero</span>
@@ -185,7 +186,7 @@ export default function WorkOrderAccSection({
           <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
         </div>
         <span className="text-right pr-2">Precio</span>
-      </div>
+      </div>}
 
       {/* Items list */}
       <div className="space-y-3">
@@ -316,7 +317,7 @@ export default function WorkOrderAccSection({
           );
         })}
 
-        {items.length === 0 && (
+        {items.length === 0 && (!compact || closed || !canSupervise) && (
           <p className="text-center py-4 text-xs text-slate-500 bg-white/70 rounded-xl border border-dashed border-slate-300">
             No hay repuestos o accesorios registrados en esta OT.
           </p>
@@ -325,7 +326,7 @@ export default function WorkOrderAccSection({
 
       {/* [+ Nuevo] Button & Autocomplete Search */}
       {!closed && canSupervise && (
-        <div className="mt-4 pt-3 border-t border-sky-200/80">
+        <div className={compact ? 'mt-2' : 'mt-4 pt-3 border-t border-sky-200/80'}>
           {!showAddSearch ? (
             <button
               type="button"

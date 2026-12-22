@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import express from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +11,15 @@ import { rentalContractRouter } from '../rental-contract.routes.js';
 import type { ErrorRequestHandler } from 'express';
 
 const state = vi.hoisted(() => ({ retain: vi.fn(), release: vi.fn(), sign: vi.fn(), signature: vi.fn(), document: vi.fn(), upload: vi.fn(),
-  scan: vi.fn(), evidence: vi.fn(), booking: vi.fn() }));
+  scan: vi.fn(), evidence: vi.fn(), booking: vi.fn(), currentVoucher: vi.fn(), audit: vi.fn(), record: vi.fn(), warn: vi.fn() }));
+vi.mock('../../config/env.js', () => ({ env: { MAX_FLEET_DOCUMENT_SIZE_MB: 10 } }));
+vi.mock('../../utils/logger.js', () => ({ logger: { warn: state.warn } }));
+vi.mock('../../config/database.js', () => ({ sequelize: {
+  transaction: (run: (tx: unknown) => Promise<void>) => run({ LOCK: { UPDATE: 'UPDATE' } }),
+} }));
+vi.mock('../../models/Rental.js', () => ({ RentalBooking: { findByPk: state.booking } }));
+vi.mock('../../models/RentalContract.js', () => ({ RentalDocument: { findOne: state.currentVoucher } }));
+vi.mock('../../models/RentalContractFinance.js', () => ({ RentalContractEvent: { findOne: state.audit, create: state.record } }));
 vi.mock('../../services/rental-contract.service.js', () => ({
   getRentalContract: vi.fn(), readRentalDocument: state.document, saveRentalContract: vi.fn(), saveRentalDocument: state.upload,
   retainRentalContractGuarantee: state.retain, releaseRentalContractGuarantee: state.release, signRentalContract: state.sign, readRentalContractSignature: state.signature,
@@ -17,8 +27,13 @@ vi.mock('../../services/rental-contract.service.js', () => ({
 vi.mock('../../services/rental.service.js', () => ({ getRentalBooking: state.booking, listRentalBookings: vi.fn() }));
 vi.mock('../../services/rental-contract-pdf.service.js', () => ({ buildRentalContractPdf: vi.fn() }));
 vi.mock('../../services/rental-identity-scan.service.js', () => ({ rentalIdentityScannerConfigured: () => true, scanRentalIdentity: vi.fn(), scanRentalGuarantee: state.scan }));
-vi.mock('../../services/rental-guarantee-voucher.service.js', () => ({ recordRentalGuaranteeVoucherScan: state.evidence }));
-vi.mock('../../services/permission.service.js', () => ({ hasPermission: async (id: number, _module: string, action: string) => id === 1 || (id === 2 && action === 'read') }));
+vi.mock('../../services/rental-guarantee-voucher.service.js', async (original) => ({
+  ...await original<typeof import('../../services/rental-guarantee-voucher.service.js')>(),
+  recordRentalGuaranteeVoucherScan: state.evidence,
+}));
+vi.mock('../../services/permission.service.js', () => ({ hasPermission: async (id: number, module: string, action: string) =>
+  module === 'rent_a_car' && (id === 1 || (id === 2 && action === 'read')
+    || (id === 4 && ['read', 'create'].includes(action)) || (id === 5 && ['read', 'update'].includes(action))) }));
 
 const app = express();
 app.use(express.json());
@@ -36,6 +51,13 @@ app.use(errors);
 const url = '/reservations/7/contract';
 const firma = `data:image/png;base64,${Buffer.from('route validation delegates actual PNG decoding to the signature service'.repeat(3)).toString('base64')}`;
 const guaranteeScan = { documento: 'voucher', montoGarantia: 400000, titularTarjeta: null, marcaTarjeta: null, bancoTarjeta: null, ultimosCuatro: null };
+const directScan = '/contracts/guarantee/scan';
+const image = { filename: 'photo.png', contentType: 'image/png' };
+const preScan = (bytes: Buffer, tipo = 'voucher') => request(app).post(directScan).set('X-QA-User', '1')
+  .field('tipo', tipo).field('masked', '1').attach('file', bytes, image);
+const uploadVoucher = (bytes: Buffer, actor = '1', id = 7) => request(app).put(`/reservations/${id}/documents/garantia_voucher`)
+  .set('X-QA-User', actor).field('revision', '0').attach('file', bytes, image);
+const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
 describe('Contract guarantee and signature routes with authenticated module permissions', () => {
   beforeEach(() => {
@@ -45,6 +67,9 @@ describe('Contract guarantee and signature routes with authenticated module perm
     state.sign.mockResolvedValue({ revision: 4, firma: { nombre: 'Firmante' } });
     state.signature.mockResolvedValue({ bytes: Buffer.from('private-png'), mimeType: 'image/png' });
     state.document.mockResolvedValue({ bytes: Buffer.from('private-document'), mimeType: 'image/jpeg', name: 'documento.jpg' });
+    state.upload.mockResolvedValue({ revision: 1 });
+    state.currentVoucher.mockResolvedValue({ reservationId: 7, revision: 1, storageKey: 'saved.jpg' });
+    state.audit.mockResolvedValue(null);
     state.booking.mockResolvedValue({ id: 7 }); state.scan.mockResolvedValue(guaranteeScan); state.evidence.mockResolvedValue(undefined);
   });
 
@@ -99,6 +124,118 @@ describe('Contract guarantee and signature routes with authenticated module perm
       .attach('file', Buffer.from('pixels'), { filename: 'card.png', contentType: 'image/png' });
     expect(response.status).toBe(200);
     expect(state.upload).toHaveBeenCalledWith(7, tipo, 0, expect.objectContaining({ mimetype: 'image/png' }), 1, '1');
+  });
+
+  it('requires the direct contract permissions before accepting photos without a reservation', async () => {
+    expect((await request(app).post(directScan)).status).toBe(401);
+    for (const id of ['2', '3', '4', '5']) {
+      expect((await request(app).post(directScan).set('X-QA-User', id)).status).toBe(403);
+    }
+    expect(state.scan).not.toHaveBeenCalled();
+    expect(state.booking).not.toHaveBeenCalled();
+  });
+
+  it('requires masked photos and rejects client amounts, verification flags and reservation IDs', async () => {
+    const invalid: Record<string, string>[] = [
+      { tipo: 'voucher' }, { tipo: 'voucher', masked: 'true' }, { tipo: 'tarjeta', masked: '1' },
+      { tipo: 'voucher', masked: '1', montoGarantia: '400000' }, { tipo: 'voucher', masked: '1', verified: 'true' },
+      { tipo: 'voucher', masked: '1', reservationId: '7' },
+    ];
+    for (const fields of invalid) {
+      const response = await request(app).post(directScan).set('X-QA-User', '1').field(fields).attach('file', Buffer.from('photo'), image);
+      expect(response.status).toBe(400);
+    }
+    const post = () => request(app).post(directScan).set('X-QA-User', '1').field('tipo', 'voucher').field('masked', '1');
+    expect((await post()).status).toBe(400);
+    expect((await post().attach('file', Buffer.from('%PDF'), { filename: 'file.pdf', contentType: 'application/pdf' })).status).toBe(400);
+    expect(state.scan).not.toHaveBeenCalled();
+  });
+
+  it('never transfers a masked card, a failed read or client-supplied proof to an upload', async () => {
+    const bytes = Buffer.from('not a voucher');
+    state.scan.mockResolvedValueOnce({ ...guaranteeScan, documento: 'tarjeta_enmascarada', montoGarantia: null });
+    expect((await preScan(bytes, 'tarjeta_enmascarada')).status).toBe(200);
+    expect(state.scan).toHaveBeenCalledWith(expect.objectContaining({ buffer: bytes }), 'tarjeta_enmascarada', 1);
+    state.scan.mockRejectedValueOnce(new ApiError(502, 'RENTAL_SCAN_UNAVAILABLE', 'Proveedor no disponible'));
+    expect((await preScan(bytes)).status).toBe(502);
+    await request(app).put('/reservations/7/documents/garantia_voucher').set('X-QA-User', '1')
+      .field('revision', '0').field('verified', 'true').field('montoLeido', '400000').attach('file', bytes, image);
+    expect(state.booking).not.toHaveBeenCalled();
+    expect(state.record).not.toHaveBeenCalled();
+  });
+
+  it('transfers only the server amount to the exact uploaded revision once, for the same user and bytes', async () => {
+    const bytes = Buffer.from('masked voucher');
+    const result = { ...guaranteeScan, titularTarjeta: 'Cliente', ultimosCuatro: '1234' };
+    state.scan.mockResolvedValueOnce(result);
+    const response = await preScan(bytes);
+    expect(response.status).toBe(200); expect(response.body).toEqual(result);
+    expect(response.headers['cache-control']).toBe('private, no-store');
+    expect(state.scan).toHaveBeenCalledWith(expect.objectContaining({ buffer: bytes }), 'voucher', 1);
+    expect(state.booking).not.toHaveBeenCalled(); expect(state.upload).not.toHaveBeenCalled();
+    expect(state.evidence).not.toHaveBeenCalled(); expect(state.record).not.toHaveBeenCalled();
+
+    expect((await uploadVoucher(bytes, '5')).status).toBe(200);
+    expect((await uploadVoucher(Buffer.from('different photo'))).status).toBe(200);
+    state.upload.mockRejectedValueOnce(ApiError.conflict());
+    expect((await uploadVoucher(bytes)).status).toBe(409);
+    expect(state.booking).not.toHaveBeenCalled();
+
+    state.audit.mockResolvedValueOnce({ actorId: 1, detail: { sha256Original: digest(bytes) } });
+    expect((await uploadVoucher(bytes)).status).toBe(200);
+    expect(state.record).toHaveBeenCalledWith({
+      kind: 'guarantee_voucher_scanned', reservationId: 7, actorId: 1,
+      detail: { version: 1, sha256Original: digest(bytes), revisionDocumento: 1, documento: 'voucher', montoLeido: 400000 },
+    }, expect.objectContaining({ transaction: expect.any(Object) }));
+    expect((await uploadVoucher(bytes, '1', 8)).status).toBe(200);
+    expect(state.booking).toHaveBeenCalledOnce(); expect(state.record).toHaveBeenCalledOnce();
+    expect(state.scan).toHaveBeenCalledOnce(); expect(state.retain).not.toHaveBeenCalled();
+  });
+
+  it('leaves expired reads pending without calling the provider on upload', async () => {
+    const bytes = Buffer.from('expired voucher');
+    await preScan(bytes);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10 * 60_000);
+    try { expect((await uploadVoucher(bytes)).status).toBe(200); } finally { clock.mockRestore(); }
+    expect(state.scan).toHaveBeenCalledOnce(); expect(state.booking).not.toHaveBeenCalled();
+  });
+
+  it('allows only one of two concurrent uploads to claim a pre-scan', async () => {
+    const bytes = Buffer.from('concurrent uploads');
+    expect((await preScan(bytes)).status).toBe(200);
+    state.currentVoucher.mockImplementation(({ where }) => ({ ...where, revision: 1, storageKey: 'saved.jpg' }));
+    state.audit.mockResolvedValueOnce({ actorId: 1, detail: { sha256Original: digest(bytes) } });
+    const responses = await Promise.all([uploadVoucher(bytes), uploadVoucher(bytes, '1', 8)]);
+    expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+    expect(state.booking).toHaveBeenCalledOnce();
+    expect(state.record).toHaveBeenCalledOnce();
+    expect(state.record.mock.calls[0][0].reservationId).toBe(state.booking.mock.calls[0][0]);
+    expect(state.scan).toHaveBeenCalledOnce();
+  });
+
+  it.each(['hash', 'actor', 'revision', 'existing scan'])('does not override conflicting upload evidence (%s)', async (conflict) => {
+    const bytes = Buffer.from(conflict);
+    await preScan(bytes);
+    if (conflict === 'revision') state.currentVoucher.mockResolvedValueOnce({ reservationId: 7, revision: 2, storageKey: 'new.jpg' });
+    state.audit.mockResolvedValueOnce({ actorId: conflict === 'actor' ? 5 : 1,
+      detail: { sha256Original: conflict === 'hash' ? 'other' : digest(bytes) } });
+    if (conflict === 'existing scan') state.audit.mockResolvedValueOnce({ detail: { montoLeido: null } });
+    expect((await uploadVoucher(bytes)).status).toBe(200);
+    expect(state.currentVoucher).toHaveBeenCalledOnce(); expect(state.record).not.toHaveBeenCalled();
+  });
+
+  it('uses the latest pre-scan even if unreadable and never reports a committed upload as failed on transfer error', async () => {
+    const bytes = Buffer.from('retry');
+    await preScan(bytes);
+    state.scan.mockResolvedValueOnce({ ...guaranteeScan, documento: 'desconocido', montoGarantia: null });
+    await preScan(bytes);
+    state.audit.mockResolvedValueOnce({ actorId: 1, detail: { sha256Original: digest(bytes) } });
+    state.record.mockRejectedValueOnce(new Error('private details'));
+    const response = await uploadVoucher(bytes);
+    expect(response.status).toBe(200); expect(response.body).toEqual({ revision: 1 });
+    expect(state.record.mock.calls[0][0].detail).toMatchObject({ documento: 'desconocido', montoLeido: null });
+    expect(state.warn).toHaveBeenCalledWith('No se pudo registrar la lectura previa del voucher de garantía.');
+    expect(state.retain).not.toHaveBeenCalled();
   });
 
   it('requires update permission before scanning or recording evidence of a private guarantee voucher', async () => {

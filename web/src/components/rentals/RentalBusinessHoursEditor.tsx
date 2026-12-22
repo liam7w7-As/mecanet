@@ -1,5 +1,8 @@
 import { RENTAL_BUSINESS_DAYS } from '@unithor/shared';
 
+import { RentalTimeSelect } from './RentalDateTimeField';
+import { rentalTimeLabel } from '../../hooks/useRentals';
+
 import type { RentalBusinessHours } from '@unithor/shared';
 
 const dayLabels = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -18,23 +21,27 @@ export default function RentalBusinessHoursEditor({ value, onChange }: {
   </div>;
 
   return <div className="grid gap-4">
-    <p>Horario de Chile. Desde la hora de cierre se aplica la tarifa fuera de horario del lugar. Los feriados configurados tienen prioridad.</p>
-    <div className="rental-config-table-wrap"><table className="rental-config-table">
-      <thead><tr><th scope="col">Día</th><th scope="col">Atiende</th><th scope="col">Apertura</th><th scope="col">Cierre</th></tr></thead>
-      <tbody>{RENTAL_BUSINESS_DAYS.map((day, index) => {
+    <p><strong>{rentalTimeLabel}</strong>. Desde la hora de cierre se aplica la tarifa fuera de horario del lugar. Los feriados configurados tienen prioridad.</p>
+    <ul className="divide-y divide-brand-line rounded-xl border border-brand-line px-3">
+      {RENTAL_BUSINESS_DAYS.map((day, index) => {
         const period = value.dias[day];
         const label = dayLabels[index];
-        return <tr key={day}>
-          <th scope="row">{label}</th>
-          <td><input type="checkbox" aria-label={`Atiende el ${label}`} checked={Boolean(period)}
-            onChange={(event) => onChange({ ...value, dias: { ...value.dias, [day]: event.target.checked ? standardPeriod : null } })} /></td>
-          <td><input type="time" aria-label={`Apertura del ${label}`} disabled={!period} value={period?.desde ?? ''}
-            onChange={(event) => { if (period) onChange({ ...value, dias: { ...value.dias, [day]: { ...period, desde: event.target.value } } }); }} /></td>
-          <td><input type="time" aria-label={`Cierre del ${label}`} disabled={!period} value={period?.hasta ?? ''}
-            onChange={(event) => { if (period) onChange({ ...value, dias: { ...value.dias, [day]: { ...period, hasta: event.target.value } } }); }} /></td>
-        </tr>;
-      })}</tbody>
-    </table></div>
+        const setPeriod = (next: typeof period) => onChange({ ...value, dias: { ...value.dias, [day]: next } });
+        return <li key={day} className="flex flex-wrap items-center gap-1 py-2 min-[375px]:gap-x-4 sm:gap-x-6">
+          <label className="flex min-h-11 w-full items-center gap-2 font-semibold sm:w-32">
+            <input type="checkbox" aria-label={`Atiende el ${label}`} checked={Boolean(period)}
+              onChange={(event) => setPeriod(event.target.checked ? standardPeriod : null)} />
+            {label}
+          </label>
+          {([['desde', 'Apertura'], ['hasta', 'Cierre']] as const).map(([key, title]) =>
+            <div key={key} className="grid gap-1">
+              <span>{title}</span>
+              <RentalTimeSelect label={`${title.toLowerCase()} del ${label.toLowerCase()}`} disabled={!period}
+                value={period?.[key] ?? ''} onChange={(time) => { if (period) setPeriod({ ...period, [key]: time }); }} />
+            </div>)}
+        </li>;
+      })}
+    </ul>
     <div className="grid justify-items-start gap-2">
       <h3>Feriados</h3>
       {value.feriados.map((date, index) => <div key={index} className="flex flex-wrap items-center gap-2">

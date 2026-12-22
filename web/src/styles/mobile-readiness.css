@@ -44,7 +44,7 @@
   }
 
   .redesign-shell .tabbar-inner--expanded .tab-item .tab-label {
-    font-size: 10px;
+    font-size: inherit;
     overflow-wrap: normal;
   }
 
@@ -80,7 +80,7 @@
   }
 
   .redesign-shell .tab-item .tab-label {
-    font-size: 10px;
+    font-size: inherit;
     overflow-wrap: normal;
   }
 

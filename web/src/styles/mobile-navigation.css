@@ -21,7 +21,6 @@
 .mobile-more-notifications > div > button { width: 28px; height: 28px; min-height: 28px; padding: 4px; background: none; color: inherit; }
 .mobile-more-account svg { width: 18px; height: 18px; }
 .mobile-more-sheet :is(a, button):focus-visible { outline: 2px solid #91afd7; outline-offset: 1px; }
-.mobile-more-sheet .popover-notifications { position: fixed; inset: max(16px, env(safe-area-inset-top)) 12px auto; z-index: 90; width: auto; max-height: 65dvh; overflow-y: auto; }
 @media (hover: hover) { .mobile-more-grid a:hover, .mobile-more-account > :is(button, a):hover { background: #f0f4fa; color: #1d396a; } }
 @media (prefers-reduced-motion: no-preference) { .mobile-more-sheet { animation: more-sheet-in .2s ease-out; } }
 @keyframes more-sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
@@ -63,9 +62,9 @@
   /* Match the JS mobile breakpoint, including tablets between 900 and 1024px. */
   .pwa-reload-prompt.tabbar-safe {
     right: max(12px, env(safe-area-inset-right, 0px));
-    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--mobile-nav-height) + 4px + env(safe-area-inset-bottom, 0px));
     max-width: min(384px, calc(100% - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
-    max-height: calc(100dvh - 102px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - var(--mobile-nav-height) - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     overflow-y: auto;
   }
 }

@@ -336,7 +336,7 @@
   .reception-create-page .reception-items .reception-item-row :is(input, select) { font-size: 16px; }
 }
 @media (max-width: 1024px) {
-  .reception-create-page .reception-footer { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+  .reception-create-page .reception-footer { bottom: calc(var(--mobile-nav-height) + 4px + env(safe-area-inset-bottom, 0px)); }
 }
 @container reception-form (max-width: 600px) {
   .reception-create-page .reception-billing-editor { padding: 16px; }

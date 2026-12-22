@@ -1,5 +1,4 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { toRentalLocalTime } from '@unithor/shared';
 import { AxiosError } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -211,7 +210,8 @@ describe('Actas · guardado y archivos', () => {
 
 describe('Actas · conflictos y protección de borradores', () => {
   it('no reinicia campos ni File al refetchear y requiere revisar campos ajenos antes de aplicar revisión', async () => {
-    const initial = actDetail(); const remote = { ...initial, revision: 8, campos: { ...initial.campos, combustible: '1/2', recibidoPor: 'Otra persona' } };
+    const initial = actDetail(); initial.campos.fecha = '2026-12-07T02:59:00Z';
+    const remote = { ...initial, revision: 8, campos: { ...initial.campos, fecha: '2026-12-07T03:00:00Z', combustible: '1/2', recibidoPor: 'Otra persona' } };
     vi.mocked(api.get).mockResolvedValue(response(initial));
     vi.mocked(api.put).mockRejectedValueOnce(conflictError());
     const { client } = mountAct(<RentalActDialog booking={actBooking()} stage="entrega" onClose={vi.fn()} />);
@@ -227,6 +227,10 @@ describe('Actas · conflictos y protección de borradores', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Actualizar versión' }));
     const apply = await screen.findByRole('button', { name: 'Aplicar revisión' }); expect(apply).toBeDisabled();
     expect(primary()).toBeDisabled();
+    const review = within(screen.getByRole('region', { name: 'Revisar versión actual' }));
+    expect(review.getByText('06-12-26, 23:59')).toBeInTheDocument();
+    expect(review.getByText('07-12-26, 00:00')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Resolver fecha y hora'), { target: { value: 'server' } });
     fireEvent.change(screen.getByLabelText('Resolver combustible'), { target: { value: 'server' } });
     fireEvent.change(screen.getByLabelText('Resolver recibido por'), { target: { value: 'draft' } });
     fireEvent.click(apply);
@@ -235,7 +239,7 @@ describe('Actas · conflictos y protección de borradores', () => {
     const service = backend(remote);
     submitSigned();
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
-    expect(service.latest().campos).toMatchObject({ combustible: '1/2', recibidoPor: 'Cliente', observaciones: 'Mi inspección' });
+    expect(service.latest().campos).toMatchObject({ fecha: remote.campos.fecha, combustible: '1/2', recibidoPor: 'Cliente', observaciones: 'Mi inspección' });
     expect(vi.mocked(api.put).mock.calls[1][1]).toMatchObject({ revision: 8, expectedPhotoSlots: [1] });
   });
 
@@ -419,6 +423,7 @@ describe('Actas · permisos e inmutabilidad', () => {
     const booking = { ...actBooking(), entregadoAt: '2026-12-06T12:00:00.000Z' };
     mountAct(<RentalActDialog booking={booking} stage="entrega" onClose={vi.fn()} />);
     await screen.findByText(/El acta histórica aún no está confirmada/);
+    expect(screen.getByText('Entrega registrada · 06-12-26, 09:00')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Confirmar entrega' })).not.toBeInTheDocument(); expect(api.post).not.toHaveBeenCalled();
   });
 
@@ -428,7 +433,7 @@ describe('Actas · permisos e inmutabilidad', () => {
     vi.mocked(api.get).mockResolvedValue(response(detail));
     mountAct(<RentalActDialog booking={booking} stage="devolucion" onClose={vi.fn()} />);
     await screen.findByText(/El acta histórica aún no está confirmada/);
-    expect(screen.getByText(/06-12-26, 1:00 p. m./)).toBeInTheDocument();
+    expect(screen.getByText('06-12-26, 13:00')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Confirmar devolución' })).not.toBeInTheDocument();
   });
 });
@@ -454,7 +459,9 @@ describe('Actas · devolución y extras', () => {
     const initial = actDetail('devolucion'); initial.revision = 0; initial.campos.fecha = booking.devolucionAt;
     backend(initial);
     mountAct(<RentalActDialog booking={booking} stage="devolucion" onClose={vi.fn()} />);
-    expect(await screen.findByLabelText('Fecha y hora real de devolución')).toHaveValue(toRentalLocalTime(new Date(actNow)));
+    expect(await screen.findByLabelText('Fecha de devolución real')).toHaveValue('2026-12-07');
+    expect(screen.getByLabelText('Hora de devolución real')).toHaveValue('12');
+    expect(screen.getByLabelText('Minutos de devolución real')).toHaveValue('00');
     expect(primary('devolucion')).toBeEnabled(); expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     submitSigned('devolucion'); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     expect(vi.mocked(api.put).mock.calls[0][1]).toMatchObject({ revision: 0, campos: { fecha: actNow } });
@@ -464,13 +471,13 @@ describe('Actas · devolución y extras', () => {
     const booking = { ...actBooking(), entregadoAt: '2026-12-07T13:00:00.000Z' };
     const initial = actDetail('devolucion'); initial.campos.fecha = '2026-12-07T14:00:37.000Z'; backend(initial);
     mountAct(<RentalActDialog booking={booking} stage="devolucion" onClose={vi.fn()} />);
-    const date = await screen.findByLabelText('Fecha y hora real de devolución');
-    expect(date).toHaveValue(toRentalLocalTime(new Date(initial.campos.fecha)));
-    fireEvent.change(date, { target: { value: toRentalLocalTime(new Date('2026-12-07T16:00:00.000Z')) } });
+    const hour = await screen.findByLabelText('Hora de devolución real');
+    expect(hour).toHaveValue('11');
+    fireEvent.change(hour, { target: { value: '13' } });
     expect(screen.getByRole('alert')).toHaveTextContent('no puede estar en el futuro'); expect(primary('devolucion')).toBeDisabled();
-    fireEvent.change(date, { target: { value: toRentalLocalTime(new Date('2026-12-07T12:00:00.000Z')) } });
+    fireEvent.change(hour, { target: { value: '09' } });
     expect(screen.getByRole('alert')).toHaveTextContent('posterior a la entrega');
-    fireEvent.change(date, { target: { value: toRentalLocalTime(new Date('2026-12-07T14:00:00.000Z')) } });
+    fireEvent.change(hour, { target: { value: '11' } });
     submitSigned('devolucion'); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     expect(vi.mocked(api.put).mock.calls[0][1]).toMatchObject({ campos: { fecha: '2026-12-07T14:00:00.000Z' } });
   });
@@ -480,7 +487,7 @@ describe('Actas · devolución y extras', () => {
     const initial = actDetail('devolucion'); initial.campos.fecha = '2026-12-07T14:00:37.000Z';
     const service = backend(initial);
     mountAct(<RentalActDialog booking={booking} stage="devolucion" onClose={vi.fn()} />);
-    await screen.findByLabelText('Fecha y hora real de devolución');
+    await screen.findByLabelText('Hora de devolución real');
     fireEvent.change(screen.getByLabelText('Observaciones'), { target: { value: 'Fecha intacta' } });
     submitSigned('devolucion'); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     expect(service.latest().campos.fecha).toBe('2026-12-07T14:00:37.000Z');
@@ -516,7 +523,7 @@ describe('Actas · devolución y extras', () => {
       .toEqual(['entregado', 'observado']);
     fireEvent.click(screen.getByRole('button', { name: 'Quitar extra 1' }));
     expect(screen.getByLabelText('Extra 1')).toHaveValue('Cable USB');
-    expect(screen.queryByLabelText('Fecha y hora real de devolución')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Hora de devolución real')).not.toBeInTheDocument();
     submitSigned(); await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     const input = vi.mocked(api.put).mock.calls[0][1] as RentalActWrite;
     expect(input.campos.extras).toEqual([{ id: expect.stringMatching(/^[a-f0-9-]{36}$/), nombre: 'Cable USB', cantidad: 3, estado: 'entregado', notas: '' }]);

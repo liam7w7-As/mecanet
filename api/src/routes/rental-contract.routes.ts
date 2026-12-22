@@ -14,10 +14,13 @@ import {
   getRentalContract, readRentalContractSignature, readRentalDocument, releaseRentalContractGuarantee,
   retainRentalContractGuarantee, saveRentalContract, saveRentalDocument, signRentalContract,
 } from '../services/rental-contract.service.js';
-import { recordRentalGuaranteeVoucherScan } from '../services/rental-guarantee-voucher.service.js';
+import {
+  recordRentalGuaranteeVoucherScan, rememberRentalGuaranteeVoucherScan, transferRentalGuaranteeVoucherScan,
+} from '../services/rental-guarantee-voucher.service.js';
 import { rentalIdentityScannerConfigured, scanRentalGuarantee, scanRentalIdentity } from '../services/rental-identity-scan.service.js';
 import { getRentalBooking, listRentalBookings } from '../services/rental.service.js';
 import { ApiError } from '../utils/ApiError.js';
+import { logger } from '../utils/logger.js';
 
 import type { RentalContractWrite, RentalReservationQuery, RentalSignatureInput } from '@unithor/shared';
 
@@ -51,6 +54,15 @@ rentalContractRouter.post('/reservations/:id/identity/scan', authorize('rent_a_c
 rentalContractRouter.get('/documents', validate({ query: rentalReservationQuerySchema }), async (_req, res) => {
   res.json(await listRentalBookings(res.locals.validatedQuery as RentalReservationQuery, true));
 });
+rentalContractRouter.post('/contracts/guarantee/scan', authorize('rent_a_car', 'create'), authorize('rent_a_car', 'update'),
+  fleetDocumentUpload, validate({ body: rentalGuaranteeScanInputSchema }), async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    if (!req.file?.buffer.length || !req.file.mimetype.startsWith('image/')) throw ApiError.badRequest('Selecciona una foto de la garantía.');
+    const { tipo } = rentalGuaranteeScanInputSchema.parse(req.body);
+    const result = await scanRentalGuarantee(req.file, tipo, req.user!.id);
+    if (tipo === 'voucher' && !res.destroyed) rememberRentalGuaranteeVoucherScan(req.file, result, req.user!.id);
+    res.json(result);
+  });
 rentalContractRouter.post('/reservations/:id/guarantee/scan', authorize('rent_a_car', 'update'), validate({ params }),
   fleetDocumentUpload, validate({ body: rentalGuaranteeScanInputSchema }), async (req, res) => {
     await getRentalBooking(Number(req.params.id));
@@ -113,6 +125,15 @@ rentalContractRouter.put('/reservations/:id/documents/:tipo', authorize('rent_a_
     if (!req.file) throw ApiError.badRequest('Selecciona una foto o un archivo PDF');
     const { id, tipo } = fileParams.parse(req.params);
     const { revision, masked } = req.body as z.infer<typeof uploadFields>;
-    res.set('Cache-Control', 'private, no-store').json(await saveRentalDocument(id, tipo, revision, req.file, req.user!.id, masked));
+    const saved = await saveRentalDocument(id, tipo, revision, req.file, req.user!.id, masked);
+    if (tipo === 'garantia_voucher' && req.file.mimetype.startsWith('image/')) {
+      try {
+        await transferRentalGuaranteeVoucherScan(id, req.file, saved.revision, req.user!.id);
+      } catch {
+        // The upload already committed. Keep its revision and let the server report pending verification.
+        logger.warn('No se pudo registrar la lectura previa del voucher de garantía.');
+      }
+    }
+    res.set('Cache-Control', 'private, no-store').json(saved);
   },
 );

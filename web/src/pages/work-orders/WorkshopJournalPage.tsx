@@ -1,10 +1,11 @@
 import { DEFAULT_WORKSHOP_TIMEZONE } from '@unithor/shared';
-import { CalendarDays, CarFront, Clock3, History, Plus } from 'lucide-react';
+import { CarFront, Clock3, Plus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 
 import BrandLogo from '../../components/common/BrandLogo';
+import ModalHeader from '../../components/common/ModalHeader';
 import WorkshopDailyEntryModal from '../../components/work-orders/WorkshopDailyEntryModal';
 import { useModalOverlay } from '../../hooks/useModalOverlay';
 import {
@@ -73,6 +74,13 @@ export default function WorkshopJournalPage() {
   const [modalState, setModalState] = useState(cleanState);
   const [panelState, setPanelState] = useState(cleanState);
   const [advanced, setAdvanced] = useState<{ date: string; visible: boolean } | null>(null);
+  // Keep corrections mounted when the history overlay is dismissed.
+  const closeHistory = () => setAdvanced((old) => old && { ...old, visible: false });
+  const historyRef = useModalOverlay({
+    isOpen: Boolean(advanced?.visible),
+    onClose: closeHistory,
+    isPending: panelState.pending,
+  });
   const [confirmContext, setConfirmContext] = useState(false);
   const nextContext = useRef<(() => void) | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -155,11 +163,12 @@ export default function WorkshopJournalPage() {
       ? (log.user?.nombre ?? 'Mi jornada')
       : `Trabajador #${log.workerId}`);
   const totals = log.journal.data?.totals;
+  const overview = log.supervisor && !selectedWorker;
+  const workerNames = new Map(log.journal.data?.workers.map(({ id, nombre }) => [id, nombre]));
   return (
     <div className="daily-journal workspace-page">
       <header className="daily-journal-heading">
         <div>
-          <span className="daily-journal-eyebrow">TALLER / JORNADA</span>
           <h1>Registro diario</h1>
         </div>
         <BrandLogo className="dashboard-heading-logo" />
@@ -167,7 +176,6 @@ export default function WorkshopJournalPage() {
       <section className="daily-journal-toolbar" aria-label="Contexto del registro diario">
         <label>
           <span>
-            <CalendarDays aria-hidden="true" />
             Fecha
           </span>
           <input
@@ -205,6 +213,7 @@ export default function WorkshopJournalPage() {
         <button
           type="button"
           className="daily-journal-history-button"
+          aria-haspopup="dialog"
           aria-expanded={advanced?.visible ?? false}
           onClick={() =>
             setAdvanced((old) =>
@@ -212,13 +221,11 @@ export default function WorkshopJournalPage() {
             )
           }
         >
-          <History aria-hidden="true" />
           Historial, ajustes y revisión de horas
         </button>
       </section>
       <section className="daily-journal-totals" aria-label="Horas del día">
         <div>
-          <Clock3 aria-hidden="true" />
           <span>
             Horas registradas<strong>{formatWorkshopMinutes(totals?.registeredMinutes ?? 0)}</strong>
           </span>
@@ -265,15 +272,15 @@ export default function WorkshopJournalPage() {
       <section aria-labelledby="daily-orders-title">
         <div className="daily-journal-section-title">
           <h2 id="daily-orders-title">
-            {log.supervisor && !selectedWorker
+            {overview
               ? 'OT con registros del día'
               : log.supervisor
                 ? `OT de ${workerName}`
                 : 'Mis OT del día'}
           </h2>
-          <span>{filteredOrders.length} vehículos / OT</span>
+          <span>{filteredOrders.length} {filteredOrders.length === 1 ? 'vehículo' : 'vehículos'} / OT</span>
         </div>
-        <div className="flex flex-wrap items-center gap-2 mb-4">
+        <div className="daily-journal-filters" role="group" aria-label="División">
           {(
             [
               { key: 'TODAS', label: 'Todas' },
@@ -285,11 +292,7 @@ export default function WorkshopJournalPage() {
             <button
               key={tab.key}
               type="button"
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                selectedDivision === tab.key
-                  ? 'bg-amber-600 text-white shadow-sm'
-                  : 'bg-brand-pale text-brand-ink hover:bg-brand-line/50'
-              }`}
+              aria-pressed={selectedDivision === tab.key}
               onClick={() => setSelectedDivision(tab.key)}
             >
               {tab.label}
@@ -301,13 +304,13 @@ export default function WorkshopJournalPage() {
           <div className="daily-journal-empty">
             <CarFront aria-hidden="true" />
             <p>
-              {log.supervisor && !selectedWorker
+              {overview
                 ? 'Selecciona un trabajador para ver sus trabajos asignados.'
                 : 'No hay trabajos asignados ni registros para esta fecha o filtro seleccionado.'}
             </p>
           </div>
         )}
-        <div className="daily-journal-orders">
+        <div className="daily-journal-orders" data-overview={overview || undefined}>
           {filteredOrders.map((order) => (
             <article
               key={order.id}
@@ -343,7 +346,10 @@ export default function WorkshopJournalPage() {
               <ul>
                 {order.services.map((service) => (
                   <li key={`${service.itemId}-${service.dpStageId ?? 'service'}-${service.userId}`}>
-                    <span>{service.description}</span>
+                    <span>
+                      {service.description}
+                      {overview && workerNames.has(service.userId) && ' · ' + workerNames.get(service.userId)}
+                    </span>
                     <small>
                       {!service.activityStatus &&
                       service.registeredMinutes === 0 &&
@@ -375,7 +381,7 @@ export default function WorkshopJournalPage() {
       <section aria-labelledby="daily-records-title">
         <div className="daily-journal-section-title">
           <h2 id="daily-records-title">Registros del día</h2>
-          <span>{log.records.length} registros</span>
+          <span>{log.records.length} {log.records.length === 1 ? 'registro' : 'registros'}</span>
         </div>
         {!log.records.length && !log.journal.isPending && (
           <p className="daily-journal-empty">Todavía no hay registros para esta fecha.</p>
@@ -434,17 +440,21 @@ export default function WorkshopJournalPage() {
           ))}
         </ol>
       </section>
-      {advanced && (
-        <section
-          hidden={!advanced.visible}
-          className="daily-journal-advanced"
-          aria-label="Historial y ajustes de horas"
-        >
-          <h2>Historial, correcciones y revisión de horas</h2>
-          <Suspense fallback={<p role="status">Cargando historial…</p>}>
-            <WorkshopTimePanel initialDate={advanced.date} onState={onPanelState} />
-          </Suspense>
-        </section>
+      {advanced && createPortal(
+        <div hidden={!advanced.visible}>
+          <div className="reference-modal-overlay fixed inset-0 z-[60] flex items-center justify-center p-3 backdrop-blur-sm">
+            <button type="button" tabIndex={-1} aria-label="Cerrar historial" disabled={panelState.pending} onClick={closeHistory} className="reception-edit-backdrop" />
+            <section className="reference-dialog workshop-operations-dialog daily-history-dialog" role="dialog" aria-modal="true" aria-labelledby="history-title" tabIndex={-1} ref={historyRef}>
+              <ModalHeader id="history-title" title="Historial, correcciones y revisión de horas" badge={<Clock3 />} onClose={closeHistory} closeDisabled={panelState.pending} variant="plain" />
+              <div className="min-h-0 overflow-y-auto">
+                <Suspense fallback={<p role="status">Cargando historial…</p>}>
+                  <WorkshopTimePanel initialDate={advanced.date} onState={onPanelState} />
+                </Suspense>
+              </div>
+            </section>
+          </div>
+        </div>,
+        document.body,
       )}
       {active && log.canRegister && (
         <WorkshopDailyEntryModal

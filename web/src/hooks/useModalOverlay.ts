@@ -102,8 +102,8 @@ export const useModalOverlay = ({
 
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (overlayStack.at(-1) !== layer || event.defaultPrevented) return;
-      // A calendar or searchable select may render its popup in a portal.
-      const ownedPopups = Array.from(panel?.querySelectorAll('[aria-expanded="true"][aria-controls]') ?? [])
+      // Portalled popups handle their own keys. Inline sections stay in the dialog tab order.
+      const ownedPopups = Array.from(panel?.querySelectorAll('[aria-expanded="true"][aria-controls]:not([data-inline-panel])') ?? [])
         .flatMap((control) => (control.getAttribute('aria-controls') ?? '').split(' '))
         .map((id) => document.getElementById(id)).filter((popup) => popup !== null);
       if (ownedPopups.some((popup) => event.key === 'Escape' || popup.contains(event.target as Node))) return;

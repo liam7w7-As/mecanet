@@ -2,6 +2,157 @@
   width: 850px;
 }
 
+.reception-edit-dialog.reference-dialog.contract-workspace {
+  --reference-dialog-width: 1240px;
+  width: min(100%, var(--reference-dialog-width));
+  max-width: 100%;
+}
+
+.contract-workspace .contract-columns,
+.contract-workspace .contract-column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  align-content: start;
+  min-width: 0;
+  gap: 16px;
+}
+
+.contract-workspace .contract-column {
+  container: contract-column / inline-size;
+}
+
+.contract-workspace .contract-type {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #1d396a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.contract-workspace .contract-type select {
+  width: min(52%, 210px);
+}
+
+.contract-workspace .contract-vehicle-data > label {
+  width: 100%;
+}
+
+.contract-workspace .contract-create-body {
+  padding: 0 4px 8px;
+}
+
+.contract-workspace .contract-column .contract-identity:empty {
+  display: none;
+}
+
+.contract-workspace .contract-column :is(fieldset, section, label, input, select, textarea, .grid) {
+  min-width: 0;
+}
+
+.contract-workspace .contract-column fieldset.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.contract-workspace .contract-column .rental-range-field {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.contract-workspace .contract-column .rental-quote-places .rental-quote-leg {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.contract-workspace .contract-column .rental-quote-leg .rental-quote-muted {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.contract-workspace :is(.contract-terms, .contract-attachments) summary {
+  padding: 8px 0;
+  color: #1d396a;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.contract-workspace .contract-attachment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  font-size: 12px;
+  color: #1d396a;
+}
+
+.contract-workspace .contract-attachment > span:first-child {
+  margin-right: auto;
+}
+
+.contract-workspace .contract-remove-file {
+  justify-self: start;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 600;
+  color: #a22626;
+}
+
+@media (min-width: 960px) {
+  .contract-workspace .contract-columns {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 24px;
+  }
+}
+
+@media (max-width: 760px) {
+  .contract-workspace .contract-create-body {
+    padding-inline: 0;
+  }
+  .contract-workspace .reception-edit-footer:not(:has(.reception-discard)) {
+    padding-block: 8px;
+    gap: 4px;
+  }
+  .reference-dialog.contract-workspace .reception-edit-footer > div:not(.reception-discard) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px;
+  }
+  .contract-workspace .reception-edit-footer > div:not(.reception-discard) > button {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 8px;
+    line-height: 1.2;
+  }
+  .contract-workspace .reception-edit-footer > div:not(.reception-discard) > button:only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container contract-column (min-width: 560px) {
+  .contract-workspace .contract-column .rental-range-field {
+    grid-template-columns: minmax(0, 1fr) minmax(246px, 0.92fr);
+  }
+}
+
+@container contract-column (min-width: 416px) {
+  .contract-workspace .contract-column .rental-guarantee-fields > fieldset.grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container contract-column (max-width: 495px) {
+  .contract-workspace .rental-guarantee-card-row.rental-guarantee-with-fields,
+  .contract-workspace .rental-guarantee-document.rental-guarantee-document-with-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .contract-workspace .rental-guarantee-fields > fieldset.grid > label {
+    grid-column: auto;
+  }
+}
+
 .rental-contract-dialog fieldset.reception-edit-body {
   padding: 0;
 }

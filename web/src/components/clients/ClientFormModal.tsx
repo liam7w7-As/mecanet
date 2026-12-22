@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ChevronDown,
   LoaderCircle,
-  MapPin,
   UserRound,
 } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -243,7 +242,7 @@ export const ClientFormModal = ({ client, initialValues, onClose, onSaved }: Cli
         initial={{ opacity: 0, scale: 0.98, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-        className="workspace-dialog reference-dialog reference-form-dialog client-form-dialog relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[720px] flex-col overflow-hidden border border-brand-line bg-white shadow-2xl sm:max-h-[calc(100dvh-3rem)]"
+        className="workspace-dialog reference-dialog reference-form-dialog client-form-dialog relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[680px] flex-col overflow-hidden border border-brand-line bg-white shadow-2xl sm:max-h-[calc(100dvh-3rem)]"
         role="dialog"
         ref={setPanelNode}
         aria-modal="true"
@@ -269,16 +268,16 @@ export const ClientFormModal = ({ client, initialValues, onClose, onSaved }: Cli
         >
           <div className="workspace-form-body reference-form-body">
             <fieldset disabled={activeMutation.isPending} className="reference-form-sections min-w-0">
-              <legend className="sr-only">Datos del cliente</legend>
-              <fieldset className="reference-type-selector">
-                <legend className="mb-2 text-sm font-medium text-brand-ink">Tipo de cliente</legend>
-                <div className="grid grid-cols-2 gap-2">
+              <legend>Datos del cliente</legend>
+              <fieldset className="client-type-choices">
+                <legend>Tipo de cliente</legend>
+                <div>
                   {(
                     [
-                      { value: 'cliente', label: 'Persona natural', icon: UserRound },
-                      { value: 'empresa', label: 'Empresa', icon: Building2 },
+                      { value: 'cliente', label: 'Persona natural' },
+                      { value: 'empresa', label: 'Empresa' },
                     ] as const
-                  ).map(({ value, label, icon: Icon }) => (
+                  ).map(({ value, label }) => (
                     <label key={value} className="relative min-w-0 cursor-pointer">
                       <input
                         type="radio"
@@ -286,12 +285,8 @@ export const ClientFormModal = ({ client, initialValues, onClose, onSaved }: Cli
                         value={value}
                         checked={form.tipo === value}
                         onChange={() => setValue('tipo', value)}
-                        className="peer sr-only"
                       />
-                      <span className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-brand-line px-2 py-2 text-center text-sm font-semibold text-brand-muted transition peer-checked:border-brand-primary peer-checked:bg-brand-pale peer-checked:text-brand-primaryInk peer-focus-visible:ring-2 peer-focus-visible:ring-brand-primary peer-focus-visible:ring-offset-2">
-                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        {label}
-                      </span>
+                      {label}
                     </label>
                   ))}
                 </div>
@@ -384,7 +379,6 @@ export const ClientFormModal = ({ client, initialValues, onClose, onSaved }: Cli
                   onClick={() => setShowAdditional((current) => !current)}
                   className="flex min-h-12 w-full items-center gap-2 text-left text-sm font-semibold text-brand-primaryInk"
                 >
-                  <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
                   Dirección y notas
                   <ChevronDown
                     className={`ml-auto h-4 w-4 shrink-0 transition-transform ${showAdditional ? 'rotate-180' : ''}`}

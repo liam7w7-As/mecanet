@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { useState } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import RentalGuaranteeEvidence from '../RentalGuaranteeEvidence';
@@ -12,11 +12,13 @@ type Props = ComponentProps<typeof RentalGuaranteeEvidence>;
 type CaptureProps = { maxFileSizeMb: number; disabled: boolean; onPick: (file: File) => void };
 type PickerProps = { type: string; disabled: boolean; onPick: (file: File) => void };
 const mocks = vi.hoisted(() => ({
-  scan: vi.fn<(id: number, file: File, type: string, signal: AbortSignal) => Promise<RentalGuaranteeScanResult>>(),
+  scan: vi.fn<(id: number | undefined, file: File, type: string, signal: AbortSignal) => Promise<RentalGuaranteeScanResult>>(),
+  post: vi.fn(),
   capture: vi.fn<(props: CaptureProps) => void>(),
 }));
 
 vi.mock('../../../hooks/useRentalIdentityScan', () => ({ scanRentalGuarantee: mocks.scan }));
+vi.mock('../../../lib/api', () => ({ api: { post: mocks.post } }));
 vi.mock('../../../hooks/useRentalContracts', () => ({
   rentalDocumentUrl: (id: number, type: string) => `/private/reservations/${id}/${type}`,
 }));
@@ -60,6 +62,7 @@ const detail: RentalContractDetail = {
   campos: fields, revision: 1, updatedAt: null, documentos: [], maxFileSizeMb: 8,
 };
 const photo = (name = 'voucher.jpg') => new File(['synthetic-masked-voucher'], name, { type: 'image/jpeg' });
+const maskedCard = () => new File(['synthetic-masked-raster'], 'tarjeta-enmascarada.jpg', { type: 'image/jpeg' });
 const scanResult = (next: Partial<RentalGuaranteeScanResult> = {}): RentalGuaranteeScanResult => ({
   documento: 'voucher', titularTarjeta: 'Cliente de prueba', marcaTarjeta: 'Visa', bancoTarjeta: 'Banco de prueba',
   ultimosCuatro: '2345', montoGarantia: 100000, ...next,
@@ -174,10 +177,194 @@ describe('RentalGuaranteeEvidence · UI compacta', () => {
   });
 });
 
+describe('RentalGuaranteeEvidence · lectura automática', () => {
+  it.each([
+    [undefined, '/rent-a-car/contracts/guarantee/scan'],
+    [14, '/rent-a-car/reservations/14/guarantee/scan'],
+  ] as const)('envía solo archivo, tipo y confirmación con reserva %s', async (id, url) => {
+    const { scanRentalGuarantee } = await vi.importActual<typeof import('../../../hooks/useRentalIdentityScan')>(
+      '../../../hooks/useRentalIdentityScan');
+    const file = photo(); const { signal } = new AbortController();
+    mocks.post.mockResolvedValueOnce({ data: scanResult() });
+    expect(await scanRentalGuarantee(id, file, 'voucher', signal)).toEqual(scanResult());
+    expect(mocks.post).toHaveBeenCalledWith(url, expect.any(FormData), { signal, timeout: 50_000 });
+    expect(Object.fromEntries(mocks.post.mock.calls[0][1] as FormData)).toEqual({ file, tipo: 'voucher', masked: '1' });
+  });
+
+  it('sin reserva espera el JPEG enmascarado aceptado por el padre y conserva cambios durante la lectura', async () => {
+    const work = deferred(); mocks.scan.mockReturnValue(work.promise);
+    const props = baseProps({ detail: undefined, autoFill: true, fields: { ...fields, bancoTarjeta: 'Mi banco' } });
+    const view = render(<RentalGuaranteeEvidence {...props} />);
+    expect(mocks.capture.mock.calls.at(-1)![0].maxFileSizeMb).toBe(10);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cámara' }));
+    const file = vi.mocked(props.onPick).mock.calls[0][1];
+    expect(mocks.scan).not.toHaveBeenCalled();
+    const files = { tarjeta_credito: file };
+    view.rerender(<RentalGuaranteeEvidence {...props} files={files} />);
+    await waitFor(() => expect(mocks.scan).toHaveBeenCalledWith(undefined, file, 'tarjeta_enmascarada', expect.any(AbortSignal)));
+    const latest = vi.fn();
+    view.rerender(<RentalGuaranteeEvidence {...props} files={files} disabled onApply={latest}
+      fields={{ ...props.fields, marcaTarjeta: 'Edición reciente' }} />);
+    await act(async () => { work.resolve(scanResult({ documento: 'tarjeta_enmascarada', montoGarantia: 987654 })); });
+    expect(latest).toHaveBeenCalledOnce();
+    expect(latest).toHaveBeenCalledWith({ titularTarjeta: 'Cliente de prueba', ultimosCuatro: '2345' });
+    expect(props.onApply).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Marca, Banco');
+    expect(screen.queryByText(/987.654/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aplicar datos revisados' })).toBeDisabled();
+    expect(mocks.scan).toHaveBeenCalledOnce();
+  });
+
+  it('confirma campo a campo y descarta la selección si el valor cambia antes de aplicar', async () => {
+    const props = baseProps({ autoFill: true, files: { tarjeta_credito: maskedCard() },
+      fields: { ...fields, titularTarjeta: 'Cliente de prueba', bancoTarjeta: 'Otro banco', marcaTarjeta: 'Otra', ultimosCuatro: '2345' } });
+    mocks.scan.mockResolvedValue(scanResult({ documento: 'tarjeta_enmascarada' }));
+    const view = render(<RentalGuaranteeEvidence {...props} />);
+    const apply = await screen.findByRole('button', { name: 'Aplicar datos revisados' });
+    const bank = screen.getByRole('checkbox', { name: 'Reemplazar Banco' });
+    expect(apply).toBeDisabled(); expect(bank).not.toBeChecked();
+    expect(props.onApply).not.toHaveBeenCalled();
+    fireEvent.click(bank); expect(apply).toBeEnabled();
+    view.rerender(<RentalGuaranteeEvidence {...props} fields={{ ...props.fields, bancoTarjeta: 'Edición posterior' }} />);
+    expect(bank).not.toBeChecked(); expect(apply).toBeDisabled();
+    view.rerender(<RentalGuaranteeEvidence {...props} />);
+    expect(bank).not.toBeChecked(); expect(apply).toBeDisabled();
+    fireEvent.click(apply); expect(props.onApply).not.toHaveBeenCalled();
+    fireEvent.click(bank); fireEvent.click(apply);
+    expect(props.onApply).toHaveBeenCalledOnce();
+    expect(props.onApply).toHaveBeenCalledWith({ bancoTarjeta: 'Banco de prueba' });
+    expect(mocks.scan).toHaveBeenCalledOnce();
+  });
+
+  it('lee una sola vez la tarjeta de Documentos, incluso con StrictMode y disabled controlado por onBusy', async () => {
+    const card = maskedCard(); const voucher = photo();
+    const apply = vi.fn();
+    mocks.scan.mockResolvedValue(scanResult({ documento: 'tarjeta_enmascarada' }));
+    function Parent({ locked }: { locked: boolean }) {
+      const [busy, setBusy] = useState(false);
+      return <RentalGuaranteeEvidence {...baseProps({ files: { tarjeta_credito: card, garantia_voucher: voucher },
+        autoFill: true, onApply: apply, disabled: busy || locked, onBusy: setBusy })} />;
+    }
+    const view = render(<StrictMode><Parent locked /></StrictMode>);
+    expect(mocks.scan).not.toHaveBeenCalled();
+    view.rerender(<StrictMode><Parent locked={false} /></StrictMode>);
+    await screen.findByRole('group', { name: 'Datos leídos de tarjeta' });
+    view.rerender(<StrictMode><Parent locked={false} /></StrictMode>);
+    expect(mocks.scan).toHaveBeenCalledOnce();
+    expect(mocks.scan).toHaveBeenCalledWith(14, card, 'tarjeta_enmascarada', expect.any(AbortSignal));
+    expect(confirmation()).not.toBeChecked(); expect(voucherButton()).toBeDisabled();
+    expect(apply).toHaveBeenCalledWith({ titularTarjeta: 'Cliente de prueba', marcaTarjeta: 'Visa',
+      bancoTarjeta: 'Banco de prueba', ultimosCuatro: '2345' });
+  });
+
+  it('no envía originales, formatos no admitidos, archivos vacíos ni fotos privadas ya guardadas', async () => {
+    const props = baseProps({ autoFill: true, detail: savedVoucher('coincide', 100000) });
+    const view = render(<RentalGuaranteeEvidence {...props} />);
+    for (const file of [photo('original.jpg'), new File(['pdf'], 'card.pdf', { type: 'application/pdf' }),
+      new File([], 'tarjeta-enmascarada.jpg', { type: 'image/jpeg' }),
+      new File(['svg'], 'tarjeta-enmascarada.jpg', { type: 'image/svg+xml' })]) {
+      view.rerender(<RentalGuaranteeEvidence {...props} files={{ tarjeta_credito: file }} />);
+      await act(async () => {});
+      expect(screen.queryByRole('button', { name: /Leer tarjeta/ })).not.toBeInTheDocument();
+    }
+    expect(mocks.scan).not.toHaveBeenCalled();
+  });
+
+  it('confirma el voucher exacto, notifica al padre y revoca al desmarcar, reemplazar o quitar la foto', async () => {
+    const first = photo(); const second = photo(); const onVoucherReviewed = vi.fn();
+    const props = baseProps({ detail: undefined, autoFill: true, onVoucherReviewed, files: { garantia_voucher: first } });
+    mocks.scan.mockResolvedValue(amountOnly(120000));
+    const view = render(<RentalGuaranteeEvidence {...props} />);
+    expect(mocks.scan).not.toHaveBeenCalled(); expect(onVoucherReviewed).not.toHaveBeenCalled();
+    fireEvent.click(confirmation());
+    expect(onVoucherReviewed.mock.calls[0][0]).toBe(first);
+    await screen.findByText(/Voucher leído:.*120.000.*difiere/);
+    expect(mocks.scan).toHaveBeenCalledWith(undefined, first, 'voucher', expect.any(AbortSignal));
+    expect(props.onApply).not.toHaveBeenCalled();
+    fireEvent.click(confirmation());
+    expect(screen.queryByText(/Voucher leído/)).not.toBeInTheDocument();
+    expect(onVoucherReviewed).toHaveBeenLastCalledWith(undefined);
+    fireEvent.click(confirmation()); await screen.findByText(/Voucher leído/);
+    view.rerender(<RentalGuaranteeEvidence {...props} files={{ garantia_voucher: second }} />);
+    expect(onVoucherReviewed).toHaveBeenLastCalledWith(undefined);
+    expect(confirmation()).not.toBeChecked(); expect(mocks.scan).toHaveBeenCalledTimes(2);
+    fireEvent.click(confirmation()); await screen.findByText(/Voucher leído/);
+    expect(onVoucherReviewed.mock.calls.at(-1)![0]).toBe(second);
+    view.rerender(<RentalGuaranteeEvidence {...props} files={{}} />);
+    expect(onVoucherReviewed).toHaveBeenLastCalledWith(undefined);
+    expect(onVoucherReviewed).toHaveBeenCalledTimes(6);
+  });
+
+  it('ignora PAN, código de seguridad, datos fuera de esquema, autorización y monto al completar desde el voucher', async () => {
+    const props = baseProps({ autoFill: true, files: { garantia_voucher: photo() } });
+    const response = { ...scanResult({ titularTarjeta: 'CVV 555', bancoTarjeta: '4111 1111 1111 1111',
+      marcaTarjeta: '  Visa  ', ultimosCuatro: '4111111111111111' }), autorizacion: 'secret', retenida: true };
+    mocks.scan.mockResolvedValue(response);
+    render(<RentalGuaranteeEvidence {...props} />); fireEvent.click(confirmation());
+    await screen.findByText(/Voucher leído:.*coincide/);
+    expect(props.onApply).toHaveBeenCalledWith({ marcaTarjeta: 'Visa' });
+    expect(document.body).not.toHaveTextContent(/4111|555|secret|retenida/);
+  });
+
+  it.each([
+    { next: { titularTarjeta: 'Otra persona' }, warning: /El titular leído no coincide/ },
+    { next: { ultimosCuatro: '5678' }, warning: /La lectura difiere.*Últimos cuatro/ },
+    { next: { documento: 'desconocido' }, warning: /No se pudo leer el monto/ },
+  ] as const)('no mezcla tarjetas o titulares en conflicto ni acepta documentos desconocidos ($warning)', async ({ next, warning }) => {
+    const props = baseProps({ autoFill: true, files: { garantia_voucher: photo() }, fields: { ...fields, ultimosCuatro: '2345' } });
+    mocks.scan.mockResolvedValue(scanResult(next));
+    render(<RentalGuaranteeEvidence {...props} />); fireEvent.click(confirmation());
+    expect(await screen.findByRole('alert')).toHaveTextContent(warning);
+    expect(props.onApply).not.toHaveBeenCalled();
+  });
+
+  it('no reintenta solo tras error o cancelación y descarta respuestas tardías de un archivo reemplazado', async () => {
+    const first = deferred(); const second = deferred();
+    mocks.scan.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+      .mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(scanResult({ documento: 'tarjeta_enmascarada' }));
+    const props = baseProps({ detail: undefined, autoFill: true, files: { tarjeta_credito: maskedCard() } });
+    const view = render(<StrictMode><RentalGuaranteeEvidence {...props} /></StrictMode>);
+    await screen.findByRole('button', { name: 'Cancelar lectura' });
+    expect(mocks.scan).toHaveBeenCalledOnce();
+    const next = { tarjeta_credito: maskedCard() };
+    view.rerender(<StrictMode><RentalGuaranteeEvidence {...props} files={next} /></StrictMode>);
+    await waitFor(() => expect(mocks.scan).toHaveBeenCalledTimes(2));
+    expect(mocks.scan.mock.calls[0][3].aborted).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar lectura' }));
+    expect(mocks.scan.mock.calls[1][3].aborted).toBe(true);
+    await act(async () => {
+      first.resolve(scanResult({ documento: 'tarjeta_enmascarada' }));
+      second.resolve(scanResult({ documento: 'tarjeta_enmascarada' }));
+    });
+    expect(mocks.scan).toHaveBeenCalledTimes(2); expect(props.onApply).not.toHaveBeenCalled();
+    const retry = () => fireEvent.click(screen.getByRole('button', { name: 'Leer tarjeta enmascarada con IA' }));
+    retry(); await screen.findByRole('alert');
+    expect(mocks.scan).toHaveBeenCalledTimes(3);
+    retry(); await waitFor(() => expect(props.onApply).toHaveBeenCalledOnce());
+    expect(mocks.scan).toHaveBeenCalledTimes(4); expect(props.onBusy).toHaveBeenLastCalledWith(false);
+  });
+
+  it('descarta la lectura en curso si la garantía pasa a retenida', async () => {
+    const work = deferred(); mocks.scan.mockReturnValue(work.promise);
+    const props = baseProps({ autoFill: true, files: { tarjeta_credito: maskedCard() } });
+    const view = render(<RentalGuaranteeEvidence {...props} />);
+    await screen.findByRole('button', { name: 'Cancelar lectura' });
+    const saved = savedVoucher('coincide', 100000);
+    view.rerender(<RentalGuaranteeEvidence {...props} detail={{ ...saved, garantia: { ...saved.garantia!, estado: 'retenida' } }} />);
+    expect(mocks.scan.mock.calls[0][3].aborted).toBe(true);
+    await act(async () => { work.resolve(scanResult({ documento: 'tarjeta_enmascarada' })); });
+    expect(props.onApply).not.toHaveBeenCalled();
+    expect(props.onBusy).toHaveBeenLastCalledWith(false);
+    expect(screen.getByRole('button', { name: 'Leer tarjeta enmascarada con IA' })).toBeDisabled();
+  });
+});
+
 describe('RentalGuaranteeEvidence · datos permitidos y comparación', () => {
   it.each(['garantia_voucher', 'tarjeta_credito'] as const)('aplica exclusivamente los cuatro campos de tarjeta desde %s, aunque la IA devuelva monto y claves extra', async (type) => {
-    const props = baseProps({ files: { [type]: photo() } });
-    const response = { ...scanResult(), pan: 'synthetic-private-pan', cvv: 'synthetic-private-cvv', autorizacion: 'unexpected' };
+    const props = baseProps({ files: { [type]: type === 'tarjeta_credito' ? maskedCard() : photo() } });
+    const response = { ...scanResult({ documento: type === 'tarjeta_credito' ? 'tarjeta_enmascarada' : 'voucher' }),
+      pan: 'synthetic-private-pan', cvv: 'synthetic-private-cvv', autorizacion: 'unexpected' };
     mocks.scan.mockResolvedValue(response);
     render(<RentalGuaranteeEvidence {...props} />);
     if (type === 'garantia_voucher') startVoucher();
@@ -192,7 +379,7 @@ describe('RentalGuaranteeEvidence · datos permitidos y comparación', () => {
   });
 
   it('rechaza un PAN completo en ultimosCuatro sin mostrarlo ni aplicarlo', async () => {
-    const props = baseProps({ files: { tarjeta_credito: photo() } });
+    const props = baseProps({ files: { tarjeta_credito: maskedCard() } });
     mocks.scan.mockResolvedValue(scanResult({ documento: 'tarjeta_enmascarada', ultimosCuatro: '4111111111111111', montoGarantia: 250000 }));
     render(<RentalGuaranteeEvidence {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Leer tarjeta enmascarada con IA' }));
@@ -231,7 +418,7 @@ describe('RentalGuaranteeEvidence · datos permitidos y comparación', () => {
 
   it('mantiene la comparación del voucher al leer la tarjeta y no usa el monto devuelto por la tarjeta', async () => {
     mocks.scan.mockResolvedValueOnce(amountOnly(100000)).mockResolvedValueOnce(scanResult({ documento: 'tarjeta_enmascarada', montoGarantia: 777000 }));
-    render(<RentalGuaranteeEvidence {...baseProps({ files: { garantia_voucher: photo(), tarjeta_credito: photo('masked.jpg') } })} />);
+    render(<RentalGuaranteeEvidence {...baseProps({ files: { garantia_voucher: photo(), tarjeta_credito: maskedCard() } })} />);
     startVoucher(); await screen.findByText(/Voucher leído:.*coincide/);
     fireEvent.click(screen.getByRole('button', { name: 'Leer tarjeta enmascarada con IA' }));
     await screen.findByRole('group', { name: 'Datos leídos de tarjeta' });

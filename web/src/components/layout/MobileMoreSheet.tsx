@@ -63,7 +63,7 @@ export default function MobileMoreSheet({ onClose, onProfile, panelRef }: Props)
           <div className="mobile-more-account" aria-label="Cuenta y aplicación">
             <button type="button" onClick={onProfile}><UserRound aria-hidden="true" /><span>Mi perfil</span></button>
             {user && hasRouteAccess(user, APP_ROUTES.sidebarSettings) && <Link to={APP_ROUTES.sidebarSettings.path} onClick={onClose}><PanelLeft aria-hidden="true" /><span>Mi menú</span></Link>}
-            <div className="mobile-more-notifications"><NotificationBell /><span>Notificaciones</span></div>
+            <div className="mobile-more-notifications"><NotificationBell onNavigate={onClose} /><span>Notificaciones</span></div>
             <PwaInstallButton className="mobile-more-install" />
             <PwaUpdateButton onClick={onClose} />
             <button type="button" disabled={logout.isPending} onClick={() => logout.mutate()}><LogOut aria-hidden="true" /><span>{logout.isPending ? 'Saliendo…' : 'Cerrar sesión'}</span></button>

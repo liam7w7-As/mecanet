@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { detail } from './phase5-fixtures';
 import { cardPhoto, mockCardRaster, pickCard } from './rental-card-test-helpers';
 import RentalDocumentsEditor from '../RentalDocumentsEditor';
+import { rentalIdentityAttachment, rentalIdentityCaptureForDocument } from '../RentalIdentityScanner';
 
 import type { RentalContractDetail, RentalDocumentType } from '@unithor/shared';
 
@@ -15,7 +16,7 @@ vi.mock('../../../hooks/useRentalConfiguration', () => ({
   }),
   rentalResourceFileUrl: (id: number) => `/api/rent-a-car/resources/${id}/file`,
 }));
-const callbacks = () => ({ onPick: vi.fn(), onClear: vi.fn(), onUpload: vi.fn() });
+const callbacks = () => ({ onPick: vi.fn(), onClear: vi.fn(), onUpload: vi.fn(), onScan: vi.fn() });
 const privateTypes: RentalDocumentType[] = ['tarjeta_credito', 'garantia_voucher', 'contrato_firmado', 'ci_frente', 'ci_reverso', 'licencia_frente', 'licencia_reverso', 'pasaporte', 'licencia_extra_1'];
 const savedDetail = (): RentalContractDetail => ({
   ...detail,
@@ -63,7 +64,49 @@ describe('Documentos · permisos privados y adjunto enmascarado', () => {
     expect(within(section).queryByText('Tomar foto')).not.toBeInTheDocument();
   });
 
-  it.each(['application/pdf', 'image/png'])('mantiene el voucher como adjunto genérico %s', (mime) => {
+  it.each([
+    ['ci_frente', 'ci'], ['ci_reverso', 'ci'], ['pasaporte', 'pasaporte'],
+    ['licencia_frente', 'licencia'], ['licencia_reverso', 'licencia'],
+    ['licencia_extra_1', 'licencia'], ['licencia_extra_2', 'licencia'], ['licencia_extra_3', 'licencia'],
+  ] as const)('conserva el destino de %s al pedir lectura desde Documentos', (type, tipo) => {
+    const handlers = callbacks();
+    const campos = { ...detail.campos, conductoresAdicionales: [
+      { ...detail.campos.conductor, nombre: 'Adicional de prueba', documentoLicencia: 'licencia_extra_1' as const },
+      { ...detail.campos.conductor, nombre: 'Segundo de prueba', documentoLicencia: 'licencia_extra_2' as const },
+      { ...detail.campos.conductor, nombre: 'Tercero de prueba', documentoLicencia: 'licencia_extra_3' as const },
+    ] };
+    render(<RentalDocumentsEditor detail={{ ...detail, campos }} canEdit canExport={false} pending={null} files={{}} errors={{}} {...handlers} />);
+    const file = new File(['synthetic'], 'prueba.webp', { type: 'image/webp' });
+    const source = type.endsWith('reverso') ? 'Cámara' : 'Archivo';
+    fireEvent.change(screen.getByLabelText(`${source} · ${RENTAL_DOCUMENT_LABELS[type]}`), { target: { files: [file] } });
+    expect(handlers.onPick).toHaveBeenCalledWith(type, file);
+    expect(handlers.onScan).toHaveBeenCalledOnce();
+    expect(handlers.onScan).toHaveBeenCalledWith({ file, tipo, attachmentType: type });
+    expect(rentalIdentityAttachment(handlers.onScan.mock.calls[0][0])).toBe(type);
+    expect(handlers.onUpload).not.toHaveBeenCalled();
+  });
+
+  it('solo solicita lectura para archivos de identidad válidos y con permiso de edición', () => {
+    const handlers = callbacks();
+    render(<RentalDocumentsEditor detail={{ ...detail, maxFileSizeMb: 1 }} canEdit canExport={false} pending={null}
+      files={{}} errors={{}} canEditType={(type) => type !== 'pasaporte'} {...handlers} />);
+    expect(screen.queryByLabelText('Archivo · Pasaporte')).not.toBeInTheDocument();
+    const input = screen.getByLabelText('Archivo · Cédula de identidad · Frente');
+    for (const file of [
+      new File(['txt'], 'doc.txt', { type: 'text/plain' }), new File([], 'vacio.jpg', { type: 'image/jpeg' }),
+      new File(['x'], 'doc.gif', { type: 'image/gif' }), new File([new Uint8Array(1024 * 1024 + 1)], 'grande.png', { type: 'image/png' }),
+    ]) fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText('Archivo · Contrato firmado'), { target: { files: [cardPhoto()] } });
+    expect(handlers.onPick).toHaveBeenCalledTimes(5);
+    expect(handlers.onScan).not.toHaveBeenCalled();
+    const file = new File(['pdf'], 'doc.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(handlers.onScan).toHaveBeenCalledWith({ tipo: 'ci', attachmentType: 'ci_frente', file });
+    expect(rentalIdentityCaptureForDocument('tarjeta_credito', cardPhoto())).toBeUndefined();
+    expect(rentalIdentityCaptureForDocument('garantia_voucher', cardPhoto())).toBeUndefined();
+  });
+
+  it.each(['application/pdf', 'image/png'])('mantiene el voucher fuera del lector de identidad %s', (mime) => {
     const handlers = callbacks();
     render(<RentalDocumentsEditor detail={detail} canEdit canExport={false} pending={null} files={{}} errors={{}} {...handlers} />);
     const input = screen.getByLabelText('Archivo · Voucher de garantía');
@@ -72,6 +115,7 @@ describe('Documentos · permisos privados y adjunto enmascarado', () => {
     fireEvent.change(input, { target: { files: [file] } });
     expect(handlers.onPick).toHaveBeenCalledOnce();
     expect(handlers.onPick).toHaveBeenCalledWith('garantia_voucher', file);
+    expect(handlers.onScan).not.toHaveBeenCalled();
   });
 
   it('muestra el JPEG emitido y sólo entonces permite Adjuntar por el flujo existente', async () => {
@@ -81,7 +125,7 @@ describe('Documentos · permisos privados y adjunto enmascarado', () => {
       return <RentalDocumentsEditor detail={detail} canEdit canExport={false} pending={null} files={files} errors={{}}
         onPick={(type, file) => { handlers.onPick(type, file); setFiles((current) => ({ ...current, [type]: file })); }}
         onClear={(type) => { handlers.onClear(type); setFiles((current) => ({ ...current, [type]: undefined })); }}
-        onUpload={handlers.onUpload} />;
+        onUpload={handlers.onUpload} onScan={handlers.onScan} />;
     }
     render(<Workspace />);
     const original = pickCard(); raster.load();
@@ -92,6 +136,7 @@ describe('Documentos · permisos privados y adjunto enmascarado', () => {
     await screen.findByText('tarjeta-enmascarada.jpg');
     const [type, processed] = handlers.onPick.mock.calls[0];
     expect(type).toBe('tarjeta_credito'); expect(processed).not.toBe(original);
+    expect(handlers.onScan).not.toHaveBeenCalled();
     const preview = await screen.findByAltText('Vista previa de la foto');
     expect(raster.urls.get(preview.getAttribute('src')!)).toBe(processed);
     expect(handlers.onUpload).not.toHaveBeenCalled();

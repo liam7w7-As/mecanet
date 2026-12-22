@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { calculateRentalRent } from '../../utils/rental-duration.js';
 import {
-  calculateRentalCharges, createDefaultRentalConfiguration, rentalConfigurationSchema,
+  calculateRentalCharges, createDefaultRentalConfiguration, getRentalBusinessSchedule, rentalConfigurationSchema,
   rentalResourceInputSchema, resolveRentalLocationId, updateRentalConfigurationSchema,
 } from '../rental-configuration.schema.js';
 import { createRentalReservationSchema, rentalTariffSchema } from '../rental.schema.js';
@@ -50,6 +50,48 @@ describe('Configurable rental charges and immutable price breakdowns', () => {
     });
     expect(result.cargos).toEqual({ entrega: 12000, devolucion: 0 });
     expect(result.total).toBe(12000);
+  });
+  it.each([true, false])('replaces both normal prices once, even for included services (included: %s)', (included) => {
+    const configuration = createDefaultRentalConfiguration();
+    Object.assign(configuration.lugares[0], { entrega: 9000, devolucion: 11000, entregaFueraHorario: 7000, devolucionFueraHorario: 19000 });
+    const rate = { ...tariff, incluidos: included ? ['entrega', 'devolucion'] : [] };
+    const result = calculateRentalCharges(configuration, rate, 3, {
+      cargos: ['entrega'], lugarRetiroId: 'central', lugarDevolucionId: 'central',
+      horarioRetiro: 'fueraHorario', horarioDevolucion: 'fueraHorario',
+    });
+    expect(result.cargos).toEqual({ entrega: 7000, devolucion: 19000 });
+    expect(result.total).toBe(26000);
+    expect(result.cargosDetalle).toHaveLength(2);
+    for (const line of result.cargosDetalle) {
+      expect(line.incluido).toBeFalsy();
+      expect(line.precioUnitario).toBe(line.total);
+      expect(line.precioReferencia).toBeUndefined();
+    }
+  });
+  it('falls back to normal inclusion only when a special price is missing, respecting an explicit zero', () => {
+    const configuration = createDefaultRentalConfiguration();
+    Object.assign(configuration.lugares[0], { entrega: 9000, devolucion: 11000, entregaFueraHorario: null, devolucionFueraHorario: 0 });
+    const selection = { cargos: ['entrega', 'devolucion'], lugarRetiroId: 'central', lugarDevolucionId: 'central',
+      horarioRetiro: 'fueraHorario', horarioDevolucion: 'fueraHorario' } as const;
+    const result = calculateRentalCharges(configuration, { ...tariff, incluidos: ['entrega', 'devolucion'] }, 1, selection);
+    expect(result.cargosDetalle).toMatchObject([
+      { incluido: true, precioReferencia: 9000, total: 0 },
+      { incluido: false, precioUnitario: 0, total: 0 },
+    ]);
+    expect(calculateRentalCharges(configuration, tariff, 1, selection).cargos).toEqual({ entrega: 9000, devolucion: 0 });
+  });
+  it('prioritizes Chilean holidays over closing hours and never borrows the after-hours amount', () => {
+    const config = createDefaultRentalConfiguration();
+    config.horario = { dias: { martes: { desde: '09:00', hasta: '18:00' } }, feriados: ['2026-12-16'] };
+    const schedule = (instant: string) => getRentalBusinessSchedule(config.horario, new Date(instant));
+    expect(schedule('2026-12-15T20:59:00Z')).toBe('normal');
+    expect(schedule('2026-12-15T21:00:00Z')).toBe('fueraHorario');
+    const holiday = schedule('2026-12-17T00:15:00Z');
+    expect(holiday).toBe('feriado');
+    Object.assign(config.lugares[0], { entrega: 3000, entregaFueraHorario: 10000, devolucionFueraHorario: 17000, devolucionFeriado: 24000 });
+    expect(calculateRentalCharges(config, { ...tariff, incluidos: ['entrega', 'devolucion'] }, 2, {
+      cargos: [], lugarRetiroId: 'central', lugarDevolucionId: 'central', horarioRetiro: holiday, horarioDevolucion: holiday,
+    }).cargos).toEqual({ entrega: 0, devolucion: 24000 });
   });
   it('charges only daily prices even when historical weekly or monthly packages exist', () => {
     const prices = { dailyPrice: 40_000, weeklyPrice: 200_000, monthlyUf: 40 };

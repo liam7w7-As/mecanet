@@ -149,7 +149,7 @@
   .express-save-bar {
     position: fixed;
     left: 50%;
-    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--mobile-nav-height) + 4px + env(safe-area-inset-bottom, 0px));
     z-index: 20;
     width: calc(100% - 32px);
     max-width: 1040px;

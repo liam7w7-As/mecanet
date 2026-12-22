@@ -1,0 +1,211 @@
+/* UNITHOR v38. El paso tipográfico anterior se conserva fuera de la interfaz
+   autenticada, incluidas las plantillas de documentos. */
+:root {
+  --mobile-nav-height: 100px;
+  --interface-navy: #18335c;
+  --interface-title: #1b2635;
+  --interface-field: #f2f5f8;
+  --interface-muted: #647488;
+  --interface-icon: #eef2f7;
+}
+@media (max-height: 560px) {
+  :root { --mobile-nav-height: 76px; }
+  .redesign-shell > .tabbar { padding-top: 5px; }
+}
+
+@media screen {
+  .redesign-shell,
+  .mobile-more-overlay,
+  .shell-rail-tooltip,
+  [role="dialog"]:is(.reference-dialog, .reception-edit-dialog, .workspace-dialog, .profile-dialog, .pwa-install-dialog, .import-dialog) {
+    --ui-font-size-step: 0pt;
+    --ui-font-weight-normal: 400;
+    --ref-heading: var(--interface-title);
+    --ref-action: var(--interface-navy);
+    --ref-text: #293340;
+    --ref-muted: var(--interface-muted);
+    --ref-surface: #eff0f2;
+    font-weight: 400;
+  }
+
+  .redesign-shell {
+    font-size: 14px;
+    color: #17212e;
+    line-height: 1.5;
+  }
+  .redesign-shell .shell-main :is(.page-banner, .workspace-page > header:first-child, .insights-page > div:first-child) h1 {
+    color: #182131;
+    font-weight: 500;
+    font-size: 21px;
+    line-height: 1.35;
+    letter-spacing: 0;
+  }
+  .redesign-shell .shell-main :is(.primary-button, .secondary-button):not(.tab-item) {
+    min-height: 38px;
+    border: 0;
+    padding: 9px 14px;
+    border-radius: 19px;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: none;
+  }
+  .redesign-shell .shell-main .primary-button { background: var(--interface-navy); color: white; }
+  .redesign-shell .shell-main .secondary-button { background: white; color: var(--interface-navy); }
+  .redesign-shell .shell-main .primary-button:hover:not(:disabled) { background: #254975; }
+  .redesign-shell .shell-main .secondary-button:hover:not(:disabled) { background: #e6ecf3; }
+  .redesign-shell .shell-main .workspace-page :is(input[type=search], input[placeholder^="Buscar"]) {
+    background-color: #f5f7fa;
+    border-color: transparent;
+    border-radius: 9px;
+    color: #252f3b;
+    font-size: 13px;
+    font-weight: 400;
+    box-shadow: none;
+  }
+  .redesign-shell .shell-main .workspace-page input:focus-visible { outline: 2px solid #7299c4; }
+}
+
+/* Marcos compartidos. El ancho de trabajo y el desplazamiento los elige cada formulario. */
+.reference-modal-overlay, .reception-edit-overlay { background-color: transparent; }
+:is(.reference-modal-overlay, .reception-edit-overlay) > :is(.reception-edit-backdrop, button:first-child) {
+  background-color: rgb(19 34 52 / 42%);
+  backdrop-filter: blur(2px);
+}
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog, .profile-dialog) {
+  --modal-inset: 22px;
+  --modal-button-height: 36px;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: none;
+  color: #253143;
+  font-size: 14px;
+}
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog, .profile-dialog, .import-dialog, .finance-form) :is(.ui-modal-header, .reception-edit-heading) {
+  flex-shrink: 0;
+  min-height: 0;
+  gap: 12px;
+  margin: 0;
+  padding: 20px var(--modal-inset, 22px) 14px;
+  border: 0;
+  background: #fff;
+  color: var(--interface-title);
+}
+[role="dialog"] .ui-modal-header.ui-modal-header--brand > div:first-child { gap: 10px; min-width: 0; }
+[role="dialog"] .ui-modal-header.ui-modal-header--brand .ui-modal-badge,
+[role="dialog"] .reception-edit-heading .form-dialog-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  border-radius: 10px;
+  background: var(--interface-icon);
+  color: var(--interface-navy);
+}
+[role="dialog"] .ui-modal-header.ui-modal-header--brand .ui-modal-badge > svg { width: 18px; height: 18px; }
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog, .profile-dialog, .import-dialog, .finance-form) :is(.ui-modal-header .ui-modal-title-row, .reception-edit-heading) :is(h1, h2) {
+  color: var(--interface-title);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog, .profile-dialog, .import-dialog, .finance-form) :is(.ui-modal-header, .reception-edit-heading) :is(.ui-modal-eyebrow, .ui-modal-description, p) {
+  color: var(--interface-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog, .profile-dialog, .import-dialog, .finance-form) :is(.ui-modal-header .ui-modal-close, .reception-edit-heading > button) {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 50%;
+  border: 0;
+  color: #65758b;
+  background: transparent;
+}
+[role="dialog"] .ui-modal-header.ui-modal-header--brand :is(.reference-header-actions > button, .reference-header-actions > a, .reference-header-kind) {
+  background: var(--interface-icon);
+  color: var(--interface-navy);
+}
+[role="dialog"] .ui-modal-header.ui-modal-header--brand .ui-modal-close:hover { background: var(--interface-icon); }
+[role="dialog"].reference-dialog .ui-modal-header :is(button, a):focus-visible { outline-color: #688db6; }
+
+/* Espacio para el contorno del campo enfocado junto al encabezado y al pie fijos. */
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog) :is(.reference-form-body, .reception-edit-body) {
+  scroll-padding-block: 12px;
+}
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog) :is(.reception-edit-footer, .reference-dialog-footer) {
+  border: 0;
+  box-shadow: none;
+  background: white;
+  padding: 14px var(--modal-inset) 20px;
+}
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog) :is(.reference-dialog-footer, .reception-edit-footer) :is(.primary-button, .secondary-button, .reception-primary-button, .reception-secondary-button) {
+  min-height: var(--modal-button-height);
+  padding: 9px 13px;
+  border: 0;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  background: white;
+  box-shadow: none;
+  color: var(--interface-navy);
+}
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog) :is(.reference-dialog-footer, .reception-edit-footer) :is(.primary-button, .reception-primary-button) {
+  background: var(--interface-navy);
+  color: white;
+}
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog) :is(.reference-dialog-footer, .reception-edit-footer) :is(.secondary-button, .reception-secondary-button):enabled:hover { background: var(--interface-icon); }
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog) :is(.reference-dialog-footer, .reception-edit-footer) :is(.primary-button, .reception-primary-button):enabled:hover { background: #254975; }
+
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog) :is(.reference-form-body, .reception-edit-body) :is(input:not([type=hidden], [type=radio], [type=checkbox], [type=range], [type=file], [type=color]), select, textarea):not(.sr-only) {
+  min-height: 40px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background-color: var(--interface-field);
+  box-shadow: none;
+  color: #17202c;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog) :is(.reference-form-body, .reception-edit-body) :is(input, select, textarea):not(.sr-only):focus-visible {
+  outline: 2px solid #7299c4;
+  outline-offset: 1px;
+}
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog) :is(.reference-form-body, .reception-edit-body) :is(input, select, textarea):not(.sr-only)[aria-invalid=true] { border-color: #bd4051; }
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog) :is(.reference-form-body, .reception-edit-body) :is(input, select, textarea):not(.sr-only):disabled { color: #647488; opacity: .85; }
+[role="dialog"]:is(.reference-dialog, .reception-edit-dialog) :is(.reference-form-body, .reception-edit-body) label {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: #38424e;
+}
+@media (max-width: 1023.98px) {
+  .redesign-shell > .shell-topbar {
+    justify-content: space-between;
+    background: #eff0f2;
+    border: 0;
+    box-shadow: none;
+  }
+  .redesign-shell .shell-context-label {
+    order: -1;
+    margin: 0;
+    font-size: 17px;
+    color: var(--interface-navy);
+    font-weight: 600;
+  }
+  .redesign-shell .topbar-brand { margin: 0; width: min(26vw, 124px); }
+  .redesign-shell .shell-main :is(.page-banner, .workspace-page > header:first-child, .insights-page > div:first-child) h1 { font-size: 17px; font-weight: 600; color: var(--interface-navy); }
+  .redesign-shell .shell-main :is(.primary-button, .secondary-button):not(.tab-item) { min-height: 44px; }
+  [role="dialog"]:is(.reference-dialog, .reception-edit-dialog, .profile-dialog) { --modal-inset: 15px; --modal-button-height: 44px; }
+  [role="dialog"]:is(.reference-dialog, .reception-edit-dialog, .profile-dialog, .import-dialog, .finance-form) :is(.ui-modal-header, .reception-edit-heading) { padding-block: 12px 8px; gap: 8px; }
+  [role="dialog"]:is(.reference-dialog, .reception-edit-dialog) :is(.reception-edit-footer, .reference-dialog-footer) { padding-block: 10px max(14px, env(safe-area-inset-bottom)); }
+  .redesign-shell .shell-main .workspace-page :is(input[type=search], input[placeholder^="Buscar"]),
+  [role="dialog"]:is(.reference-dialog, .reception-edit-dialog) :is(.reference-form-body, .reception-edit-body) :is(input:not([type=checkbox], [type=radio], [type=file], [type=range], [type=hidden], [type=color]), select, textarea):not(.sr-only) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}

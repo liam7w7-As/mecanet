@@ -1,5 +1,5 @@
 import { WORK_ORDER_STATUS, formatChilePatente, isValidWorkOrderTransition } from '@unithor/shared';
-import { ChevronDown, Download, Eye, ListChecks, PackageCheck, PackageSearch } from 'lucide-react';
+import { ChevronDown, Eye, ListChecks, PackageCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import WorkOrderCardPopover from './WorkOrderCardPopover';
@@ -55,8 +55,21 @@ export default function WorkOrderCard({
   }, [clearTimers, onExpand]);
   const activePanel = expansion?.id === workOrder.id ? expansion.panel : null;
   useEffect(() => {
-    if (activePanel === 'status') statusMenuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-  }, [activePanel]);
+    if (!activePanel) return;
+    const menu = statusMenuRef.current;
+    menu?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    if (expansion?.mode === 'hover') return;
+    const inline = anchorRef.current?.querySelector<HTMLElement>('[data-inline=true]');
+    if (!inline) return;
+    // Reveal only the controls hidden by the fixed mobile navigation.
+    const controls = menu ?? inline.querySelector<HTMLElement>('.workshop-card-actions');
+    const nav = document.querySelector('.redesign-shell > .tabbar')?.getBoundingClientRect();
+    const limit = nav?.height ? nav.top : window.innerHeight;
+    if (controls && controls.getBoundingClientRect().bottom > limit) {
+      controls.style.scrollMarginBottom = (window.innerHeight - limit + 8) + 'px';
+      controls.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [activePanel, expansion?.mode]);
   const toggle = (panel: 'information' | 'status') => {
     clearTimers();
     const hoverOpen = activePanel === panel && expansion?.mode === 'hover';
@@ -91,7 +104,7 @@ export default function WorkOrderCard({
   const total = workOrder.items || quotation ? getWorkOrderTotal(workOrder) : null;
   const elapsedText = elapsed.text.replace('En taller ', '').replace('Duración total: ', '');
   const duration = elapsedText.match(/^(\d+)([dhm])/);
-  const durationUnit = duration?.[2] === 'd' ? 'días' : duration?.[2] === 'h' ? 'h' : 'min';
+  const durationUnit = duration?.[2] === 'd' ? 'd' : duration?.[2] === 'h' ? 'h' : 'min';
   const allTasksDone = Boolean(workOrder.items?.length && workOrder.items.every((item) => ['completado', 'omitido'].includes(item.estadoOperativo)));
   const informationId = `work-order-card-information-${workOrder.id}`;
   const statusId = `work-order-card-status-${workOrder.id}`;
@@ -132,10 +145,9 @@ export default function WorkOrderCard({
           <span>{[workOrder.vehicle?.marca, workOrder.vehicle?.modelo].filter(Boolean).join(' ') || 'Vehículo sin datos'}</span>
         </span>
         <span className="workshop-card-age" title={elapsed.text}>
-          {workOrder.estado === 'esperando_repuesto' && <PackageSearch className="workshop-parts-wait" aria-hidden="true" />}
           <span className="sr-only">{elapsed.running ? 'En taller' : 'Duración'}</span>
-          <strong aria-label={elapsed.text}>{duration ? <>{duration[1]}<span>{durationUnit}</span></> : '—'}</strong>
-          <span>Ingreso {formatDate(workOrder.fechaIngreso)}</span>
+          <strong aria-label={elapsed.text}>{duration ? <>{duration[1]}{' '}{durationUnit}</> : '—'}</strong>
+          <span className="workshop-age-date">Ingreso {formatDate(workOrder.fechaIngreso)}</span>
           {elapsed.overdue && !terminal && <span className="sr-only">Entrega vencida</span>}
         </span>
         <span className="workshop-card-progress">
@@ -177,7 +189,7 @@ export default function WorkOrderCard({
             {onOpenExecution
               ? <button type="button" className="workshop-manage" onClick={() => { close(); onOpenExecution(); }}><ListChecks aria-hidden="true" /><span>Gestionar trabajo</span></button>
               : <button type="button" className="workshop-manage" onClick={() => { close(); onOpenDetail(); }}><Eye aria-hidden="true" /><span>Ver detalle</span></button>}
-            {showFinancials && <button type="button" aria-label={`Previsualizar PDF de ${workOrder.codigo}`} title="Vista previa PDF" onClick={() => { close(); onPreviewPdf(); }}><Download aria-hidden="true" /></button>}
+            {showFinancials && <button type="button" aria-label={`Previsualizar PDF de ${workOrder.codigo}`} title="Vista previa PDF" onClick={() => { close(); onPreviewPdf(); }}>PDF</button>}
             {canManage && !terminal && transitions.length > 0 && <button ref={statusTriggerRef} type="button" className="workshop-card-state" aria-label={`Cambiar estado de ${workOrder.codigo}`} aria-expanded={activePanel === 'status'} aria-haspopup="menu" aria-controls={statusId} title="Cambiar estado" disabled={statusPending} onClick={() => toggle('status')}><span>{statusLabel}</span><ChevronDown aria-hidden="true" /></button>}
           </footer>
           {activePanel === 'status' && <div ref={statusMenuRef} id={statusId} role="menu" aria-label={`Estados permitidos para ${workOrder.codigo}`} className="workshop-card-state-menu"

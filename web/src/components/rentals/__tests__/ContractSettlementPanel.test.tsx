@@ -1,5 +1,4 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { fromRentalLocalTime } from '@unithor/shared';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -74,16 +73,50 @@ describe('Liquidación del contrato', () => {
     vi.mocked(api.post).mockRejectedValueOnce(new Error('offline'));
     render(<Harness initial={initial} />);
     expect(screen.queryByRole('button', { name: 'Registrar pago' })).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Nueva devolución'), { target: { value: '2026-12-12T10:00' } });
+    const date = screen.getByLabelText('Fecha de nueva devolución');
+    const hour = screen.getByLabelText('Hora de nueva devolución');
+    const minute = screen.getByLabelText('Minutos de nueva devolución');
+    expect(date).toHaveAttribute('min', '2026-12-04');
+    expect(hour).toBeDisabled();
+    fireEvent.change(date, { target: { value: '2026-12-04' } });
+    expect(hour).toHaveValue('09');
+    expect(screen.getByRole('alert')).toHaveTextContent('posterior a la pactada');
+    fireEvent.change(date, { target: { value: '2026-12-12' } });
+    fireEvent.change(hour, { target: { value: '23' } });
+    fireEvent.change(minute, { target: { value: '59' } });
     expect(screen.getByRole('button', { name: 'Extender arriendo' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Motivo de extensión'), { target: { value: 'Dos días adicionales' } });
     fireEvent.click(screen.getByRole('button', { name: 'Extender arriendo' })); await screen.findByRole('alert');
-    expect(screen.getByLabelText('Nueva devolución')).toHaveValue('2026-12-12T10:00');
+    expect(date).toHaveValue('2026-12-12');
+    expect(hour).toHaveValue('23');
+    expect(minute).toHaveValue('59');
     const first = vi.mocked(api.post).mock.calls[0][1];
     fireEvent.click(screen.getByRole('button', { name: 'Extender arriendo' }));
     await waitFor(() => expect(screen.getByLabelText('Motivo de extensión')).toHaveValue(''));
     expect(api.post).toHaveBeenLastCalledWith('/rent-a-car/reservations/14/contract/extend', first);
-    expect(first).toMatchObject({ devolucionAt: fromRentalLocalTime('2026-12-12T10:00')!.toISOString(), motivo: 'Dos días adicionales' });
+    expect(first).toMatchObject({ devolucionAt: '2026-12-13T02:59:00.000Z', motivo: 'Dos días adicionales' });
+    expect(date).toHaveValue('');
+    expect(hour).toBeDisabled();
+  });
+
+  it('bloquea la hora inexistente del cambio de horario de Chile sin redondear los minutos', async () => {
+    const initial = { ...detail, estado: 'activo' as const, reserva: { ...detail.reserva, estado: 'activo' as const,
+      retiroAt: '2026-09-04T04:07:00Z', entregadoAt: '2026-09-04T04:07:00Z', devolucionAt: '2026-09-05T04:07:00Z' } };
+    render(<Harness initial={initial} />);
+    fireEvent.change(screen.getByLabelText('Motivo de extensión'), { target: { value: 'Un día más' } });
+    fireEvent.change(screen.getByLabelText('Fecha de nueva devolución'), { target: { value: '2026-09-06' } });
+    const hour = screen.getByLabelText('Hora de nueva devolución');
+    expect(hour).toHaveValue('00');
+    expect(hour).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent('válida en Chile');
+    const extend = screen.getByRole('button', { name: 'Extender arriendo' });
+    expect(extend).toBeDisabled();
+    fireEvent.change(hour, { target: { value: '01' } });
+    expect(screen.getByLabelText('Minutos de nueva devolución')).toHaveValue('07');
+    expect(extend).toBeEnabled();
+    fireEvent.click(extend);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations/14/contract/extend',
+      expect.objectContaining({ devolucionAt: '2026-09-06T04:07:00.000Z' })));
   });
 
   it('solo habilita finalizar tras pago completo confirmado y liberación; usa la revisión de la respuesta parcial', async () => {

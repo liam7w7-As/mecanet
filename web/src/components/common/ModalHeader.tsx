@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 interface ModalHeaderProps {
   id: string;
-  title: string;
+  title: ReactNode;
   description?: ReactNode;
   onClose: () => void;
   closeLabel?: string;

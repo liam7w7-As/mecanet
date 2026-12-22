@@ -3,7 +3,8 @@ import { Printer, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 
 import { rentalInput } from './rental-style';
-import { formatRentalDate, registerReturn, rentalPath, useRentalMutation } from '../../hooks/useRentals';
+import RentalDateTimeField from './RentalDateTimeField';
+import { formatRentalDate, registerReturn, rentalPath, rentalTimeLabel, useRentalMutation } from '../../hooks/useRentals';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
 import { notifySuccess } from '../../stores/toast.store';
@@ -64,18 +65,16 @@ export default function RentalReturnDialog({ booking, onClose }: { booking: Rent
       <div className="grid gap-4 p-4 text-sm text-brand-primaryInk sm:p-6">
         <div className="grid gap-2 rounded-xl bg-brand-pale p-3">
           <p className="font-bold">{booking.detalle.nombre} · {booking.detalle.vehiculo || booking.detalle.patente}</p>
-          <p>Devolución pactada <strong>{formatRentalDate(booking.devolucionAt)}</strong></p>
-          <p>Tolerancia hasta <strong>{formatRentalDate(new Date(planned.getTime() + RENTAL_RETURN_GRACE_MS).toISOString())}</strong></p>
-          {closedBooking?.devueltoAt && <p>Recibido el <strong>{formatRentalDate(closedBooking.devueltoAt)}</strong></p>}
+          <p>Devolución pactada <strong className="inline-block">{formatRentalDate(booking.devolucionAt)}</strong></p>
+          <p>Tolerancia hasta <strong className="inline-block">{formatRentalDate(new Date(planned.getTime() + RENTAL_RETURN_GRACE_MS).toISOString())}</strong></p>
+          {closedBooking?.devueltoAt && <p>Recibido el <strong className="inline-block">{formatRentalDate(closedBooking.devueltoAt)}</strong></p>}
+          {closedBooking && <p className="text-xs text-brand-muted">{rentalTimeLabel}</p>}
         </div>
         {!closedBooking && <>
-          <label className="grid gap-1 font-semibold">Fecha y hora real de devolución
-            <input required type="datetime-local" value={localTime} className={rentalInput}
-              aria-invalid={Boolean(timeError)} max={toRentalLocalTime(new Date())}
-              onChange={(event) => setLocalTime(event.target.value)} />
-            <span className="text-xs font-normal text-brand-muted">Hora de Chile</span>
-          </label>
-          {timeError && <p role="alert" className="text-red-800">{timeError}</p>}
+          <RentalDateTimeField label="Fecha y hora real de devolución" timeLabel="devolución real"
+            required value={localTime} onChange={setLocalTime} error={timeError}
+            min={booking.entregadoAt ? toRentalLocalTime(new Date(booking.entregadoAt)) : undefined}
+            max={toRentalLocalTime(new Date())} />
           <label className="grid gap-1 font-semibold">Observaciones
             <textarea rows={2} maxLength={500} value={notes} className={`${rentalInput} h-auto py-2`}
               onChange={(event) => setNotes(event.target.value)} />

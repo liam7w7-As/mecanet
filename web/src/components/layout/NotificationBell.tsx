@@ -10,19 +10,22 @@ import {
   Truck,
   Wrench,
 } from 'lucide-react';
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 
+import { useModalOverlay } from '../../hooks/useModalOverlay';
 import {
   NOTIFICATION_LEVEL_STYLES,
   getNotificationPresentation,
   useMarkNotificationsRead,
   useNotificationCount,
-  useNotificationPanel,
   useNotifications,
 } from '../../hooks/useNotifications';
 import { formatRelativeTime } from '../../lib/formatters';
 import { cn } from '../../lib/utils';
 import { notifySuccess } from '../../stores/toast.store';
+import ModalHeader from '../common/ModalHeader';
 
 import type { LucideIcon } from 'lucide-react';
 
@@ -34,10 +37,17 @@ const ICONS: Record<'bell' | 'wrench' | 'cash' | 'truck' | 'file', LucideIcon> =
   file: FileText,
 };
 
-export const NotificationBell = () => {
+export const NotificationBell = ({ onNavigate }: { onNavigate?: () => void }) => {
   const navigate = useNavigate();
   const { count, badge, isLoading } = useNotificationCount();
-  const panel = useNotificationPanel(() => undefined);
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  const panelRef = useModalOverlay({ isOpen: open, onClose: close });
+  const openDestination = (href: string) => {
+    close();
+    onNavigate?.();
+    navigate(href);
+  };
   const notificationsQuery = useNotifications(false);
   const markRead = useMarkNotificationsRead();
 
@@ -46,8 +56,7 @@ export const NotificationBell = () => {
     if (!notificationsQuery.data?.items.find((item) => item.id === id)?.leida) {
       await markRead.mutateAsync({ ids: [id] });
     }
-    panel.close();
-    navigate(href);
+    openDestination(href);
   };
 
   const markAllRead = async (): Promise<void> => {
@@ -56,13 +65,14 @@ export const NotificationBell = () => {
   };
 
   return (
-    <div className="relative" ref={panel.containerRef}>
+    <div className="relative">
       <button
         type="button"
-        onClick={panel.toggle}
-        className={cn('icon-button', panel.open && 'bg-brand-pale text-brand-primaryInk')}
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        className={cn('icon-button', open && 'bg-brand-pale text-brand-primaryInk')}
         aria-label={count > 0 ? `Notificaciones, ${count} sin leer` : 'Notificaciones'}
-        aria-expanded={panel.open}
+        aria-expanded={open}
         title="Notificaciones"
       >
         {count > 0 ? (
@@ -80,111 +90,108 @@ export const NotificationBell = () => {
         )}
       </button>
 
-      {panel.open && (
-        <div
-          className="popover popover-notifications"
-          role="dialog"
-          aria-label="Notificaciones"
-        >
-          <header className="flex items-center justify-between gap-2 border-b border-brand-line px-4 py-3">
-            <div>
-              <p className="text-base font-semibold text-brand-ink">Notificaciones</p>
-              <p className="text-xs text-brand-muted">
-                {count > 0 ? `${count} sin leer` : 'Estás al día'}
-              </p>
+      {open && createPortal(
+        <div className="reception-edit-overlay reference-modal-overlay notification-overlay">
+          <button type="button" aria-label="Cerrar avisos" tabIndex={-1} className="reception-edit-backdrop" onClick={close} />
+          <section className="reception-edit-dialog reference-dialog notification-dialog"
+            role="dialog" aria-modal="true" aria-labelledby="notification-title" tabIndex={-1} ref={panelRef}>
+            <ModalHeader
+              id="notification-title"
+              title="Notificaciones"
+              badge={<Bell aria-hidden="true" />}
+              variant="brand"
+              onClose={close}
+            />
+            <div className="notification-actions">
+              <span>{count > 0 ? `${count} sin leer` : 'Estás al día'}</span>
+              {count > 0 && (
+                <button
+                  type="button"
+                  onClick={markAllRead}
+                  disabled={markRead.isPending}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-brand-line px-2.5 py-1.5 text-xs font-semibold text-brand-primaryInk transition-colors hover:bg-brand-pale disabled:opacity-50"
+                >
+                  {markRead.isPending ? (
+                    <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  Marcar leídas
+                </button>
+              )}
             </div>
-            {count > 0 && (
-              <button
-                type="button"
-                onClick={markAllRead}
-                disabled={markRead.isPending}
-                className="inline-flex items-center gap-1.5 rounded-md border border-brand-line px-2.5 py-1.5 text-xs font-semibold text-brand-primaryInk transition-colors hover:bg-brand-pale disabled:opacity-50"
-              >
-                {markRead.isPending ? (
-                  <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                Marcar leídas
-              </button>
-            )}
-          </header>
 
-          <div className="max-h-[26rem] overflow-y-auto">
-            {notificationsQuery.isPending ? (
-              <div className="flex min-h-32 items-center justify-center text-brand-primaryInk" role="status">
-                <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden="true" />
-                <span className="sr-only">Cargando notificaciones</span>
-              </div>
-            ) : notificationsQuery.isError ? (
-              <p className="px-4 py-6 text-center text-sm text-brand-coralInk">
-                No fue posible cargar tus notificaciones.
-              </p>
-            ) : items.length === 0 ? (
-              <div className="flex min-h-32 flex-col items-center justify-center px-4 py-6 text-center">
-                <ClipboardList className="h-8 w-8 text-brand-muted/40" aria-hidden="true" />
-                <p className="mt-2 text-sm font-semibold text-brand-ink">Sin notificaciones</p>
-              </div>
-            ) : (
-              <ul className="divide-y divide-brand-line">
-                {items.map((item) => {
-                  const presentation = getNotificationPresentation(item.tipo);
-                  const Icon = ICONS[presentation.icon];
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        onClick={() => void openRead(item.id, item.href)}
-                        className={cn(
-                          'flex w-full items-start gap-3 border-l-4 px-4 py-3 text-left transition-colors hover:bg-brand-pale',
-                          item.leida ? 'border-l-transparent opacity-60' : NOTIFICATION_LEVEL_STYLES[item.nivel],
-                        )}
-                      >
-                        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-pale text-brand-primaryInk">
-                          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-center gap-1.5">
-                            <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', presentation.dot)} aria-hidden="true" />
-                            <span className="truncate text-[10px] font-bold uppercase tracking-wide text-brand-muted">
-                              {presentation.label}
+            <div className="notification-items">
+              {notificationsQuery.isPending ? (
+                <div className="flex min-h-32 items-center justify-center text-brand-primaryInk" role="status">
+                  <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden="true" />
+                  <span className="sr-only">Cargando notificaciones</span>
+                </div>
+              ) : notificationsQuery.isError ? (
+                <p className="px-4 py-6 text-center text-sm text-brand-coralInk">
+                  No fue posible cargar tus notificaciones.
+                </p>
+              ) : items.length === 0 ? (
+                <div className="flex min-h-32 flex-col items-center justify-center px-4 py-6 text-center">
+                  <ClipboardList className="h-8 w-8 text-brand-muted/40" aria-hidden="true" />
+                  <p className="mt-2 text-sm font-semibold text-brand-ink">Sin notificaciones</p>
+                </div>
+              ) : (
+                <ul className="grid gap-1">
+                  {items.map((item) => {
+                    const presentation = getNotificationPresentation(item.tipo);
+                    const Icon = ICONS[presentation.icon];
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => void openRead(item.id, item.href)}
+                          className={cn('notification-entry', item.leida && 'opacity-60')}
+                        >
+                          <span className={cn('notification-icon', NOTIFICATION_LEVEL_STYLES[item.nivel])}>
+                            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-1.5">
+                              <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', presentation.dot)} aria-hidden="true" />
+                              <span className="truncate text-[11px] font-medium text-brand-muted">
+                                {presentation.label}
+                              </span>
+                            </span>
+                            <span className="mt-0.5 block text-sm font-medium text-brand-ink">
+                              {item.titulo}
+                            </span>
+                            <span className="mt-0.5 block text-xs text-brand-muted">{item.mensaje}</span>
+                            <span className="mt-1 block text-[11px] text-brand-muted/70">
+                              {formatRelativeTime(item.createdAt)}
+                              {item.actor ? ` · ${item.actor.nombre}` : ''}
                             </span>
                           </span>
-                          <span className="mt-0.5 block text-sm font-semibold text-brand-ink">
-                            {item.titulo}
-                          </span>
-                          <span className="mt-0.5 block text-xs text-brand-muted">{item.mensaje}</span>
-                          <span className="mt-1 block text-[11px] text-brand-muted/70">
-                            {formatRelativeTime(item.createdAt)}
-                            {item.actor ? ` · ${item.actor.nombre}` : ''}
-                          </span>
-                        </span>
-                        {!item.leida && (
-                          <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center text-brand-primaryInk" title="Sin leer">
-                            <Check className="h-3.5 w-3.5 opacity-40" aria-hidden="true" />
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
+                          {!item.leida && (
+                            <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center text-brand-primaryInk" title="Sin leer">
+                              <Check className="h-3.5 w-3.5 opacity-40" aria-hidden="true" />
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
 
-          <footer className="border-t border-brand-line px-4 py-2 text-center">
-            <button
-              type="button"
-              onClick={() => {
-                panel.close();
-                navigate('/dashboard');
-              }}
-              className="text-xs font-semibold text-brand-primaryInk hover:underline"
-            >
-              Ver bandeja operativa
-            </button>
-          </footer>
-        </div>
+            <footer className="reference-dialog-footer">
+              <button
+                type="button"
+                onClick={() => openDestination('/dashboard')}
+                className="primary-button"
+              >
+                Ver bandeja operativa
+              </button>
+            </footer>
+          </section>
+        </div>,
+        document.body,
       )}
 
       {isLoading && <span className="sr-only">Cargando notificaciones</span>}

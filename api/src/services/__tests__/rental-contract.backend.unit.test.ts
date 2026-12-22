@@ -289,6 +289,44 @@ describe('Server business hours and actual pricing during draft edits', () => {
       dias: 1, cargos: { entrega: 12000, devolucion: 15000 }, total: 77000 });
   });
 
+  it('restores the normal inclusion after a scheduled special rate and preserves a subsequent negotiated price', async () => {
+    db.tariffFind.mockResolvedValue({ tarifa: { tipoVehiculo: 'Sedan', precioDiario: 50000, seguro: 0, extra: 0,
+      entrega: 0, devolucion: 6000, incluidos: ['devolucion'] } });
+    configuration.lugares[0].devolucion = 8000;
+    const outside = await saveSchedule(scheduleInput({ devolucionAt: at('2030-01-08T18:00').toISOString() }));
+    expect(outside.reserva.detalle).toMatchObject({ cargos: { devolucion: 15000 }, total: 115000,
+      cargosDetalle: [{ conceptoId: 'devolucion', precioUnitario: 15000, incluido: false, incluidoHorarioNormal: true }] });
+    const normal = await saveRentalContract(7, { revision: 2, campos: fields(),
+      arriendo: scheduleInput({ devolucionAt: at('2030-01-08T17:59').toISOString(), horarioDevolucion: 'fueraHorario' }) }, 9);
+    expect(normal.reserva.detalle).toMatchObject({ cargos: { devolucion: 0 }, total: 100000,
+      cargosDetalle: [{ incluido: true, precioReferencia: 8000 }] });
+    const waived = applyRentalContractPrices(normal.reserva.detalle, { lineas: [{ id: 'devolucion', incluido: true, precioUnitario: 0 }] });
+    expect(waived.cargosDetalle![0]).toMatchObject({ precioReferencia: 0, total: 0, incluido: true });
+    const negotiated = await saveRentalContract(7, { revision: 3, campos: fields(),
+      precios: { lineas: [{ id: 'devolucion', incluido: false, precioUnitario: 4321 }] } }, 9);
+    expect(negotiated.reserva.detalle).toMatchObject({ cargos: { devolucion: 4321 }, total: 104321,
+      cargosDetalle: [{ incluido: false, precioUnitario: 4321 }] });
+    expect(negotiated.reserva.detalle.cargosDetalle![0].precioReferencia).toBeUndefined();
+  });
+
+  it('corrects a legacy included return at the same time and records a subsequent deliberate waiver', async () => {
+    db.tariffFind.mockResolvedValue({ tarifa: { tipoVehiculo: 'Sedan', precioDiario: 50000, seguro: 0, extra: 0,
+      entrega: 0, devolucion: 8000, incluidos: ['devolucion'] } });
+    booking.devolucionAt = at('2030-01-08T21:15');
+    booking.detalle = { ...booking.detalle, horarioDevolucion: 'fueraHorario', cargos: { devolucion: 0 },
+      cargosDetalle: [{ conceptoId: 'devolucion', categoria: 'devolucion', nombre: 'Devolución', cobro: 'unico',
+        cantidad: 1, incluido: true, precioUnitario: 0, precioReferencia: 8000, total: 0 }] };
+    const arriendo = scheduleInput({ horarioDevolucion: 'fueraHorario', cargos: ['devolucion'] });
+    const saved = await saveSchedule(arriendo);
+    expect(saved.reserva.devolucionAt).toBe(arriendo.devolucionAt);
+    expect(saved.reserva.detalle).toMatchObject({ total: 115000, cargos: { devolucion: 15000 },
+      cargosDetalle: [{ precioUnitario: 15000, incluido: false, incluidoHorarioNormal: true }] });
+    const waived = await saveRentalContract(7, { revision: 2, campos: fields(),
+      precios: { lineas: [{ id: 'devolucion', precioUnitario: 15000, incluido: true }] } }, 9);
+    expect(waived.reserva.detalle).toMatchObject({ total: 100000, cargos: { devolucion: 0 },
+      cargosDetalle: [{ precioReferencia: 15000, incluido: true, incluidoHorarioNormal: true }] });
+  });
+
   it('resolves a unique active legacy name despite accents, case and repeated spaces', async () => {
     configuration.lugares[0].nombre = 'Casa Central';
     const result = await saveSchedule(scheduleInput({ lugarRetiro: '  Cása   CENTRAL ', lugarDevolucion: '  CÁSA  central ',

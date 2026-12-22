@@ -104,6 +104,19 @@ describe('NotificationBell', () => {
     });
   });
 
+  it('permite cerrar el modal con Escape sin marcar notificaciones y restaura el foco', async () => {
+    renderBell();
+    const trigger = await screen.findByRole('button', { name: /Notificaciones, 1 sin leer/ });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: 'Notificaciones' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
   it('marca como leída la notificación al abrirla', async () => {
     renderBell();
 

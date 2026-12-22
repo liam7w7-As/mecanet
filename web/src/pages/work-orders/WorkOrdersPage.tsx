@@ -185,27 +185,26 @@ export const WorkOrdersPage = ({ personalOverview = false }: { personalOverview?
   };
 
   return (
-    <div className="workshop-board min-w-0 space-y-5">
-      <header className="workshop-board-heading flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <div className="workshop-board min-w-0">
+      <header className="workshop-board-heading flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           {personalOverview && <p className="workshop-role-caption">Mi taller · {user?.nombre}</p>}
-          <h1 className="text-2xl font-semibold text-brand-primaryInk sm:text-3xl" aria-label={user?.role === 'mecanico' ? 'Mis órdenes asignadas' : 'Taller y Órdenes de trabajo'}>
+          <h1 aria-label={user?.role === 'mecanico' ? 'Mis órdenes asignadas' : 'Taller y Órdenes de trabajo'}>
             <span className="workshop-heading-desktop">{user?.role === 'mecanico' ? 'Mis órdenes asignadas' : 'Taller y Órdenes de trabajo'}</span>
             <span className="workshop-heading-mobile">{user?.role === 'mecanico' ? 'Mis órdenes' : 'Taller'}</span>
           </h1>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-        {user && ['admin', 'desarrollador', 'jefe', 'mecanico'].includes(user.role) && hasUserPermission(user, 'taller', 'read') && <button type="button" className="secondary-button" onClick={() => setShowLaborTime(true)}>Jornada y alertas</button>}
-        <ListExportButtons
-          target="work-orders"
-          filters={filters}
-          disabled={workOrdersQuery.isPending || workOrdersQuery.isError}
-          className="self-end"
-        />
+        <div className="workshop-board-tools">
+          {user && ['admin', 'desarrollador', 'jefe', 'mecanico'].includes(user.role) && hasUserPermission(user, 'taller', 'read') && <button type="button" className="secondary-button" onClick={() => setShowLaborTime(true)}>Jornada y alertas</button>}
+          <ListExportButtons
+            target="work-orders"
+            filters={filters}
+            disabled={workOrdersQuery.isPending || workOrdersQuery.isError}
+          />
         </div>
       </header>
 
-      {personalOverview && <MechanicOverview />}
+      {personalOverview && <div className="mt-4"><MechanicOverview /></div>}
 
       <section className="workshop-list" aria-label="Listado de órdenes de trabajo">
         <WorkOrderFilters

@@ -174,6 +174,7 @@ export default function WorkOrderDpSection({
     );
   };
 
+  const visibleCount = visibleItemIds ? items.filter((item) => visibleItemIds.includes(item.id)).length : items.length;
   return (
     <section aria-label="D&P · Desabolladura y pintura" className={`${compact ? 'work-order-division work-order-division--dp ' : ''}rounded-2xl border border-sky-200 bg-[#edf4f9] p-4 sm:p-5 shadow-xs mb-5`}>
       {/* Header D&P */}
@@ -186,7 +187,7 @@ export default function WorkOrderDpSection({
             Desabolladura y Pintura
           </h3>
         </div>
-        {compact && <span className="work-order-division-count">{items.filter((item) => visibleItemIds === undefined || visibleItemIds.includes(item.id)).length} trabajos · 5 etapas por pieza</span>}
+        {compact && <span className="work-order-division-count">{visibleCount} {visibleCount === 1 ? 'trabajo' : 'trabajos'} · 5 etapas por pieza</span>}
       </div>
 
       {/* List of D&P items */}

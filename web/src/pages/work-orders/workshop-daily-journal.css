@@ -1,91 +1,48 @@
-.daily-journal {
-  display: grid;
-  gap: 22px;
-  min-width: 0;
-  color: #1d396a;
+.daily-journal.workspace-page { display: grid; gap: 14px; color: #253143; }
+.daily-journal > * { min-width: 0; }
+.daily-journal.workspace-page > .daily-journal-heading { border: 0; padding: 0; }
+.daily-journal-heading { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 8px; }
+.daily-journal-heading h1 { margin: 0; font-weight: 500; font-size: 21px; }
+.daily-journal-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 11px; padding: 18px; background: white; border-radius: 15px; }
+.daily-journal-toolbar label { display: grid; gap: 7px; color: #38424e; font-size: 12px; }
+.daily-journal-toolbar :is(input,select) {
+  border: 0; padding: 9px 12px; width: 100%; min-height: 40px; min-width: 0;
+  color: #253143; background: #f5f7fa; font-size: 12px; border-radius: 9px; font-weight: 400;
 }
-.daily-journal-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-}
-.daily-journal-eyebrow {
-  font-size: 10px;
-  font-weight: 600;
-  color: #8c9fba;
-  letter-spacing: 0.08em;
-}
-.daily-journal-heading h1 {
-  margin: 6px 0;
-  font-size: 25px;
-  font-weight: 600;
-}
-.daily-journal-heading p {
-  margin: 0;
-  color: #7b90ac;
-  font-size: 12px;
-}
-.daily-journal-toolbar {
-  display: flex;
-  align-items: end;
-  flex-wrap: wrap;
-  gap: 14px;
-  padding: 18px;
-  background: #fff;
-  border: 1px solid #e9eef6;
-  border-radius: 18px;
-}
-.daily-journal-toolbar label {
-  display: grid;
-  gap: 7px;
-  min-width: 170px;
-  color: #6c83a3;
-  font-size: 11px;
-}
-.daily-journal-toolbar label > span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.daily-journal-toolbar svg {
-  width: 16px;
-  height: 16px;
-}
-.daily-journal-toolbar input,
-.daily-journal-toolbar select {
-  width: 100%;
-  min-height: 40px;
-  padding: 9px 12px;
-  border: 1px solid #e3eaf4;
-  border-radius: 12px;
-  background: #f6f8fc;
-  color: #1d396a;
-  font-size: 12px;
-}
-.daily-journal-worker {
-  display: grid;
-  align-self: center;
-  gap: 4px;
-  font-size: 13px;
-}
-.daily-journal-worker small {
-  color: #8b9db5;
-  font-size: 10px;
-}
+.daily-journal-worker { display: grid; align-self: center; gap: 4px; font-size: 13px; }
+.daily-journal-worker small { color: #647488; font-size: 11px; }
 .daily-journal-history-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  margin-left: auto;
-  min-height: 40px;
-  padding: 9px 16px;
-  border: 0;
-  border-radius: 999px;
-  color: #1d396a;
-  background: #edf2fa;
-  font-size: 11px;
+  min-height: 36px; padding: 9px 13px; border: 0; color: #18335c; background: #eef2f7;
+  font-size: 12px; border-radius: 8px; font-weight: 500;
+}
+.daily-journal-filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 1px 0; margin-bottom: 14px; }
+.daily-journal-filters button { border-radius: 24px; min-height: 37px; padding: 9px 13px; font-size: 12px; font-weight: 500; color: #18335c; background: white; white-space: nowrap; }
+.daily-journal-filters button:focus-visible { outline-offset: -2px; }
+.daily-journal-history-button:hover, .daily-journal-filters button:hover { background: #e1e9f2; }
+.daily-journal-filters button[aria-pressed=true] { background: #18335c; color: white; }
+.daily-journal-totals { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 30px; background: #edf2f8; border-radius: 14px; padding: 14px 18px; }
+.daily-journal-totals span { display: grid; color: #53647a; font-size: 11px; }
+.daily-journal-totals strong { font-size: 18px; color: #18335c; font-weight: 600; }
+.daily-journal-section-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.daily-journal-section-title h2 { color: #182131; font-size: 14px; font-weight: 500; }
+.daily-journal-section-title > span { font-size: 12px; color: #647488; }
+.daily-journal .daily-journal-empty { display: block; min-height: 0; padding: 23px 18px; text-align: left; font-size: 12px; color: #647488; }
+.daily-journal-empty svg { display: none; }
+.daily-journal .daily-journal-empty, .daily-journal .daily-journal-order, .daily-journal .daily-journal-records > li {
+  border: 0; background: white; box-shadow: none; border-radius: 15px;
+}
+.daily-journal .daily-journal-order li { border: 0; }
+.daily-journal .daily-journal-order header > button { color: white; background: #18335c; }
+@media (max-width: 700px) {
+  .daily-journal.workspace-page { gap: 14px; }
+  .daily-journal-heading { min-height: 39px; margin-bottom: 12px; }
+  .daily-journal-heading h1 { font-size: 17px; font-weight: 600; }
+  .daily-journal .daily-journal-toolbar { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; padding: 14px; }
+  .daily-journal .daily-journal-toolbar > label { min-width: 0; }
+  .daily-journal .daily-journal-toolbar :is(input,select) { min-height: 40px; padding: 8px; }
+  .daily-journal .daily-journal-history-button { grid-column: 1/-1; min-height: 37px; }
+  .daily-journal-filters button { padding-inline: 12px; }
+  .daily-journal .daily-journal-totals { padding: 14px; display: grid; align-items: start; grid-template-columns: auto 1fr; gap: 14px; }
 }
 .daily-journal-notice {
   margin: 0;
@@ -95,57 +52,6 @@
   font-size: 12px;
   color: #35567f;
 }
-.daily-journal-totals {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px 30px;
-  padding: 16px 20px;
-  background: #f0f5fd;
-  border-radius: 16px;
-}
-.daily-journal-totals > div {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.daily-journal-totals svg {
-  width: 24px;
-  height: 24px;
-  color: #748db4;
-}
-.daily-journal-totals span {
-  display: grid;
-  gap: 4px;
-  font-size: 10px;
-  color: #6d83a5;
-}
-.daily-journal-totals strong {
-  color: #1d396a;
-  font-size: 18px;
-  font-weight: 600;
-}
-.daily-journal-totals p {
-  margin: 0 0 0 auto;
-  color: #8093ae;
-  font-size: 11px;
-}
-.daily-journal-section-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 12px;
-}
-.daily-journal-section-title h2 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-.daily-journal-section-title > span {
-  color: #8a9db7;
-  font-size: 11px;
-}
 .daily-journal-orders {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
@@ -154,9 +60,6 @@
 .daily-journal-order {
   min-width: 0;
   padding: 17px;
-  border: 1px solid #e6edf7;
-  border-radius: 18px;
-  background: #fff;
 }
 .daily-journal-order > header {
   display: flex;
@@ -246,9 +149,8 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid #edf2f8;
+  margin-top: 12px;
+  border: 0;
   color: #8295b0;
   font-size: 10px;
 }
@@ -257,7 +159,7 @@
   justify-items: center;
   gap: 10px;
   padding: 25px 18px;
-  border: 1px dashed #dce5f1;
+  border: 0;
   border-radius: 15px;
   color: #8295b1;
   font-size: 12px;
@@ -279,9 +181,6 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px 20px;
   padding: 15px 17px;
-  border: 1px solid #e9eff7;
-  border-radius: 14px;
-  background: #fff;
 }
 .daily-journal-records strong {
   font-size: 11px;
@@ -321,24 +220,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.6;
-}
-.daily-journal-advanced {
-  padding: 18px;
-  border-radius: 16px;
-  border: 1px solid #e6edf7;
-  background: #fff;
-}
-.daily-journal-advanced[hidden] {
-  display: none;
-}
-.daily-journal-advanced > h2 {
-  margin: 0 0 8px;
-  font-size: 15px;
-}
-.daily-journal-advanced > p {
-  margin-bottom: 18px;
-  color: #8195b1;
-  font-size: 11px;
 }
 .reception-edit-dialog.reference-dialog.daily-entry-dialog {
   width: min(600px, calc(100vw - 24px));
@@ -596,34 +477,6 @@
   font-size: 11px;
 }
 @media (max-width: 600px) {
-  .daily-journal {
-    gap: 18px;
-  }
-  .daily-journal-heading h1 {
-    font-size: 21px;
-  }
-  .daily-journal-heading .dashboard-heading-logo {
-    max-width: 105px;
-  }
-  .daily-journal-toolbar {
-    align-items: stretch;
-    padding: 14px;
-  }
-  .daily-journal-toolbar > label {
-    flex: 1;
-    min-width: 135px;
-  }
-  .daily-journal-history-button {
-    width: 100%;
-    margin: 0;
-  }
-  .daily-journal-totals {
-    gap: 16px;
-    padding: 15px;
-  }
-  .daily-journal-totals p {
-    margin: 0;
-  }
   .daily-journal-records > li {
     padding: 13px;
     gap: 9px;
@@ -685,6 +538,9 @@
 .daily-journal-toolbar :is(input, select) { min-width: 0; max-width: 100%; }
 .daily-journal-worker { min-width: 0; overflow-wrap: anywhere; }
 .daily-journal-record-status { max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 410px) {
+  .daily-journal .daily-journal-toolbar:has(select) { grid-template-columns: minmax(0,1fr); }
+}
 @media (max-width: 480px) {
   .daily-entry-dialog .daily-entry-work { grid-template-columns: minmax(0, 1fr); }
   .daily-journal-records > li { grid-template-columns: minmax(0, 1fr); }
@@ -699,4 +555,22 @@
   .daily-entry-dialog .daily-entry-core > .daily-entry-status > label { min-height: 44px; }
   .daily-journal-order header > button { width: 44px; height: 44px; }
   .daily-entry-dialog :is(select, input:not([type='radio']):not([type='checkbox']):not([type='file'])) { min-height: 44px; }
+}
+
+/* Al consultar el equipo completo, una fila por OT. */
+.daily-journal-orders[data-overview] { grid-template-columns: minmax(0,1fr); gap: 9px; }
+.daily-journal-orders[data-overview] .daily-journal-order { display: grid; gap: 10px; padding: 14px 18px; }
+.daily-journal-orders[data-overview] :is(.daily-journal-car,article > p) { display: none; }
+.daily-journal-orders[data-overview] header > div, .daily-journal-orders[data-overview] li { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.daily-journal-orders[data-overview] footer { margin: 0; font-size: 11px; color: #65758b; }
+@media (min-width: 780px) {
+  .daily-journal-orders[data-overview] .daily-journal-order {
+    grid-template-columns: minmax(115px,.6fr) minmax(0,2fr) auto 38px;
+    align-items: center;
+  }
+  .daily-journal-orders[data-overview] header { display: contents; }
+  .daily-journal-orders[data-overview] header button { grid-area: 1 / 4; }
+  .daily-journal-orders[data-overview] footer { display: grid; justify-items: end; }
+  .daily-journal-records > li > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; overflow-wrap: anywhere; }
+  .daily-journal-records .daily-journal-record-status { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 }

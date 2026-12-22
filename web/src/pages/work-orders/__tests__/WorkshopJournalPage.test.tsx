@@ -399,13 +399,18 @@ describe('WorkshopJournalPage', () => {
     mount();
     await screen.findByRole('article', { name: 'Orden OT-12' });
     const button = screen.getByRole('button', { name: 'Historial, ajustes y revisión de horas' });
+    button.focus();
     fireEvent.click(button);
     fireEvent.change(await screen.findByLabelText('Ajuste existente'), {
       target: { value: 'Motivo en curso' },
     });
-    fireEvent.click(button);
+    const dialog = screen.getByRole('dialog', { name: 'Historial, correcciones y revisión de horas' });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(dialog).not.toBeVisible();
+    expect(button).toHaveFocus();
     expect(screen.getByLabelText('Ajuste existente')).toHaveValue('Motivo en curso');
     fireEvent.click(button);
+    expect(dialog).toBeVisible();
     expect(screen.getByLabelText('Ajuste existente')).toHaveValue('Motivo en curso');
   });
 

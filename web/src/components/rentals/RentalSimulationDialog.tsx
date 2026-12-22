@@ -3,7 +3,7 @@ import { RotateCcw, Timer } from 'lucide-react';
 import { useState } from 'react';
 
 import { RentalStatusBadge } from './RentalListControls';
-import { formatRentalDate } from '../../hooks/useRentals';
+import { formatRentalDate, rentalTimeLabel } from '../../hooks/useRentals';
 import { formatClp } from '../../lib/formatters';
 import FormDialog from '../common/FormDialog';
 
@@ -66,7 +66,7 @@ export default function RentalSimulationDialog({ booking, onClose }: {
         </div>
         <dl className="grid gap-3 rounded-xl bg-brand-pale p-4 sm:grid-cols-2">
           <div className="sm:col-span-2" aria-live="polite">
-            <dt className="text-brand-muted">Reloj simulado · Hora de Chile</dt>
+            <dt className="text-brand-muted">Reloj simulado · {rentalTimeLabel}</dt>
             <dd className="text-lg font-bold">{formatRentalDate(new Date(clock).toISOString())}</dd>
           </div>
           <div>

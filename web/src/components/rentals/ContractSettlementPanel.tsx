@@ -2,6 +2,7 @@ import { fromRentalLocalTime, getRentalPayableTotal, toRentalLocalTime } from '@
 import { useEffect, useRef, useState } from 'react';
 
 import { rentalInput } from './rental-style';
+import RentalDateTimeField from './RentalDateTimeField';
 import {
   addRentalContractCharge, addRentalContractPayment, extendRentalContract, finalizeRentalContract,
   releaseRentalContractGuarantee, waiveRentalContractDelay,
@@ -51,7 +52,9 @@ export default function ContractSettlementPanel({ detail, canEdit, admin, disabl
   const releaseCancelled = canEdit && detail.estado === 'anulado' && !reserva.entregadoAt && detail.garantia?.estado === 'retenida';
   const canFinalize = editable && returned && Boolean(balance && balance.saldo === 0 && balance.pagado >= balance.total) && guaranteeReleased;
   const extensionEnd = fromRentalLocalTime(extension.devolucion);
-  const validExtension = Boolean(extensionEnd && extensionEnd.getTime() > Date.parse(reserva.devolucionAt) && extension.motivo.trim());
+  const extensionError = !extension.devolucion ? '' : !extensionEnd ? 'Indica una fecha y hora válida en Chile.'
+    : extensionEnd.getTime() <= Date.parse(reserva.devolucionAt) ? 'La nueva devolución debe ser posterior a la pactada.' : '';
+  const validExtension = Boolean(extensionEnd && !extensionError && extension.motivo.trim());
   const id = reserva.id;
   return <section aria-label="Liquidación del contrato" className="grid min-w-0 gap-4 border-t border-brand-line pt-4">
     <h3 className="font-bold text-brand-primaryInk">Liquidación</h3>
@@ -113,9 +116,9 @@ export default function ContractSettlementPanel({ detail, canEdit, admin, disabl
       </div>
       {!returned && !agreement && <div className="grid gap-3 rounded-xl border border-brand-line p-3">
         <h4 className="font-semibold text-brand-primaryInk">Extender arriendo</h4>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <label className={field}>Nueva devolución<input type="datetime-local" className={rentalInput} value={extension.devolucion}
-            min={toRentalLocalTime(new Date(reserva.devolucionAt))} onChange={(event) => setExtension({ ...extension, devolucion: event.target.value })} /></label>
+        <div className="grid items-start gap-2 sm:grid-cols-2">
+          <RentalDateTimeField label="Nueva devolución" value={extension.devolucion} error={extensionError}
+            min={toRentalLocalTime(new Date(reserva.devolucionAt))} onChange={(devolucion) => setExtension({ ...extension, devolucion })} />
           <label className={field}>Motivo de extensión<input maxLength={500} className={rentalInput} value={extension.motivo}
             onChange={(event) => setExtension({ ...extension, motivo: event.target.value })} /></label>
         </div>

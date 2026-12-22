@@ -105,22 +105,34 @@ it('actualiza el recargo al cambiar la hora y conserva el total del cierre devue
         <RentalReturnDialog booking={delivered} onClose={vi.fn()} />
       </QueryClientProvider>,
     );
-    const time = screen.getByLabelText(/Fecha y hora real de devolución/);
-    fireEvent.change(time, { target: { value: '2026-12-04T10:00' } });
+    const dateField = screen.getByLabelText('Fecha de devolución real');
+    const hour = screen.getByLabelText('Hora de devolución real');
+    const minute = screen.getByLabelText('Minutos de devolución real');
+    expect(dateField).toHaveAttribute('min', '2026-12-03');
+    expect(dateField).toHaveAttribute('max', '2026-12-04');
+    expect(hour).toHaveValue('14');
+    fireEvent.change(minute, { target: { value: '01' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('no puede estar en el futuro');
+    expect(screen.getByRole('button', { name: 'Confirmar devolución' })).toBeDisabled();
+    fireEvent.change(minute, { target: { value: '00' } });
+    fireEvent.change(hour, { target: { value: '10' } });
     const quote = within(screen.getByLabelText('Cálculo de devolución'));
     expect(quote.getByText('$0')).toBeInTheDocument();
-    fireEvent.change(time, { target: { value: '2026-12-04T11:00' } });
+    fireEvent.change(hour, { target: { value: '11' } });
     expect(screen.getByText('$25.000')).toBeInTheDocument();
-    fireEvent.change(time, { target: { value: '2026-12-04T12:01' } });
+    fireEvent.change(hour, { target: { value: '12' } });
+    fireEvent.change(minute, { target: { value: '01' } });
     expect(screen.getByText('Recargo por atraso · 24 h')).toBeInTheDocument();
     expect(screen.getByText('$100.000')).toBeInTheDocument();
-    fireEvent.change(time, { target: { value: '2026-12-04T11:00' } });
+    fireEvent.change(hour, { target: { value: '11' } });
+    fireEvent.change(minute, { target: { value: '00' } });
     fireEvent.change(screen.getByLabelText('Observaciones'), { target: { value: 'Vehículo recibido' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirmar devolución' })); });
     expect(api.post).toHaveBeenCalledWith('/rent-a-car/reservations/14/actions/devolver', {
       devueltoAt: returnedAt, notas: 'Vehículo recibido',
     });
     expect(await screen.findByRole('dialog', { name: 'Cierre de devolución' })).toBeInTheDocument();
+    expect(screen.getByText(/Recibido el/)).toHaveTextContent('04-12-26, 11:00');
     expect(screen.getByText('$75.000')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Imprimir devolución' })).toBeInTheDocument();
   } finally { vi.useRealTimers(); }
@@ -210,6 +222,11 @@ it('simula la tolerancia, los recargos y una reserva vencida sin modificar la re
   );
   fireEvent.click(await screen.findByRole('button', { name: 'Simular horarios · RAC-26-14' }));
   const modal = within(screen.getByRole('dialog', { name: 'Simular horarios' }));
+  const row = within(screen.getByRole('row', { name: /RAC-26-14/ }));
+  expect(row.getByText('03-12-26, 08:00')).toBeInTheDocument();
+  expect(row.getByText('04-12-26, 09:00')).toBeInTheDocument();
+  expect(modal.getByText('Reloj simulado · Hora de Chile · 24 h')).toBeInTheDocument();
+  expect(modal.getByText('03-12-26, 08:00')).toBeInTheDocument();
   const click = (name: string) => fireEvent.click(modal.getByRole('button', { name }));
   click('Simular confirmación de depósito');
   expect(modal.getByRole('button', { name: 'Simular entrega' })).toBeDisabled();
@@ -222,6 +239,7 @@ it('simula la tolerancia, los recargos y una reserva vencida sin modificar la re
   expect(modal.getByText('Recargo por atraso · 12 h')).toBeInTheDocument();
   expect(modal.getByText('$75.000')).toBeInTheDocument();
   click('+3 h');
+  expect(modal.getByText('04-12-26, 13:30')).toBeInTheDocument();
   expect(modal.getByText('Recargo por atraso · 24 h')).toBeInTheDocument();
   expect(modal.getByText('$100.000')).toBeInTheDocument();
   click('Simular devolución');
@@ -284,6 +302,7 @@ it('navega por meses y abre el detalle de una reserva desde su barra', async () 
   expect(parseFloat(bar.style.width)).toBeCloseTo(100 / 31);
   fireEvent.focus(bar);
   expect(screen.getByRole('tooltip')).toHaveTextContent('Cliente de prueba');
+  expect(screen.getByRole('tooltip')).toHaveTextContent('03-12-26, 09:00 → 04-12-26, 09:00');
   fireEvent.click(bar);
   const modal = within(screen.getByRole('dialog', { name: 'Detalle del arriendo' }));
   expect(modal.getByText('Aeropuerto')).toBeInTheDocument();

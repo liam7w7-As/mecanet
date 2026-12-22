@@ -1,7 +1,7 @@
 import { describeRentalBlocks, formatRentalUfAmount, getQuotationTaxBreakdown, RENTAL_FEES, RENTAL_FEE_LABELS } from '@unithor/shared';
 
 import RentalReferenceImages from './RentalReferenceImages';
-import { formatRentalDate } from '../../hooks/useRentals';
+import { formatRentalDate, rentalTimeLabel } from '../../hooks/useRentals';
 import { formatClp } from '../../lib/formatters';
 import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
@@ -65,8 +65,8 @@ export function RentalQuotationSummary({ quote }: { quote: RentalQuotation }) {
         <dd className="rental-quote-muted">{detail.tarifaNombre ? `Tarifa: ${detail.tarifaNombre}` : 'Precio propio del vehículo'}</dd></div>
       <div><dt>Cliente</dt><dd>{detail.nombre}</dd><dd>{detail.email}</dd>
         {detail.telefono && <dd>{detail.telefono}</dd>}{detail.rut && <dd>{detail.rut}</dd>}</div>
-      <div><dt>Retiro · Hora de Chile</dt><dd>{formatRentalDate(quote.input.retiroAt)}</dd><dd>{detail.lugarRetiro}</dd></div>
-      <div><dt>Devolución · Hora de Chile</dt><dd>{formatRentalDate(quote.input.devolucionAt)}</dd><dd>{detail.lugarDevolucion}</dd></div>
+      <div><dt>Retiro · {rentalTimeLabel}</dt><dd>{formatRentalDate(quote.input.retiroAt)}</dd><dd>{detail.lugarRetiro}</dd></div>
+      <div><dt>Devolución · {rentalTimeLabel}</dt><dd>{formatRentalDate(quote.input.devolucionAt)}</dd><dd>{detail.lugarDevolucion}</dd></div>
     </dl>
     {canRead && <RentalReferenceImages images={referenceImages} />}
     <RentalQuotationBudget detail={detail} title="Presupuesto guardado" />

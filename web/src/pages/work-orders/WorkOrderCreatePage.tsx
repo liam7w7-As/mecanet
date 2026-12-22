@@ -12,7 +12,7 @@ import {
 } from '@unithor/shared';
 import {
   AlertCircle,
-  ArrowLeft,
+  ClipboardList,
   Building2,
   Camera,
   Car,
@@ -36,6 +36,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
+import WorkOrdersPage from './WorkOrdersPage';
 import { AnimateIcon } from '../../components/animate-ui';
 import ClientFormModal from '../../components/clients/ClientFormModal';
 import DatePicker from '../../components/common/DatePicker';
@@ -302,7 +303,7 @@ interface ClientSearchPickerProps {
   label: string;
   selectedClient: ClientOption | null;
   onSelect: (client: ClientOption) => void;
-  onCreate: () => void;
+  onCreate?: () => void;
   placeholder?: string;
   autoFocus?: boolean;
 }
@@ -342,9 +343,11 @@ const ClientSearchPicker = ({
           <h3>{label}</h3>
           <p className="reception-client-picker-hint">Escribe un nombre, RUT o teléfono.</p>
         </div>
-        <button type="button" className="reception-client-picker-create" onClick={onCreate}>
-          <Plus aria-hidden="true" /> Crear cliente
-        </button>
+        {onCreate && (
+          <button type="button" className="reception-client-picker-create" onClick={onCreate}>
+            <Plus aria-hidden="true" /> Crear cliente
+          </button>
+        )}
       </div>
 
       <div className="relative">
@@ -361,7 +364,8 @@ const ClientSearchPicker = ({
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={(event) => {
-            if (event.key === 'Escape') {
+            if (event.key === 'Escape' && open) {
+              event.preventDefault();
               setOpen(false);
               return;
             }
@@ -379,6 +383,7 @@ const ClientSearchPicker = ({
           placeholder={placeholder}
           aria-label={label}
           aria-expanded={open}
+          data-inline-panel=""
           aria-controls={resultsId}
           autoComplete="off"
         />
@@ -395,6 +400,7 @@ const ClientSearchPicker = ({
           );
           const index = results.indexOf(document.activeElement as HTMLButtonElement);
           if (event.key === 'Escape') {
+            event.preventDefault();
             inputRef.current?.focus();
             setOpen(false);
           } else if (event.key === 'ArrowDown') {
@@ -480,7 +486,7 @@ const ClientChoicePanel = ({
   label: string;
   selectedClient: ClientOption | null;
   onSelect: (client: ClientOption) => void;
-  onCreate: () => void;
+  onCreate?: () => void;
   responsible?: ClientOption | null;
   copyLabel?: string;
   renderSelected?: (onChange: () => void) => ReactNode;
@@ -574,7 +580,7 @@ const InspectionDisclosure = ({
   );
 };
 
-const WorkOrderCreateForm = () => {
+const WorkOrderCreateForm = ({ overlay }: { overlay: boolean }) => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { quotationId: quotationIdParam } = useParams();
@@ -832,14 +838,22 @@ const WorkOrderCreateForm = () => {
   const billingToggleRef = useRef<HTMLButtonElement>(null);
   const contactToggleRef = useRef<HTMLButtonElement>(null);
   const identityId = useId();
+  const wizardRef = useModalOverlay({
+    isOpen: overlay,
+    isPending: isSubmitting,
+    onClose: () => navigate('/work-orders', { replace: true }),
+  });
   const setConfirmPanel = useModalOverlay({
     isOpen: showConfirm,
     onClose: () => setShowConfirm(false),
     isPending: isSubmitting,
   });
   useEffect(() => {
-    stepHeadingRef.current?.focus();
-  }, [activeStep]);
+    const heading = stepHeadingRef.current;
+    heading?.focus({ preventScroll: overlay });
+    const dialog = heading?.closest('.ot-reception[role="dialog"]');
+    if (dialog) dialog.scrollTop = 0;
+  }, [activeStep, overlay]);
   useEffect(() => {
     if (!billingEditing) return;
     billingPanelRef.current?.focus({ preventScroll: true });
@@ -1408,9 +1422,15 @@ const WorkOrderCreateForm = () => {
     );
   }
 
-  return (
+  const wizard = (
     <div
-      className="reception-page reception-create-page min-w-0 space-y-5"
+      className="reception-page reception-create-page ot-reception min-w-0"
+      ref={wizardRef}
+      role={overlay ? 'dialog' : undefined}
+      aria-modal={overlay || undefined}
+      aria-labelledby="ot-create-heading"
+      tabIndex={-1}
+      data-stage={activeStep}
       aria-busy={isSubmitting}
       data-form-active={!createdOrderId}
     >
@@ -1443,27 +1463,14 @@ const WorkOrderCreateForm = () => {
           }
         />
       )}
-      <header className="reception-page-heading flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div className="flex items-start gap-3">
-          <Link
-            to={returnPath}
-            className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-brand-line bg-white text-brand-muted transition-colors hover:bg-brand-pale"
-            aria-label={isConversionRoute ? 'Volver a cotización' : 'Volver a órdenes'}
-            title="Volver"
-          >
-            <AnimateIcon variant="slide-left" animateOnHover>
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            </AnimateIcon>
-          </Link>
-          <div>
-            <p className="text-sm font-medium text-brand-muted">Recepción de taller</p>
-            <h1 className="mt-1 text-2xl font-bold text-brand-primaryInk sm:text-3xl">
-              {isConversionRoute
-                ? `Recepción de ${quotationQuery.data?.codigo}`
-                : 'Nueva Orden de Trabajo'}
-            </h1>
-          </div>
-        </div>
+      <header className="ot-reception-heading">
+        <span><ClipboardList aria-hidden="true" /></span>
+        <h1 id="ot-create-heading">
+          {isConversionRoute ? `Recepción de ${quotationQuery.data?.codigo}` : 'Nuevo registro · Orden de trabajo'}
+        </h1>
+        <Link to={returnPath} replace={overlay} aria-disabled={isSubmitting} onClick={(event) => { if (isSubmitting) event.preventDefault(); }} aria-label={isConversionRoute ? 'Volver a cotización' : 'Volver a órdenes'} title="Cerrar">
+          <X aria-hidden="true" />
+        </Link>
       </header>
 
       <FormRecoveryBanner
@@ -1519,7 +1526,7 @@ const WorkOrderCreateForm = () => {
                 className="reception-step-content p-5 sm:p-6"
                 data-reception-step={activeStep}
               >
-                <div className="reception-step-heading">
+                <div className="reception-step-heading sr-only">
                   <span>
                     Paso {activeStep + 1} de {steps.length}
                   </span>
@@ -1533,6 +1540,18 @@ const WorkOrderCreateForm = () => {
                     className="reception-identity-step reception-identity-grid"
                     data-editing={billingEditing || contactEditing}
                   >
+                    <div className="ot-client-actions">
+                      <button type="button" onClick={() => setClientModalTarget('primary')}>
+                        <Plus aria-hidden="true" /> Nuevo cliente
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!client || billingUsesResponsible}
+                        onClick={useResponsibleForBilling}
+                      >
+                        Usar datos del cliente
+                      </button>
+                    </div>
                     <section className="reception-responsible" aria-label="Responsable del ingreso">
                       <header className="reception-identity-heading">
                         <span className="reception-identity-icon" aria-hidden="true">
@@ -1548,7 +1567,6 @@ const WorkOrderCreateForm = () => {
                         label="Buscar responsable"
                         selectedClient={client}
                         onSelect={setPrimaryClient}
-                        onCreate={() => setClientModalTarget('primary')}
                       />
                       {errors.clientId && (
                         <p role="alert" className="reception-identity-error">
@@ -1606,6 +1624,7 @@ const WorkOrderCreateForm = () => {
                               className="reception-identity-toggle"
                               aria-label="Editar facturación"
                               aria-expanded={billingEditing}
+                              data-inline-panel=""
                               aria-controls={`${identityId}-billing`}
                               onClick={() => {
                                 setBillingEditing(!billingEditing);
@@ -1701,6 +1720,7 @@ const WorkOrderCreateForm = () => {
                               className="reception-identity-toggle"
                               aria-label="Cambiar contacto"
                               aria-expanded={contactEditing}
+                              data-inline-panel=""
                               aria-controls={`${identityId}-contact`}
                               onClick={() => {
                                 setContactEditing(!contactEditing);
@@ -1777,17 +1797,7 @@ const WorkOrderCreateForm = () => {
                           )}
                         </div>
                       ) : (
-                        <div className="reception-identity-default">
-                          <span className="reception-identity-default-icon" aria-hidden="true">
-                            <Building2 />
-                          </span>
-                          <h4>Un cliente, todo listo</h4>
-                          <p>
-                            Elige al responsable y completaremos sus datos de contacto y facturación
-                            automáticamente.
-                          </p>
-                          <small>Si son distintos, podrás cambiarlos aquí.</small>
-                        </div>
+                        <input className="ot-billing-preview" aria-label="Facturación" readOnly value="" placeholder="Se completa con el cliente" />
                       )}
                     </section>
                   </div>
@@ -2287,6 +2297,8 @@ const WorkOrderCreateForm = () => {
             <footer className="reception-footer flex flex-col-reverse gap-2 border-t border-brand-line bg-brand-line/40 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <Link
                 to={returnPath}
+                replace={overlay}
+                onClick={(event) => { if (isSubmitting) event.preventDefault(); }}
                 className="inline-flex h-10 items-center justify-center rounded-lg border border-brand-line bg-white px-4 text-sm font-semibold text-brand-ink hover:bg-brand-pale"
               >
                 Cancelar
@@ -2459,12 +2471,24 @@ const WorkOrderCreateForm = () => {
         )}
     </div>
   );
+
+  return overlay ? createPortal(
+    <div className="ot-reception-overlay">{wizard}</div>,
+    document.body,
+  ) : wizard;
 };
 
 export const WorkOrderCreatePage = () => {
-  const userId = useAuthStore((state) => state.user?.id);
+  const user = useAuthStore((state) => state.user);
   const location = useLocation();
-  return <WorkOrderCreateForm key={String(userId) + ':' + location.pathname + location.search} />;
+  const overlay = Boolean(location.state?.fromWorkshop && location.pathname === '/work-orders/new'
+    && user && hasUserPermission(user, 'taller', 'read'));
+  return (
+    <>
+      {overlay && <WorkOrdersPage />}
+      <WorkOrderCreateForm overlay={overlay} key={String(user?.id) + ':' + location.pathname + location.search} />
+    </>
+  );
 };
 
 export default WorkOrderCreatePage;

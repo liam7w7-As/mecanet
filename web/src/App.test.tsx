@@ -28,6 +28,7 @@ const authenticatedUser = {
 };
 
 const demoPrimaryPaths = ['/dashboard', '/work-orders', '/vehicles', '/purchases'];
+const adminPrimaryPaths = [...demoPrimaryPaths, '/rent-a-car'];
 const adminMorePaths = [
   '/reports', '/work-orders/journal', '/work-orders/daily-report', '/warehouses',
   '/quotations', '/quotations/dp', '/clients', '/catalog', '/rent-a-car',
@@ -36,8 +37,8 @@ const adminMorePaths = [
   '/finance', '/users', '/settings',
 ];
 const mobileRoleCases: { role: Role; permissions?: PermissionDefinition[]; primary: string[]; more: string[] }[] = [
-  { role: 'desarrollador', primary: demoPrimaryPaths, more: adminMorePaths },
-  { role: 'admin', primary: demoPrimaryPaths, more: adminMorePaths },
+  { role: 'desarrollador', primary: adminPrimaryPaths, more: adminMorePaths },
+  { role: 'admin', primary: adminPrimaryPaths, more: adminMorePaths },
   { role: 'jefe', primary: demoPrimaryPaths, more: adminMorePaths.filter(
     (path) => path !== '/finance' && !path.startsWith('/rent-a-car'),
   ) },
@@ -394,7 +395,7 @@ describe('App routing and authentication', () => {
     renderRoute('/forbidden');
     const tabs = within(screen.getByRole('navigation', { name: 'Navegación principal (móvil)' }));
     expect(tabs.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(primary);
-    expect(tabs.getAllByRole('link').length).toBeLessThanOrEqual(4);
+    expect(tabs.getAllByRole('link').length).toBeLessThanOrEqual(primary.includes('/rent-a-car') ? 5 : 4);
     expect(tabs.getByRole('button', { name: 'Abrir todas las secciones' })).toHaveAttribute('aria-haspopup', 'dialog');
     fireEvent.click(tabs.getByRole('button', { name: 'Abrir todas las secciones' }));
     const sheet = within(screen.getByRole('dialog', { name: 'Más opciones' }));
@@ -411,7 +412,7 @@ describe('App routing and authentication', () => {
     useAuthStore.setState({ user: authenticatedUser, isAuthenticated: true, isLoading: false });
     renderRoute(path);
     const tabs = within(screen.getByRole('navigation', { name: 'Navegación principal (móvil)' }));
-    expect(tabs.getAllByRole('link').map((link) => link.getAttribute('aria-label'))).toEqual(['Inicio', 'Taller', 'Vehículos', 'Compras Express']);
+    expect(tabs.getAllByRole('link').map((link) => link.getAttribute('aria-label'))).toEqual(['Inicio', 'Taller', 'Vehículos', 'Compras Express', 'Rent a Car']);
     expect(tabs.getByRole('link', { name: 'Taller' })).not.toHaveAttribute('aria-current');
     expect(tabs.getByRole('link', { name: 'Compras Express' })).toHaveAttribute('href', '/purchases');
     expect(tabs.getByRole('button', { name: 'Abrir todas las secciones' })).toHaveClass('active');

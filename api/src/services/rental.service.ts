@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import {
-  calculateRentalCharges, calculateRentalDiscount, calculateRentalRent, findRentalRateCard, getDaysInRentalMonth, getRentalDailyPrice, getRentalDays, getRentalLocationPrice,
+  calculateRentalCharges, calculateRentalDiscount, calculateRentalRent, findRentalRateCard, getDaysInRentalMonth, getRentalDailyPrice, getRentalDays,
   getRentalBusinessSchedule, getRentalPayableAmount, getRentalPayableTotal, getRentalSurcharge, normalizeRut, RENTAL_NO_SHOW_MS, RENTAL_STATE_LABELS, RENTAL_TIMEZONE,
-  resolveRentalTariff, rentalNeedsUf, rentalRateCardApplies, rentalTariffSchema, rentalVehicleRateAssignmentSchema, toRentalLocalTime, withRentalTax,
+  resolveRentalLocationId, resolveRentalTariff, rentalNeedsUf, rentalRateCardApplies, rentalTariffSchema, rentalVehicleRateAssignmentSchema, toRentalLocalTime, withRentalTax,
 } from '@unithor/shared';
 import { Op, QueryTypes, Transaction } from 'sequelize';
 import sharp from 'sharp';
@@ -528,7 +528,7 @@ export const createRentalBookingInTransaction = async (
 
 /** Quotes price the same configured services without creating a booking or blocking dates. */
 export const resolveRentalBookingDetails = async (
-  input: CreateRentalReservation, transaction: Transaction, lockedVehicle?: FleetVehicle, useDurationRates = true, classifyBusinessHours = false,
+  input: CreateRentalReservation, transaction: Transaction, lockedVehicle?: FleetVehicle, useDurationRates = true, classifyBusinessHours = true,
 ): Promise<RentalBookingDetails> => {
     const vehicle = lockedVehicle ?? await FleetVehicle.findByPk(input.fleetVehicleId, { transaction, lock: transaction.LOCK.UPDATE });
     if (!isEligible(vehicle)) throw ApiError.conflict('El vehículo no está habilitado en Flota');
@@ -554,20 +554,18 @@ export const resolveRentalBookingDetails = async (
     const configuration = loadedConfiguration;
     if (input.configurationRevision !== undefined && input.configurationRevision !== configuration.revision)
       throw ApiError.conflict('La configuración cambió. Actualiza los servicios y revisa el total antes de guardar.', 'RENTAL_CONFIGURATION_CHANGED');
-    const findLocation = (id: string | null | undefined) => {
+    const findLocation = (locationId: string | null | undefined, name: string) => {
+      const id = resolveRentalLocationId(configuration.configuration, locationId, name);
       if (!id) return undefined;
       const place = configuration.configuration.lugares.find((entry) => entry.id === id && entry.activo);
       if (!place) throw ApiError.conflict('El lugar seleccionado ya no está disponible');
       return place;
     };
-    const pickup = findLocation(input.lugarRetiroId);
-    const dropoff = findLocation(input.lugarDevolucionId);
+    const pickup = findLocation(input.lugarRetiroId, input.lugarRetiro);
+    const dropoff = findLocation(input.lugarDevolucionId, input.lugarDevolucion);
     const hours = classifyBusinessHours ? configuration.configuration.horario : undefined;
     const horarioRetiro = hours ? getRentalBusinessSchedule(hours, retiroAt) : input.horarioRetiro;
     const horarioDevolucion = hours ? getRentalBusinessSchedule(hours, devolucionAt) : input.horarioDevolucion;
-    const selectedFees = new Set(input.cargos);
-    if (getRentalLocationPrice(pickup, 'entrega', horarioRetiro) > 0) selectedFees.add('entrega');
-    if (getRentalLocationPrice(dropoff, 'devolucion', horarioDevolucion) > 0) selectedFees.add('devolucion');
     const configuredDaily = getRentalDailyPrice(tariff, dias);
     // A manually edited daily price keeps the historical day-by-day formula.
     const useBlocks = useDurationRates && input.precioDiario === configuredDaily;
@@ -585,7 +583,7 @@ export const resolveRentalBookingDetails = async (
       });
       discountAmount = calculateRentalDiscount(renta.subtotal, input.descuento);
       charges = calculateRentalCharges(configuration.configuration, tariff, dias, {
-        ...input, horarioRetiro, horarioDevolucion, cargos: [...selectedFees], useDurationRates,
+        ...input, lugarRetiroId: pickup?.id, lugarDevolucionId: dropoff?.id, horarioRetiro, horarioDevolucion, useDurationRates,
       }, uf);
     } catch (error) {
       throw ApiError.unprocessable(error instanceof Error ? error.message : 'Revisa los cargos seleccionados');

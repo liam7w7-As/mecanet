@@ -1,49 +1,6 @@
 /* Taller / OT: final index.html handoff, 10 November 2026.
    Palette tiers and all operational mutations remain owned by the existing code. */
 .workshop-board { --workshop-text: #294d7b; --workshop-muted: #879bb7; }
-.workshop-board-heading h1 { letter-spacing: -.45px; }
-.workshop-card-grid { gap: 20px; }
-.workshop-card { border-radius: 24px; }
-.workshop-card-band { border-radius: 10px; }
-.workshop-card-bottom { min-height: 46px; }
-.workshop-card-facts dd { color: #45617f; font-weight: 500; }
-.workshop-card-information .workshop-card-balance { font-variant-numeric: tabular-nums; }
-@media (hover: hover) and (pointer: fine) {
-  .workshop-card:hover { box-shadow: 0 5px 18px rgb(29 57 106 / 8%); }
-}
-
-/* The filter rail scrolls inside the toolbar, never the entire page. */
-@container workshop-board (min-width: 820px) {
-  .workshop-toolbar { display: flex; flex-wrap: nowrap; gap: 8px; }
-  .workshop-search { flex: 0 1 190px; min-width: 150px; max-width: 230px; }
-  .workshop-status-filters {
-    order: 2;
-    display: flex;
-    flex: 1 1 0;
-    flex-wrap: nowrap;
-    min-width: 0;
-    max-width: 100%;
-    gap: 6px;
-    padding-block: 3px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: thin;
-    scrollbar-color: #cbd6e4 transparent;
-  }
-  .workshop-status-filters > button { flex: none; }
-  .workshop-period-picker { order: 3; flex: 0 0 44px; margin-left: 0; }
-  .workshop-period-picker > button { width: 44px; justify-content: center; padding: 0; }
-  .workshop-period-picker > button > span,
-  .workshop-period-picker > button > svg:last-child { display: none; }
-  .workshop-toolbar .workshop-new-order { order: 4; flex: none; margin-left: 0; }
-}
-@container workshop-board (min-width: 1300px) {
-  .workshop-period-picker { flex-basis: 155px; }
-  .workshop-period-picker > button { width: 100%; justify-content: space-between; padding-inline: 12px; }
-  .workshop-period-picker > button > .workshop-period-full,
-  .workshop-period-picker > button > svg:last-child { display: inline; }
-}
-
 /* A compact navy identity leaves the working area to the checklist. */
 .workshop-manage-dialog { height: min(900px, calc(100dvh - 40px)); }
 .workshop-manage-dialog .ui-modal-header { min-height: 72px; padding: 12px 16px; }
@@ -160,11 +117,7 @@
   :is(.workshop-manage-dialog, .workshop-record-page) .workshop-labor-task-top { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Role-only reference omissions. The personal overview is outside workspace-dashboard,
-   and expanded labor controls must retain the same action and disclosure treatment. */
-.workshop-overview[data-workshop-role=mecanico] .dashboard-kpi { border: 0; border-radius: 22px; }
-.workshop-overview[data-workshop-role=mecanico] .dashboard-kpi-icon { background: #edf2ff; color: #1d396a; }
-.workshop-overview[data-workshop-role=mecanico] .dashboard-kpi-value { color: #1d396a; }
+/* Controles de trabajo para el equipo de taller. */
 
 .workshop-mechanic-panel:is([data-workshop-role=mecanico], [data-workshop-role=jefe]) .workshop-labor-actions > .workshop-labor-primary:hover:not(:disabled) { border-color: #294d7b; background: #294d7b; color: #fff; }
 .workshop-mechanic-panel:is([data-workshop-role=mecanico], [data-workshop-role=jefe]) .workshop-labor-assignee select { background: #eaf0f8; color: #315582; }
@@ -178,7 +131,6 @@
 .workshop-mechanic-panel:is([data-workshop-role=mecanico], [data-workshop-role=jefe]) :is(button, input, select, textarea, summary, a):focus-visible { outline: 2px solid #89a6d0; outline-offset: 3px; }
 
 @media (max-width: 767px) {
-  .workshop-overview[data-workshop-role=mecanico] .dashboard-kpi { border-radius: 12px; }
   .workshop-mechanic-panel:is([data-workshop-role=mecanico], [data-workshop-role=jefe]) .workshop-labor-board :is(input, select, textarea) { font-size: 16px; }
 }
 @media (max-width: 640px) {

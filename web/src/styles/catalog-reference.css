@@ -322,6 +322,7 @@
 .reference-dialog.catalog-detail-dialog { width: min(100%, 820px); max-width: 820px; }
 .reference-dialog.catalog-form-dialog { --reference-dialog-width: 760px; }
 .reference-dialog.catalog-stock-dialog { --reference-dialog-width: 650px; }
+.reference-dialog.catalog-delete-dialog { width: min(100%, 460px); }
 :is(.catalog-form-dialog, .catalog-detail-dialog, .catalog-stock-dialog, .catalog-delete-dialog) .ui-modal-header {
   padding: 22px 24px 18px; border-bottom: 1px solid #e7edf5; background: #fff;
 }
@@ -369,6 +370,7 @@
 .catalog-detail-dialog .inventory-profile-facts dd { color: #294d7b; font-size: 13px; font-weight: 500; }
 .catalog-detail-dialog .catalog-description :is(h3, p) { font-size: 12px; overflow-wrap: anywhere; }
 .catalog-detail-dialog .catalog-description h3 { font-weight: 500; }
+.catalog-delete-dialog .reception-edit-body { padding: 0 24px 18px; color: #526680; font-size: 13px; line-height: 1.6; }
 .catalog-detail-dialog .catalog-warehouse-row { border-color: #e7edf5; border-radius: 12px; }
 .catalog-detail-dialog .catalog-warehouse-row > span:nth-child(2) > span { white-space: normal; overflow-wrap: anywhere; }
 .catalog-detail-dialog .catalog-movement-row { overflow-wrap: anywhere; }
@@ -383,6 +385,7 @@
   :is(.catalog-form-dialog, .catalog-detail-dialog, .catalog-stock-dialog, .catalog-delete-dialog) .ui-modal-header { padding: 18px 16px 14px; }
   :is(.catalog-form-dialog, .catalog-stock-dialog) .reception-edit-body,
   .catalog-detail-dialog .inventory-profile-body { padding: 18px 16px; }
+  .catalog-delete-dialog .reception-edit-body { padding: 0 16px 16px; }
   .catalog-detail-dialog > .inventory-profile-hero { margin: 16px 16px 0; }
   .catalog-detail-dialog .inventory-detail-tabs { margin-inline: 16px; }
   :is(.catalog-form-dialog, .catalog-stock-dialog).reference-dialog.reference-form-dialog :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { font-size: 16px; }

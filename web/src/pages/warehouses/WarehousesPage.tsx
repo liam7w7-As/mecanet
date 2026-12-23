@@ -72,6 +72,7 @@ export const WarehousesPage = () => {
   const user = useAuthStore((state) => state.user);
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
+  const requestedOrder = requestedTab === 'requests' ? searchParams.get('ot') ?? '' : '';
   const dispatchRef = useRef<HTMLDetailsElement>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [newProduct, setNewProduct] = useState(false);
@@ -87,7 +88,7 @@ export const WarehousesPage = () => {
   const [showMovementModal, setShowMovementModal] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [requestStatus, setRequestStatus] = useState<'aprobada' | 'entregada'>('aprobada');
-  const [requestSearch, setRequestSearch] = useState('');
+  const [requestSearch, setRequestSearch] = useState(requestedOrder);
   const [requestPage, setRequestPage] = useState(1);
   const [selectedRequest, setSelectedRequest] = useState<WarehouseWorkOrderRequest | null>(null);
   const validDateRange = !fechaDesde || !fechaHasta || fechaDesde <= fechaHasta;
@@ -137,9 +138,12 @@ export const WarehousesPage = () => {
 
   useEffect(() => {
     if (requestedTab !== 'requests' || !dispatchRef.current) return;
+    setRequestSearch(requestedOrder);
+    setRequestStatus('aprobada');
+    setRequestPage(1);
     dispatchRef.current.open = true;
     dispatchRef.current.querySelector('summary')?.focus({ preventScroll: true });
-  }, [requestedTab]);
+  }, [requestedTab, requestedOrder]);
 
   // The inventory above the panel can grow by twenty cards after the first render.
   useEffect(() => {
@@ -148,7 +152,7 @@ export const WarehousesPage = () => {
     if (panel.querySelector('summary') === document.activeElement) {
       panel.scrollIntoView?.({ block: 'start' });
     }
-  }, [requestedTab, loadingInventory]);
+  }, [requestedTab, requestedOrder, loadingInventory]);
 
   const balanceFilters = {
     warehouseId: selectedId ?? undefined,

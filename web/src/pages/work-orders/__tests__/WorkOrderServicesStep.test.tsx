@@ -63,7 +63,15 @@ describe('New OT step 5 integration', () => {
   });
 
   it('sends the DP selection once after the reception review, not the internal preview snapshot', async () => {
-    await mount();
+    const data = { ...draft(), fechaEntrega: '2026-11-28T16:00' };
+    await mount(data);
+    const delivery = screen.getByRole('button', { name: 'Entrega estimada' });
+    expect(screen.getByLabelText('Descuento general en porcentaje').compareDocumentPosition(delivery) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+    expect(await screen.findByRole('button', { name: 'Fecha de ingreso' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Entrega prometida|Entrega estimada/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    await screen.findByRole('button', { name: 'Entrega estimada' });
     fireEvent.change(screen.getByLabelText('Pieza y ubicación'), { target: { value: JSON.stringify(['puerta', 'FL']) } });
     fireEvent.change(screen.getByLabelText('Pintura'), { target: { value: 'painting_full' } });
     fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
@@ -77,6 +85,7 @@ describe('New OT step 5 integration', () => {
     const creates = vi.mocked(api.post).mock.calls.filter(([url]) => url === '/work-orders');
     expect(creates).toHaveLength(1);
     const payload = creates[0][1] as { items: Array<Record<string, unknown>> };
+    expect(payload).toMatchObject({ fechaEntrega: new Date(data.fechaEntrega).toISOString() });
     expect(payload.items[0]).toMatchObject({ division: 'DP', subtipo: 'servicio_dp',
       dpPricing: { bodyTypeId: 'sedan', sizeId: 'M', pieceId: 'puerta', positionId: 'FL' } });
     expect(payload.items[0]).not.toHaveProperty('dpPricingSnapshot');
@@ -139,14 +148,15 @@ describe('New OT step 5 integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ACC' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Configurar Aceite 10W40 1L' }));
     fireEvent.change(screen.getByLabelText('Cantidad ACC'), { target: { value: '2' } });
-    expect(screen.queryByLabelText('Tipo de descuento ACC')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Descuento ACC en pesos'), { target: { value: '2000' } });
+    expect(screen.getByLabelText('Descuento ACC en porcentaje')).toHaveValue(10);
     expect(screen.queryByTestId('work-order-total')).not.toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
-    fireEvent.change(screen.getByLabelText('Descuento general en pesos'), { target: { value: '5000' } });
-    expect(screen.getByLabelText('Descuento general en porcentaje')).toHaveValue(25);
+    fireEvent.change(screen.getByLabelText('Descuento general en pesos'), { target: { value: '3000' } });
+    expect(screen.getByLabelText('Descuento general en porcentaje')).toHaveValue(16.67);
     const card = within(await screen.findByRole('article', { name: 'Repuesto ACC 1' }));
-    expect(card.getByTestId('item-subtotal-0')).toHaveTextContent('$20.000');
+    expect(card.getByTestId('item-subtotal-0')).toHaveTextContent('$18.000');
     expect(card.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.getByTestId('work-order-total')).toHaveTextContent('$17.850');
     fireEvent.click(screen.getByRole('button', { name: 'Editar repuesto ACC 1' }));
@@ -159,10 +169,10 @@ describe('New OT step 5 integration', () => {
     await screen.findByText('OT guardada');
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.post).toHaveBeenCalledWith('/work-orders', expect.objectContaining({
-      descuentoTipo: 'fijo', descuentoValor: 5000,
+      descuentoTipo: 'fijo', descuentoValor: 3000,
       items: [expect.objectContaining({
         catalogItemId: 71, tipoLinea: 'parte', division: 'ACC', subtipo: 'en_stock',
-        cantidad: 2, unidadMedida: 'litro', precioUnitario: 10000, descuentoTipo: null, descuentoValor: 0,
+        cantidad: 2, unidadMedida: 'litro', precioUnitario: 10000, descuentoTipo: 'fijo', descuentoValor: 2000,
       })],
     }));
   });

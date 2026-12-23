@@ -788,7 +788,7 @@ describe('Quotation Routes (E2E)', () => {
       .send({ clientId, formaPago: 'transferencia', disponibilidadTrabajo: 'En 48 horas', validezDias: 10,
         descuentoTipo: 'porcentaje', descuentoValor: 5,
         items: [
-          { descripcion: 'Servicio con descuento', cantidad: 2, precioUnitario: 10000, descuentoTipo: 'porcentaje', descuentoValor: 10 },
+          { descripcion: 'Accesorio con descuento', tipoLinea: 'parte', cantidad: 2, precioUnitario: 10000, descuentoTipo: 'porcentaje', descuentoValor: 10 },
           { descripcion: 'Repuesto con descuento', tipoLinea: 'parte', cantidad: 1, precioUnitario: 5000, descuentoTipo: 'fijo', descuentoValor: 1000 },
         ],
       });
@@ -807,7 +807,7 @@ describe('Quotation Routes (E2E)', () => {
     const operational = await request(app).patch(`/api/quotations/${quotationId}`)
       .set('Cookie', authCookie(cookies)).set('X-CSRF-Token', cookies.csrfToken)
       .send({ items: [
-        { descripcion: 'Servicio con descuento', cantidad: 2, precioUnitario: 10000, estadoOperativo: 'completado' },
+        { descripcion: 'Accesorio con descuento', tipoLinea: 'parte', cantidad: 2, precioUnitario: 10000, estadoOperativo: 'completado' },
         { descripcion: 'Repuesto con descuento', tipoLinea: 'parte', cantidad: 1, precioUnitario: 5000 },
       ] });
     expect(operational.status).toBe(200);

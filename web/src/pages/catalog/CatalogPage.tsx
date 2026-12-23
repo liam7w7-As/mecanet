@@ -5,6 +5,7 @@ import {
 } from '@unithor/shared';
 import { AlertCircle, Boxes, FileText, PackageOpen, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import CatalogItemDetailModal from '../../components/catalog/CatalogItemDetailModal';
 import CatalogItemModal from '../../components/catalog/CatalogItemModal';
@@ -15,6 +16,7 @@ import DpCatalogPanel from '../../components/catalog/DpCatalogPanel';
 import StockAdjustmentModal from '../../components/catalog/StockAdjustmentModal';
 import ImportModal from '../../components/common/ImportModal';
 import ListExportButtons from '../../components/common/ListExportButtons';
+import ModalHeader from '../../components/common/ModalHeader';
 import Pagination from '../../components/common/Pagination';
 import { canReadDpSettings } from '../../components/settings/dp-configuration-ui';
 import DpConfigurationPanel from '../../components/settings/DpConfigurationPanel';
@@ -24,6 +26,7 @@ import {
   useUpdateCatalogItemMutation,
 } from '../../hooks/useCatalog';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { useModalOverlay } from '../../hooks/useModalOverlay';
 import { getApiErrorMessage } from '../../lib/api-error';
 import { formatClp } from '../../lib/formatters';
 import { hasUserPermission } from '../../lib/permissions';
@@ -623,14 +626,9 @@ export const CatalogPage = () => {
       {detailItem && (
         <CatalogItemDetailModal
           item={detailItem}
-          canEdit={canEdit}
           canAdjustStock={canAdjustStock}
           canViewInventory={canViewInventory}
           onClose={() => setDetailItem(null)}
-          onEdit={() => {
-            setFormItem(detailItem);
-            setDetailItem(null);
-          }}
           onAdjustStock={() => {
             setStockItem(detailItem);
             setDetailItem(null);
@@ -686,45 +684,70 @@ const CatalogDeleteDialog = ({
   error,
   onClose,
   onConfirm,
-}: CatalogDeleteDialogProps) => (
-  <div
-    className="reference-modal-overlay"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="delete-dialog-title"
-  >
-    <div className="reference-dialog max-w-md rounded-xl bg-white p-6 shadow-xl">
-      <h2 id="delete-dialog-title" className="text-lg font-bold text-brand-ink">
-        ¿Eliminar ítem del catálogo?
-      </h2>
-      <p className="mt-2 text-sm text-brand-muted">
-        Se eliminará <strong>{item.nombre}</strong> ({item.codigo ?? 'Sin código'}).
-      </p>
-      {Boolean(error) && (
-        <div className="mt-3 rounded-lg border border-brand-coral/30 bg-brand-coralPale p-3 text-xs text-brand-coralInk">
-          {getApiErrorMessage(error)}
+}: CatalogDeleteDialogProps) => {
+  const overlay = useModalOverlay({ isOpen: true, onClose, isPending: pending });
+  return createPortal(
+    <div className="reception-edit-overlay reference-modal-overlay">
+      <button
+        type="button"
+        className="reception-edit-backdrop"
+        aria-label="Cancelar eliminación"
+        tabIndex={-1}
+        disabled={pending}
+        onClick={onClose}
+      />
+      <section
+        ref={overlay}
+        className="reception-edit-dialog reference-dialog catalog-delete-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-dialog-title"
+        tabIndex={-1}
+      >
+        <ModalHeader
+          id="delete-dialog-title"
+          title="¿Eliminar ítem del catálogo?"
+          badge={<Trash2 aria-hidden="true" />}
+          tone="warning"
+          onClose={onClose}
+          closeDisabled={pending}
+        />
+        <div className="reception-edit-body">
+          <p className="mt-2 text-sm text-brand-muted">
+            Se eliminará <strong className="text-brand-ink">{item.nombre}</strong> (
+            {item.codigo ?? 'Sin código'}).
+          </p>
+          {Boolean(error) && (
+            <div
+              role="alert"
+              className="mt-3 rounded-lg border border-brand-coral/30 bg-brand-coralPale p-3 text-xs text-brand-coralInk"
+            >
+              {getApiErrorMessage(error)}
+            </div>
+          )}
         </div>
-      )}
-      <div className="mt-6 flex justify-end gap-3">
-        <button
-          type="button"
-          className="rounded-lg border border-brand-line px-4 py-2 text-sm font-semibold text-brand-ink hover:bg-brand-pale"
-          onClick={onClose}
-          disabled={pending}
-        >
-          Cancelar
-        </button>
-        <button
-          type="button"
-          className="rounded-lg bg-brand-coralInk px-4 py-2 text-sm font-semibold text-white hover:bg-brand-coralInk/90 disabled:opacity-50"
-          onClick={onConfirm}
-          disabled={pending}
-        >
-          {pending ? 'Eliminando…' : 'Sí, eliminar'}
-        </button>
-      </div>
-    </div>
-  </div>
-);
+        <div className="reference-dialog-footer">
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={onClose}
+            disabled={pending}
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={onConfirm}
+            disabled={pending}
+          >
+            {pending ? 'Eliminando…' : 'Sí, eliminar'}
+          </button>
+        </div>
+      </section>
+    </div>,
+    document.body,
+  );
+};
 
 export default CatalogPage;

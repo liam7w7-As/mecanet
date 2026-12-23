@@ -224,7 +224,11 @@ describe('WarehousesPage', () => {
   it('ubica cada exportación junto a su listado sin depender de la creación', async () => {
     useAuthStore.setState({ user: { id: 9, nombre: 'Consulta', email: 'consulta@demo.cl', role: 'bodeguero',
       permissions: [{ modulo: 'almacen', accion: 'read' }, { modulo: 'almacen', accion: 'export' }] } });
-    renderPage('/warehouses?tab=requests');
+    renderPage('/warehouses?tab=requests&ot=OT-26-12');
+    expect(await screen.findByLabelText('Buscar solicitud de repuesto')).toHaveValue('OT-26-12');
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/warehouses/requests', {
+      params: expect.objectContaining({ search: 'OT-26-12', estado: 'aprobada', page: 1 }),
+    }));
     await within(await screen.findByRole('region', { name: 'Stock de CENTRAL' })).findByText('Kit Hilux GR');
     expect(screen.queryByRole('button', { name: 'Nuevo almacén' })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Almacenes' })).toContainElement(screen.getByTestId('export-warehouses'));

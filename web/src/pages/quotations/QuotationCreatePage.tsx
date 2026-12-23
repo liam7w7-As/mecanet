@@ -1,4 +1,4 @@
-import { calculateQuotationPricing, createQuotationSchema, getQuotationTaxBreakdown, QUOTATION_PAYMENT_LABELS } from '@unithor/shared';
+import { calculateQuotationPricing, createQuotationSchema, getQuotationTaxBreakdown } from '@unithor/shared';
 import { FileText, LoaderCircle, ReceiptText, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -22,6 +22,7 @@ import { getApiErrorMessage } from '../../lib/api-error';
 import { getFieldErrors } from '../../lib/form-errors';
 import { quotationRecoverySchema } from '../../lib/form-recovery.schemas';
 import { formatClp } from '../../lib/formatters';
+import { recoverNewLines } from '../../lib/line-discounts';
 import { hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
 
@@ -77,7 +78,7 @@ const QuotationCreateForm = () => {
     hasContent: Boolean(client || vehicle || notas || items.some((item) => item.descripcion || item.catalogItemId) || JSON.stringify(commercial) !== JSON.stringify(createCommercialDraft())),
     onRestore: (draft): void => {
       if (draft.createdQuotationId) { void recovery.clear(); navigate('/quotations/' + draft.createdQuotationId); return; }
-      setClient(draft.client); setNotas(draft.notas); setCommercial(draft.commercial); setItems(draft.items.map((item) => ({ ...item, key: "recovered-" + crypto.randomUUID() })));
+      setClient(draft.client); setNotas(draft.notas); setCommercial(draft.commercial); setItems(recoverNewLines(draft.items).map((item) => ({ ...item, key: "recovered-" + crypto.randomUUID() })));
       setVehicle(draft.vehicle ?? null);
       setActiveStep(draft.client ? draft.activeStep ?? 2 : 0);
     },
@@ -439,9 +440,7 @@ const QuotationCreateConfirm = ({
           </li>)}</ul> : <p>Sin conceptos. Total cero.</p>}
         </section>
         <dl className="commercial-confirm-conditions">
-          <div><dt>Forma de pago</dt><dd>{QUOTATION_PAYMENT_LABELS[commercial.formaPago]}</dd></div>
           <div><dt>Validez</dt><dd>{commercial.validezDias} días</dd></div>
-          {commercial.disponibilidadTrabajo && <div><dt>Disponibilidad del trabajo</dt><dd>{commercial.disponibilidadTrabajo}</dd></div>}
           {notas && <div><dt>Notas comerciales o garantía</dt><dd>{notas}</dd></div>}
         </dl>
         </div>

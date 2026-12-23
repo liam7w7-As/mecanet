@@ -425,6 +425,7 @@ export interface WorkOrderRequest {
 }
 
 export interface WorkOrder {
+  hasPendingWarehouseDispatch?: boolean;
   priceApprovalRequired?: boolean;
   unpricedServices?: string[];
   qualityApprovedAt?: string | null;

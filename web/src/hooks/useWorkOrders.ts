@@ -4,6 +4,7 @@ import { useDebouncedValue } from './useDebouncedValue';
 import { useSalesScopeEpoch } from './useSalesScopeEpoch';
 import { api } from '../lib/api';
 import { sharePdfOnWhatsApp } from '../lib/whatsapp';
+import { useAuthStore } from '../stores/auth.store';
 
 import type {
   CatalogItem,
@@ -55,7 +56,9 @@ export const workOrderKeys = {
 
 export const useWorkOrders = (queryParams: WorkOrderQueryParams, enabled = true) => {
   const epoch = useSalesScopeEpoch();
+  const warehouse = useAuthStore((state) => state.user?.role === 'bodeguero');
   return useQuery({
+    ...(warehouse && { staleTime: 0, refetchOnWindowFocus: true, refetchInterval: 30_000 }),
     queryKey: workOrderKeys.list(queryParams),
     queryFn: async () => {
       const response = await api.get<PaginatedResponse<WorkOrder>>('/work-orders', {

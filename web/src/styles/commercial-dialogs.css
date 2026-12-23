@@ -406,14 +406,16 @@
   font-weight: 500;
   font-size: 14px;
 }
-.quote-dialog.commercial-editor-dialog :is(.reception-selection-heading button, [aria-label="Tipo de catálogo"] button) {
+.quote-dialog.commercial-editor-dialog :is(.catalog-free-item, [aria-label="Tipo de catálogo"] button) {
   border-radius: 18px;
   font-size: 12px;
   background: white;
   color: var(--quote-ink);
   box-shadow: none;
 }
-.quote-dialog.commercial-editor-dialog .reception-selection-heading button { background: var(--quote-action); }
+.quote-dialog.commercial-editor-dialog .catalog-free-item { background: var(--quote-action); }
+.quote-dialog.commercial-editor-dialog .acc-discount-fields .discount-input-affix { background: #f2f5f8; border-color: transparent; }
+.quote-dialog.commercial-editor-dialog .acc-discount-fields .discount-input-affix input { background: transparent; padding-inline: 0; border: 0; }
 .quote-dialog.commercial-editor-dialog [aria-label="Tipo de catálogo"] button[aria-pressed=true] { background: var(--quote-ink); color: white; }
 .quote-dialog.commercial-editor-dialog [aria-label="Resultados del catálogo"] > button { border: 0; box-shadow: none; }
 .quote-dialog.commercial-editor-dialog .reception-item-values > div > div { height: 44px; }

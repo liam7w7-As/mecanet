@@ -6,7 +6,6 @@ import {
   formatChilePatente,
   isValidChilePatente,
   normalizeChilePatente,
-  type DiscountType,
   type DpConfiguration,
   type DpQuoteInput,
   type DpWorkQuote,
@@ -36,6 +35,7 @@ import { AnimateIcon } from '../../components/animate-ui';
 import FormRecoveryBanner from '../../components/common/FormRecoveryBanner';
 import QuickVehicleSearch from '../../components/common/QuickVehicleSearch';
 import SavingOverlay from '../../components/common/SavingOverlay';
+import DiscountFields from '../../components/quotations/DiscountFields';
 import DpVehicleMap, { type PieceVisualStatus } from '../../components/quotations/DpVehicleMap';
 import { createCommercialDraft } from '../../components/quotations/QuotationCommercialFields';
 import QuotationDiscountSummary from '../../components/quotations/QuotationDiscountSummary';
@@ -49,6 +49,7 @@ import { previewDpQuotationPricing, reclassifyDpQuotation } from '../../lib/dp-q
 import { dpQuotationRecoverySchema } from '../../lib/dp-quotation-recovery';
 import { getFieldErrors } from '../../lib/form-errors';
 import { formatClp } from '../../lib/formatters';
+import { recoverNewLines } from '../../lib/line-discounts';
 import { hasUserPermission } from '../../lib/permissions';
 import { prepareQuotationPhotoUpload } from '../../lib/quotation-photo-upload';
 import { useAuthStore } from '../../stores/auth.store';
@@ -124,8 +125,6 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
   const [editingLineKey, setEditingLineKey] = useState<string | null>(null);
   const [opIds, setOpIds] = useState<string[]>([]);
   const [damageLevelId, setDamageLevelId] = useState('');
-  const [pieceDiscountType, setPieceDiscountType] = useState<DiscountType | null>(null);
-  const [pieceDiscountValue, setPieceDiscountValue] = useState('');
   const [pieceError, setPieceError] = useState('');
 
   // Estado de repuestos ACC
@@ -162,16 +161,14 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
 
   const draftValue = useMemo<DpQuotationRecovery>(() => ({
     selectedVehicle: registeredVehicle, bodyTypeId, sizeId, plateReference, photos, items, commercial, notas,
-    workspaceMode, selectedPieceKey, editingLineKey, opIds, damageLevelId, pieceDiscountType,
-    pieceDiscountValue, accSearch, accSubtype, createdQuotationId,
+    workspaceMode, selectedPieceKey, editingLineKey, opIds, damageLevelId, accSearch, accSubtype, createdQuotationId,
   }), [registeredVehicle, bodyTypeId, sizeId, plateReference, photos, items, commercial, notas,
-    workspaceMode, selectedPieceKey, editingLineKey, opIds, damageLevelId, pieceDiscountType,
-    pieceDiscountValue, accSearch, accSubtype, createdQuotationId]);
+    workspaceMode, selectedPieceKey, editingLineKey, opIds, damageLevelId, accSearch, accSubtype, createdQuotationId]);
   const recovery = useFormRecovery<DpQuotationRecovery>({
     userId, form: 'quotation:dp:new', schema: dpQuotationRecoverySchema, value: draftValue,
     paused: submissionInFlight.current,
     hasContent: Boolean(plateReference || photos.length || items.length || notas
-      || workspaceMode || selectedPieceKey || opIds.length || pieceDiscountType || pieceDiscountValue
+      || workspaceMode || selectedPieceKey || opIds.length
       || accSearch || accSubtype !== 'all' || createdQuotationId || bodyTypeId || sizeId
       || JSON.stringify(commercial) !== JSON.stringify(createCommercialDraft())),
     onRestore: (draft) => {
@@ -187,10 +184,9 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
         ? draft.photos
         : [{ ...draft.photo, id: 'legacy-photo' }]);
       setBodyTypeId(draft.bodyTypeId); setSizeId(draft.sizeId);
-      setItems(draft.items); setCommercial(draft.commercial); setNotas(draft.notas);
+      setItems(recoverNewLines(draft.items, draft.pieceDiscountValue)); setCommercial(draft.commercial); setNotas(draft.notas);
       setWorkspaceMode(draft.workspaceMode); setSelectedPieceKey(draft.selectedPieceKey);
       setEditingLineKey(draft.editingLineKey); setOpIds(draft.opIds); setDamageLevelId(draft.damageLevelId);
-      setPieceDiscountType(draft.pieceDiscountType); setPieceDiscountValue(draft.pieceDiscountValue);
       setAccSearch(draft.accSearch); setAccSubtype(draft.accSubtype);
     },
   });
@@ -246,7 +242,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
     if (!config || !recovery.ready || submissionInFlight.current) return false;
     const result = reclassifyDpQuotation({
       configuration: config, revision, items, bodyTypeId: nextBodyId, sizeId: nextSizeId, discount: commercial,
-      editor: { pieceKey: selectedPieceKey, selection: currentSelectionInput, discount: { descuentoTipo: pieceDiscountType, descuentoValor: pieceDiscountValue || '0' } },
+      editor: { pieceKey: selectedPieceKey, selection: currentSelectionInput, discount: {} },
     });
     if (!result.ok) { setClassificationError(result.error); return false; }
     setItems(result.items);
@@ -324,14 +320,10 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
       setEditingLineKey(existing.key);
       setOpIds(existing.dpPricing.operations.map((o) => o.operationId));
       setDamageLevelId(existing.dpPricing.damageLevelId ?? '');
-      setPieceDiscountType(existing.descuentoTipo);
-      setPieceDiscountValue(existing.descuentoValor && existing.descuentoValor !== '0' ? existing.descuentoValor : '');
     } else {
       setEditingLineKey(null);
       setOpIds([]);
       setDamageLevelId('');
-      setPieceDiscountType(null);
-      setPieceDiscountValue('');
     }
   };
 
@@ -396,13 +388,12 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
     if (!liveDpQuote) return { pricing: null, error: '' };
     return previewDpQuotationPricing([{
       cantidad: 1, precioUnitario: liveDpQuote.precioUnitario,
-      descuentoTipo: pieceDiscountType, descuentoValor: pieceDiscountValue || 0,
     }]);
-  }, [liveDpQuote, pieceDiscountType, pieceDiscountValue]);
+  }, [liveDpQuote]);
   const liveLineNet = liveLinePreview.pricing?.total ?? null;
 
   const previewContext = useMemo(() => ({}), [config, revision, registeredVehicle, plateReference, bodyTypeId, sizeId, pendingBodyTypeId,
-    workspaceMode, selectedPieceKey, editingLineKey, opIds, damageLevelId, pieceDiscountType, pieceDiscountValue, items]);
+    workspaceMode, selectedPieceKey, editingLineKey, opIds, damageLevelId, items]);
   const latestPreviewContext = useRef(previewContext);
   latestPreviewContext.current = previewContext;
 
@@ -436,8 +427,8 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
         unidadMedida: 'unidad',
         cantidad: '1',
         precioUnitario: String(quote.precioUnitario),
-        descuentoTipo: pieceDiscountType,
-        descuentoValor: pieceDiscountType ? pieceDiscountValue || '0' : '0',
+        descuentoTipo: null,
+        descuentoValor: '0',
         dpPricing: quote.selection,
         dpPricingSnapshot: quote,
       };
@@ -454,11 +445,9 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
       setSelectedPieceKey(null);
       setOpIds([]);
       setDamageLevelId('');
-      setPieceDiscountType(null);
-      setPieceDiscountValue('');
     } catch (err) {
       if (mounted.current && latestPreviewContext.current === context) {
-        setPieceError(getApiErrorMessage(err, 'No se pudo validar la tarifa o el descuento D&P.'));
+        setPieceError(getApiErrorMessage(err, 'No se pudo validar la tarifa D&P.'));
       }
     } finally {
       previewInFlight.current = false;
@@ -704,8 +693,6 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                 setEditingLineKey(null);
                 setOpIds([]);
                 setDamageLevelId('');
-                setPieceDiscountType(null);
-                setPieceDiscountValue('');
                 setPieceError('');
               }}
               className="dp-quote-action"
@@ -725,8 +712,6 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                 setEditingLineKey(null);
                 setOpIds([]);
                 setDamageLevelId('');
-                setPieceDiscountType(null);
-                setPieceDiscountValue('');
                 setPieceError('');
               }}
               className="dp-quote-action"
@@ -785,8 +770,6 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                         setEditingLineKey(null);
                         setOpIds([]);
                         setDamageLevelId('');
-                        setPieceDiscountType(null);
-                        setPieceDiscountValue('');
                         setPieceError('');
                         setSectionToShow('map');
                       }} className="dp-quote-action">
@@ -859,37 +842,7 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                     </ul>
                   )}
 
-                  {/* Descuento y confirmación de la pieza */}
-                  <div className="dp-quote-piece-footer flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <select
-                        aria-label="Tipo descuento pieza"
-                        value={pieceDiscountType ?? ''}
-                        onChange={(e) => {
-                          setPieceDiscountType((e.target.value as DiscountType) || null);
-                          setPieceDiscountValue('');
-                        }}
-                        className="dp-quote-field"
-                      >
-                        <option value="">Sin dto.</option>
-                        <option value="porcentaje">Dto. %</option>
-                        <option value="fijo">Dto. $</option>
-                      </select>
-                      {pieceDiscountType && (
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          max={pieceDiscountType === 'porcentaje' ? 100 : undefined}
-                          aria-label="Valor descuento pieza"
-                          value={pieceDiscountValue}
-                          onChange={(e) => setPieceDiscountValue(e.target.value)}
-                          placeholder="0"
-                          className="dp-quote-field w-24"
-                        />
-                      )}
-                    </div>
-
+                  <div className="dp-quote-piece-footer flex flex-wrap items-center justify-end gap-3">
                     <div className="flex items-center gap-3">
                       <div className="text-right">
                         <span className="dp-quote-secondary block text-brand-muted">Neto pieza</span>
@@ -1131,6 +1084,12 @@ const QuotationDpCreateForm = ({ userId }: { userId: number | undefined }) => {
                       </div>
                     </div>
 
+                    {item.division === 'ACC' && (
+                      <DiscountFields label={`Descuento ACC de ${item.descripcion}`} value={item}
+                        base={Number(item.cantidad) * Number(item.precioUnitario)} invalid={Boolean(linePreview.error)}
+                        onChange={(discount) => setItems((current) => current.map((row) =>
+                          row.key === item.key ? { ...row, ...discount } : row))} />
+                    )}
                     {linePreview.error && <p role="alert" className="mt-1 text-brand-coralInk">Revisa «{item.descripcion}»: {linePreview.error}</p>}
                   </article>
                 );

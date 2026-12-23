@@ -1,6 +1,7 @@
 import { WORK_ORDER_STATUS, formatChilePatente, isValidWorkOrderTransition } from '@unithor/shared';
 import { ChevronDown, Eye, ListChecks, PackageCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import WorkOrderCardPopover from './WorkOrderCardPopover';
 import { WORK_ORDER_STATUS_LABELS } from './WorkOrderStatusBadge';
@@ -162,6 +163,13 @@ export default function WorkOrderCard({
           <span className="workshop-card-expand"><span>{activePanel ? 'Ocultar' : 'Ver información'}</span><ChevronDown aria-hidden="true" /></span>
         </span>
       </button>
+      {workOrder.hasPendingWarehouseDispatch && (
+        <Link to={`/warehouses?tab=requests&ot=${encodeURIComponent(workOrder.codigo)}`}
+          className="mb-3 flex min-h-10 items-center justify-center gap-2 rounded-xl bg-brand-pale px-2 text-sm font-semibold text-brand-primaryInk"
+          aria-label={`Ver despacho pendiente de ${workOrder.codigo}`}>
+          <PackageCheck aria-hidden="true" className="h-4 w-4" />Despacho pendiente
+        </Link>
+      )}
       {activePanel && (
         <WorkOrderCardPopover anchorRef={anchorRef} id={informationId} label={`Información de ${workOrder.codigo}`} connected onPlacementChange={setPlacement} className={`workshop-card-information ${theme}`} colourTier={colourTier} onPointerEnter={keepHoverOpen} onPointerLeave={leaveHover} onBlurCapture={leaveHover} onClose={close}>
           <dl className="workshop-card-facts">

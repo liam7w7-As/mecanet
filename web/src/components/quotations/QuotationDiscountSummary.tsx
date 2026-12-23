@@ -1,6 +1,7 @@
 import { calculateQuotationPricing, getQuotationTaxBreakdown } from '@unithor/shared';
 import { BadgePercent } from 'lucide-react';
 
+import DiscountFields from './DiscountFields';
 import { formatClp } from '../../lib/formatters';
 import CurrencyInput from '../common/CurrencyInput';
 
@@ -22,26 +23,12 @@ export default function QuotationDiscountSummary<T extends DiscountDraft>({ item
   const tax = pricing ? getQuotationTaxBreakdown(pricing.total) : null;
   let base = 0;
   try { base = calculateQuotationPricing(items).total; } catch { /* Item validation is shown in the editor. */ }
-  const rawValue = Number(value.descuentoValor || 0);
-  const percentage = value.descuentoTipo === 'porcentaje' ? value.descuentoValor
-    : String(base > 0 && Number.isFinite(rawValue) ? Math.round(rawValue / base * 10000) / 100 : 0);
-  const amount = value.descuentoTipo === 'fijo' ? value.descuentoValor
-    : String(Number.isFinite(rawValue) ? Math.round((base * rawValue / 100 + Number.EPSILON) * 100) / 100 : 0);
   return <section className={`quotation-pricing-summary quotation-pricing-summary--${variant} mt-5 grid gap-5 border-t border-brand-line pt-5 ${variant === 'default' ? 'md:grid-cols-2' : ''}`}
     aria-label={variant === 'controls' ? 'Descuento general' : 'Resumen de importes'}>
     {variant === 'controls' ? <div className="quotation-discount-controls min-w-0">
-      <h3 className="mb-2 text-sm font-bold text-brand-primaryInk">Descuento</h3>
-      <fieldset disabled={readOnly} className="quotation-discount-paired-fields grid grid-cols-2 gap-3">
-        <label className="service-field"><span>Monto</span><span className="discount-input-affix">
-          <span aria-hidden="true">$</span><CurrencyInput allowDecimals aria-label="Descuento general en pesos"
-            aria-invalid={Boolean(error)} value={amount} onChange={(next) => onChange({ ...value, descuentoTipo: 'fijo', descuentoValor: next })} />
-        </span></label>
-        <label className="service-field"><span>Porcentaje</span><span className="discount-input-affix discount-input-percentage">
-          <input type="number" inputMode="decimal" min={0} max={100} step="0.01" aria-label="Descuento general en porcentaje"
-            aria-invalid={Boolean(error)} value={percentage} onChange={(event) => onChange({ ...value, descuentoTipo: 'porcentaje', descuentoValor: event.target.value })} />
-          <span aria-hidden="true">%</span>
-        </span></label>
-      </fieldset>
+      <h3 className="mb-2 text-sm font-bold text-brand-primaryInk">Descuento general</h3>
+      <DiscountFields general base={base} value={value} label="Descuento general" invalid={Boolean(error)}
+        disabled={readOnly} onChange={(discount) => onChange({ ...value, ...discount })} />
       {error && <p role="alert" className="mt-2 text-sm text-brand-coralInk">{error}</p>}
     </div> : (variant === 'default' || variant === 'compact') && <div className="quotation-discount-controls min-w-0">
       <h3 className="quotation-section-title mb-2 text-sm font-bold text-brand-primaryInk"><BadgePercent aria-hidden="true" />Descuento general</h3>

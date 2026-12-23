@@ -230,7 +230,7 @@ const Task = ({ item, workOrderId, canManage, autoOpenTeam, closed, available, o
         {item.assignedUser && !mechanics.data?.some((mechanic) => mechanic.id === item.assignedUser?.id) && <option value={item.assignedUser.id}>{item.assignedUser.nombre}</option>}
         {(mechanics.data ?? []).map((mechanic) => <option key={mechanic.id} value={mechanic.id}>{mechanic.nombre}</option>)}
       </select></label>{assigneeDraft !== undefined && !assign.isPending && <button type="button" disabled={disabled} onClick={() => saveAssignee(assigneeDraft)}>Reintentar asignación</button>}</div> : <span className="workshop-labor-assigned-name">{hasTeam ? team.map((member) => member.userName ?? `Mecánico #${member.userId}`).join(', ') || 'Sin asignar' : item.assignedUser?.nombre ?? 'Sin asignar'}</span>;
-  const canPropose = available && !closed && item.tipoLinea !== 'parte' && onSuggestPrice && (canManage || item.canWork === true);
+  const canPropose = available && !closed && item.tipoLinea !== 'parte' && onSuggestPrice && canManage;
   const priceVisible = ['admin', 'desarrollador', 'jefe'].includes(actorRole ?? '') && item.precioUnitario !== undefined;
   const specific = item.subtipo === 'especifico' || item.tipoLinea === 'especifico';
 
@@ -305,7 +305,6 @@ const Task = ({ item, workOrderId, canManage, autoOpenTeam, closed, available, o
     </section>
     <details ref={detailRef} tabIndex={-1} className="workshop-labor-details"><summary>Ver detalle<span>Notas, acciones e historial de horas</span></summary>
       <div className="workshop-labor-detail-body">
-        {!compact && available && !closed && !canManage && item.canWork === true && item.tipoLinea !== 'parte' && onSuggestPrice && <div className="workshop-labor-actions"><button type="button" disabled={disabled} onClick={() => onSuggestPrice(item.id)}><BadgeDollarSign aria-hidden="true" />Sugerir precio</button></div>}
         <label>Nota del trabajo<textarea ref={noteRef} aria-label={`Nota técnica de ${item.descripcion}`} value={noteValue} maxLength={1000} disabled={!canWork || pending} onChange={(event) => setNote(event.target.value)} /></label>
         {changedNote && <button type="button" disabled={!canWork || pending} onClick={saveNote}>Guardar nota</button>}
         <section aria-label={`Historial de horas de ${item.descripcion}`}><h4>Historial de horas</h4>{(item.sessions ?? []).length === 0 ? <p>Sin horas registradas.</p> : <ul>{item.sessions?.map((session) => <li key={session.id}><strong>{session.userName ?? 'Taller'}</strong><span>{session.reportedDate ? `${formatDate(session.reportedDate)} · Horas declaradas` : formatDateTime(session.startedAt)} · {minutesLabel(session.minutes)}{session.kind === 'ajuste' ? ' · Ajuste' : ''}</span>{session.note && <p>{session.note}</p>}</li>)}</ul>}</section>

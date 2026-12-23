@@ -142,7 +142,7 @@ export const WorkOrderQuickDetailModal = ({
   const savePending = panelPending || activeLaborMutations > 0;
   const [leaveAction, setLeaveAction] = useState<LeaveAction | null>(null);
   const showFinancials = user?.role !== 'mecanico';
-  const canSuggestPrices = Boolean(user && ['desarrollador', 'admin', 'jefe', 'mecanico'].includes(user.role));
+  const canSuggestPrices = Boolean(user && ['desarrollador', 'admin', 'jefe'].includes(user.role));
   useEffect(() => { if (view === 'prices' && !canSuggestPrices) setView('execution'); }, [view, canSuggestPrices]);
   const workOrderQuery = useManagedWorkOrder(workOrderId);
   const workOrder = workOrderQuery.data;

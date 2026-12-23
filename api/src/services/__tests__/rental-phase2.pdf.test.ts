@@ -170,13 +170,13 @@ describe('Rental PDFs use saved category and coverage snapshots', () => {
     expect(quote.detalle).toEqual(before);
   });
 
-  it('matches the quotation price table, shows days instead of blocks and preserves the reserved plate and base net', async () => {
+  it('matches the quotation price table, shows days instead of blocks and preserves the base net without the plate', async () => {
     booking.detalle = { ...booking.detalle, precioDiario: 85000, dias: 3, total: 264000 };
     const before = structuredClone(booking.detalle);
     const result = await render('reserva');
     expect(text()).toContain('N.º Concepto Días Precio por día Subtotal 1 Arriendo del vehículo 3 $85.000 $255.000');
     expect(text()).not.toMatch(/bloques|Tarifa cada 24 h/);
-    expect(text()).toContain(booking.detalle.patente);
+    expect(text()).not.toContain(booking.detalle.patente);
     expect(text()).toContain('Neto $264.000 IVA $50.160 TOTAL CON IVA $314.160');
     expect(text().match(/Cobertura completa guardada/g)).toHaveLength(1);
     expect(text()).toContain('CONFIRMACIÓN DE LA RESERVA');
@@ -186,7 +186,7 @@ describe('Rental PDFs use saved category and coverage snapshots', () => {
     await preview('reserva-precios-85000', result.content);
   });
 
-  it('renders reservation reference images from its snapshot without cropping and keeps the plate', async () => {
+  it('renders reservation reference images from its snapshot without cropping or exposing the plate', async () => {
     booking.detalle.imagenesReferenciales = ['horizontal', 'vertical'].map((id) => ({ id, categoryId: 'sedan', nombre: id, url: `/api/rent-a-car/category-images/${id}/file` }));
     db.images.mockResolvedValue(await Promise.all([
       sharp({ create: { width: 480, height: 160, channels: 3, background: '#1e3b6c' } }).jpeg().toBuffer(),
@@ -201,7 +201,9 @@ describe('Rental PDFs use saved category and coverage snapshots', () => {
       expect(options!.y!).toBeGreaterThan(62);
     }
     expect(db.images).toHaveBeenCalledWith(booking.detalle);
-    expect(text()).toContain('IMÁGENES REFERENCIALES'); expect(text()).toContain(booking.detalle.patente);
+    expect(text()).toContain('IMÁGENES REFERENCIALES');
+    expect(text()).toContain(booking.detalle.vehiculo);
+    expect(text()).not.toContain(booking.detalle.patente);
     expect(db.configuration).not.toHaveBeenCalled(); expect(db.vehicle).not.toHaveBeenCalled();
     await preview('reference-images-reserva', result.content);
     drawImage.mockRestore();

@@ -48,8 +48,7 @@ export const buildRentalPdf = async (booking: RentalBooking, state: RentalState 
     {
       title: 'Vehículo',
       lines: [
-        { text: detalle.patente, bold: true },
-        { text: [detalle.tipoVehiculo, detalle.vehiculo].filter(Boolean).join(' / ') },
+        { text: [detalle.tipoVehiculo, detalle.vehiculo].filter(Boolean).join(' / '), bold: true },
         { text: `Categoría Rent a Car: ${rentalCategoryPdfLabel(detalle)}` },
         ...(detalle.tarifaNombre ? [{ text: `Tarifa aplicada: ${detalle.tarifaNombre}` }] : []),
       ],

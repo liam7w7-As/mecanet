@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -46,26 +46,24 @@ describe('Correcciones de gestión de trabajo', () => {
     vi.mocked(api.post).mockResolvedValue({ data: { worksheet } });
   });
 
-  it('permite sugerir solo para el servicio propio y conserva la propuesta si falla el envío', async () => {
-    mount(<WorkOrderQuickDetailModal workOrderId={12} initialView="execution" onClose={vi.fn()} onPreviewPdf={vi.fn()} />);
+  it.each(['execution', 'prices'] as const)('muestra trabajos sin abrir precios para el mecánico desde %s', async (initialView) => {
+    mount(<WorkOrderQuickDetailModal workOrderId={12} initialView={initialView} onClose={vi.fn()} onPreviewPdf={vi.fn()} />);
     const own = await screen.findByRole('article', { name: 'Trabajo: Servicio 20' });
     fireEvent.click(within(own).getByText('Ver detalle', { selector: 'summary' }));
-    fireEvent.click(within(own).getByRole('button', { name: 'Sugerir precio' }));
-    expect(await screen.findByRole('heading', { name: 'Sugerir precio de un servicio' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Servicio para sugerencia de precio')).toHaveValue('20');
-    expect(screen.queryByRole('option', { name: 'Servicio 21' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Precio actual por unidad')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Precio sugerido'), { target: { value: '35000' } });
-    fireEvent.change(screen.getByLabelText('Motivo de la propuesta'), { target: { value: 'Complejidad adicional' } });
-    vi.mocked(api.post).mockRejectedValueOnce(new Error('Sin conexión'));
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar al jefe de taller' }));
-    expect(await screen.findByText(/Tu propuesta se conserva para reintentar/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Motivo de la propuesta')).toHaveValue('Complejidad adicional');
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar al jefe de taller' }));
-    await waitFor(() => expect(api.post).toHaveBeenLastCalledWith('/work-orders/12/requests', { tipo: 'aumento_precio', workOrderItemId: 20, precioSugerido: 35000, motivo: 'Complejidad adicional' }));
-    expect(await screen.findByText(/Sugerencia enviada al jefe/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Aprobar propuesta' })).not.toBeInTheDocument();
-    expect(api.get).not.toHaveBeenCalledWith('/work-orders/12');
+    expect(screen.getByRole('button', { name: 'Trabajos' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Solicitudes' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Precios' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sugerir precio' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Precio sugerido')).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('abre los despachos pendientes desde una OT iniciada sin modificar su estado', () => {
+    mount(<WorkOrderCard workOrder={{ ...order, hasPendingWarehouseDispatch: true }} now={Date.parse(order.createdAt)} canManage={false}
+      showFinancials={false} statusPending={false} expansion={null} onExpand={vi.fn()} onChangeStatus={vi.fn()} onDeliver={vi.fn()}
+      onOpenDetail={vi.fn()} onPreviewPdf={vi.fn()} />);
+    expect(screen.getByRole('link', { name: 'Ver despacho pendiente de OT-26-12' })).toHaveAttribute('href', '/warehouses?tab=requests&ot=OT-26-12');
+    expect(screen.getByText('Iniciada')).toBeInTheDocument();
   });
 
   it('no ofrece sugerencias para el servicio ajeno ni con permiso de edición revocado', async () => {
@@ -73,7 +71,7 @@ describe('Correcciones de gestión de trabajo', () => {
     mount(<WorkOrderQuickDetailModal workOrderId={12} initialView="execution" onClose={vi.fn()} onPreviewPdf={vi.fn()} />);
     await screen.findByRole('article', { name: 'Trabajo: Servicio 20' });
     expect(screen.queryByRole('button', { name: 'Sugerir precio' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^Precios$/ }));
+    expect(screen.queryByRole('button', { name: 'Precios' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Enviar al jefe de taller' })).not.toBeInTheDocument();
   });
 

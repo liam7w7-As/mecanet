@@ -322,19 +322,16 @@ describe('Multi-worker labor board', () => {
     expect(within(article).getByText('Tus horas estimadas: 1 h 30 min')).toBeInTheDocument();
   });
 
-  it('keeps price suggestions discoverable in task details without exposing prices to mechanics', async () => {
+  it('keeps price actions out of the mechanic task details', async () => {
     setTeam();
     useAuthStore.setState({ user: { id: 9, nombre: 'Carlos', email: 'qa@example.test', role: 'mecanico' } });
     const suggest = vi.fn();
     open(vi.fn(), vi.fn(), { onSuggestPrice: suggest });
     const article = await screen.findByRole('article', { name: `Trabajo: ${description}` });
     await waitFor(() => expect(within(article).getByRole('button', { name: 'Continuar' })).toBeEnabled());
-    const suggestion = within(article).getByRole('button', { name: 'Sugerir precio' });
-    expect(suggestion.closest('details')).not.toHaveAttribute('open');
-    expect(article.querySelector('.workshop-labor-task-controls')).not.toContainElement(suggestion);
     fireEvent.click(within(article).getByText('Ver detalle', { selector: 'summary' }));
-    fireEvent.click(within(article).getByRole('button', { name: 'Sugerir precio' }));
-    expect(suggest).toHaveBeenCalledWith(10);
+    expect(within(article).queryByRole('button', { name: 'Sugerir precio' })).not.toBeInTheDocument();
+    expect(suggest).not.toHaveBeenCalled();
     expect(within(article).queryByText('Por valorar')).not.toBeInTheDocument();
     expect(within(article).queryByText(/Precio actual|Costo|CLP|10\.000/)).not.toBeInTheDocument();
   });

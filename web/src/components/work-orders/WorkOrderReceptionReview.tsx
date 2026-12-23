@@ -82,7 +82,7 @@ export default function WorkOrderReceptionReview(props: Props) {
             {[
               ['Ingreso', data.fechaIngreso ? formatDateTime(data.fechaIngreso) : 'Sin fecha'],
               [
-                'Entrega prometida',
+                'Entrega estimada',
                 data.fechaEntrega ? formatDateTime(data.fechaEntrega) : 'No definida',
               ],
               [

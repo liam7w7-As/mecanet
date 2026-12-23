@@ -27,6 +27,6 @@ export default function WarehouseProductModal({ id, warehouseId, onClose }: { id
       : <p role="status">Cargando producto…</p>}
   </FormDialog>;
   if (editing) return <CatalogItemModal item={query.data} defaultWarehouseId={warehouseId} onClose={() => { setEditing(false); void query.refetch(); }} />;
-  return <CatalogItemDetailModal item={query.data} canEdit={canEdit} canAdjustStock={false} canViewInventory
-    onClose={onClose} onEdit={() => setEditing(true)} onAdjustStock={() => undefined} />;
+  return <CatalogItemDetailModal item={query.data} canAdjustStock={false} canViewInventory
+    onClose={onClose} onEdit={canEdit ? () => setEditing(true) : undefined} onAdjustStock={() => undefined} />;
 }

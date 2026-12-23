@@ -66,7 +66,7 @@ describe('ACC in the step 5 workspace', () => {
     fireEvent.change(draft.getByLabelText('Cantidad ACC'), { target: { value: '2' } });
     fireEvent.change(draft.getByLabelText('Precio unitario ACC'), { target: { value: '20000' } });
     expect(draft.queryByLabelText('Tipo de descuento ACC')).not.toBeInTheDocument();
-    expect(draft.queryByLabelText('Descuento ACC')).not.toBeInTheDocument();
+    expect(draft.getByLabelText('Descuento ACC en pesos')).toBeEnabled();
     expect(screen.getByLabelText('Descuento general en pesos')).toBeInTheDocument();
     expect(screen.getByLabelText('Descuento general en porcentaje')).toHaveValue(0);
     expect(items()).toEqual([]);
@@ -133,12 +133,12 @@ describe('ACC in the step 5 workspace', () => {
     expect(items()).toHaveLength(0);
   });
 
-  it('only exposes the general discount, applies it once, and keeps identity on removal/undo', async () => {
+  it('exposes both discounts, applies the general discount once, and keeps identity on removal/undo', async () => {
     await mount();
     await prepareOil();
     fireEvent.change(screen.getByLabelText('Cantidad ACC'), { target: { value: '2' } });
     expect(screen.queryByLabelText('Tipo de descuento ACC')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Descuento ACC')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Descuento ACC en porcentaje')).toBeEnabled();
     expect(screen.queryByText('Descuento por línea')).not.toBeInTheDocument();
     const add = screen.getByRole('button', { name: 'Agregar' });
     fireEvent.click(add); fireEvent.click(add);

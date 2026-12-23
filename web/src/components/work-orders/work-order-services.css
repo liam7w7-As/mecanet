@@ -16,6 +16,8 @@
 .service-workspace .quotation-pricing-summary--controls { margin-top: 18px; padding-top: 14px; }
 .service-workspace .quotation-pricing-summary--totals { margin-top: 16px; padding-top: 14px; }
 .quotation-discount-paired-fields { max-width: 360px; margin: 0; padding: 0; border: 0; }
+.acc-discount-fields { margin: 8px 0 0; padding: 0; border: 0; }
+.acc-discount-fields .service-field .discount-input-affix input { min-width: 0; width: 100%; min-height: 36px; padding: 0; background: transparent; border: 0; outline: none; box-shadow: none; }
 .discount-input-affix { display: flex; align-items: center; min-width: 0; gap: 4px; padding-inline: 11px; border: 1px solid #cfdbeb; border-radius: 9px; background: #fff; }
 .discount-input-affix > span { flex: none; color: #637c9d; }
 .service-workspace .discount-input-affix input { height: 40px; padding-inline: 0; border: 0; background: transparent; }

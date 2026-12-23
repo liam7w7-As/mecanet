@@ -1,8 +1,7 @@
+import { getQuotationGrossTotal } from '@unithor/shared';
 import { Op } from 'sequelize';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
-import { getQuotationGrossTotal } from '@unithor/shared';
 
 import { sequelize } from '../../config/database.js';
 import { app } from '../../main.js';
@@ -473,6 +472,9 @@ describe('Sincronización OT → COT espejo (E2E)', () => {
     const mirror = await Quotation.findOne({ where: { workOrderId: id } });
     const originalLine = await QuotationItem.findOne({ where: { quotationId: mirror!.id } });
     expect(originalLine!.workOrderItemId).toBe(itemId);
+    // A historical discount on a service is immutable, even when its quantity changes.
+    await originalLine!.update({ descuentoTipo: 'porcentaje', descuentoValor: 10, subtotal: 9000 });
+    await mirror!.update({ total: 9000 });
 
     const edit = await request(app).patch(`/api/quotations/${mirror!.id}`)
       .set('Cookie', authCookie(cookies)).set('X-CSRF-Token', cookies.csrfToken)

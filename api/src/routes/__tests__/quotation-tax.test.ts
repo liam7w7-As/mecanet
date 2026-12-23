@@ -253,7 +253,7 @@ describe('Quotation IVA remains net in storage and gross in payable summaries', 
     const order = await createOrder({
       descuentoTipo: 'fijo',
       descuentoValor: 3000,
-      items: [line(10000, { descuentoTipo: 'porcentaje', descuentoValor: 10 })],
+      items: [line(10000, { tipoLinea: 'parte', division: 'ACC', descuentoTipo: 'porcentaje', descuentoValor: 10 })],
     });
     const dto = (await get(`/api/work-orders/${order.id}`)).body.workOrder;
     expect(dto.quotation).toMatchObject({

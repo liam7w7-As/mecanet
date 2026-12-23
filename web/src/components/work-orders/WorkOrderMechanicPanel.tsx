@@ -11,7 +11,6 @@ import WorkOrderAlertsPanel from './WorkOrderAlertsPanel';
 import WorkOrderExecutionHistory from './WorkOrderExecutionHistory';
 import WorkOrderHistoryPanel from './WorkOrderHistoryPanel';
 import WorkOrderLaborBoard from './WorkOrderLaborBoard';
-import WorkOrderMechanicPriceRequest from './WorkOrderMechanicPriceRequest';
 import WorkOrderOperationalOverview from './WorkOrderOperationalOverview';
 import WorkOrderPriceSuggestions from './WorkOrderPriceSuggestions';
 import WorkOrderQualityPanel from './WorkOrderQualityPanel';
@@ -74,7 +73,7 @@ export const WorkOrderMechanicPanel = ({ workOrder, section = 'all', priceReques
   const currentSection = section === 'all' ? localSection : section;
   const showingExecution = currentSection === 'all' || currentSection === 'execution';
   const showingRequests = currentSection === 'all' || currentSection === 'requests';
-  const showingPrices = currentSection === 'all' || currentSection === 'prices';
+  const showingPrices = isSupervisor && (currentSection === 'all' || currentSection === 'prices');
   const navigateSection = (next: 'execution' | 'requests' | 'prices'): void => {
     if (onNavigateSection) onNavigateSection(next);
     else setLocalSection(next);
@@ -228,7 +227,7 @@ export const WorkOrderMechanicPanel = ({ workOrder, section = 'all', priceReques
 
         <fieldset disabled={isPending} className={`workshop-edit-fields ${section === 'all' ? 'grid divide-y divide-brand-line xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] xl:divide-x xl:divide-y-0' : ''}`}>
           <div className="workshop-execution-columns" hidden={!showingExecution}>
-            <div hidden={executionFocus === 'quality'}><WorkOrderLaborBoard compact={compactWorkRows} workOrder={workOrder} focus={executionFocus === 'unassigned' ? 'unassigned' : 'all'} onFocusChange={setExecutionFocus} onSuggestPrice={openPrices} onDirtyChange={setWorkDirty} onPendingChange={setWorkPending} /></div>
+            <div hidden={executionFocus === 'quality'}><WorkOrderLaborBoard compact={compactWorkRows} workOrder={workOrder} focus={executionFocus === 'unassigned' ? 'unassigned' : 'all'} onFocusChange={setExecutionFocus} onSuggestPrice={isSupervisor ? openPrices : undefined} onDirtyChange={setWorkDirty} onPendingChange={setWorkPending} /></div>
             {isSupervisor && <div hidden={executionFocus !== 'quality'}><WorkOrderQualityPanel workOrder={workOrder} onState={onQualityState} active={active && showingExecution && executionFocus === 'quality'} focused={executionFocus === 'quality'} /></div>}
           </div>
 
@@ -387,9 +386,9 @@ export const WorkOrderMechanicPanel = ({ workOrder, section = 'all', priceReques
         </div>
       </div>
 
-      <div ref={pricePanelRef} className="workshop-price-review-container" hidden={!showingPrices}>{user?.role === 'mecanico'
-        ? <WorkOrderMechanicPriceRequest workOrder={workOrder} requestedItem={priceRequest ?? localPriceRequest} onDirtyChange={setPriceDirty} onPendingChange={setPricePending} />
-        : <WorkOrderPriceSuggestions workOrder={workOrder} requestedItem={priceRequest ?? localPriceRequest} onDirtyChange={setPriceDirty} onPendingChange={setPricePending} />}</div>
+      {isSupervisor && <div ref={pricePanelRef} className="workshop-price-review-container" hidden={!showingPrices}>
+        <WorkOrderPriceSuggestions workOrder={workOrder} requestedItem={priceRequest ?? localPriceRequest} onDirtyChange={setPriceDirty} onPendingChange={setPricePending} />
+      </div>}
       {(isSupervisor || user?.role === 'mecanico') && <details className="workshop-follow-up" open={followUpOpen} hidden={!showingExecution} onToggle={(event) => setFollowUpOpen(event.currentTarget.open)}>
         <summary onClick={(event) => { event.preventDefault(); setFollowUpOpen((current) => !current); }}>Horas, alertas e historial</summary>
         <div className="workshop-follow-up-body">

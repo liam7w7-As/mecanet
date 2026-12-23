@@ -378,6 +378,16 @@ describe('PdfPreviewModal', () => {
     expect(screen.getAllByText('DATOS DEL CLIENTE').length).toBeGreaterThan(0);
   });
 
+  it('conserva las condiciones predeterminadas al elegir solo la validez en el formulario', () => {
+    render(<PdfPreviewModal type="quotation" quotation={{ ...mockQuotation,
+      formaPago: 'transferencia', disponibilidadTrabajo: '', validezDias: 12,
+    }} onClose={onClose} />);
+    const portal = document.getElementById('unithor-print-portal')!;
+    expect(portal).toHaveTextContent('Forma de pago: Transferencia bancaria');
+    expect(portal).toHaveTextContent('Disponibilidad: Previa coordinación');
+    expect(portal).toHaveTextContent('Validez: 12 días corridos');
+  });
+
   it('incluye condiciones, descuentos y ambas cuentas en el PDF sin ofrecer tarjetas', () => {
     render(<PdfPreviewModal type="quotation" quotation={{ ...mockQuotation, total: 63000, subtotal: 80000,
       formaPago: 'transferencia', disponibilidadTrabajo: 'Disponible desde el lunes', validezDias: 7,

@@ -10,7 +10,7 @@ import { calculateDpWorkPricing } from './dp-configuration.service.js';
 import { readStoredFile, removeStoredFile, storeFile } from './file-storage.service.js';
 import { notifyByType } from './notification.service.js';
 import { assertPurchaseSaleFloors } from './purchase-sale-floor.js';
-import { preserveLineDiscounts, priceQuotation } from './quotation-pricing.js';
+import { assertAccessoryDiscount, preserveLineDiscounts, priceQuotation } from './quotation-pricing.js';
 import { propagateLinkedSalesAccess } from './sales-access-grant.service.js';
 import { assertSalesWorkOrderAccess, getSalesScope, quotationWhere, scopeSalesAssociations, type SalesScope } from './sales-access.service.js';
 import { consumeForWorkOrder, restoreForWorkOrder } from './warehouse.service.js';
@@ -688,13 +688,15 @@ const normalizeQuotationItems = async <T extends PricedQuotationItemInput>(
       : metadata.division === 'DP'
         ? (item.dpPricingSnapshot !== undefined ? item.dpPricingSnapshot : old?.dpPricingSnapshot ?? null)
         : null;
-    normalized.push({
+    const normalizedItem = {
       ...item,
       ...metadata,
       dpPricingSnapshot,
       ...(item.dpPricing && dpPricingSnapshot ? { precioUnitario: dpPricingSnapshot.precioUnitario } : {}),
       tipoLinea: metadata.division === 'ACC' ? 'parte' as const : metadata.subtipo === 'especifico' ? 'especifico' as const : 'estandar' as const,
-    });
+    };
+    assertAccessoryDiscount(normalizedItem, keepMetadata ? old : undefined);
+    normalized.push(normalizedItem);
   }
   return normalized;
 };

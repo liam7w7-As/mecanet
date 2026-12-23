@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useDebouncedValue } from './useDebouncedValue';
 import { useSalesScopeEpoch } from './useSalesScopeEpoch';
 import { api } from '../lib/api';
+import { useAuthStore } from '../stores/auth.store';
 
 import type {
   PaginatedResponse,
@@ -135,7 +136,9 @@ export const useStockMovements = (params: MovementQueryParams, enabled = true) =
 
 export const useWarehouseRequests = (params: WarehouseRequestQueryParams) => {
   const epoch = useSalesScopeEpoch();
+  const warehouse = useAuthStore((state) => state.user?.role === 'bodeguero');
   return useQuery({
+    ...(warehouse && params.estado === 'aprobada' && { staleTime: 0, refetchOnWindowFocus: true, refetchInterval: 30_000 }),
     queryKey: warehouseKeys.requests(params),
     queryFn: async () => {
       const response = await api.get<PaginatedResponse<WarehouseWorkOrderRequest>>(

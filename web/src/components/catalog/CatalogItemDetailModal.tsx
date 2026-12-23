@@ -5,7 +5,6 @@ import {
   Boxes,
   History,
   Package,
-  Pencil,
   Warehouse,
   Wrench,
   Sparkles,
@@ -27,11 +26,10 @@ type DetailTab = 'summary' | 'inventory' | 'movements';
 
 interface CatalogItemDetailModalProps {
   item: CatalogItem;
-  canEdit: boolean;
   canAdjustStock: boolean;
   canViewInventory: boolean;
   onClose: () => void;
-  onEdit: () => void;
+  onEdit?: () => void;
   onAdjustStock: () => void;
 }
 
@@ -65,7 +63,6 @@ const isOutgoingMovement = (movement: StockMovement): boolean =>
 
 export const CatalogItemDetailModal = ({
   item,
-  canEdit,
   canAdjustStock,
   canViewInventory,
   onClose,
@@ -430,13 +427,12 @@ export const CatalogItemDetailModal = ({
             >
               Cerrar
             </button>
-            {canEdit && (
+            {onEdit && (
               <button
                 type="button"
                 className="inventory-primary"
                 onClick={onEdit}
               >
-                <Pencil className="h-4 w-4" aria-hidden="true" />
                 Editar ítem
               </button>
             )}

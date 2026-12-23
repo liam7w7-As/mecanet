@@ -65,7 +65,7 @@ describe('Division workflow security, physical custody, daily stages and mirror 
     inactive = await User.create({ nombre: 'Técnico inactivo', email: `division-inactive-${tag}@example.test`, passwordHash, roleId: actors.armador.user.roleId, activo: false });
     client = await Client.create({ tipo: 'cliente', nombre: `Cliente divisiones ${tag}` });
     vehicle = await Vehicle.create({ patente: `D${tag.slice(0, 5).toUpperCase()}`, clientId: client.id });
-    warehouse = await Warehouse.create({ codigo: `DIV-${tag}`, nombre: 'Bodega custodia', activo: true });
+    warehouse = await Warehouse.create({ codigo: `DIV-${tag}`, nombre: 'Bodega custodia', activo: true, bodegueroUserId: actors.warehouse.user.id });
   }, 30_000);
   afterAll(async () => { vi.useRealTimers(); await sequelize.close(); });
 
@@ -234,9 +234,12 @@ describe('Division workflow security, physical custody, daily stages and mirror 
     expect(f.dp.qualityStatus).toBe('pendiente');
   }, 20_000);
 
-  it('allows new jobs only for supervisors and mirrors division, stages, discounts and totals', async () => {
+  it('allows new jobs only for supervisors and mirrors division, stages and totals without allowing D&P discounts', async () => {
     const f = await fixture();
-    const input = { descripcion: 'Pintura parachoques', tipoLinea: 'estandar', division: 'DP', subtipo: 'servicio_dp', cantidad: 1, precioUnitario: 120000, descuentoTipo: 'porcentaje', descuentoValor: 10 };
+    const input = { descripcion: 'Pintura parachoques', tipoLinea: 'estandar', division: 'DP', subtipo: 'servicio_dp', cantidad: 1, precioUnitario: 120000 };
+    const rejected = await mutate('post', `/api/work-orders/${f.order.id}/items`, { ...input, descuentoTipo: 'porcentaje', descuentoValor: 10 }, 'chief');
+    expect(rejected.status).toBe(400);
+    expect(rejected.body.error.message).toContain('ACC');
     expect((await mutate('post', `/api/work-orders/${f.order.id}/items`, input, 'armador')).status).toBe(403);
     const added = await mutate('post', `/api/work-orders/${f.order.id}/items`, input, 'chief');
     expect(added.status, JSON.stringify(added.body)).toBe(201);
@@ -245,11 +248,51 @@ describe('Division workflow security, physical custody, daily stages and mirror 
     expect(await WorkOrderDpStage.count({ where: { workOrderItemId: item.id, status: 'pendiente' } })).toBe(5);
     const line = await mirror(f, item.id);
     expect(line?.division).toBe('DP'); expect(line?.subtipo).toBe('servicio_dp');
-    expect(line?.descuentoTipo).toBe('porcentaje'); expect(Number(line?.descuentoValor)).toBe(10);
-    expect(Number(line?.subtotal)).toBe(108000);
+    expect(line?.descuentoTipo).toBeNull(); expect(Number(line?.descuentoValor)).toBe(0);
+    expect(Number(line?.subtotal)).toBe(120000);
     const lines = await QuotationItem.findAll({ where: { quotationId: f.quotation.id } });
     expect(Number((await f.quotation.reload()).total)).toBe(calculateQuotationPricing(lines).total);
   }, 20_000);
+
+  it('shows approved ACC on an active OT to its assigned warehouse until dispatch, without changing the OT', async () => {
+    const part = await CatalogItem.create({ tipo: 'parte', division: 'ACC', subtipo: 'en_stock', nombre: 'Despacho ' + tag, precio: 5000, stock: 2 });
+    const other = await Warehouse.create({ codigo: 'OTR-' + tag, nombre: 'Almacén externo', activo: true });
+    await StockBalance.create({ warehouseId: other.id, catalogItemId: part.id, cantidad: 1 });
+    const created = await mutate('post', '/api/work-orders', {
+      clientId: client.id, vehicleId: vehicle.id, items: [
+        { tipoLinea: 'parte', division: 'ACC', descripcion: part.nombre, catalogItemId: part.id, cantidad: 1, precioUnitario: 5000 },
+      ],
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const { id, codigo } = created.body.workOrder;
+    const pending = async (who: Actor = 'warehouse') => {
+      const result = await request(app).get('/api/work-orders').set('Cookie', actors[who].cookies)
+        .query({ estado: 'esperando_repuesto', search: codigo, pageSize: 1 });
+      expect(result.status, JSON.stringify(result.body)).toBe(200);
+      return result.body;
+    };
+    expect((await pending()).total).toBe(0);
+    await StockBalance.create({ warehouseId: warehouse.id, catalogItemId: part.id, cantidad: 1 });
+    expect((await pending('chief')).total).toBe(0);
+    expect(await pending()).toMatchObject({ total: 1, items: [{ id, estado: 'en_progreso', hasPendingWarehouseDispatch: true }] });
+    const similar = await mutate('post', '/api/work-orders', {
+      clientId: client.id, vehicleId: vehicle.id, items: [
+        { tipoLinea: 'parte', division: 'ACC', descripcion: part.nombre, catalogItemId: part.id, cantidad: 1, precioUnitario: 5000 },
+      ],
+    });
+    expect(similar.status, JSON.stringify(similar.body)).toBe(201);
+    const similarId = similar.body.workOrder.id;
+    await WorkOrder.update({ codigo: codigo + '0' }, { where: { id: similarId } });
+    const inbox = await request(app).get('/api/warehouses/requests').set('Cookie', actors.warehouse.cookies)
+      .query({ estado: 'aprobada', search: codigo });
+    expect(inbox.status, JSON.stringify(inbox.body)).toBe(200);
+    expect(inbox.body.items).toMatchObject([{ workOrderId: id, catalogItemId: part.id }]);
+    await WorkOrder.update({ codigo: similar.body.workOrder.codigo }, { where: { id: similarId } });
+    const delivered = await mutate('post', '/api/warehouses/requests/' + inbox.body.items[0].id + '/deliver', { warehouseId: warehouse.id }, 'warehouse');
+    expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    expect((await pending()).total).toBe(0);
+    expect((await WorkOrder.findByPk(id))?.estado).toBe('en_progreso');
+  });
 
   it('keeps consumed stock and custody signatures on COT price edits and blocks changing a delivered quantity', async () => {
     const f = await fixture();

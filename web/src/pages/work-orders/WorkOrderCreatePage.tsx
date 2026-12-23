@@ -73,6 +73,7 @@ import { getFieldErrors } from '../../lib/form-errors';
 import { workOrderRecoverySchema } from '../../lib/form-recovery.schemas';
 import { formatClp } from '../../lib/formatters';
 import { validateInspectionFile } from '../../lib/inspection-photos';
+import { recoverNewLines } from '../../lib/line-discounts';
 import { canUploadWorkOrderInspectionPhotos, hasUserPermission } from '../../lib/permissions';
 import { useAuthStore } from '../../stores/auth.store';
 import { notifyError, notifySuccess } from '../../stores/toast.store';
@@ -801,7 +802,7 @@ const WorkOrderCreateForm = ({ overlay }: { overlay: boolean }) => {
       setFechaIngreso(draft.fechaIngreso);
       setFechaEntrega(draft.fechaEntrega);
       setItems(
-        draft.items.map((item) => {
+        (isConversionRoute || draft.attachedDpQuotationId ? draft.items : recoverNewLines(draft.items)).map((item) => {
           const sourceId =
             item.id ?? (isConversionRoute ? Number(item.key.replace('quotation-item-', '')) : null);
           return {
@@ -1111,6 +1112,14 @@ const WorkOrderCreateForm = ({ overlay }: { overlay: boolean }) => {
     setErrors({});
     return true;
   };
+
+  const estimatedDelivery = (
+    <label className="mt-3 block min-w-0 text-sm font-semibold text-brand-ink">
+      Entrega estimada
+      <DatePicker label="Entrega estimada" value={fechaEntrega} onChange={setFechaEntrega} includeTime />
+      {errors.fechaEntrega && <span role="alert" className="mt-1 block text-xs text-brand-coralInk">{errors.fechaEntrega}</span>}
+    </label>
+  );
 
   const goToStep = (nextStep: StepIndex): void => {
     if (nextStep > activeStep) {
@@ -1920,7 +1929,7 @@ const WorkOrderCreateForm = ({ overlay }: { overlay: boolean }) => {
                       <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-brand-primaryInk">
                         Datos de la orden
                       </h3>
-                      <div className="grid gap-4 md:grid-cols-2">
+                      <div className="grid gap-4">
                         <label className="text-sm font-semibold text-brand-ink">
                           Fecha de ingreso
                           <DatePicker
@@ -1935,15 +1944,6 @@ const WorkOrderCreateForm = ({ overlay }: { overlay: boolean }) => {
                               {errors.fechaIngreso}
                             </span>
                           )}
-                        </label>
-                        <label className="text-sm font-semibold text-brand-ink">
-                          Entrega prometida
-                          <DatePicker
-                            label="Entrega prometida"
-                            value={fechaEntrega}
-                            onChange={setFechaEntrega}
-                            includeTime
-                          />
                         </label>
                       </div>
                       <div className="reception-basic-extras grid gap-4 md:grid-cols-2">
@@ -2229,6 +2229,7 @@ const WorkOrderCreateForm = ({ overlay }: { overlay: boolean }) => {
                           readOnly
                           testId="conversion-total"
                         />
+                        {estimatedDelivery}
                       </section>
                     ) : (
                       <WorkOrderItemsEditor
@@ -2247,6 +2248,7 @@ const WorkOrderCreateForm = ({ overlay }: { overlay: boolean }) => {
                             {errors.descuentoValor && (
                               <p role="alert" className="text-sm text-brand-coralInk">{errors.descuentoValor}</p>
                             )}
+                            {estimatedDelivery}
                           </>
                         }
                         selectionFooter={

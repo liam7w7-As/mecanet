@@ -34,6 +34,7 @@ describe('OT discounts persisted in its financial COT', () => {
     .set('Cookie', cookies).set('X-CSRF-Token', csrf).send(body);
   const lines = (quotationId: number) => QuotationItem.findAll({ where: { quotationId }, order: [['id', 'ASC']] });
   const line = (extra: object = {}) => ({ descripcion: 'Servicio con descuento', tipoLinea: 'estandar', unidadMedida: 'servicio', cantidad: 2, precioUnitario: 10000, ...extra });
+  const part = (extra: object = {}) => line({ descripcion: 'Accesorio', tipoLinea: 'parte', division: 'ACC', unidadMedida: 'unidad', ...extra });
   const create = async (extra: object = {}) => {
     const response = await mutate('post', '/api/work-orders', {
       clientId: client.id, vehicleId: vehicle.id, items: [line()], ...extra,
@@ -58,7 +59,7 @@ describe('OT discounts persisted in its financial COT', () => {
     mechanic = await User.create({ nombre: 'Discount test mechanic', email: `discount-mechanic-${suffix}@example.com`, passwordHash, roleId: mechanicRole.id, activo: true });
     client = await Client.create({ nombre: 'Discount test client', tipo: 'cliente' });
     vehicle = await Vehicle.create({ patente: 'DSC001', clientId: client.id, kilometraje: 100 });
-    catalog = await CatalogItem.create({ nombre: 'Discount test catalog labor', tipo: 'estandar', precio: 10000, unidadMedida: 'servicio', horasHombreEstandar: 2 });
+    catalog = await CatalogItem.create({ nombre: 'Discount test catalog part', tipo: 'parte', division: 'ACC', subtipo: 'en_stock', precio: 10000, unidadMedida: 'servicio', horasHombreEstandar: 2 });
     const login = await request(app).post('/api/auth/login').send({ email: actor.email, password });
     expect(login.status).toBe(200);
     cookies = (login.headers['set-cookie'] as unknown as string[]).map((cookie) => cookie.split(';')[0]);
@@ -86,7 +87,7 @@ describe('OT discounts persisted in its financial COT', () => {
   ])('creates line %s/%s followed by header %s/%s and IVA', async (lineType, lineValue, headerType, headerValue) => {
     const order = await create({
       descuentoTipo: headerType, descuentoValor: headerValue,
-      items: [line({ catalogItemId: catalog.id, descuentoTipo: lineType, descuentoValor: lineValue })],
+      items: [part({ catalogItemId: catalog.id, descuentoTipo: lineType, descuentoValor: lineValue })],
     });
     expect(order).toMatchObject({ descuentoTipo: headerType, descuentoValor: headerValue });
     expect(order.items[0]).toMatchObject({ descuentoTipo: lineType, descuentoValor: lineValue, subtotal: 20000, horasHombreEstimadas: 2, catalogItem: { id: catalog.id } });
@@ -103,20 +104,51 @@ describe('OT discounts persisted in its financial COT', () => {
     expect(listed.body.items[0]).toMatchObject({ descuentoTipo: headerType, descuentoValor: headerValue, quotation: { total: 19278 }, items: [{ descuentoTipo: lineType, descuentoValor: lineValue }] });
   });
 
+  it.each(['MEC', 'DP'])('rejects individual discounts on %s at both endpoints', async (division) => {
+    const item = line({ division, descuentoTipo: 'porcentaje', descuentoValor: 10 });
+    for (const path of ['/api/quotations', '/api/work-orders']) {
+      const rejected = await mutate('post', path, { clientId: client.id, vehicleId: vehicle.id, items: [item] });
+      expect(rejected.status, JSON.stringify(rejected.body)).toBe(400);
+      expect(rejected.body.error.message).toContain('ACC');
+    }
+  });
+
+  it('prevents changing a historical service discount through either editor', async () => {
+    const created = await mutate('post', '/api/quotations', { clientId: client.id, items: [line()] });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const cotId = created.body.quotation.id;
+    quotationIds.push(cotId);
+    const order = await create();
+    for (const [path, quotationId, workOrderItemId] of [
+      ['/api/quotations/' + cotId, cotId, null],
+      ['/api/work-orders/' + order.id, order.quotation.id, order.items[0].id],
+    ] as const) {
+      const [original] = await lines(quotationId);
+      await original.update({ descuentoTipo: 'porcentaje', descuentoValor: 10, subtotal: 18000 });
+      await Quotation.update({ total: 18000 }, { where: { id: quotationId } });
+      const item = line({ id: workOrderItemId ?? original.id, descuentoTipo: 'porcentaje', descuentoValor: 20 });
+      const rejected = await mutate('patch', path, { items: [item] });
+      expect(rejected.status, JSON.stringify(rejected.body)).toBe(400);
+      expect(rejected.body.error.message).toContain('ACC');
+      expect(Number((await original.reload()).descuentoValor)).toBe(10);
+    }
+  });
+
   it('updates, reorders and adds discounts without replacing links, hours, assignments or sessions', async () => {
     const order = await create({ descuentoTipo: 'porcentaje', descuentoValor: 10, items: [
-      line({ assignedUserId: mechanic.id, descuentoTipo: 'fijo', descuentoValor: 2000 }),
-      line({ descripcion: 'Segundo trabajo', descuentoTipo: 'porcentaje', descuentoValor: 5 }),
+      line({ assignedUserId: mechanic.id }),
+      part({ descripcion: 'Segundo trabajo', descuentoTipo: 'porcentaje', descuentoValor: 5 }),
     ] });
     const item = await WorkOrderItem.findByPk(order.items[0].id);
     const validatedAt = new Date('2026-10-10T12:00:00.000Z');
     await item!.update({ horasHombreReales: 0.5, laborValidatedBy: actor.id, laborValidatedAt: validatedAt, laborValidationNote: 'Validación conservada' });
     const session = await WorkOrderItemSession.create({ workOrderId: order.id, workOrderItemId: item!.id, userId: mechanic.id, userName: mechanic.nombre, startedAt: new Date('2026-10-10T10:00:00Z'), endedAt: new Date('2026-10-10T10:30:00Z'), durationMinutes: 30, status: 'cerrada', closeReason: 'pausa', createdBy: mechanic.id });
     const previous = await lines(order.quotation.id);
+    await previous[0].update({ descuentoTipo: 'fijo', descuentoValor: 2000, subtotal: 18000 });
     const edited = await mutate('patch', `/api/work-orders/${order.id}`, { items: [
-      line({ id: order.items[1].id, descripcion: 'Segundo trabajo renombrado' }),
+      part({ id: order.items[1].id, descripcion: 'Segundo trabajo renombrado' }),
       line({ id: item!.id, descripcion: 'Servicio renombrado', precioUnitario: 15000 }),
-      line({ descripcion: 'Nuevo trabajo', cantidad: 1, precioUnitario: 5000, descuentoTipo: 'fijo', descuentoValor: 500 }),
+      part({ descripcion: 'Nuevo trabajo', cantidad: 1, precioUnitario: 5000, descuentoTipo: 'fijo', descuentoValor: 500 }),
     ] });
     expect(edited.status, JSON.stringify(edited.body)).toBe(200);
     const current = await lines(order.quotation.id);
@@ -133,13 +165,13 @@ describe('OT discounts persisted in its financial COT', () => {
     const changed = await mutate('patch', `/api/work-orders/${order.id}`, { descuentoTipo: 'fijo', descuentoValor: 1500 });
     expect(changed.status).toBe(200);
     expect(changed.body.workOrder.quotation.neto).toBe(50000);
-    const explicit = await mutate('patch', `/api/work-orders/${order.id}`, { items: changed.body.workOrder.items.map((value: { id: number; descripcion: string; cantidad: number; precioUnitario: number }) => line({ ...value, ...(value.id === item!.id ? { descuentoTipo: 'porcentaje', descuentoValor: 20 } : {}) })) });
+    const explicit = await mutate('patch', `/api/work-orders/${order.id}`, { items: changed.body.workOrder.items.map((value: { id: number; descripcion: string; cantidad: number; precioUnitario: number }) => line({ ...value, ...(value.id === order.items[1].id ? { descuentoTipo: 'porcentaje', descuentoValor: 20 } : {}) })) });
     expect(explicit.status, JSON.stringify(explicit.body)).toBe(200);
-    expect(Number((await lines(order.quotation.id))[0].descuentoValor)).toBe(20);
-    expect(explicit.body.workOrder.quotation.neto).toBe(46000);
+    expect(Number((await lines(order.quotation.id))[1].descuentoValor)).toBe(20);
+    expect(explicit.body.workOrder.quotation.neto).toBe(47000);
     const cleared = await mutate('patch', `/api/work-orders/${order.id}`, { descuentoTipo: null, descuentoValor: 0 });
     expect(cleared.status).toBe(200);
-    expect(cleared.body.workOrder.quotation.neto).toBe(47500);
+    expect(cleared.body.workOrder.quotation.neto).toBe(48500);
   });
 
   it.each([
@@ -161,9 +193,9 @@ describe('OT discounts persisted in its financial COT', () => {
   });
 
   it('rejects invalid retained and explicit line discounts atomically on update', async () => {
-    const order = await create({ items: [line({ descuentoTipo: 'fijo', descuentoValor: 5000 })] });
+    const order = await create({ items: [part({ descuentoTipo: 'fijo', descuentoValor: 5000 })] });
     const previous = (await lines(order.quotation.id))[0];
-    for (const item of [line({ id: order.items[0].id, precioUnitario: 100 }), line({ id: order.items[0].id, descuentoTipo: 'fijo', descuentoValor: 20001 })]) {
+    for (const item of [part({ id: order.items[0].id, precioUnitario: 100 }), part({ id: order.items[0].id, descuentoTipo: 'fijo', descuentoValor: 20001 })]) {
       const response = await mutate('patch', `/api/work-orders/${order.id}`, { descripcion: 'Debe revertirse', kilometrajeIngreso: 9999, items: [item] });
       expect(response.status).toBe(400);
       expect((await WorkOrder.findByPk(order.id))!.descripcion).toBeNull();
@@ -175,9 +207,10 @@ describe('OT discounts persisted in its financial COT', () => {
   });
 
   it('reads unambiguous legacy COT discounts without changing links and retains them on rename', async () => {
-    const order = await create({ items: [line({ descuentoTipo: 'porcentaje', descuentoValor: 10 })] });
+    const order = await create();
     const previous = (await lines(order.quotation.id))[0];
-    await previous.update({ workOrderItemId: null });
+    await previous.update({ workOrderItemId: null, descuentoTipo: 'porcentaje', descuentoValor: 10, subtotal: 18000 });
+    await Quotation.update({ total: 18000 }, { where: { id: order.quotation.id } });
     const read = await request(app).get(`/api/work-orders/${order.id}`).set('Cookie', cookies);
     expect(read.status).toBe(200);
     expect(read.body.workOrder.items[0]).toMatchObject({ descuentoTipo: 'porcentaje', descuentoValor: 10 });
@@ -216,7 +249,7 @@ describe('OT discounts persisted in its financial COT', () => {
   });
 
   it('checks paid boundaries against discounted gross including IVA and preserves payment state on rollback', async () => {
-    const order = await create();
+    const order = await create({ items: [part()] });
     const payment = await mutate('post', '/api/payments', { quotationId: order.quotation.id, monto: 18000, metodo: 'efectivo' });
     expect(payment.status, JSON.stringify(payment.body)).toBe(201);
     expect((await mutate('patch', `/api/payments/${payment.body.payment.id}/verify`, { decision: 'aprobar' })).status).toBe(200);
@@ -231,7 +264,7 @@ describe('OT discounts persisted in its financial COT', () => {
     expect(await WorkOrderEvent.count({ where: { workOrderId: order.id } })).toBe(events);
     expect((await vehicle.reload()).kilometraje).toBe(100);
     expect((await Payment.findByPk(payment.body.payment.id))!.monto.toString()).toBe('18000.00');
-    const rejectedLine = await mutate('patch', `/api/work-orders/${order.id}`, { items: [line({ id: order.items[0].id, descuentoTipo: 'fijo', descuentoValor: 4000 })] });
+    const rejectedLine = await mutate('patch', `/api/work-orders/${order.id}`, { items: [part({ id: order.items[0].id, descuentoTipo: 'fijo', descuentoValor: 4000 })] });
     expect(rejectedLine.status).toBe(400);
     expect(rejectedLine.body.error.message).toContain('monto ya pagado');
     expect(Number((await lines(order.quotation.id))[0].descuentoValor)).toBe(0);
@@ -250,11 +283,13 @@ describe('OT discounts persisted in its financial COT', () => {
   });
 
   it('converts using source COT discounts and keeps its item IDs, prices, payment and totals', async () => {
-    const created = await mutate('post', '/api/quotations', { clientId: client.id, descuentoTipo: 'fijo', descuentoValor: 3000, items: [line({ descuentoTipo: 'porcentaje', descuentoValor: 10 })] });
+    const created = await mutate('post', '/api/quotations', { clientId: client.id, descuentoTipo: 'fijo', descuentoValor: 3000, items: [line()] });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const cot = created.body.quotation;
     quotationIds.push(cot.id);
     const previous = await lines(cot.id);
+    await previous[0].update({ descuentoTipo: 'porcentaje', descuentoValor: 10, subtotal: 18000 });
+    await Quotation.update({ total: 15000 }, { where: { id: cot.id } });
     const payment = await mutate('post', '/api/payments', { quotationId: cot.id, monto: 10000, metodo: 'efectivo' });
     expect(payment.status).toBe(201);
     expect((await mutate('patch', `/api/payments/${payment.body.payment.id}/verify`, { decision: 'aprobar' })).status).toBe(200);
@@ -282,7 +317,7 @@ describe('OT discounts persisted in its financial COT', () => {
   });
 
   it('keeps discounts and financial amounts out of the mechanic worksheet and labor list', async () => {
-    const order = await create({ descuentoTipo: 'fijo', descuentoValor: 3000, items: [line({ assignedUserId: mechanic.id, descuentoTipo: 'porcentaje', descuentoValor: 10 })] });
+    const order = await create({ descuentoTipo: 'fijo', descuentoValor: 3000, items: [line({ assignedUserId: mechanic.id }), part({ descuentoTipo: 'porcentaje', descuentoValor: 10 })] });
     const login = await request(app).post('/api/auth/login').send({ email: mechanic.email, password: 'DiscountTests2026!' });
     expect(login.status).toBe(200);
     const mechanicCookies = (login.headers['set-cookie'] as unknown as string[]).map((cookie) => cookie.split(';')[0]);

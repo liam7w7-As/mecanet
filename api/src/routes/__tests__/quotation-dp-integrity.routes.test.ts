@@ -599,7 +599,7 @@ describe('OT/COT D&P technical identity and completion integrity (unithor_test o
       expect(Number(after.quotation.total)).toBe(Number(before.quotation.total) + 1000);
     }, 20_000);
 
-    it('treats operation order and operation discounts as pricing changes, preserving approved execution', async () => {
+    it('rejects new D&P operation discounts and preserves approved execution on reordering', async () => {
       const f = await approvedFixture();
       const before = await state(f);
       const dpPricing: DpQuoteInput = {
@@ -612,14 +612,15 @@ describe('OT/COT D&P technical identity and completion integrity (unithor_test o
             descuentoValor: 10,
           })),
       };
-      const expected = calculateDpWorkQuote(original.configuration, dpPricing, original.revision);
-      const response = await mutate('patch', path(f, source), {
-        items: items(f, source, { dpPricing }),
-      });
+      const rejected = await mutate('patch', path(f, source), { items: items(f, source, { dpPricing }) });
+      expect(rejected.status, JSON.stringify(rejected.body)).toBe(400);
+      expect(rejected.body.error.message).toContain('ACC');
+      expect(await state(f)).toEqual(before);
+      const reordered = { ...selection(), operations: selection().operations.reverse() };
+      const expected = calculateDpWorkQuote(original.configuration, reordered, original.revision);
+      const response = await mutate('patch', path(f, source), { items: items(f, source, { dpPricing: reordered }) });
       expect(response.status, JSON.stringify(response.body)).toBe(200);
-      const after = await state(f);
-      expect(execution(after)).toEqual(execution(before));
-      expect(expected.precioUnitario).not.toBe(Number(f.dp.precioUnitario));
+      expect(execution(await state(f))).toEqual(execution(before));
       expect((await f.dp.reload()).dpPricingSnapshot).toEqual(expected);
       expect((await f.dpLine.reload()).dpPricingSnapshot).toEqual(expected);
       expect(Number(f.dp.precioUnitario)).toBe(expected.precioUnitario);

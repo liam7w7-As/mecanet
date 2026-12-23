@@ -196,7 +196,7 @@ export default function DpCatalogPanel({ onClose, onAdd, initialSelection }: DpC
                           return <div className={`dp-catalog-operation${selection ? ' is-selected' : ''}`} key={operation.id}>
                             <label><span><input type="checkbox" disabled={pending} checked={Boolean(selection)} onChange={() => toggleOperation(operation)} /> {operation.label}</span></label>
                             {pending && <small>Tarifa pendiente de configuración</small>}
-                            {selection && <div className="dp-inline-fields">
+                            {selection && !onAdd && <div className="dp-inline-fields">
                               <DpField label={`Descuento de ${operation.label}`}><select value={selection.discountType} onChange={(e) => { setSelected((current) => current.map((entry) => entry.id === operation.id ? { ...entry, discountType: e.target.value as OperationSelection['discountType'], discount: '' } : entry)); reset(); }}>
                                 <option value="">Sin descuento</option><option value="porcentaje">Porcentaje</option><option value="fijo">Monto fijo</option>
                               </select></DpField>

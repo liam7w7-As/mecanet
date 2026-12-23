@@ -132,9 +132,8 @@ describe('Phase 3 work-order commercial policy and proposals (unithor_test only)
     const created = await mutate('post', '/api/work-orders', {
       clientId: client!.id, vehicleId: vehicle!.id, kilometrajeIngreso: 100,
       ...(options.discounted ? { descuentoTipo: 'porcentaje', descuentoValor: 10 } : {}),
-      items: [{ catalogItemId: catalog.id, descripcion: `Diagnóstico ${runId}`, tipoLinea: 'estandar', unidadMedida: 'servicio', cantidad: options.discounted ? 2 : 1, precioUnitario: price,
-        ...(options.discounted ? { descuentoTipo: 'porcentaje', descuentoValor: 10 } : {}) },
-      ...(options.discounted ? [{ descripcion: 'Trabajo complementario', tipoLinea: 'especifico', unidadMedida: 'servicio', cantidad: 1, precioUnitario: 5000, descuentoTipo: 'fijo', descuentoValor: 500 }] : [])],
+      items: [{ catalogItemId: catalog.id, descripcion: `Diagnóstico ${runId}`, tipoLinea: 'estandar', unidadMedida: 'servicio', cantidad: options.discounted ? 2 : 1, precioUnitario: price },
+      ...(options.discounted ? [{ descripcion: 'Trabajo complementario', tipoLinea: 'especifico', unidadMedida: 'servicio', cantidad: 1, precioUnitario: 5000 }] : [])],
     });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const id = Number(created.body.workOrder.id);
@@ -143,6 +142,13 @@ describe('Phase 3 work-order commercial policy and proposals (unithor_test only)
     const quotation = await Quotation.findOne({ where: { workOrderId: id } });
     if (quotation) quotationIds.push(quotation.id);
     if (!order || !quotation) throw new Error('Missing OT or mirror COT');
+    if (options.discounted) {
+      // Simulate discounts saved before the ACC-only rule.
+      const [first, second] = await QuotationItem.findAll({ where: { quotationId: quotation.id }, order: [['id', 'ASC']] });
+      await first.update({ descuentoTipo: 'porcentaje', descuentoValor: 10, subtotal: price * 1.8 });
+      await second.update({ descuentoTipo: 'fijo', descuentoValor: 500, subtotal: 4500 });
+      await quotation.update({ total: (price * 1.8 + 4500) * 0.9 });
+    }
     return { order, quotation, catalog, items: await WorkOrderItem.findAll({ where: { workOrderId: id }, order: [['id', 'ASC']] }) };
   };
   const snapshot = async (f: Fixture) => {

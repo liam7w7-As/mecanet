@@ -5,9 +5,10 @@ import { useEffect, useRef, useState } from 'react';
 import { getFieldErrors } from '../../lib/form-errors';
 import { formatClp } from '../../lib/formatters';
 import CurrencyInput from '../common/CurrencyInput';
+import DiscountFields from '../quotations/DiscountFields';
 
 import type { EditableWorkOrderItem } from './WorkOrderItemsEditor';
-import type { DiscountType, UnitMeasure } from '@unithor/shared';
+import type { UnitMeasure } from '@unithor/shared';
 
 interface Props {
   initial: EditableWorkOrderItem;
@@ -81,22 +82,9 @@ export default function AccItemConfigurator({ initial, editing, showDiscounts, p
         aria-invalid={Boolean(errors.precioUnitario)} disabled={priceReadOnly} value={draft.precioUnitario}
         onChange={(value) => change({ precioUnitario: value })} /></label>
     </div>
-    {showDiscounts && <div className="acc-item-fields">
-      <label className="service-field"><span>Descuento del ítem</span><select aria-label="Tipo de descuento ACC"
-        value={draft.descuentoTipo ?? ''} onChange={(event) => change({
-          descuentoTipo: event.target.value ? event.target.value as DiscountType : null, descuentoValor: '0',
-        })}>
-        <option value="">Sin descuento</option><option value="porcentaje">Porcentaje (%)</option><option value="fijo">Monto fijo ($)</option>
-      </select></label>
-      {draft.descuentoTipo && <label className="service-field">
-        <span>{draft.descuentoTipo === 'porcentaje' ? 'Porcentaje' : 'Monto por ítem'}</span>
-        {draft.descuentoTipo === 'porcentaje' ? <input type="number" min="0" max="100" step="0.01"
-          aria-label="Descuento ACC" aria-invalid={Boolean(errors.descuentoValor)} value={draft.descuentoValor ?? '0'}
-          onChange={(event) => change({ descuentoValor: event.target.value })} /> :
-          <CurrencyInput allowDecimals aria-label="Descuento ACC" aria-invalid={Boolean(errors.descuentoValor)}
-            value={draft.descuentoValor ?? '0'} onChange={(value) => change({ descuentoValor: value })} />}
-      </label>}
-    </div>}
+    {showDiscounts && <DiscountFields base={Number(draft.cantidad) * Number(draft.precioUnitario)}
+      label="Descuento ACC" value={draft} disabled={priceReadOnly}
+      invalid={Boolean(errors.descuentoValor || pricingError)} onChange={change} />}
     {draft.descuentoTipo === 'fijo' && <p className="acc-item-help">El monto fijo se descuenta una sola vez del importe de este ítem, no por unidad.</p>}
     {!draft.esAPedido && draft.catalogStock !== null && Number(draft.cantidad) > draft.catalogStock &&
       <p className="acc-item-help">La cantidad supera el stock disponible. El stock se verifica al entregar el repuesto.</p>}

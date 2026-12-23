@@ -20,7 +20,7 @@ const draft = () => workOrderRecoverySchema.parse({
   activeStep: 4, client: person, contactClient: person, billingClient: person,
   vehicle: { id: 4, patente: 'ABCD12', marca: 'Toyota', modelo: 'Yaris', ano: 2024, client: null, dpBodyTypeId: 'hatchback', dpSizeId: 'S' },
   assignedMechanicId: null, kilometrajeIngreso: '12345', descripcion: 'Revisión', fechaIngreso: '2026-11-12T10:00', fechaEntrega: '',
-  items: [{ ...createEmptyWorkOrderItem(), descripcion: 'Servicio con descuento', cantidad: '2', precioUnitario: '10000', descuentoTipo: 'porcentaje', descuentoValor: '10' }],
+  items: [{ ...createEmptyWorkOrderItem(), descripcion: 'Repuesto con descuento', division: 'ACC' as const, tipoLinea: 'parte' as const, cantidad: '2', precioUnitario: '10000', descuentoTipo: 'porcentaje', descuentoValor: '10' }],
   discount: { descuentoTipo: 'fijo', descuentoValor: '3000' },
   inspection: { nivelCombustible: '', llantaDelanteraIzquierda: '', llantaDelanteraDerecha: '', llantaTraseraIzquierda: '', llantaTraseraDerecha: '', inventario: [], objetosValor: '', observaciones: '' },
   photos: [], createdOrder: null, uploadedSlots: [],
@@ -45,9 +45,9 @@ describe('OT and commercial discount consistency', () => {
     await saveFormDraft(1, 'work-order:new', draft(), 'discount-draft');
     renderCreate();
     fireEvent.click(await screen.findByRole('button', { name: 'Recuperar formulario' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Editar servicio MEC 1' }));
-    expect(screen.queryByLabelText('Descuento MEC')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar edición' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Editar repuesto ACC 1' }));
+    expect(screen.getByLabelText('Descuento ACC en porcentaje')).toHaveValue(10);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar edición ACC' }));
     expect(screen.getByLabelText('Descuento general en pesos')).toHaveValue('3.000');
     expect(screen.getByLabelText('Descuento general en porcentaje')).toHaveValue(16.67);
     expect(screen.getByTestId('work-order-total').closest('.reception-selected-items')?.querySelector('input,select,textarea')).toBeNull();
@@ -118,7 +118,7 @@ describe('OT and commercial discount consistency', () => {
     const close = vi.fn();
     vi.mocked(api.patch).mockResolvedValue({ data: { workOrder: order } });
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><WorkOrderItemsModal workOrder={order} onClose={close} /></QueryClientProvider>);
-    expect(screen.getByLabelText('Descuento 1')).toHaveValue(10);
+    expect(screen.getByText('Descuento registrado: 10%')).toBeVisible();
     expect(screen.getByTestId('work-order-edit-total')).toHaveTextContent('$17.850');
     fireEvent.change(screen.getByLabelText('Precio unitario 1'), { target: { value: '20000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar trabajos' }));

@@ -164,22 +164,24 @@ describe('QuotationCreatePage', () => {
     expect(vi.mocked(api.get).mock.calls.some(([url]) => String(url).startsWith('/work-orders'))).toBe(false);
   });
 
-  it('vuelve de la confirmación con Escape y conserva la selección y la forma de pago', async () => {
+  it('vuelve de la confirmación con Escape y conserva la selección y la validez', async () => {
     await startCreate();
     await selectClient();
     await goToServices();
     await selectPart();
-    const payment = screen.getByRole('combobox', { name: 'Forma de pago' });
-    fireEvent.change(payment, { target: { value: 'efectivo_transferencia' } });
+    expect(screen.queryByText('Condiciones de la cotización')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Forma de pago')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Validez (días)'), { target: { value: '7' } });
     const create = screen.getByRole('button', { name: 'Crear cotización' });
     create.focus();
     fireEvent.click(create);
     const review = await screen.findByRole('dialog', { name: 'Confirmar emisión' });
-    expect(within(review).getByText('Efectivo o transferencia')).toBeInTheDocument();
+    expect(within(review).getByText('7 días')).toBeInTheDocument();
+    expect(within(review).queryByText('Forma de pago')).not.toBeInTheDocument();
     fireEvent.keyDown(review, { key: 'Escape' });
     expect(review).not.toBeInTheDocument();
     expect(create).toHaveFocus();
-    expect(payment).toHaveValue('efectivo_transferencia');
+    expect(screen.getByLabelText('Validez (días)')).toHaveValue(7);
     expect(screen.getByRole('article', { name: 'Repuesto ACC 1' })).toHaveTextContent('Filtro de aceite');
     expect(api.post).not.toHaveBeenCalled();
   });
@@ -190,9 +192,11 @@ describe('QuotationCreatePage', () => {
     await nextStep('2. Vehículo');
     await selectVehicle();
     await nextStep('3. Servicios');
-    await selectPart();
+    fireEvent.click(await screen.findByRole('button', { name: 'Configurar Filtro de aceite' }));
+    fireEvent.change(screen.getByLabelText('Descuento ACC en porcentaje'), { target: { value: '10' } });
+    expect(screen.getByLabelText('Descuento ACC en pesos')).toHaveValue('500');
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
     fireEvent.change(screen.getByLabelText('Notas comerciales o garantía'), { target: { value: 'Garantía acordada' } });
-    fireEvent.change(screen.getByLabelText('Disponibilidad del trabajo'), { target: { value: 'El lunes' } });
     fireEvent.change(screen.getByLabelText('Validez (días)'), { target: { value: '8' } });
     fireEvent.change(screen.getByLabelText('Descuento general en pesos'), { target: { value: '500' } });
     fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
@@ -204,19 +208,19 @@ describe('QuotationCreatePage', () => {
     await nextStep('3. Servicios');
     expect(screen.getByRole('article', { name: 'Repuesto ACC 1' })).toHaveTextContent('Filtro de aceite');
     expect(screen.getByLabelText('Notas comerciales o garantía')).toHaveValue('Garantía acordada');
-    expect(screen.getByLabelText('Disponibilidad del trabajo')).toHaveValue('El lunes');
+    expect(screen.queryByLabelText('Disponibilidad del trabajo')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Validez (días)')).toHaveValue(8);
     expect(screen.getByLabelText('Descuento general en pesos')).toHaveValue('500');
-    expect(screen.getByTestId('quotation-total')).toHaveTextContent('$5.355');
+    expect(screen.getByTestId('quotation-total')).toHaveTextContent('$4.760');
     fireEvent.click(screen.getByRole('button', { name: 'Crear cotización' }));
     const review = await screen.findByRole('dialog', { name: 'Confirmar emisión' });
     expect(within(review).getByText('ABCD12')).toBeInTheDocument();
     fireEvent.click(within(review).getByRole('button', { name: 'Confirmar y crear' }));
     await screen.findByText('Cotización guardada');
     expect(api.post).toHaveBeenCalledWith('/quotations', expect.objectContaining({
-      clientId: 7, vehicleId: 4, notas: 'Garantía acordada', disponibilidadTrabajo: 'El lunes', validezDias: 8,
+      clientId: 7, vehicleId: 4, notas: 'Garantía acordada', disponibilidadTrabajo: null, validezDias: 8,
       descuentoTipo: 'fijo', descuentoValor: 500,
-      items: [expect.objectContaining({ catalogItemId: 9, division: 'ACC', tipoLinea: 'parte' })],
+      items: [expect.objectContaining({ catalogItemId: 9, division: 'ACC', descuentoTipo: 'porcentaje', descuentoValor: 10, tipoLinea: 'parte' })],
     }));
   });
 
@@ -322,7 +326,6 @@ describe('QuotationCreatePage', () => {
     expect(screen.queryByLabelText(/Avance/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Descuento por línea')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Tipo de descuento general')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Disponibilidad del trabajo'), { target: { value: 'En 48 horas' } });
     fireEvent.change(screen.getByLabelText('Validez (días)'), { target: { value: '10' } });
     fireEvent.change(screen.getByLabelText('Descuento general en pesos'), { target: { value: '500' } });
     expect(screen.getByLabelText('Descuento general en porcentaje')).toHaveValue(10);
@@ -337,7 +340,7 @@ describe('QuotationCreatePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Crear cotización' }));
     const review = await screen.findByRole('dialog', { name: 'Confirmar emisión' });
     expect(within(review).getByText('Filtro de aceite')).toBeInTheDocument();
-    expect(within(review).getByText('En 48 horas')).toBeInTheDocument();
+    expect(within(review).queryByText('Disponibilidad del trabajo')).not.toBeInTheDocument();
     expect(within(review).getByText('10 días')).toBeInTheDocument();
     expect(within(review).getByText('$4.000')).toBeInTheDocument();
     expect(within(review).getByTestId('quotation-confirm-total')).toHaveTextContent('$4.760');
@@ -346,7 +349,7 @@ describe('QuotationCreatePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar y crear' }));
     await screen.findByText('Cotización guardada');
     expect(api.post).toHaveBeenCalledWith('/quotations', expect.objectContaining({
-      formaPago: 'transferencia', disponibilidadTrabajo: 'En 48 horas', validezDias: 10,
+      formaPago: 'transferencia', disponibilidadTrabajo: null, validezDias: 10,
       descuentoTipo: 'porcentaje', descuentoValor: 20,
       items: [expect.objectContaining({ descuentoTipo: null, descuentoValor: 0, estadoOperativo: 'pendiente' })],
     }));
@@ -486,7 +489,6 @@ describe('QuotationCreatePage', () => {
     await selectPart();
     fireEvent.change(screen.getByLabelText('Descuento general en pesos'), { target: { value: '500' } });
     fireEvent.change(screen.getByLabelText('Notas comerciales o garantía'), { target: { value: 'Garantía acordada' } });
-    fireEvent.change(screen.getByLabelText('Disponibilidad del trabajo'), { target: { value: 'El lunes' } });
     fireEvent.change(screen.getByLabelText('Validez (días)'), { target: { value: '8' } });
     fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
     await act(async () => { await flushFormDrafts(); });
@@ -501,7 +503,7 @@ describe('QuotationCreatePage', () => {
     await nextStep('3. Servicios');
     expect(screen.getByText('Filtro de aceite')).toBeInTheDocument();
     expect(screen.getByLabelText('Notas comerciales o garantía')).toHaveValue('Garantía acordada');
-    expect(screen.getByLabelText('Disponibilidad del trabajo')).toHaveValue('El lunes');
+    expect(screen.queryByLabelText('Disponibilidad del trabajo')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Validez (días)')).toHaveValue(8);
     expect(screen.getByLabelText('Descuento general en pesos')).toHaveValue('500');
     expect(screen.getByLabelText('Descuento general en porcentaje')).toHaveValue(10);

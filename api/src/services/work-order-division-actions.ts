@@ -116,7 +116,7 @@ export async function ensureAccRequestsForItems(order: WorkOrder, items: WorkOrd
       tipo: 'repuesto', estado: 'aprobada', cantidad: Number(item.cantidad), motivo: item.esAPedido ? 'Repuesto a pedido incluido en la OT' : 'Repuesto incluido en la OT',
       precioSugerido: null, precioAprobado: Number(item.precioUnitario), reviewedBy: userId, reviewedAt: new Date(), reviewNote: 'Incluido al crear el trabajo' }, { transaction });
     await notifyByType('repuesto_por_entregar', { titulo: `${item.esAPedido ? 'Repuesto a pedido' : 'Repuesto por entregar'} para ${order.codigo}`,
-      mensaje: item.descripcion, href: '/warehouses', workOrderId: order.id, actorId: userId, dedupeKey: `request-delivery:${request.id}` }, { transaction });
+      mensaje: item.descripcion, href: `/warehouses?tab=requests&ot=${encodeURIComponent(order.codigo)}`, workOrderId: order.id, actorId: userId, dedupeKey: `request-delivery:${request.id}` }, { transaction });
   }
 }
 

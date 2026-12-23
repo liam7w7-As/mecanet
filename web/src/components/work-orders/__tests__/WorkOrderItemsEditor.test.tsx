@@ -225,49 +225,47 @@ describe('WorkOrderItemsEditor shared OT/COT catalogue', () => {
 
   it('applies percentage and fixed line discounts to net subtotals and the total including IVA', async () => {
     renderEditor([
-      editable({ cantidad: '2' }),
-      editable({ descripcion: 'Repuesto libre', tipoLinea: 'parte', precioUnitario: '10000' }),
+      editable({ cantidad: '2', division: 'ACC', tipoLinea: 'parte' }),
+      editable({ descripcion: 'Repuesto libre', tipoLinea: 'parte', division: 'ACC', precioUnitario: '10000' }),
     ], { showDiscounts: true, showExecution: false });
     await screen.findByRole('button', { name: 'Agregar Cambio de aceite' });
     expect(screen.getByTestId('item-subtotal-0')).toHaveTextContent('Subtotal neto: $30.000');
     expect(screen.getByText('Total estimado (IVA incluido)')).toBeVisible();
     expect(screen.getByTestId('work-order-total')).toHaveTextContent('47.600');
 
-    fireEvent.change(screen.getByLabelText('Tipo de descuento 1'), { target: { value: 'porcentaje' } });
-    fireEvent.change(screen.getByLabelText('Descuento 1'), { target: { value: '10' } });
-    fireEvent.change(screen.getByLabelText('Tipo de descuento 2'), { target: { value: 'fijo' } });
-    fireEvent.change(screen.getByLabelText('Descuento 2'), { target: { value: '2500' } });
+    fireEvent.change(screen.getByLabelText('Descuento ACC 1 en porcentaje'), { target: { value: '10' } });
+    expect(screen.getByLabelText('Descuento ACC 1 en pesos')).toHaveValue('3.000');
+    fireEvent.change(screen.getByLabelText('Descuento ACC 2 en pesos'), { target: { value: '2500' } });
+    expect(screen.getByLabelText('Descuento ACC 2 en porcentaje')).toHaveValue(25);
     expect(screen.getByTestId('item-subtotal-0')).toHaveTextContent('27.000');
     expect(screen.getByTestId('item-subtotal-1')).toHaveTextContent('7.500');
     expect(screen.getByTestId('work-order-total')).toHaveTextContent('41.055');
     expect(calculateItemsTotal(selectedItems())).toBe(34500);
 
-    fireEvent.change(screen.getByLabelText('Descuento 2'), { target: { value: '11000' } });
+    fireEvent.change(screen.getByLabelText('Descuento ACC 2 en pesos'), { target: { value: '11000' } });
     expect(screen.getByTestId('item-subtotal-1')).toHaveTextContent('Importe o descuento inválido');
     expect(screen.getByTestId('work-order-total')).toHaveTextContent('Revisa los importes y descuentos');
   });
 
-  it('toggles line discounts and clears them when disabled', async () => {
-    renderEditor([editable({ cantidad: '2' })], { showDiscounts: true, discountToggle: true });
+  it('limits editable discounts to ACC and clears only the selected line', async () => {
+    renderEditor([editable({ division: 'MEC' }), editable({ division: 'DP' }),
+      editable({ division: 'ACC', tipoLinea: 'parte' })], { showDiscounts: true });
     await screen.findByRole('button', { name: 'Agregar Cambio de aceite' });
-    expect(screen.queryByLabelText('Tipo de descuento 1')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Descuento por línea' }));
-    fireEvent.change(screen.getByLabelText('Tipo de descuento 1'), { target: { value: 'porcentaje' } });
-    fireEvent.change(screen.getByLabelText('Descuento 1'), { target: { value: '20' } });
-    expect(screen.getByTestId('work-order-total')).toHaveTextContent('28.560');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Descuento por línea' }));
-    expect(screen.queryByLabelText('Tipo de descuento 1')).not.toBeInTheDocument();
-    expect(screen.getByTestId('work-order-total')).toHaveTextContent('35.700');
-    expect(selectedItems()[0]).toMatchObject({ descuentoTipo: null, descuentoValor: '0' });
+    expect(screen.getAllByLabelText(/en porcentaje/)).toHaveLength(1);
+    const pesos = screen.getByLabelText('Descuento ACC 3 en pesos');
+    fireEvent.change(pesos, { target: { value: '3000' } });
+    expect(selectedItems()[2]).toMatchObject({ descuentoTipo: 'fijo', descuentoValor: '3000' });
+    fireEvent.change(pesos, { target: { value: '' } });
+    expect(selectedItems()[2]).toMatchObject({ descuentoTipo: null, descuentoValor: '' });
   });
 
   it('reveals existing line discounts and allows the parent to hide the editor total', async () => {
     renderEditor([editable({ descuentoTipo: 'porcentaje', descuentoValor: '10' })], {
-      showDiscounts: true, discountToggle: true, showTotal: false, showExecution: false,
+      showDiscounts: true, showTotal: false, showExecution: false,
     });
     await screen.findByRole('button', { name: 'Agregar Cambio de aceite' });
-    expect(screen.getByRole('checkbox', { name: 'Descuento por línea' })).toBeChecked();
-    expect(screen.getByLabelText('Descuento 1')).toHaveValue(10);
+    expect(screen.getByText('Descuento registrado: 10%')).toBeVisible();
+    expect(screen.queryByLabelText(/en porcentaje/)).not.toBeInTheDocument();
     expect(screen.getByTestId('item-subtotal-0')).toHaveTextContent('13.500');
     expect(screen.queryByTestId('work-order-total')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Avance 1')).not.toBeInTheDocument();

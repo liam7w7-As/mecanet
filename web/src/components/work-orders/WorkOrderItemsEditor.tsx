@@ -34,7 +34,9 @@ import MecItemConfigurator from './MecItemConfigurator';
 import MecItemSummary from './MecItemSummary';
 import { useCatalogItems } from '../../hooks/useWorkOrders';
 import { formatClp } from '../../lib/formatters';
+import { isAccessory } from '../../lib/line-discounts';
 import CurrencyInput from '../common/CurrencyInput';
+import DiscountFields from '../quotations/DiscountFields';
 
 import type { CatalogItem } from '../../types/entities';
 import type { DiscountType, ItemOperationalStatus, UnitMeasure } from '@unithor/shared';
@@ -159,7 +161,6 @@ interface WorkOrderItemsEditorProps {
   showTotal?: boolean;
   mechanics?: ReadonlyArray<{ id: number; nombre: string }>;
   isPriceReadOnly?: (item: EditableWorkOrderItem) => boolean;
-  discountToggle?: boolean;
 }
 
 export const WorkOrderItemsEditor = ({
@@ -174,7 +175,6 @@ export const WorkOrderItemsEditor = ({
   showExecution = true,
   showDiscounts = false,
   showTotal = true,
-  discountToggle = false,
   mechanics,
   isPriceReadOnly,
   vehicle,
@@ -206,15 +206,6 @@ export const WorkOrderItemsEditor = ({
 
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [lineDiscountsOn, setLineDiscountsOn] = useState(false);
-
-  useEffect(() => {
-    if (items.some((item) => item.descuentoTipo && Number(item.descuentoValor ?? 0) > 0)) {
-      setLineDiscountsOn(true);
-    }
-  }, [items]);
-  const showLineDiscounts = showDiscounts && (!discountToggle || lineDiscountsOn);
-
   // Flash de entrada: guarda las keys recién agregadas durante 1.2 s
   const [freshKeys, setFreshKeys] = useState<Set<string>>(new Set());
   const freshTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -241,13 +232,6 @@ export const WorkOrderItemsEditor = ({
     }, 1200);
     freshTimers.current.set(key, timer);
   }, []);
-
-  const toggleLineDiscounts = (enabled: boolean): void => {
-    setLineDiscountsOn(enabled);
-    if (!enabled) {
-      onChange(items.map((item) => ({ ...item, descuentoTipo: null, descuentoValor: '0' })));
-    }
-  };
 
   const [removed, setRemoved] = useState<{ item: EditableWorkOrderItem; index: number } | null>(
     null,
@@ -603,6 +587,13 @@ export const WorkOrderItemsEditor = ({
             </div>
           )}
 
+          {!serviceWorkspace && (
+            <button type="button" className="catalog-free-item mt-3 inline-flex min-h-10 items-center gap-1 rounded-lg bg-brand-pale px-3 text-sm font-semibold text-brand-primaryInk hover:bg-brand-line/40"
+              onClick={addFreeItem}>
+              <Plus className="h-4 w-4" aria-hidden="true" /> Ítem libre
+            </button>
+          )}
+
           {activeDivision === 'DP' && serviceWorkspace ? <>
             <div className="service-scope-tabs" role="group" aria-label="Alcance D&P">
               {(['piece', 'global'] as const).map((scope) => <button type="button" key={scope}
@@ -613,7 +604,7 @@ export const WorkOrderItemsEditor = ({
               {onLoadFromOrder && <button type="button" className="service-load-order" onClick={onLoadFromOrder}>Cargar desde una OT</button>}
             </div>
             {dpFreeMode && mecDraft ? <MecItemConfigurator key={mecDraft.item.key} initial={mecDraft.item}
-              editing={mecDraft.editing} showDiscounts={false} priceReadOnly={isPriceReadOnly?.(mecDraft.item)}
+              editing={mecDraft.editing} priceReadOnly={isPriceReadOnly?.(mecDraft.item)}
               onApply={applyMecItem} onCancel={() => { setMecDraft(null); setDpFreeMode(false); }} /> : vehicle ? <Suspense fallback={<p role="status">Cargando configurador D&P…</p>}>
               <DpServiceConfigurator key={`${vehicle.id}:${vehicle.dpBodyTypeId}:${vehicle.dpSizeId}:${builderVersion}:${editingDpKey ?? 'new'}`}
                 vehicle={vehicle} scope={dpScope} initial={editingDp?.dpPricing ?? editingDp?.dpPricingSnapshot?.selection} editing={Boolean(editingDp)}
@@ -696,11 +687,11 @@ export const WorkOrderItemsEditor = ({
           </div>
 
           {preparingAcc && accDraft ? <AccItemConfigurator key={accDraft.item.key} initial={accDraft.item}
-            editing={accDraft.editing} showDiscounts={showDiscounts && !serviceWorkspace} priceReadOnly={isPriceReadOnly?.(accDraft.item)}
+            editing={accDraft.editing} showDiscounts={showDiscounts} priceReadOnly={isPriceReadOnly?.(accDraft.item)}
             onApply={applyAccItem} onCancel={() => {
               setAccDraft(null); catalogSearch.current?.focus({ preventScroll: true });
             }} /> : preparingMec && mecDraft ? <MecItemConfigurator key={mecDraft.item.key} initial={mecDraft.item}
-              editing={mecDraft.editing} showDiscounts={showDiscounts && !serviceWorkspace} priceReadOnly={isPriceReadOnly?.(mecDraft.item)}
+              editing={mecDraft.editing} priceReadOnly={isPriceReadOnly?.(mecDraft.item)}
               onApply={applyMecItem} onCancel={() => {
                 setMecDraft(null); catalogSearch.current?.focus({ preventScroll: true });
               }} /> : <>
@@ -802,26 +793,6 @@ export const WorkOrderItemsEditor = ({
         <div className="reception-selected-items min-w-0 xl:max-h-[calc(100dvh-14rem)] xl:overflow-y-auto xl:pr-1">
           <div className="reception-selection-heading flex flex-wrap items-center justify-between gap-2 border-b border-brand-line pb-3">
             <h3 className="text-sm font-bold text-brand-ink">Selección ({items.length})</h3>
-            {!serviceWorkspace && <div className="flex flex-wrap items-center gap-2">
-              {showDiscounts && discountToggle && (
-                <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-brand-line px-3 text-xs font-semibold text-brand-muted transition-colors hover:bg-brand-pale has-[:checked]:border-brand-primaryInk has-[:checked]:bg-brand-pale has-[:checked]:text-brand-primaryInk">
-                  <input
-                    type="checkbox"
-                    checked={lineDiscountsOn}
-                    onChange={(event) => toggleLineDiscounts(event.target.checked)}
-                    className="h-4 w-4 accent-brand-primaryInk"
-                  />
-                  Descuento por línea
-                </label>
-              )}
-              <button
-                type="button"
-                className="inline-flex h-9 items-center gap-1 rounded-lg border border-brand-primaryInk px-3 text-sm font-semibold text-brand-primaryInk hover:bg-brand-line/40"
-                onClick={addFreeItem}
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" /> Ítem libre
-              </button>
-            </div>}
           </div>
 
           {removed && (
@@ -851,7 +822,7 @@ export const WorkOrderItemsEditor = ({
             {items.map((item, index) => {
               const isFresh = freshKeys.has(item.key);
               const isDP = item.division === 'DP';
-              const isACC = item.division === 'ACC' || item.tipoLinea === 'parte';
+              const isACC = isAccessory(item);
 
               if (serviceWorkspace && isACC) {
                 return <AccItemSummary key={item.key} item={item} index={index} errors={errors}
@@ -1091,54 +1062,14 @@ export const WorkOrderItemsEditor = ({
                     </p>
                   )}
 
-                  {showLineDiscounts && (
-                    <div className="grid grid-cols-2 gap-3">
-                      <label className="grid gap-1 text-xs font-semibold text-brand-muted">
-                        Descuento
-                        <select
-                          className={inputClass}
-                          aria-label={`Tipo de descuento ${index + 1}`}
-                          value={item.descuentoTipo ?? ''}
-                          onChange={(event) =>
-                            updateItem(item.key, {
-                              descuentoTipo: event.target.value
-                                ? (event.target.value as DiscountType)
-                                : null,
-                              descuentoValor: '0',
-                            })
-                          }
-                        >
-                          <option value="">Sin descuento</option>
-                          <option value="porcentaje">Porcentaje (%)</option>
-                          <option value="fijo">Monto fijo ($)</option>
-                        </select>
-                      </label>
-                      <label className="grid gap-1 text-xs font-semibold text-brand-muted">
-                        {item.descuentoTipo === 'porcentaje' ? 'Porcentaje' : 'Monto por línea'}
-                        {item.descuentoTipo === 'porcentaje' ? (
-                          <input
-                            type="number"
-                            min={0}
-                            max={100}
-                            step="0.01"
-                            className={inputClass}
-                            aria-label={`Descuento ${index + 1}`}
-                            value={item.descuentoValor ?? '0'}
-                            onChange={(event) =>
-                              updateItem(item.key, { descuentoValor: event.target.value })
-                            }
-                          />
-                        ) : (
-                          <CurrencyInput
-                            className={`${inputClass} disabled:bg-brand-pale`}
-                            aria-label={`Descuento ${index + 1}`}
-                            disabled={!item.descuentoTipo}
-                            value={item.descuentoValor ?? '0'}
-                            onChange={(next) => updateItem(item.key, { descuentoValor: next })}
-                          />
-                        )}
-                      </label>
-                    </div>
+                  {showDiscounts && isACC && (
+                    <DiscountFields label={`Descuento ACC ${index + 1}`} value={item} disabled={isPriceReadOnly?.(item)}
+                      base={Number(item.cantidad) * Number(item.precioUnitario)}
+                      onChange={(discount) => updateItem(item.key, discount)} />
+                  )}
+                  {showDiscounts && !isACC && Number(item.descuentoValor) > 0 && (
+                    <p className="text-xs text-brand-muted">Descuento registrado: {item.descuentoTipo === 'porcentaje'
+                      ? `${item.descuentoValor}%` : formatClp(Number(item.descuentoValor), 2)}</p>
                   )}
 
                   {Object.entries(errors)

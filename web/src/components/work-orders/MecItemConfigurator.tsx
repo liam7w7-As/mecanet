@@ -7,19 +7,18 @@ import { formatClp } from '../../lib/formatters';
 import CurrencyInput from '../common/CurrencyInput';
 
 import type { EditableWorkOrderItem } from './WorkOrderItemsEditor';
-import type { DiscountType, UnitMeasure } from '@unithor/shared';
+import type { UnitMeasure } from '@unithor/shared';
 
 interface Props {
   initial: EditableWorkOrderItem;
   editing: boolean;
-  showDiscounts: boolean;
   priceReadOnly?: boolean;
   onApply: (item: EditableWorkOrderItem) => void;
   onCancel: () => void;
 }
 
 /** The specific service keeps its catalogue link, with $1 only as its initial OT price. */
-export default function MecItemConfigurator({ initial, editing, showDiscounts, priceReadOnly, onApply, onCancel }: Props) {
+export default function MecItemConfigurator({ initial, editing, priceReadOnly, onApply, onCancel }: Props) {
   const [draft, setDraft] = useState(() => ({ ...initial }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const applied = useRef(false);
@@ -84,23 +83,6 @@ export default function MecItemConfigurator({ initial, editing, showDiscounts, p
       </label>
     </div>
     {reference && <p className="mec-reference-notice">Pendiente de diagnóstico y valoración. $1 es referencial, no el precio definitivo del trabajo.</p>}
-    {!specific && showDiscounts && <div className="mec-item-fields">
-      <label className="service-field"><span>Descuento del servicio</span>
-        <select aria-label="Tipo de descuento MEC" value={draft.descuentoTipo ?? ''} onChange={(event) => change({
-          descuentoTipo: event.target.value ? event.target.value as DiscountType : null, descuentoValor: '0',
-        })}>
-          <option value="">Sin descuento</option><option value="porcentaje">Porcentaje (%)</option><option value="fijo">Monto fijo ($)</option>
-        </select>
-      </label>
-      {draft.descuentoTipo && <label className="service-field"><span>{draft.descuentoTipo === 'porcentaje' ? 'Porcentaje' : 'Monto por servicio'}</span>
-        {draft.descuentoTipo === 'porcentaje' ? <input type="number" min="0" max="100" step="0.01"
-          aria-label="Descuento MEC" value={draft.descuentoValor ?? '0'} aria-invalid={Boolean(errors.descuentoValor)}
-          onChange={(event) => change({ descuentoValor: event.target.value })} /> :
-          <CurrencyInput allowDecimals aria-label="Descuento MEC" value={draft.descuentoValor ?? '0'}
-            aria-invalid={Boolean(errors.descuentoValor)} onChange={(value) => change({ descuentoValor: value })} />}
-      </label>}
-    </div>}
-    {!specific && draft.descuentoTipo === 'fijo' && <p className="mec-item-help">El monto fijo se descuenta una vez del importe del servicio, no por unidad.</p>}
     {!specific && <details className="mec-time-details"><summary>Tiempo estimado (opcional)</summary>
       <label className="service-field"><span>Horas por unidad</span><input type="number" min="0" step="0.25"
         aria-label={`Horas hombre ${divisionLabel}`} value={draft.horasHombreEstimadas} onChange={(event) => change({ horasHombreEstimadas: event.target.value })} /></label>

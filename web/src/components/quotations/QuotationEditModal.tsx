@@ -141,7 +141,7 @@ export const QuotationEditModal = ({ quotation, onClose, onSaved }: QuotationEdi
         )}
         <fieldset className="commercial-editor-items" disabled={!canEditItems}>
           <WorkOrderItemsEditor
-            presentation="reception" items={items} onChange={setItems} errors={errors}
+            presentation="reception" divisionOrder={['ACC', 'DP', 'MEC']} items={items} onChange={setItems} errors={errors}
             title="Servicios y repuestos" emptyMessage="La cotización quedará sin ítems y con total cero."
             showDiscounts showTotal={false}
             isPriceReadOnly={(item) => user?.role === 'jefe' && quotation.workOrderId !== null && item.id !== undefined && item.tipoLinea !== 'parte'}

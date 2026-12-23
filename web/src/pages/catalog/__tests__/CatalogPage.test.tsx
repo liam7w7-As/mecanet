@@ -551,10 +551,39 @@ describe('CatalogPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle de Filtro de aceite' }));
 
     expect(await screen.findByRole('dialog', { name: 'Filtro de aceite' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar ítem' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Existencias' }));
     expect(await screen.findByText('Bodega Central')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Kardex' }));
     expect(await screen.findByText('Ingreso · Recepción proveedor')).toBeInTheDocument();
+  });
+
+  it('pide confirmación antes de eliminar un item del catálogo', async () => {
+    vi.mocked(api.delete).mockResolvedValue({ data: { message: 'ok' } } as AxiosResponse);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar Filtro de aceite' }));
+
+    const dialog = within(
+      await screen.findByRole('dialog', { name: '¿Eliminar ítem del catálogo?' }),
+    );
+    expect(dialog.getByText('Filtro de aceite')).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancelar' }));
+    expect(
+      screen.queryByRole('dialog', { name: '¿Eliminar ítem del catálogo?' }),
+    ).not.toBeInTheDocument();
+    expect(api.delete).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar Filtro de aceite' }));
+    const confirmDialog = within(
+      await screen.findByRole('dialog', { name: '¿Eliminar ítem del catálogo?' }),
+    );
+    fireEvent.click(confirmDialog.getByRole('button', { name: 'Sí, eliminar' }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/catalog/2'));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: '¿Eliminar ítem del catálogo?' }),
+      ).not.toBeInTheDocument(),
+    );
   });
 
   it('pide confirmación antes de descartar un item sin guardar', async () => {

@@ -74,6 +74,15 @@ describe('QuotationEditModal', () => {
     vi.mocked(api.patch).mockResolvedValue({ data: { quotation: makeQuotation() } } as AxiosResponse);
   });
 
+  it('permite agregar un ACC libre desde la columna de catálogo y aplicar descuento', async () => {
+    renderEditor(makeQuotation());
+    const free = screen.getByRole('button', { name: 'Ítem libre' });
+    expect(free.closest('.reception-catalog')).toBeTruthy();
+    fireEvent.click(free);
+    expect(screen.getAllByLabelText(/en porcentaje/)).toHaveLength(1);
+    expect(screen.getByLabelText(/Descuento ACC .* en porcentaje/)).toBeEnabled();
+  });
+
   it('preserves the identity, discounts and notes of duplicate services when a description is edited', async () => {
     const { onSaved } = renderEditor(makeQuotation());
     fireEvent.change(screen.getAllByDisplayValue('Trabajo duplicado')[0], {
@@ -124,12 +133,14 @@ describe('QuotationEditModal', () => {
   it('permite notas y condiciones de una COT pagada sin enviar líneas ni descuentos', async () => {
     const quotation = makeQuotation();
     quotation.estadoPago = 'total';
+    quotation.disponibilidadTrabajo = 'Lunes';
     renderEditor(quotation);
     expect(screen.getByLabelText('Precio unitario 1')).toBeDisabled();
     expect(screen.getByLabelText('Avance 1')).toBeDisabled();
     expect(screen.getByLabelText('Tipo de descuento general')).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Notas comerciales'), { target: { value: 'Entrega coordinada' } });
-    fireEvent.change(screen.getByLabelText('Disponibilidad del trabajo'), { target: { value: 'Lunes' } });
+    expect(screen.queryByLabelText('Disponibilidad del trabajo')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ítem libre' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/quotations/10', {
       notas: 'Entrega coordinada', formaPago: 'transferencia', disponibilidadTrabajo: 'Lunes', validezDias: 5,

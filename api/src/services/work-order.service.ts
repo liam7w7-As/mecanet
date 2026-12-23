@@ -12,9 +12,11 @@ import { col, Op, Transaction, where as sequelizeWhere } from 'sequelize';
 import { enqueueCustomerEmail, enqueueWorkOrderProgress } from './customer-email-queue.service.js';
 import { calculateDpWorkPricing } from './dp-configuration.service.js';
 import { notifyByType, notifyUsers } from './notification.service.js';
+import { hasPermission } from './permission.service.js';
 import { assertPurchaseSaleFloors } from './purchase-sale-floor.js';
-import { preserveLineDiscounts, priceQuotation } from './quotation-pricing.js';
+import { assertAccessoryDiscount, preserveLineDiscounts, priceQuotation } from './quotation-pricing.js';
 import { getSalesScope, scopeSalesAssociations, workOrderWhere, type SalesScope } from './sales-access.service.js';
+import { getWarehouseScope, warehouseCatalogItemIds } from './warehouse-access.service.js';
 import { consumeForWorkOrder, restoreForWorkOrder } from './warehouse.service.js';
 import { getLastWorkActivity } from './work-order-activity.service.js';
 import { createPriceSuggestionInTransaction } from './work-order-commercial.service.js';
@@ -326,6 +328,7 @@ export interface WorkOrderMechanicPublic {
 }
 
 export interface WorkOrderPublic {
+  hasPendingWarehouseDispatch?: boolean;
   priceApprovalRequired: boolean;
   unpricedServices: string[];
   id: number;
@@ -1331,6 +1334,7 @@ const createMirrorQuotation = async (
   transaction: Transaction,
   discount: DiscountInput = {},
 ): Promise<void> => {
+  for (const item of items) assertAccessoryDiscount(item);
   const pricing = priceQuotation(items, discount);
   const codigo = await generateQuotationCode(transaction);
   const quotation = await Quotation.create(
@@ -1449,6 +1453,11 @@ export const syncMirrorQuotationFromWorkOrder = async (
     descuentoTipo: discounts.descuentoTipo === undefined ? quotation.descuentoTipo : discounts.descuentoTipo,
     descuentoValor: discounts.descuentoValor === undefined ? quotation.descuentoValor : discounts.descuentoValor,
   };
+  const previousByWorkItem = new Map(previous.map((line) => [line.workOrderItemId, line]));
+  for (const item of nextItems) {
+    const old = previousByWorkItem.get(item.workOrderItemId);
+    assertAccessoryDiscount(item, old?.catalogItemId === item.catalogItemId ? old : undefined);
+  }
   const pricing = priceQuotation(nextItems, discount);
   assertPurchaseSaleFloors(workOrderItems, pricing);
   const { total } = pricing;
@@ -1852,6 +1861,29 @@ const getCompleteWorkOrder = async (
   return workOrder;
 };
 
+// A part can be ready for dispatch while other work continues on the vehicle.
+async function pendingDispatchOrders(userId: number): Promise<Set<number>> {
+  if (!await hasPermission(userId, 'almacen', 'read')) return new Set();
+  const warehouses = await getWarehouseScope(userId);
+  if (!warehouses?.length) return new Set();
+  const requests = await WorkOrderRequest.findAll({
+    attributes: ['workOrderId'],
+    where: {
+      tipo: 'repuesto', estado: 'aprobada',
+      catalogItemId: { [Op.in]: warehouseCatalogItemIds(warehouses) },
+    },
+    include: [
+      { model: WorkOrder, as: 'workOrder', required: true, attributes: [],
+        where: { estado: { [Op.in]: ['en_progreso', 'esperando_repuesto'] } } },
+      { model: WorkOrderItem, as: 'workOrderItem', required: true, attributes: [],
+        where: { stockConsumido: false, entregadoBodega: false, estadoOperativo: { [Op.notIn]: ['omitido', 'completado'] } } },
+    ],
+    group: ['WorkOrderRequest.work_order_id'],
+    raw: true,
+  });
+  return new Set(requests.map((request) => request.workOrderId));
+}
+
 export const listWorkOrders = async (
   query: WorkOrderQueryInput,
   userId: number,
@@ -1877,7 +1909,14 @@ export const listWorkOrders = async (
     ];
   }
 
-  if (query.estado !== undefined) {
+  const dispatches = actorRole === 'bodeguero' ? await pendingDispatchOrders(userId) : undefined;
+  if (query.estado === 'esperando_repuesto' && dispatches?.size) {
+    // Combine with the search and date filters before pagination, without changing OT status.
+    where[Op.and] = [{ [Op.or]: [
+      { estado: 'esperando_repuesto' },
+      { estado: 'en_progreso', id: { [Op.in]: [...dispatches] } },
+    ] }];
+  } else if (query.estado !== undefined) {
     where.estado = query.estado;
   }
 
@@ -1921,7 +1960,10 @@ export const listWorkOrders = async (
 
   const activities = await getLastWorkActivity(rows.map((row) => row.id));
   return {
-    items: rows.map((row) => toWorkOrderPublic(row, activities.get(row.id) ?? null)),
+    items: rows.map((row) => ({
+      ...toWorkOrderPublic(row, activities.get(row.id) ?? null),
+      ...(dispatches?.has(row.id) ? { hasPendingWarehouseDispatch: true } : {}),
+    })),
     total: count,
     page: pagination.page,
     pageSize: pagination.limit,
@@ -3409,7 +3451,7 @@ export const reviewWorkOrderRequest = async (
         {
           titulo: `Repuesto aprobado para ${codigo}`,
           mensaje: `${reviewer?.nombre ?? 'El jefe de taller'} aprobó el repuesto. Coordina la entrega en bodega.`,
-          href: `/work-orders/${id}`,
+          href: `/warehouses?tab=requests&ot=${encodeURIComponent(codigo)}`,
           workOrderId: id,
           actorId: userId,
           dedupeKey: `request-delivery:${request.id}`,

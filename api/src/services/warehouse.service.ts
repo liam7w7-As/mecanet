@@ -822,7 +822,10 @@ export const listWorkOrderRequests = async (
     where[Op.and] = [{ [Op.or]: visibility }];
   }
 
-  if (query.search) {
+  if (query.search && /^OT-\d{2,4}-\d+$/i.test(query.search)) {
+    // A link to OT-26-12 must not include dispatches from OT-26-120.
+    where[Op.and] = [...(where[Op.and] ?? []), { '$workOrder.codigo$': query.search }];
+  } else if (query.search) {
     const pattern = `%${query.search}%`;
     where[Op.or] = [
       { '$workOrder.codigo$': { [Op.like]: pattern } },

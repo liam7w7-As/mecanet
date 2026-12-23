@@ -312,10 +312,13 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
       damageLevelId: 'D2',
     })));
 
+    expect(screen.queryByLabelText('Tipo descuento pieza')).not.toBeInTheDocument();
     // Vincular repuesto ACC a pedido
     fireEvent.click(screen.getByRole('tab', { name: 'Repuestos ACC' }));
     await screen.findByText('Manilla puerta delantera');
     fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
+    fireEvent.change(screen.getByLabelText('Descuento ACC de Manilla puerta delantera en porcentaje'), { target: { value: '10' } });
+    expect(screen.getByLabelText('Descuento ACC de Manilla puerta delantera en pesos')).toHaveValue('4.500');
 
     fireEvent.click(screen.getByRole('button', { name: 'Emitir Cotización D&P' }));
 
@@ -327,7 +330,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
       dpVehicleRef: 'WXYZ-98',
       items: expect.arrayContaining([
         expect.objectContaining({ division: 'DP', subtipo: 'servicio_dp' }),
-        expect.objectContaining({ division: 'ACC', subtipo: 'a_pedido', catalogItemId: 50 }),
+        expect.objectContaining({ division: 'ACC', subtipo: 'a_pedido', catalogItemId: 50, descuentoTipo: 'porcentaje', descuentoValor: 10 }),
       ]),
     })));
     expect(vi.mocked(api.post).mock.lastCall?.[1]).not.toHaveProperty('clientId');
@@ -416,21 +419,19 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     const map = screen.getByRole('group', { name: 'Diagrama interactivo del vehículo' });
     fireEvent.click(within(map).getByRole('button', { name: 'Retrovisor · Izquierda' }));
     choose('Pintura', 'painting_full');
-    fireEvent.change(screen.getByLabelText('Tipo descuento pieza'), { target: { value: 'porcentaje' } });
-    fireEvent.change(screen.getByLabelText('Valor descuento pieza'), { target: { value: '10' } });
+    expect(screen.queryByLabelText('Tipo descuento pieza')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Agregar pieza' }));
     await screen.findByText('Presupuesto (1)');
     fireEvent.click(screen.getByRole('button', { name: /Editar Retrovisor/ }));
     choose('Reparación', 'repair_dent');
     choose('Nivel de daño', 'D2');
-    fireEvent.change(screen.getByLabelText('Valor descuento pieza'), { target: { value: '20' } });
     fireEvent.change(screen.getByLabelText('Tipo de descuento general'), { target: { value: 'fijo' } });
     fireEvent.change(screen.getByLabelText('Descuento general'), { target: { value: '500' } });
     fireEvent.change(screen.getByLabelText('Disponibilidad del trabajo'), { target: { value: 'El lunes' } });
     fireEvent.change(screen.getByLabelText('Notas (opcional)'), { target: { value: 'Igualar color' } });
     await flushDrafts();
     const saved = (await readDraft())!;
-    expect(saved.payload.items[0]).toMatchObject({ descuentoTipo: 'porcentaje', descuentoValor: '10', dpPricing: { bodyTypeId: 'pickup' } });
+    expect(saved.payload.items[0]).toMatchObject({ descuentoTipo: null, descuentoValor: '0', dpPricing: { bodyTypeId: 'pickup' } });
     expect(saved.payload.editingLineKey).toBe(saved.payload.items[0].key);
     first.unmount();
 
@@ -451,14 +452,14 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     expect(screen.getByLabelText('Notas (opcional)')).toHaveValue('Igualar color');
     expect(screen.getByLabelText('Descuento general')).toHaveValue('500');
     expect(screen.getByRole('button', { name: 'Actualizar pieza' })).toBeEnabled();
-    expect(screen.getByLabelText('Valor descuento pieza')).toHaveValue(20);
+    expect(screen.queryByLabelText('Valor descuento pieza')).not.toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Nivel de daño' })).toHaveValue('D2');
     expect(api.post).toHaveBeenCalledTimes(1); // Only the explicit piece validation before reload.
     fireEvent.click(screen.getByRole('button', { name: 'Actualizar pieza' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Actualizar pieza' })).not.toBeInTheDocument());
     expect(screen.getByText('Presupuesto (1)')).toBeInTheDocument();
     await flushDrafts();
-    expect((await readDraft())!.payload.items[0]).toMatchObject({ descuentoValor: '20', dpPricing: { damageLevelId: 'D2' } });
+    expect((await readDraft())!.payload.items[0]).toMatchObject({ descuentoValor: '0', dpPricing: { damageLevelId: 'D2' } });
   });
 
   it('recupera el vehículo registrado y el workspace ACC con sus filtros', async () => {
@@ -587,29 +588,23 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     expect((await readDraft())!.payload).toMatchObject({ selectedVehicle: { id: 22 }, bodyTypeId: 'pickup', sizeId: 'M' });
   });
 
-  it('rechaza M → S si el descuento fijo supera $15.300 y recalcula después de revisarlo', async () => {
-    const row = draftLine({}, '17000');
-    expect(row.precioUnitario).toBe('18000');
-    await recoverDraft(recoveryDraft({ items: [row] }));
+  it('al recuperar un borrador anterior retira el descuento de la pieza y conserva el descuento general', async () => {
+    const commercial = { ...recoveryDraft().commercial, descuentoTipo: 'fijo' as const, descuentoValor: '17000' };
+    await recoverDraft(recoveryDraft({ items: [draftLine({}, '1000')], commercial }));
     choose('Tamaño', 'S');
-    expect(screen.getByRole('alert')).toHaveTextContent(/Retrovisor.*descuento/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/descuento/);
     expect(screen.getByRole('combobox', { name: 'Tamaño' })).toHaveValue('M');
     expect(screen.getByTestId('dp-quotation-total')).toHaveTextContent('$1.190');
-    await flushDrafts();
-    expect((await readDraft())!.payload.items).toEqual([row]);
-    fireEvent.click(screen.getByRole('button', { name: /Editar Retrovisor/ }));
-    fireEvent.change(screen.getByLabelText('Valor descuento pieza'), { target: { value: '1000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Actualizar pieza' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Actualizar pieza' })).not.toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Descuento general'), { target: { value: '1000' } });
     choose('Tamaño', 'S');
     expect(screen.getByRole('combobox', { name: 'Tamaño' })).toHaveValue('S');
     expect(screen.getByTestId('dp-quotation-total')).toHaveTextContent('$17.017');
     await flushDrafts();
-    expect((await readDraft())!.payload.items[0]).toMatchObject({ precioUnitario: '15300', descuentoValor: '1000', dpPricing: { sizeId: 'S' }, dpPricingSnapshot: { precioUnitario: 15300 } });
+    expect((await readDraft())!.payload.items[0]).toMatchObject({ precioUnitario: '15300', descuentoValor: '0', dpPricing: { sizeId: 'S' } });
   });
 
   it('muestra errores de importes recuperados sin lanzar durante el render', async () => {
-    await recoverDraft(recoveryDraft({ items: [draftLine({}, '19000')] }));
+    await recoverDraft(recoveryDraft({ items: [{ ...draftLine({}, '19000'), division: 'ACC', tipoLinea: 'parte', subtipo: 'en_stock', dpPricing: undefined, dpPricingSnapshot: undefined }] }));
     expect(screen.getByText('Presupuesto (1)')).toBeInTheDocument();
     expect(screen.getAllByRole('alert').some((alert) => /Revisa «Retrovisor.*descuento/.test(alert.textContent ?? ''))).toBe(true);
     expect(screen.getByTestId('dp-quotation-total')).toHaveTextContent('-');
@@ -676,7 +671,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     })));
   });
 
-  it('desbloquea el configurador tras fallar la validación y conserva la pieza y su descuento para reintentar', async () => {
+  it('desbloquea el configurador tras fallar la validación y conserva la pieza sin reactivar descuentos antiguos al reintentar', async () => {
     let reject!: (reason: Error) => void;
     vi.mocked(api.post).mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
     await recoverDraft(recoveryDraft({ items: [], selectedPieceKey: 'retrovisor:L', opIds: ['painting_full'], pieceDiscountType: 'porcentaje', pieceDiscountValue: '10' }));
@@ -689,7 +684,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     await act(async () => { reject(new Error('Sin conexión')); });
     await screen.findByRole('alert');
     expect(screen.getByRole('combobox', { name: 'Pintura' })).toHaveValue('painting_full');
-    expect(screen.getByLabelText('Valor descuento pieza')).toHaveValue(10);
+    expect(screen.queryByLabelText('Valor descuento pieza')).not.toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Pintura' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Cerrar editor' })).toBeEnabled();
     expect(screen.queryByRole('status', { name: 'Validando y agregando al presupuesto…' })).not.toBeInTheDocument();
@@ -698,11 +693,11 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
     await screen.findByText('Presupuesto (1)');
     await flushDrafts();
     expect((await readDraft())!.payload.items).toEqual([expect.objectContaining({
-      descuentoTipo: 'porcentaje', descuentoValor: '10', dpPricing: expect.objectContaining({ pieceId: 'retrovisor' }),
+      descuentoTipo: null, descuentoValor: '0', dpPricing: expect.objectContaining({ pieceId: 'retrovisor' }),
     })]);
   });
 
-  it.each(['size', 'body', 'discount', 'size-roundtrip'])('rechaza con aviso una tarifa obsoleta si el contexto %s cambia externamente', async (change) => {
+  it.each(['size', 'body', 'operation', 'size-roundtrip'])('rechaza con aviso una tarifa obsoleta si el contexto %s cambia externamente', async (change) => {
     let finish!: (value: AxiosResponse) => void;
     let selection!: DpQuoteInput;
     vi.mocked(api.post).mockImplementation((_url, raw) => {
@@ -720,8 +715,7 @@ describe('Cotización D&P (módulo dedicado y sidebar)', () => {
       choose('Carrocería', 'suv');
       choose('Tamaño', 'M');
     } else {
-      fireEvent.change(screen.getByLabelText('Tipo descuento pieza'), { target: { value: 'porcentaje' } });
-      fireEvent.change(screen.getByLabelText('Valor descuento pieza'), { target: { value: '10' } });
+      choose('Pintura', '');
     }
     await act(async () => { finish({ data: { quote: calculateDpWorkQuote(dpRecord().configuration, selection, 2) } } as AxiosResponse); });
     expect(screen.getByText('Sin piezas ni repuestos agregados')).toBeInTheDocument();

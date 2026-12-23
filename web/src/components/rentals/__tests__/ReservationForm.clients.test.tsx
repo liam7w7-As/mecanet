@@ -225,6 +225,8 @@ describe('ReservationForm · agregar cliente RAC', () => {
     expect(within(total).getByText('Neto').nextElementSibling).toHaveTextContent('$110.000');
     expect(within(total).getByText('IVA (19%)').nextElementSibling).toHaveTextContent('$20.900');
     expect(total.querySelector('strong')).toHaveTextContent('$130.900');
+    expect(parent().getByText('Abono requerido').nextElementSibling).toHaveTextContent('$40.000');
+    expect(parent().getByText('Saldo después del abono').nextElementSibling).toHaveTextContent('$90.900');
     fireEvent.click(parent().getByRole('button', { name: 'Guardar reserva' }));
     await parent().findByRole('alert');
     const first = vi.mocked(api.post).mock.calls[0][1] as CreateRentalReservation;

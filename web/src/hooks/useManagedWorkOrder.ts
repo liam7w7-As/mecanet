@@ -25,7 +25,7 @@ export const useManagedWorkOrder = (id: number) => {
         fechaEntrega: order.fechaEntrega ?? null, createdBy: null, assignedMechanicId: order.assignedMechanicId ?? null,
         createdAt: order.createdAt ?? order.fechaIngreso ?? '', updatedAt: order.updatedAt ?? order.fechaIngreso ?? '',
         vehicle: order.vehiculo.id ? { ...order.vehiculo, id: order.vehiculo.id, patente: order.vehiculo.patente ?? '' } : null,
-        items: worksheet.items.map((item) => ({ id: item.id, descripcion: item.descripcion, tipoLinea: item.tipoLinea,
+        items: worksheet.items.map((item) => ({ id: item.id, pendingParts: item.pendingParts, division: item.division, descripcion: item.descripcion, tipoLinea: item.tipoLinea,
           unidadMedida: item.unidadMedida, cantidad: item.cantidad, estadoOperativo: item.estadoOperativo, notasOperativas: item.notasOperativas,
           qualityStatus: item.qualityStatus, qualityReviewedAt: item.qualityReviewedAt, qualityReviewedBy: item.qualityReviewedBy, qualityNote: item.qualityNote,
           assignments: item.assignments, horasHombreEstimadas: item.horasHombreEstimadas, horasHombreReales: item.horasHombreReales, assignedUser: item.assignedUser,

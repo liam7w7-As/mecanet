@@ -58,6 +58,8 @@ const DEFAULT_LEVEL: Record<NotificationType, NotificationLevel> = {
   solicitud_creada: 'warning',
   solicitud_aprobada: 'info',
   solicitud_rechazada: 'warning',
+  repuesto_entregado: 'info',
+  traslado_solicitado: 'warning',
   repuesto_por_entregar: 'warning',
   pago_por_verificar: 'warning',
   pago_verificado: 'info',

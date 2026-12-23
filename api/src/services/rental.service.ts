@@ -16,6 +16,7 @@ import { withRentalCategoryImageSnapshot } from './rental-category-image.service
 import { getRentalConfiguration } from './rental-configuration.service.js';
 import { assertRentalContractSigned } from './rental-contract-lifecycle.service.js';
 import { applyRentalNoShow } from './rental-no-show.service.js';
+import { rentalReservationNotice } from './rental-reservation-email.js';
 import { snapshotRentalResources } from './rental-resource.service.js';
 import { getRentalUf } from './rental-uf.service.js';
 import { getCivilDayRange } from './workshop-personnel.service.js';
@@ -515,14 +516,16 @@ export const createRentalBookingInTransaction = async (
       ...(options.agreementClientId ? { agreementClientId: options.agreementClientId } : {}),
       createdBy: actor, patente: vehicle.patente, nombre: detalle.nombre, retiroAt, devolucionAt, detalle,
     }, { transaction });
-    if (options.enviarCorreo !== false) await enqueueCustomerEmail({
-      kind: 'rental_reservation', entityId: booking.id, userId: actor,
-      dedupeKey: `created:rental_reservation:${booking.id}`,
-      target: { recipient: detalle.email, name: detalle.nombre, code: rentalCode(booking) },
-      payload: {
-        message: 'Recibimos su solicitud de reserva. Para reservar, realiza un depósito de $30.000. El documento adjunto está pendiente de depósito. El vehículo se apartará una vez que Finanzas confirme el depósito. Para coordinarlo, puede responder a este correo.',
-      },
-    }, transaction);
+    if (options.enviarCorreo !== false) {
+      const code = rentalCode(booking);
+      const { subject, message } = rentalReservationNotice(code);
+      await enqueueCustomerEmail({
+        kind: 'rental_reservation', entityId: booking.id, userId: actor, subject,
+        dedupeKey: `created:rental_reservation:${booking.id}`,
+        target: { recipient: detalle.email, name: detalle.nombre, code },
+        payload: { rentalState: 'pendiente', message },
+      }, transaction);
+    }
     return serializeRentalBooking(booking, now);
 };
 

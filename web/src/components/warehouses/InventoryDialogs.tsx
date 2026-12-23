@@ -679,10 +679,11 @@ export function WarehouseDeliveryModal({
   const stock =
     balances.data?.find((balance) => balance.catalogItemId === request.catalogItemId)?.cantidad ??
     0;
-  const insufficient = !request.directPurchase && !balances.isPending && stock < request.cantidad;
+  const freePart = request.catalogItemId === null;
+  const insufficient = !freePart && !request.directPurchase && !balances.isPending && stock < request.cantidad;
   const selectedWarehouse = warehouses.find((warehouse) => warehouse.id === warehouseId && warehouse.activo);
   const closedOrder = ['finalizada', 'entregada', 'cancelada'].includes(request.workOrder.estado);
-  const unavailable = !canDeliver || (!request.directPurchase && (!selectedWarehouse || balances.isPending || balances.isError || insufficient)) || request.estado !== 'aprobada' || closedOrder;
+  const unavailable = !canDeliver || (!request.directPurchase && (!selectedWarehouse || (!freePart && (balances.isPending || balances.isError || insufficient)))) || request.estado !== 'aprobada' || closedOrder;
   return (
     <FormDialog
       id="warehouse-delivery-title"
@@ -723,7 +724,7 @@ export function WarehouseDeliveryModal({
           <PackageCheck aria-hidden="true" />
           <div>
             <small>
-              {request.catalogItem.codigo ?? 'Sin código'} · {request.cantidad} unidades aprobadas
+              {freePart ? 'Repuesto libre' : request.catalogItem.codigo ?? 'Sin código'} · {request.cantidad} unidades aprobadas
             </small>
             <h3>{request.catalogItem.nombre}</h3>
           </div>
@@ -746,12 +747,9 @@ export function WarehouseDeliveryModal({
             ))}
           </select>
         </label>
-        <BalancePreview
-          loading={balances.isPending}
-          error={balances.isError}
-          current={stock}
-          next={stock - request.cantidad}
-        />
+        {freePart ? <p className="inventory-field-hint">Entrega física sin descuento de stock. Este ítem no está vinculado al catálogo.</p> : (
+          <BalancePreview loading={balances.isPending} error={balances.isError} current={stock} next={stock - request.cantidad} />
+        )}
         </>}
         <label>
           Observación de entrega (opcional)

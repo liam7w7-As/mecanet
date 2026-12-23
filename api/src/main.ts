@@ -47,13 +47,15 @@ import { up as ensureRentalContractLifecycle } from './database/migrations/085-r
 import { up as ensureRentalAgreements } from './database/migrations/086-rental-agreements.js';
 import { up as ensureRentalAgreementBilling } from './database/migrations/087-rental-agreement-billing.js';
 import { up as ensureRentalAgreementClients } from './database/migrations/088-rental-agreement-clients.js';
+import { up as ensureRentalUf } from './database/migrations/089-rental-uf-and-reference-tariffs.js';
 import { up as ensureRentalCustomers } from './database/migrations/090-rental-customers.js';
-import { up as ensureRentalCategoryImages } from './database/migrations/092-rental-category-images.js';
 import { up as ensureCatalogAccSubcategories } from './database/migrations/091-catalog-acc-subcategories.js';
+import { up as ensureRentalCategoryImages } from './database/migrations/092-rental-category-images.js';
 import { up as ensureWarehouseResponsible } from './database/migrations/093-warehouse-responsible.js';
 import { up as ensureCatalogProductImages } from './database/migrations/094-catalog-product-images.js';
 import { up as ensureRentalStaff } from './database/migrations/095-rental-staff.js';
-import { up as ensureRentalUf } from './database/migrations/089-rental-uf-and-reference-tariffs.js';
+import { up as ensurePartDependencies } from './database/migrations/096-work-order-part-dependencies.js';
+import { up as ensureTransferRequests } from './database/migrations/097-warehouse-transfer-requests.js';
 import { csrfProtection } from './middlewares/csrf-protection.js';
 import { errorHandler } from './middlewares/error-handler.js';
 import { notFoundHandler } from './middlewares/not-found.js';
@@ -261,6 +263,8 @@ if (env.NODE_ENV !== 'test') {
       await ensureWarehouseResponsible(sequelize.getQueryInterface());
       await ensureCatalogProductImages(sequelize.getQueryInterface());
       await ensureRentalStaff(sequelize.getQueryInterface());
+      await ensurePartDependencies(sequelize.getQueryInterface());
+      await ensureTransferRequests(sequelize.getQueryInterface());
       await ensureRentalUf(sequelize.getQueryInterface());
       try {
         await sequelize.sync({ alter: true });

@@ -82,4 +82,13 @@ describe('Reservation reference image snapshots, isolated from current prices an
     await expect(readRentalReservationReferenceImages(phase2Detail({ imagenesReferenciales: [image()] }))).rejects.toMatchObject({ statusCode: 404 });
     expect(db.all).not.toHaveBeenCalled();
   });
+
+  it('keeps the remaining saved images for email when the first is unavailable, without querying the catalog', async () => {
+    db.one.mockResolvedValueOnce(null);
+    const detail = phase2Detail({ imagenesReferenciales: [image('missing'), image('usable')] });
+    const bytes = await readRentalReservationReferenceImages(detail, { allowPartial: true });
+    expect(bytes).toHaveLength(1);
+    expect(db.read).toHaveBeenCalledWith('trusted/usable.webp', expect.any(String));
+    expect(db.all).not.toHaveBeenCalled();
+  });
 });

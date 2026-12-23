@@ -1,17 +1,22 @@
 import { Op, Transaction } from 'sequelize';
 
 import { catalogProductMainImages } from './catalog-product-image.service.js';
+import { notifyRoles, notifyUsers } from './notification.service.js';
 import { getSalesScope } from './sales-access.service.js';
-import { assertCatalogWarehouseAccess, assertWarehouseAccess, assertWarehouseAssignment, getScopedCatalogStocks, getWarehouseScope, warehouseCatalogItemIds } from './warehouse-access.service.js';
+import { assertWarehouseAccess, assertWarehouseAssignment, getWarehouseScope, warehouseCatalogItemIds } from './warehouse-access.service.js';
+import { stockByWarehouse, type CatalogStockByWarehouse } from './warehouse-stock.service.js';
+import { notifyPartReady } from './work-order-parts.js';
 import { withWorkshopTransaction } from './workshop-transaction.js';
 import { sequelize } from '../config/database.js';
 import { CatalogItem } from '../models/CatalogItem.js';
 import { Client } from '../models/Client.js';
+import { Role } from '../models/Role.js';
 import { StockBalance } from '../models/StockBalance.js';
 import { StockMovement } from '../models/StockMovement.js';
 import { User } from '../models/User.js';
 import { Vehicle } from '../models/Vehicle.js';
 import { Warehouse } from '../models/Warehouse.js';
+import { WarehouseTransferRequest } from '../models/WarehouseTransferRequest.js';
 import { WorkOrder } from '../models/WorkOrder.js';
 import { WorkOrderEvent } from '../models/WorkOrderEvent.js';
 import { WorkOrderItem } from '../models/WorkOrderItem.js';
@@ -96,11 +101,15 @@ export interface ListStockMovementsResult {
 }
 
 export interface WarehouseWorkOrderRequestPublic {
+  sourceWorkOrderItem?: { id: number; descripcion: string } | null;
+  recibidoTaller?: boolean;
+  stockPorAlmacen?: CatalogStockByWarehouse[];
+  transferRequest?: Pick<WarehouseTransferRequest, 'id' | 'estado' | 'originWarehouseId' | 'destinationWarehouseId' | 'cantidad' | 'referencia'>;
   directPurchase?: boolean;
   id: number;
   workOrderId: number;
   workOrderItemId: number | null;
-  catalogItemId: number;
+  catalogItemId: number | null;
   estado: WorkOrderRequestStatus;
   motivo: string;
   cantidad: number;
@@ -117,7 +126,7 @@ export interface WarehouseWorkOrderRequestPublic {
     vehicle: { id: number; patente: string; marca: string | null; modelo: string | null } | null;
     mechanic: { id: number; nombre: string } | null;
   };
-  catalogItem: { id: number; codigo: string | null; nombre: string; stock: number; subtipo?: string | null; division?: string | null };
+  catalogItem: { id: number | null; codigo: string | null; nombre: string; stock: number; subtipo?: string | null; division?: string | null };
   requester: { id: number; nombre: string } | null;
   reviewer: { id: number; nombre: string } | null;
   deliveredWarehouse: { id: number; codigo: string; nombre: string } | null;
@@ -256,7 +265,9 @@ export const consumeForWorkOrder = async (
   if (!warehouse || !warehouse.activo) {
     throw ApiError.badRequest('El almacén seleccionado no existe o está inactivo');
   }
-  await assertWarehouseAccess(warehouse.id, args.userId, transaction);
+  if ((await getWarehouseScope(args.userId, transaction)) !== null && warehouse.bodegueroUserId !== args.userId) {
+    throw ApiError.forbidden('No tienes asignado este almacén.');
+  }
   const balance = await getOrCreateBalance(warehouse.id, catalogItem.id, transaction);
   if (balance.cantidad < args.cantidad) {
     throw ApiError.badRequest(
@@ -337,7 +348,7 @@ export const listWarehouses = async (
   const pagination = getPagination(query);
   const where: WarehouseWhere = {};
   const access = await getWarehouseScope(userId);
-  if (access !== null) where.id = { [Op.in]: access };
+  if (access?.length === 0) where.id = { [Op.in]: [] };
 
   if (query.soloActivos === true) {
     where.activo = true;
@@ -406,7 +417,7 @@ export const updateWarehouse = async (
 };
 
 export const getWarehouseBalances = async (warehouseId: number, userId?: number): Promise<StockBalancePublic[]> => {
-  if (userId !== undefined) await assertWarehouseAccess(warehouseId, userId);
+  if ((await getWarehouseScope(userId))?.length === 0) throw ApiError.forbidden('No tienes un almacén asignado.');
   const warehouse = await Warehouse.findByPk(warehouseId);
   if (!warehouse) {
     throw ApiError.notFound('Almacén no encontrado');
@@ -446,12 +457,14 @@ export const registerMovement = async (
   options: RegisterMovementOptions = {},
 ): Promise<StockMovementPublic> => {
   const run = async (transaction: Transaction): Promise<StockMovementPublic> => {
-    await assertWarehouseAccess(data.warehouseId, userId, transaction);
     const catalogItem = await CatalogItem.findByPk(data.catalogItemId, {
       transaction,
       lock: Transaction.LOCK.UPDATE,
     });
-    const warehouse = await Warehouse.findByPk(data.warehouseId, { transaction });
+    const warehouse = await Warehouse.findByPk(data.warehouseId, { transaction, lock: Transaction.LOCK.UPDATE });
+    if ((await getWarehouseScope(userId, transaction)) !== null && warehouse?.bodegueroUserId !== userId) {
+      throw ApiError.forbidden('No tienes asignado este almacén.');
+    }
     if (!warehouse) {
       throw ApiError.notFound('Almacén no encontrado');
     }
@@ -534,6 +547,102 @@ export interface StockTransferResult {
   referencia: string;
 }
 
+type TransferRoute = Pick<CreateStockTransferInput, 'originWarehouseId' | 'destinationWarehouseId' | 'catalogItemId'>;
+
+async function lockTransferRoute(data: TransferRoute, transaction: Transaction, requireActive = true) {
+  if (data.originWarehouseId === data.destinationWarehouseId) {
+    throw ApiError.badRequest('El origen y el destino deben ser almacenes distintos');
+  }
+  const catalogItem = await CatalogItem.findByPk(data.catalogItemId, {
+    transaction,
+    lock: Transaction.LOCK.UPDATE,
+  });
+  const warehouses = await Warehouse.findAll({
+    where: { id: [data.originWarehouseId, data.destinationWarehouseId] },
+    order: [['id', 'ASC']],
+    transaction,
+    lock: Transaction.LOCK.UPDATE,
+  });
+  const origin = warehouses.find((warehouse) => warehouse.id === data.originWarehouseId);
+  const destination = warehouses.find(
+    (warehouse) => warehouse.id === data.destinationWarehouseId,
+  );
+
+  if (!origin) {
+    throw ApiError.notFound('Almacén origen no encontrado');
+  }
+  if (!destination) {
+    throw ApiError.notFound('Almacén destino no encontrado');
+  }
+  if (requireActive && (!origin.activo || !destination.activo)) {
+    throw ApiError.badRequest('Origen y destino deben estar activos');
+  }
+  if (!catalogItem) {
+    throw ApiError.notFound('Ítem de catálogo no encontrado');
+  }
+  if (catalogItem.tipo !== 'parte') {
+    throw ApiError.badRequest('Solo los repuestos (tipo parte) manejan stock por almacén');
+  }
+
+  return { origin, destination, catalogItem };
+}
+
+// Both direct and approved transfers use the same locked double entry.
+async function moveTransferStock(
+  { origin, destination, catalogItem }: Awaited<ReturnType<typeof lockTransferRoute>>,
+  cantidad: number, motivo: string, referencia: string, userId: number, transaction: Transaction,
+) {
+  if (!Number.isSafeInteger(cantidad) || cantidad <= 0) {
+    throw ApiError.badRequest('La cantidad del traslado debe ser un entero positivo');
+  }
+  const originBalance = await getOrCreateBalance(origin.id, catalogItem.id, transaction);
+  if (originBalance.cantidad < cantidad) {
+    throw ApiError.badRequest(
+      `Stock insuficiente en ${origin.codigo}. Disponible: ${originBalance.cantidad}, solicitado: ${cantidad}`,
+    );
+  }
+
+  const nuevoSaldoOrigen = originBalance.cantidad - cantidad;
+  await originBalance.update({ cantidad: nuevoSaldoOrigen }, { transaction });
+  const salidaMovement = await StockMovement.create(
+    {
+      catalogItemId: catalogItem.id,
+      warehouseId: origin.id,
+      tipo: 'traslado_salida',
+      cantidad,
+      saldoResultante: nuevoSaldoOrigen,
+      motivo,
+      referencia,
+      createdBy: userId,
+    },
+    { transaction },
+  );
+
+  const destinationBalance = await getOrCreateBalance(
+    destination.id,
+    catalogItem.id,
+    transaction,
+  );
+  const nuevoSaldoDestino = destinationBalance.cantidad + cantidad;
+  await destinationBalance.update({ cantidad: nuevoSaldoDestino }, { transaction });
+  await syncGlobalStock(catalogItem.id, transaction);
+  const ingresoMovement = await StockMovement.create(
+    {
+      catalogItemId: catalogItem.id,
+      warehouseId: destination.id,
+      tipo: 'traslado_ingreso',
+      cantidad,
+      saldoResultante: nuevoSaldoDestino,
+      motivo,
+      referencia,
+      createdBy: userId,
+    },
+    { transaction },
+  );
+
+  return [salidaMovement, ingresoMovement] as const;
+}
+
 /**
  * Traslado entre almacenes con doble entrada atómica: salida en origen
  * y ingreso en destino con la misma referencia de trazabilidad.
@@ -542,95 +651,14 @@ export const registerTransfer = async (
   data: CreateStockTransferInput,
   userId: number,
 ): Promise<StockTransferResult> => {
-  await assertWarehouseAccess(data.originWarehouseId, userId);
-  await assertWarehouseAccess(data.destinationWarehouseId, userId);
-  const cantidad = Number(data.cantidad);
-  if (!Number.isSafeInteger(cantidad) || cantidad <= 0) {
-    throw ApiError.badRequest('La cantidad del traslado debe ser un entero positivo');
-  }
-  if (data.originWarehouseId === data.destinationWarehouseId) {
-    throw ApiError.badRequest('El origen y el destino deben ser almacenes distintos');
-  }
   const referencia = `TRAS-${Date.now().toString(36).toUpperCase()}`;
-
   const [salida, ingreso] = await sequelize.transaction(async (transaction) => {
-    const catalogItem = await CatalogItem.findByPk(data.catalogItemId, {
-      transaction,
-      lock: Transaction.LOCK.UPDATE,
-    });
-    const warehouses = await Warehouse.findAll({
-      where: { id: [data.originWarehouseId, data.destinationWarehouseId] },
-      order: [['id', 'ASC']],
-      transaction,
-      lock: Transaction.LOCK.UPDATE,
-    });
-    const origin = warehouses.find((warehouse) => warehouse.id === data.originWarehouseId);
-    const destination = warehouses.find(
-      (warehouse) => warehouse.id === data.destinationWarehouseId,
-    );
-
-    if (!origin) {
-      throw ApiError.notFound('Almacén origen no encontrado');
+    const route = await lockTransferRoute(data, transaction);
+    if ((await getWarehouseScope(userId, transaction)) !== null &&
+        (route.origin.bodegueroUserId !== userId || route.destination.bodegueroUserId !== userId)) {
+      throw ApiError.forbidden('Solo puedes trasladar directamente entre almacenes propios.');
     }
-    if (!destination) {
-      throw ApiError.notFound('Almacén destino no encontrado');
-    }
-    if (!origin.activo || !destination.activo) {
-      throw ApiError.badRequest('Origen y destino deben estar activos');
-    }
-    if (!catalogItem) {
-      throw ApiError.notFound('Ítem de catálogo no encontrado');
-    }
-    if (catalogItem.tipo !== 'parte') {
-      throw ApiError.badRequest('Solo los repuestos (tipo parte) manejan stock por almacén');
-    }
-
-    const originBalance = await getOrCreateBalance(origin.id, catalogItem.id, transaction);
-    if (originBalance.cantidad < cantidad) {
-      throw ApiError.badRequest(
-        `Stock insuficiente en ${origin.codigo}. Disponible: ${originBalance.cantidad}, solicitado: ${cantidad}`,
-      );
-    }
-
-    const nuevoSaldoOrigen = originBalance.cantidad - cantidad;
-    await originBalance.update({ cantidad: nuevoSaldoOrigen }, { transaction });
-    const salidaMovement = await StockMovement.create(
-      {
-        catalogItemId: catalogItem.id,
-        warehouseId: origin.id,
-        tipo: 'traslado_salida',
-        cantidad,
-        saldoResultante: nuevoSaldoOrigen,
-        motivo: data.motivo,
-        referencia,
-        createdBy: userId,
-      },
-      { transaction },
-    );
-
-    const destinationBalance = await getOrCreateBalance(
-      destination.id,
-      catalogItem.id,
-      transaction,
-    );
-    const nuevoSaldoDestino = destinationBalance.cantidad + cantidad;
-    await destinationBalance.update({ cantidad: nuevoSaldoDestino }, { transaction });
-    await syncGlobalStock(catalogItem.id, transaction);
-    const ingresoMovement = await StockMovement.create(
-      {
-        catalogItemId: catalogItem.id,
-        warehouseId: destination.id,
-        tipo: 'traslado_ingreso',
-        cantidad,
-        saldoResultante: nuevoSaldoDestino,
-        motivo: data.motivo,
-        referencia,
-        createdBy: userId,
-      },
-      { transaction },
-    );
-
-    return [salidaMovement, ingresoMovement];
+    return moveTransferStock(route, data.cantidad, data.motivo, referencia, userId, transaction);
   });
 
   const [fullSalida, fullIngreso] = await Promise.all([
@@ -701,7 +729,7 @@ export const listMovements = async (
 };
 
 const warehouseRequestInclude = [
-  { model: WorkOrderItem, as: 'workOrderItem', attributes: ['id', 'expressPurchaseId'], required: false },
+  { model: WorkOrderItem, as: 'workOrderItem', attributes: ['id', 'expressPurchaseId', 'descripcion', 'subtipo', 'recibidoTaller'], required: false },
   {
     model: WorkOrder,
     as: 'workOrder',
@@ -716,7 +744,7 @@ const warehouseRequestInclude = [
   {
     model: CatalogItem,
     as: 'catalogItem',
-    required: true,
+    required: false,
     attributes: ['id', 'codigo', 'nombre', 'stock', 'subtipo', 'division'],
   },
   { model: User, as: 'requester', attributes: ['id', 'nombre'] },
@@ -728,13 +756,14 @@ const warehouseRequestInclude = [
 const toWarehouseRequestPublic = (
   request: WorkOrderRequest,
 ): WarehouseWorkOrderRequestPublic => {
-  if (!request.workOrder || !request.catalogItem || request.catalogItemId === null) {
+  if (!request.workOrder || (!request.catalogItem && !request.workOrderItem)) {
     throw ApiError.internal('La solicitud de repuesto no tiene sus relaciones disponibles');
   }
 
   return {
     id: request.id,
     directPurchase: request.workOrderItem?.expressPurchaseId != null,
+    recibidoTaller: Boolean(request.workOrderItem?.recibidoTaller),
     workOrderId: request.workOrderId,
     workOrderItemId: request.workOrderItemId,
     catalogItemId: request.catalogItemId,
@@ -769,13 +798,16 @@ const toWarehouseRequestPublic = (
           }
         : null,
     },
-    catalogItem: {
+    catalogItem: request.catalogItem ? {
       id: request.catalogItem.id,
       codigo: request.catalogItem.codigo,
       nombre: request.catalogItem.nombre,
       stock: Number(request.catalogItem.stock),
       subtipo: request.catalogItem.subtipo ?? null,
       division: request.catalogItem.division ?? null,
+    } : {
+      id: null, codigo: null, nombre: request.workOrderItem?.descripcion ?? request.motivo,
+      stock: 0, subtipo: request.workOrderItem?.subtipo ?? null, division: 'ACC',
     },
     requester: request.requester
       ? { id: request.requester.id, nombre: request.requester.nombre }
@@ -808,7 +840,7 @@ export const listWorkOrderRequests = async (
   const where: RequestWhere = { tipo: 'repuesto', estado: query.estado };
   const warehouseScope = await getWarehouseScope(userId);
   if (warehouseScope !== null) {
-    where.catalogItemId = { [Op.in]: warehouseCatalogItemIds(warehouseScope) };
+    if (query.estado !== 'aprobada' && query.estado !== 'entregada') where.catalogItemId = { [Op.in]: warehouseCatalogItemIds(warehouseScope) };
     if (query.estado === 'entregada') where.deliveredWarehouseId = { [Op.in]: warehouseScope };
   }
   const scope = await getSalesScope(userId);
@@ -832,13 +864,20 @@ export const listWorkOrderRequests = async (
       { '$workOrder.client.nombre$': { [Op.like]: pattern } },
       plateSearch('workOrder->vehicle.patente', query.search),
       { '$catalogItem.nombre$': { [Op.like]: pattern } },
+      { '$workOrderItem.descripcion$': { [Op.like]: pattern } },
       { '$catalogItem.codigo$': { [Op.like]: pattern } },
     ];
   }
 
   const { rows, count } = await WorkOrderRequest.findAndCountAll({
     where,
-    include: warehouseRequestInclude,
+    include: query.estado === 'aprobada' ? warehouseRequestInclude.map(join => {
+      if (join.as === 'workOrder') return { ...join, where: { estado: { [Op.in]: ['en_progreso', 'esperando_repuesto'] } } };
+      if (join.as === 'workOrderItem') return { ...join, required: true, where: {
+        estadoOperativo: { [Op.notIn]: ['completado', 'omitido'] }, stockConsumido: false, entregadoBodega: false,
+      } };
+      return join;
+    }) : warehouseRequestInclude,
     distinct: true,
     subQuery: false,
     limit: pagination.limit,
@@ -846,12 +885,33 @@ export const listWorkOrderRequests = async (
     order: [['reviewedAt', 'ASC'], ['id', 'ASC']],
   });
 
-  const visibleStocks = warehouseScope === null ? null : await getScopedCatalogStocks(rows.flatMap((row) => row.catalogItemId === null ? [] : [row.catalogItemId]), warehouseScope);
+  const unassigned = warehouseScope?.length === 0;
+  const stocks = await stockByWarehouse(unassigned ? [] : rows.flatMap((row) => row.catalogItemId === null ? [] : [row.catalogItemId]), true);
+  const transfers = !unassigned && rows.length ? await WarehouseTransferRequest.findAll({
+    where: { workOrderRequestId: rows.map(({ id }) => id) },
+    order: [['id', 'ASC']],
+  }) : [];
+  const latest = new Map(transfers.map((transfer) => [transfer.workOrderRequestId, transfer]));
+  const sourceIds = rows.flatMap(row => row.sourceWorkOrderItemId == null ? [] : [row.sourceWorkOrderItemId]);
+  const sources = sourceIds.length ? await WorkOrderItem.findAll({
+    attributes: ['id', 'workOrderId', 'descripcion'], where: { id: sourceIds },
+  }) : [];
+  const tasks = new Map(sources.map(item => [item.id, item]));
 
   return {
     items: rows.map((row) => {
       const result = toWarehouseRequestPublic(row);
-      if (visibleStocks) result.catalogItem.stock = visibleStocks.get(result.catalogItemId) ?? 0;
+      const source = row.sourceWorkOrderItemId && tasks.get(row.sourceWorkOrderItemId);
+      if (source && source.workOrderId === row.workOrderId) {
+        result.sourceWorkOrderItem = { id: source.id, descripcion: source.descripcion };
+      }
+      if (unassigned) result.catalogItem.stock = 0;
+      else if (result.catalogItemId != null) result.stockPorAlmacen = stocks.get(result.catalogItemId) ?? [];
+      const transfer = latest.get(row.id);
+      if (transfer) {
+        const { id, estado, originWarehouseId, destinationWarehouseId, cantidad, referencia } = transfer;
+        result.transferRequest = { id, estado, originWarehouseId, destinationWarehouseId, cantidad, referencia };
+      }
       return result;
     }),
     total: count,
@@ -861,127 +921,231 @@ export const listWorkOrderRequests = async (
   };
 };
 
+// Always lock OT -> request -> line before checking or changing transfer state.
+async function lockApprovedPart(requestId: number, transaction: Transaction) {
+  const source = await WorkOrderRequest.findByPk(requestId, { attributes: ['workOrderId'], transaction });
+  if (!source) throw ApiError.notFound('Solicitud de repuesto no encontrada');
+  const workOrder = await WorkOrder.findByPk(source.workOrderId, {
+    transaction,
+    lock: Transaction.LOCK.UPDATE,
+  });
+  const request = await WorkOrderRequest.findByPk(requestId, {
+    transaction,
+    lock: Transaction.LOCK.UPDATE,
+  });
+  if (!request || request.tipo !== 'repuesto') {
+    throw ApiError.notFound('Solicitud de repuesto no encontrada');
+  }
+  if (request.workOrderId !== source.workOrderId) throw ApiError.conflict('La solicitud cambió de OT. Actualiza la vista antes de entregarla');
+  if (request.estado !== 'aprobada') {
+    throw ApiError.badRequest('La solicitud debe estar aprobada y pendiente de entrega');
+  }
+  if (
+    request.workOrderItemId === null ||
+    request.cantidad === null
+  ) {
+    throw ApiError.badRequest('La solicitud aprobada no tiene un repuesto asociado a la OT');
+  }
+
+  const item = await WorkOrderItem.findOne({
+    where: { id: request.workOrderItemId, workOrderId: request.workOrderId },
+    transaction,
+    lock: Transaction.LOCK.UPDATE,
+  });
+  if (!workOrder || !item) {
+    throw ApiError.badRequest('La Orden de Trabajo o su repuesto asociado ya no existe');
+  }
+  if (['finalizada', 'entregada', 'cancelada'].includes(workOrder.estado)) {
+    throw ApiError.badRequest('No se pueden entregar repuestos a una orden cerrada');
+  }
+  if (item.stockConsumido || item.entregadoBodega) {
+    throw ApiError.badRequest('El repuesto ya fue entregado y descontado de inventario');
+  }
+
+  const quantity = Number(request.cantidad);
+  if (!Number.isFinite(quantity) || quantity <= 0 || (request.catalogItemId !== null && !Number.isInteger(quantity))) {
+    throw ApiError.badRequest('La cantidad solicitada debe ser positiva y de unidades enteras para inventario');
+  }
+  if (
+    item.tipoLinea !== 'parte' ||
+    item.catalogItemId !== request.catalogItemId ||
+    Number(item.cantidad) !== quantity
+  ) {
+    throw ApiError.badRequest(
+      'El repuesto o la cantidad de la OT ya no coincide con la solicitud aprobada',
+    );
+  }
+  if (item.estadoOperativo === 'omitido' || item.estadoOperativo === 'completado') {
+    throw ApiError.badRequest(
+      'No se pueden entregar repuestos de una línea completada u omitida',
+    );
+  }
+
+  const transfer = await WarehouseTransferRequest.findOne({
+    where: { workOrderRequestId: request.id }, order: [['id', 'DESC']],
+    transaction, lock: Transaction.LOCK.UPDATE,
+  });
+  return { workOrder, request, item, quantity, catalogItemId: request.catalogItemId, transfer };
+}
+
+async function lockedStock(warehouseId: number, catalogItemId: number, transaction: Transaction) {
+  const balance = await StockBalance.findOne({
+    where: { warehouseId, catalogItemId }, transaction, lock: Transaction.LOCK.UPDATE,
+  });
+  return Number(balance?.cantidad ?? 0);
+}
+
+export const requestTransfer = (
+  requestId: number,
+  data: Pick<TransferRoute, 'originWarehouseId' | 'destinationWarehouseId'>,
+  userId: number,
+) => withWorkshopTransaction(async (transaction) => {
+  const { request, workOrder, item, quantity, catalogItemId, transfer } = await lockApprovedPart(requestId, transaction);
+  if (catalogItemId === null) throw ApiError.badRequest('Un repuesto libre no tiene stock de catálogo para transferir.');
+  if (item.expressPurchaseId != null) throw ApiError.badRequest('La compra express no necesita traslado.');
+  if (transfer && transfer.estado !== 'rechazada') throw ApiError.conflict('Ya existe una transferencia para esta solicitud.');
+  const { origin, destination, catalogItem } = await lockTransferRoute({ ...data, catalogItemId }, transaction);
+  if (destination.bodegueroUserId !== userId || origin.bodegueroUserId === userId ||
+      (await getWarehouseScope(userId, transaction)) === null) {
+    throw ApiError.forbidden('Solo puedes pedir desde otra bodega hacia tu almacén asignado.');
+  }
+  const cantidad = quantity - await lockedStock(destination.id, catalogItemId, transaction);
+  if (cantidad <= 0) throw ApiError.conflict('El destino ya tiene stock suficiente.');
+  if (await lockedStock(origin.id, catalogItemId, transaction) < cantidad) {
+    throw ApiError.conflict('Stock insuficiente en el almacén de origen.');
+  }
+  const created = await WarehouseTransferRequest.create({
+    workOrderRequestId: request.id, catalogItemId, originWarehouseId: origin.id,
+    destinationWarehouseId: destination.id, cantidad, estado: 'pendiente', requestedBy: userId,
+  }, { transaction });
+  const notice = {
+    tipo: 'traslado_solicitado' as const, titulo: `Transferencia solicitada · ${workOrder.codigo}`,
+    mensaje: `${origin.codigo} → ${destination.codigo} · ${cantidad} × ${catalogItem.nombre}`,
+    href: `/warehouses?tab=requests&ot=${encodeURIComponent(workOrder.codigo)}`,
+    workOrderId: workOrder.id, actorId: userId, dedupeKey: `transfer-request:${created.id}`,
+  };
+  await notifyUsers([origin.bodegueroUserId], notice, transaction);
+  await notifyRoles(['admin', 'desarrollador'], notice, { transaction });
+  return created;
+});
+
+export const reviewTransfer = (
+  requestId: number, transferId: number, decision: 'approve' | 'reject', userId: number,
+) => withWorkshopTransaction(async (transaction) => {
+  const { workOrder, item, quantity, catalogItemId, transfer } = await lockApprovedPart(requestId, transaction);
+  if (transfer?.id !== transferId || transfer.estado !== 'pendiente') {
+    throw ApiError.conflict('La transferencia ya se resolvió o no corresponde a esta solicitud.');
+  }
+  const approve = decision === 'approve';
+  const route = await lockTransferRoute(transfer, transaction, approve);
+  const actor = await User.findOne({
+    where: { id: userId, activo: true }, include: [{ model: Role, attributes: ['nombre'] }], transaction,
+  });
+  const role = actor?.role?.nombre;
+  if (role !== 'admin' && role !== 'desarrollador' &&
+      !(role === 'bodeguero' && route.origin.bodegueroUserId === userId)) {
+    throw ApiError.forbidden('Solo el responsable de origen o administración puede resolver el traslado.');
+  }
+  const referencia = approve ? `TRAS-SOL-${transfer.id}` : null;
+  if (referencia) {
+    if (catalogItemId === null || item.expressPurchaseId != null || transfer.catalogItemId !== catalogItemId ||
+        route.destination.bodegueroUserId !== transfer.requestedBy || !transfer.requestedBy ||
+        quantity - await lockedStock(route.destination.id, catalogItemId, transaction) !== transfer.cantidad) {
+      throw ApiError.conflict('Cambió el destino o la cantidad necesaria. Rechaza y vuelve a solicitar.');
+    }
+    await moveTransferStock(route, transfer.cantidad, `Transferencia para ${workOrder.codigo} · solicitud #${requestId}`,
+      referencia, userId, transaction);
+  }
+  await transfer.update({
+    estado: approve ? 'entregada' : 'rechazada', reviewedBy: userId, reviewedAt: new Date(), referencia,
+  }, { transaction });
+  await notifyUsers([transfer.requestedBy], {
+    tipo: 'traslado_solicitado', titulo: `Transferencia ${transfer.estado} · ${workOrder.codigo}`,
+    mensaje: `${route.origin.codigo} → ${route.destination.codigo} · ${transfer.cantidad} × ${route.catalogItem.nombre}`,
+    href: `/warehouses?tab=requests&ot=${encodeURIComponent(workOrder.codigo)}`,
+    workOrderId: workOrder.id, actorId: userId, dedupeKey: `transfer-review:${transfer.id}`,
+  }, transaction);
+  return transfer;
+});
+
+export async function dispatchApprovedPart(
+  requestId: number,
+  data: DeliverWarehouseRequestInput,
+  userId: number,
+  transaction: Transaction,
+) {
+  const { workOrder, request, item, quantity, catalogItemId, transfer } = await lockApprovedPart(requestId, transaction);
+  if (transfer?.estado === 'pendiente') throw ApiError.conflict('Primero resuelve la transferencia pendiente.');
+  if (transfer?.estado === 'entregada' && data.warehouseId !== transfer.destinationWarehouseId) {
+    throw ApiError.conflict('Entrega desde el almacén que recibió el traslado.');
+  }
+  if (catalogItemId !== null && item.expressPurchaseId == null && data.warehouseId === undefined) {
+    throw ApiError.badRequest('Selecciona el almacén de salida para un repuesto de inventario');
+  }
+  if (catalogItemId === null || item.expressPurchaseId != null) {
+    if (data.warehouseId !== undefined) await assertWarehouseAccess(data.warehouseId, userId, transaction);
+    else if ((await getWarehouseScope(userId, transaction))?.length === 0) throw ApiError.forbidden('No tienes un almacén asignado.');
+  }
+  const consumption = catalogItemId === null || item.expressPurchaseId != null ? null : await consumeForWorkOrder(
+    {
+      catalogItemId,
+      cantidad: quantity,
+      referencia: workOrder.codigo,
+      motivo: `Entrega de bodega para ${workOrder.codigo} - solicitud #${request.id}`,
+      userId,
+      warehouseId: data.warehouseId,
+    },
+    transaction,
+  );
+  const deliveredAt = new Date();
+  await item.update(
+    {
+      stockConsumido: consumption !== null,
+      stockConsumidoCantidad: consumption ? quantity : 0,
+      stockConsumidoAt: consumption ? deliveredAt : null,
+      stockConsumidoWarehouseId: consumption?.warehouseId ?? null,
+      entregadoBodega: true,
+      entregadoBodegaAt: deliveredAt,
+      bodegueroUserId: userId,
+    },
+    { transaction },
+  );
+  await request.update(
+    {
+      estado: 'entregada',
+      deliveredWarehouseId: consumption?.warehouseId ?? (catalogItemId === null ? data.warehouseId ?? null : null),
+      deliveredBy: userId,
+      deliveredAt,
+      deliveryNote: data.comentario?.trim() || null,
+    },
+    { transaction },
+  );
+  await notifyPartReady(request, userId, transaction);
+  await WorkOrderEvent.create(
+    {
+      workOrderId: workOrder.id,
+      actorUserId: userId,
+      tipo: 'actualizacion',
+      descripcion: `Bodega entregó ${quantity} unidad(es) de ${item.descripcion}`.slice(0, 255),
+      metadata: {
+        requestId: request.id,
+        workOrderItemId: item.id,
+        catalogItemId: request.catalogItemId,
+        warehouseId: consumption?.warehouseId ?? null,
+        expressPurchaseId: item.expressPurchaseId ?? null,
+        cantidad: quantity,
+      },
+    },
+    { transaction },
+  );
+}
+
 export const deliverWorkOrderRequest = async (
   requestId: number,
   data: DeliverWarehouseRequestInput,
   userId: number,
 ): Promise<WarehouseWorkOrderRequestPublic> => {
-  const source = await WorkOrderRequest.findByPk(requestId, { attributes: ['workOrderId'] });
-  if (!source) throw ApiError.notFound('Solicitud de repuesto no encontrada');
-  await withWorkshopTransaction(async (transaction) => {
-    const workOrder = await WorkOrder.findByPk(source.workOrderId, {
-      transaction,
-      lock: Transaction.LOCK.UPDATE,
-    });
-    const request = await WorkOrderRequest.findByPk(requestId, {
-      transaction,
-      lock: Transaction.LOCK.UPDATE,
-    });
-    if (!request || request.tipo !== 'repuesto') {
-      throw ApiError.notFound('Solicitud de repuesto no encontrada');
-    }
-    if (request.workOrderId !== source.workOrderId) throw ApiError.conflict('La solicitud cambió de OT. Actualiza la vista antes de entregarla');
-    if (request.estado !== 'aprobada') {
-      throw ApiError.badRequest('La solicitud debe estar aprobada y pendiente de entrega');
-    }
-    if (
-      request.catalogItemId === null ||
-      request.workOrderItemId === null ||
-      request.cantidad === null
-    ) {
-      throw ApiError.badRequest('La solicitud aprobada no tiene un repuesto asociado a la OT');
-    }
-
-    const item = await WorkOrderItem.findOne({
-      where: { id: request.workOrderItemId, workOrderId: request.workOrderId },
-      transaction,
-      lock: Transaction.LOCK.UPDATE,
-    });
-    if (!workOrder || !item) {
-      throw ApiError.badRequest('La Orden de Trabajo o su repuesto asociado ya no existe');
-    }
-    if (['finalizada', 'entregada', 'cancelada'].includes(workOrder.estado)) {
-      throw ApiError.badRequest('No se pueden entregar repuestos a una orden cerrada');
-    }
-    if (item.stockConsumido) {
-      throw ApiError.badRequest('El repuesto ya fue entregado y descontado de inventario');
-    }
-
-    const quantity = Number(request.cantidad);
-    if (!Number.isInteger(quantity) || quantity <= 0) {
-      throw ApiError.badRequest('La cantidad solicitada debe ser un número entero positivo');
-    }
-    if (
-      item.tipoLinea !== 'parte' ||
-      item.catalogItemId !== request.catalogItemId ||
-      Number(item.cantidad) !== quantity
-    ) {
-      throw ApiError.badRequest(
-        'El repuesto o la cantidad de la OT ya no coincide con la solicitud aprobada',
-      );
-    }
-    if (item.estadoOperativo === 'omitido' || item.estadoOperativo === 'completado') {
-      throw ApiError.badRequest(
-        'No se pueden entregar repuestos de una línea completada u omitida',
-      );
-    }
-
-    if (item.expressPurchaseId == null && data.warehouseId === undefined) {
-      throw ApiError.badRequest('Selecciona el almacén de salida para un repuesto de inventario');
-    }
-    await assertCatalogWarehouseAccess(request.catalogItemId, userId, transaction);
-    const consumption = item.expressPurchaseId != null ? null : await consumeForWorkOrder(
-      {
-        catalogItemId: request.catalogItemId,
-        cantidad: quantity,
-        referencia: workOrder.codigo,
-        motivo: `Entrega de bodega para ${workOrder.codigo} - solicitud #${request.id}`,
-        userId,
-        warehouseId: data.warehouseId,
-      },
-      transaction,
-    );
-    const deliveredAt = new Date();
-    await item.update(
-      {
-        stockConsumido: consumption !== null,
-        stockConsumidoCantidad: consumption ? quantity : 0,
-        stockConsumidoAt: consumption ? deliveredAt : null,
-        stockConsumidoWarehouseId: consumption?.warehouseId ?? null,
-        entregadoBodega: true,
-        entregadoBodegaAt: deliveredAt,
-        bodegueroUserId: userId,
-      },
-      { transaction },
-    );
-    await request.update(
-      {
-        estado: 'entregada',
-        deliveredWarehouseId: consumption?.warehouseId ?? null,
-        deliveredBy: userId,
-        deliveredAt,
-        deliveryNote: data.comentario?.trim() || null,
-      },
-      { transaction },
-    );
-    await WorkOrderEvent.create(
-      {
-        workOrderId: workOrder.id,
-        actorUserId: userId,
-        tipo: 'actualizacion',
-        descripcion: `Bodega entregó ${quantity} unidad(es) de ${item.descripcion}`.slice(0, 255),
-        metadata: {
-          requestId: request.id,
-          workOrderItemId: item.id,
-          catalogItemId: request.catalogItemId,
-          warehouseId: consumption?.warehouseId ?? null,
-          expressPurchaseId: item.expressPurchaseId ?? null,
-          cantidad: quantity,
-        },
-      },
-      { transaction },
-    );
-  });
+  await withWorkshopTransaction(transaction => dispatchApprovedPart(requestId, data, userId, transaction));
 
   const delivered = await WorkOrderRequest.findByPk(requestId, {
     include: warehouseRequestInclude,

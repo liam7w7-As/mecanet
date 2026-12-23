@@ -161,6 +161,7 @@ interface WorkOrderItemsEditorProps {
   showTotal?: boolean;
   mechanics?: ReadonlyArray<{ id: number; nombre: string }>;
   isPriceReadOnly?: (item: EditableWorkOrderItem) => boolean;
+  isProgressBlocked?: (item: EditableWorkOrderItem) => boolean;
 }
 
 export const WorkOrderItemsEditor = ({
@@ -177,6 +178,7 @@ export const WorkOrderItemsEditor = ({
   showTotal = true,
   mechanics,
   isPriceReadOnly,
+  isProgressBlocked,
   vehicle,
   serviceWorkspace = false,
   divisionOrder,
@@ -823,6 +825,7 @@ export const WorkOrderItemsEditor = ({
               const isFresh = freshKeys.has(item.key);
               const isDP = item.division === 'DP';
               const isACC = isAccessory(item);
+              const progressBlocked = isProgressBlocked?.(item);
 
               if (serviceWorkspace && isACC) {
                 return <AccItemSummary key={item.key} item={item} index={index} errors={errors}
@@ -1086,8 +1089,9 @@ export const WorkOrderItemsEditor = ({
                         Avance
                         <select
                           value={item.estadoOperativo}
+                          disabled={progressBlocked}
                           onChange={(event) =>
-                            updateItem(item.key, {
+                            !progressBlocked && updateItem(item.key, {
                               estadoOperativo: event.target.value as ItemOperationalStatus,
                             })
                           }
@@ -1100,6 +1104,7 @@ export const WorkOrderItemsEditor = ({
                             </option>
                           ))}
                         </select>
+                        {progressBlocked && <span className="text-brand-goldInk">Avance bloqueado hasta recibir los repuestos en taller.</span>}
                       </label>
                       <label className="grid gap-1 text-xs font-semibold text-brand-muted">
                         Nota operativa

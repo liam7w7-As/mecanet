@@ -274,6 +274,9 @@ describe('OT discounts persisted in its financial COT', () => {
     const paidEdit = await mutate('patch', `/api/work-orders/${order.id}`, { descuentoValor: 3000 });
     expect(paidEdit.status).toBe(400);
     expect(paidEdit.body.error.message).toContain('pagada en su totalidad');
+    const custody = '/api/work-orders/' + order.id + '/items/' + order.items[0].id + '/acc-custody';
+    expect((await mutate('patch', custody, { entregado: true })).status).toBe(200);
+    expect((await mutate('patch', custody, { recibido: true })).status).toBe(200);
     const operational = await mutate('patch', `/api/work-orders/${order.id}/execution`, { items: [{ id: order.items[0].id, estadoOperativo: 'en_proceso' }] });
     expect(operational.status, JSON.stringify(operational.body)).toBe(200);
     const quotation = await Quotation.findByPk(order.quotation.id);

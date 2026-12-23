@@ -21,6 +21,8 @@ import {
   getWarehouseRequestsHandler,
   getWarehousesHandler,
   getWarehouseResponsiblesHandler,
+  requestTransferHandler,
+  reviewTransferHandler,
   updateWarehouseHandler,
 } from '../controllers/warehouse.controller.js';
 import { authenticate } from '../middlewares/authenticate.js';
@@ -69,6 +71,29 @@ warehouseRouter.get(
   authorize('almacen', 'read'),
   validate({ query: warehouseRequestQuerySchema }),
   getWarehouseRequestsHandler,
+);
+
+warehouseRouter.post(
+  '/requests/:id/transfers',
+  authorize('almacen', 'create'),
+  validate({
+    params: idParamSchema,
+    body: z.object({
+      originWarehouseId: z.number().int().positive(),
+      destinationWarehouseId: z.number().int().positive(),
+    }).strict(),
+  }),
+  requestTransferHandler,
+);
+
+warehouseRouter.post(
+  '/requests/:id/transfers/:transferId/review',
+  authorize('almacen', 'create'),
+  validate({
+    params: idParamSchema.extend({ transferId: z.coerce.number().int().positive() }),
+    body: z.object({ decision: z.enum(['approve', 'reject']) }).strict(),
+  }),
+  reviewTransferHandler,
 );
 
 warehouseRouter.post(

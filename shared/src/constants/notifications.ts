@@ -4,6 +4,8 @@ export const NOTIFICATION_TYPES = [
   'solicitud_aprobada',
   'solicitud_rechazada',
   'repuesto_por_entregar',
+  'repuesto_entregado',
+  'traslado_solicitado',
   // Pagos
   'pago_por_verificar',
   'pago_verificado',
@@ -41,6 +43,8 @@ export const NOTIFICATION_RECIPIENT_ROLES: Record<NotificationType, readonly str
   // Dirigido al solicitante de la orden.
   solicitud_aprobada: [],
   solicitud_rechazada: [],
+  repuesto_entregado: [],
+  traslado_solicitado: [],
   repuesto_por_entregar: ['desarrollador', 'admin', 'bodeguero'],
   pago_por_verificar: ['desarrollador', 'admin', 'finanzas'],
   pago_verificado: ['desarrollador', 'admin', 'vendedor'],

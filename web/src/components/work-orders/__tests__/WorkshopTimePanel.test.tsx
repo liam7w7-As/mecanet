@@ -128,6 +128,22 @@ beforeEach(() => {
 });
 
 describe('Workshop time panel', () => {
+  it('prevents manual activity on a job awaiting physical receipt', async () => {
+    vi.mocked(api.get).mockImplementation(async (url) => ({ data: url === '/workshop-time' ? journal : {
+      items: [{ workOrderId: 12, workOrderCode: 'OT-12', itemId: 20, userId: 9, description: 'Diagnóstico',
+        pendingParts: [{ id: 40, descripcion: 'Faro', entregadoBodega: true }] }],
+    } }));
+    mount();
+    expect(await screen.findByRole('option', { name: /Diagnóstico.*Faro/ })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Servicio asignado'), { target: { value: '20' } });
+    fillInterval();
+    expect(screen.getByLabelText('Estado de mi actividad')).toBeDisabled();
+    const submit = screen.getByRole('button', { name: 'Enviar horas al jefe' });
+    expect(submit).toBeDisabled();
+    fireEvent.submit(submit.closest('form')!);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
   it('shows declared quantities by date without interval correction actions', async () => {
     journal.entries[0] = { ...journal.entries[0], kind: 'manual', reportedDate: '2025-10-04', startedAt: '2025-10-04T03:00:00Z', endedAt: '2025-10-04T03:00:00Z', durationMinutes: 90, minutesOnDate: 90 };
     journal.requests = [{ ...makeRequest(), reportedDate: '2025-10-04', startedAt: '2025-10-04T03:00:00Z', endedAt: '2025-10-04T03:00:00Z' }];

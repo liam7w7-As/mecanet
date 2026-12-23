@@ -1,4 +1,4 @@
-import { formatRentalUfAmount, getQuotationTaxBreakdown, RENTAL_STATE_LABELS } from '@unithor/shared';
+import { formatRentalUfAmount, getQuotationTaxBreakdown, getRentalReservationPayment, RENTAL_STATE_LABELS } from '@unithor/shared';
 
 import { RentalPdfDocument, rentalPdfClean as clean, rentalPdfDateTime, rentalPdfFileName } from './rental-pdf-document.js';
 import { rentalPdfPrices } from './rental-pdf-prices.js';
@@ -12,20 +12,24 @@ import type { RentalState } from '@unithor/shared';
 
 const currency = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' });
 
-export const buildRentalPdf = async (booking: RentalBooking, state: RentalState = rentalState(booking)) => {
+export const buildRentalPdf = async (
+  booking: RentalBooking, state: RentalState = rentalState(booking), referenceImages?: readonly Buffer[],
+) => {
   const branding = await getReportBranding();
   const code = rentalCode(booking);
   const { detalle } = booking;
   const contract = await RentalContract.findByPk(booking.id, { attributes: ['signedAt', 'tipo'] });
   const preserveRecordedAmounts = contract?.tipo === 'convenio' || (!detalle.impuestos && Boolean(contract?.signedAt));
-  const pending = state === 'pendiente';
+  const pending = state === 'pendiente' && !preserveRecordedAmounts;
+  const inReview = pending && booking.depositoInformadoAt && !booking.depositoRechazado;
+  const payment = getRentalReservationPayment(detalle.total);
   const pdf = await RentalPdfDocument.create({
     title: 'Reserva de vehículo',
     documentCode: code,
     rentalCode: code,
     clientName: detalle.nombre,
     emittedAt: booking.createdAt,
-    state: pending ? 'Pendiente de depósito' : RENTAL_STATE_LABELS[state],
+    state: inReview ? 'Abono en revisión' : pending ? 'Pendiente de depósito' : RENTAL_STATE_LABELS[state],
     company: clean(branding.companyName),
     legalName: clean(branding.legalName || branding.companyName),
     rut: branding.rut,
@@ -68,13 +72,13 @@ export const buildRentalPdf = async (booking: RentalBooking, state: RentalState 
   if (preserveRecordedAmounts) {
     pdf.totals([], ['Total del arriendo', currency.format(detalle.total)], 6);
   } else {
-    const { neto, iva, total } = getQuotationTaxBreakdown(detalle.total);
+    const { neto, iva, total } = payment;
     pdf.totals([['Neto', currency.format(neto)], ['IVA', currency.format(iva)]], ['Total con IVA', currency.format(total)], 6);
   }
   if (detalle.uf) pdf.paragraph(`UF aplicada (${detalle.uf.fecha}): $${formatRentalUfAmount(detalle.uf.valor)}.${booking.entregadoAt ? '' : ' El monto en pesos se ajustará con la UF del día de la entrega.'}`);
 
   const { readRentalReservationReferenceImages } = await import('./rental-category-image.service.js');
-  await pdf.referenceImages(await readRentalReservationReferenceImages(detalle));
+  await pdf.referenceImages(referenceImages ?? await readRentalReservationReferenceImages(detalle));
 
   if (detalle.seguro) {
     pdf.section('Seguro contratado');
@@ -85,7 +89,8 @@ export const buildRentalPdf = async (booking: RentalBooking, state: RentalState 
   }
   if (pending) {
     pdf.section('Confirmación de la reserva');
-    pdf.paragraph(`Para reservar, realiza un depósito de ${currency.format(30000)}.`);
+    pdf.paragraph(inReview ? 'Finanzas está revisando el abono informado.' :
+      `Para reservar, realice un depósito de ${currency.format(payment.abono)}. Saldo después del abono: ${currency.format(payment.saldo)}.`);
     pdf.paragraph('El vehículo se apartará cuando Finanzas confirme el depósito.');
   }
   if (state === 'devuelto' && booking.devueltoAt) {

@@ -2,14 +2,18 @@ import { randomUUID } from 'node:crypto';
 
 import nodemailer from 'nodemailer';
 import { Op } from 'sequelize';
+import sharp from 'sharp';
 
 import {
   loadCustomerDocumentAttachments,
   OFFICIAL_DOCUMENT_TEMPLATE,
 } from './customer-document-pdf.service.js';
 import { setEmailQueueWakeup } from './customer-email-queue.service.js';
+import { readRentalReservationReferenceImages } from './rental-category-image.service.js';
 import { buildRentalPdf } from './rental-pdf.service.js';
+import { renderRentalReservationEmail } from './rental-reservation-email.js';
 import { loadRentalResourceAttachments } from './rental-resource.service.js';
+import { rentalCode, rentalState } from './rental.service.js';
 import { sequelize } from '../config/database.js';
 import { env } from '../config/env.js';
 import { CustomerEmail } from '../models/CustomerEmail.js';
@@ -18,12 +22,26 @@ import { RentalBooking } from '../models/Rental.js';
 import { WorkOrder } from '../models/WorkOrder.js';
 import { WorkOrderInspection } from '../models/WorkOrderInspection.js';
 import { WorkOrderInspectionPhoto } from '../models/WorkOrderInspectionPhoto.js';
+import { escapeHtml } from '../utils/escape-html.js';
 import { logger } from '../utils/logger.js';
 
 import type { Transporter } from 'nodemailer';
 import type SMTPTransport from 'nodemailer/lib/smtp-transport/index.js';
 
 let transport: Transporter<SMTPTransport.SentMessageInfo> | undefined;
+// Leave room for MIME/base64 overhead under Gmail's attachment limit.
+const maxAttachmentBytes = 18 * 1024 * 1024;
+
+const rentalThumbnail = async (image: Buffer, remainingBytes: number) => {
+  const content = await sharp(image).resize(240, 180, { fit: 'contain', background: '#ffffff' })
+    .jpeg({ quality: 85 }).toBuffer();
+  if (content.length > remainingBytes) return;
+  return {
+    filename: 'vehiculo-referencial.jpg', content, contentType: 'image/jpeg',
+    contentDisposition: 'inline' as const, cid: `${randomUUID()}@unithor`,
+  };
+};
+
 const rentalActAttachments = async (email: CustomerEmail, reservationId: number) => {
   const reference = email.payload.rentalAct;
   if (!reference) return [];
@@ -59,19 +77,6 @@ const getTransport = () => {
   });
   return transport;
 };
-
-const escapeHtml = (text: string): string =>
-  text.replace(
-    /[&<>"']/g,
-    (char) =>
-      ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;',
-      })[char] ?? char,
-  );
 
 const claimEmail = async (): Promise<CustomerEmail | null> =>
   sequelize.transaction(async (transaction) => {
@@ -159,11 +164,16 @@ export const processCustomerEmailQueue = async (maxJobs = 10): Promise<number> =
     const claim = { id: email.id, status: 'sending', lockToken: email.lockToken };
     try {
       const rental = email.kind === 'rental_reservation' ? await RentalBooking.findByPk(email.entityId) : null;
+      // Initial jobs created before rentalState was recorded also have no stage.
+      const request = rental && !email.payload.rentalStage && !email.payload.rentalSignedContract &&
+        !email.payload.rentalAct && (email.payload.rentalState ?? 'pendiente') === 'pendiente' ? rental : null;
+      const obsoleteRequest = request && (rentalState(request) !== 'pendiente' || request.agreementClientId ||
+        (request.depositoInformadoAt && !request.depositoRechazado));
       const exists = email.kind === 'rental_reservation' ? rental && !rental.canceladoAt :
         email.kind === 'quotation'
           ? await Quotation.findByPk(email.entityId, { attributes: ['id'] })
           : await WorkOrder.findByPk(email.entityId, { attributes: ['id'] });
-      if (!exists) {
+      if (!exists || obsoleteRequest) {
         await CustomerEmail.update(
           { status: 'cancelled', lockedAt: null, lockToken: null },
           { where: claim },
@@ -172,17 +182,27 @@ export const processCustomerEmailQueue = async (maxJobs = 10): Promise<number> =
       }
       if (!email.recipient)
         throw Object.assign(new Error('Missing recipient'), { code: 'MISSING_RECIPIENT' });
+      // The PDF and the inline thumbnail must use the same saved category images.
+      const images = request ? await readRentalReservationReferenceImages(request.detalle, { allowPartial: true }).catch(() => {
+        logger.warn({ emailId: email.id }, 'Reserva sin imágenes referenciales disponibles');
+        return [];
+      }) : undefined;
       const attachments = rental ? [
         ...(email.payload.rentalSignedContract ? await rentalContractAttachments(email, rental.id)
-          : [await buildRentalPdf(rental, email.payload.rentalState ?? 'pendiente')]),
+          : [await buildRentalPdf(rental, email.payload.rentalState ?? 'pendiente', images)]),
         ...await rentalActAttachments(email, rental.id),
         ...await loadRentalResourceAttachments(email.payload.rentalResources ?? []),
       ] :
         email.category === 'document' ? await loadCustomerDocumentAttachments(email) : [];
-      // Leave room for MIME/base64 overhead under Gmail's attachment limit.
-      if (attachments.reduce((sum, file) => sum + file.content.length, 0) > 18 * 1024 * 1024) {
+      const remainingBytes = maxAttachmentBytes - attachments.reduce((sum, file) => sum + file.content.length, 0);
+      if (remainingBytes < 0) {
         throw Object.assign(new Error('Attachments too large'), { code: 'ATTACHMENTS_TOO_LARGE' });
       }
+      const thumbnail = images?.[0] ? await rentalThumbnail(images[0], remainingBytes).catch(() => undefined) : undefined;
+      const reservation = request ? renderRentalReservationEmail({
+        code: rentalCode(request), name: email.recipientName, detalle: request.detalle,
+        retiroAt: request.retiroAt, devolucionAt: request.devolucionAt, imageCid: thumbnail?.cid,
+      }) : undefined;
       const body =
         email.payload.message ??
         'Adjuntamos su documentación. Gracias por confiar en UNITHOR. Para consultas o coordinaciones puede responder a este correo.';
@@ -191,7 +211,7 @@ export const processCustomerEmailQueue = async (maxJobs = 10): Promise<number> =
         from: { name: env.MAIL_FROM_NAME, address: fromAddress },
         replyTo: env.MAIL_REPLY_TO ?? fromAddress,
         to: email.recipient,
-        subject: email.subject,
+        subject: reservation?.subject ?? email.subject,
         messageId:
           '<unithor-' +
           email.id +
@@ -200,8 +220,8 @@ export const processCustomerEmailQueue = async (maxJobs = 10): Promise<number> =
           '@' +
           fromAddress.split('@')[1] +
           '>',
-        text: 'Hola ' + email.recipientName + ',\n\n' + body + '\n\n' + env.MAIL_FROM_NAME,
-        html:
+        text: reservation?.text ?? 'Hola ' + email.recipientName + ',\n\n' + body + '\n\n' + env.MAIL_FROM_NAME,
+        html: reservation?.html ??
           '<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#233047"><div style="background:#0E2B4E;color:white;padding:24px;border-bottom:4px solid #FFD600"><strong>UNITHOR</strong></div><div style="padding:24px"><p>Hola ' +
           escapeHtml(email.recipientName) +
           ',</p><p style="white-space:pre-line;line-height:1.6">' +
@@ -209,7 +229,7 @@ export const processCustomerEmailQueue = async (maxJobs = 10): Promise<number> =
           '</p><p>Atentamente,<br><strong>' +
           escapeHtml(env.MAIL_FROM_NAME) +
           '</strong></p></div></div>',
-        attachments,
+        attachments: thumbnail ? [...attachments, thumbnail] : attachments,
       });
       if (info.accepted.length === 0)
         throw Object.assign(new Error('Recipient rejected'), { code: 'RECIPIENT_REJECTED' });

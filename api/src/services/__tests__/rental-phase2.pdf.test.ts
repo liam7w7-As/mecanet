@@ -180,10 +180,19 @@ describe('Rental PDFs use saved category and coverage snapshots', () => {
     expect(text()).toContain('Neto $264.000 IVA $50.160 TOTAL CON IVA $314.160');
     expect(text().match(/Cobertura completa guardada/g)).toHaveLength(1);
     expect(text()).toContain('CONFIRMACIÓN DE LA RESERVA');
-    expect(text()).toContain('Para reservar, realiza un depósito de $30.000.');
+    expect(text()).toContain('Para reservar, realice un depósito de $40.000. Saldo después del abono: $274.160.');
     expect(text()).toContain('El vehículo se apartará cuando Finanzas confirme el depósito.');
     expect(booking.detalle).toEqual(before);
     await preview('reserva-precios-85000', result.content);
+  });
+
+  it('does not request another deposit while Finance reviews the reported amount', async () => {
+    booking.depositoInformadoAt = new Date();
+    booking.deposito = { monto: 30000, banco: 'Banco', referencia: 'REF' };
+    await render('reserva');
+    expect(text()).toContain('Finanzas está revisando el abono informado.');
+    expect(text()).not.toContain('realice un depósito');
+    expect(booking.deposito.monto).toBe(30000);
   });
 
   it('renders reservation reference images from its snapshot without cropping or exposing the plate', async () => {
@@ -219,7 +228,7 @@ describe('Rental PDFs use saved category and coverage snapshots', () => {
     const result = await render('reserva');
     expect(text()).toContain('1 Arriendo del vehículo 3 $85.000 $255.000 2 Entrega - - $30.000 3 Silla de bebé 3 $15.000 $45.000');
     expect(text()).toContain('Neto $330.000 IVA $62.700 TOTAL CON IVA $392.700');
-    expect(text()).toContain('Para reservar, realiza un depósito de $30.000.');
+    expect(text()).toContain('Para reservar, realice un depósito de $40.000. Saldo después del abono: $352.700.');
     expect(text()).toContain('El vehículo se apartará cuando Finanzas confirme el depósito.');
     expect(text()).toContain('IMÁGENES REFERENCIALES');
     await preview('reserva-85000-entrega-silla-imagen', result.content);

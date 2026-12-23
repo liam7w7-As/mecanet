@@ -131,6 +131,8 @@ const NOTIFICATION_PRESENTATION: Record<
   solicitud_creada: { label: 'Solicitud de taller', dot: 'bg-brand-gold', icon: 'wrench' },
   solicitud_aprobada: { label: 'Solicitud aprobada', dot: 'bg-brand-mint', icon: 'wrench' },
   solicitud_rechazada: { label: 'Solicitud rechazada', dot: 'bg-brand-coral', icon: 'wrench' },
+  repuesto_entregado: { label: 'Repuesto por recibir', dot: 'bg-emerald-500', icon: 'truck' },
+  traslado_solicitado: { label: 'Transferencia solicitada', dot: 'bg-brand-gold', icon: 'truck' },
   repuesto_por_entregar: { label: 'Repuesto por entregar', dot: 'bg-brand-gold', icon: 'truck' },
   pago_por_verificar: { label: 'Pago por verificar', dot: 'bg-brand-gold', icon: 'cash' },
   pago_verificado: { label: 'Pago verificado', dot: 'bg-brand-mint', icon: 'cash' },

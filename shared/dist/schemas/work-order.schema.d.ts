@@ -1255,6 +1255,7 @@ export declare const updateWorkOrderExecutionSchema: z.ZodEffects<z.ZodObject<{
 }>;
 export declare const createWorkOrderRequestSchema: z.ZodDiscriminatedUnion<"tipo", [z.ZodObject<{
     tipo: z.ZodLiteral<"repuesto">;
+    sourceWorkOrderItemId: z.ZodOptional<z.ZodNumber>;
     catalogItemId: z.ZodNumber;
     cantidad: z.ZodNumber;
     motivo: z.ZodString;
@@ -1263,11 +1264,13 @@ export declare const createWorkOrderRequestSchema: z.ZodDiscriminatedUnion<"tipo
     tipo: "repuesto";
     motivo: string;
     catalogItemId: number;
+    sourceWorkOrderItemId?: number | undefined;
 }, {
     cantidad: number;
     tipo: "repuesto";
     motivo: string;
     catalogItemId: number;
+    sourceWorkOrderItemId?: number | undefined;
 }>, z.ZodObject<{
     tipo: z.ZodLiteral<"aumento_precio">;
     workOrderItemId: z.ZodNumber;

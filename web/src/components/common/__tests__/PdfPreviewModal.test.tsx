@@ -369,12 +369,49 @@ describe('PdfPreviewModal', () => {
     expect(screen.getAllByText('Página 1 de 1').length).toBeGreaterThanOrEqual(1);
   });
 
+  it('mantiene el margen de perforación en la oferta, sus continuaciones y los dos tipos de anexo', () => {
+    const quotation = {
+      ...mockQuotation,
+      fotoUrls: ['/api/quotations/202/foto'],
+      workOrder: { ...mockQuotation.workOrder!, inspectionPhotos: [{
+        id: 1, slot: WORK_ORDER_INSPECTION_PHOTO_SLOTS[0], mimeType: 'image/png', sizeBytes: 1024, uploadedBy: 1,
+        createdAt: mockQuotation.createdAt, updatedAt: mockQuotation.updatedAt, url: '/api/quotations/202/inspection/photos/front',
+      }] },
+      items: Array.from({ length: 50 }, (_, i) => ({ ...mockQuotation.items![0], id: i + 1 })),
+    };
+    const view = render(<OfficialDocumentSheets type="quotation" quotation={quotation} />);
+    const sheets = view.container.querySelectorAll('.pdf-paper-sheet');
+    expect(sheets.length).toBeGreaterThan(3);
+    for (const sheet of sheets) {
+      expect(sheet).toHaveStyle({ paddingLeft: '70px', paddingRight: '28px', width: '816px' });
+    }
+  });
+
+  it('muestra la foto principal y el código de catálogo solo en la fila vinculada', () => {
+    const product = { id: 2, codigo: 'U-106', tipo: 'parte' as const, nombre: 'Filtro',
+      imagenPrincipal: { id: 'img', nombre: 'Filtro', url: '/api/catalog/2/images/img/file' } };
+    const quotation = { ...mockQuotation, items: [
+      { ...mockQuotation.items![1], catalogItem: product },
+      { ...mockQuotation.items![0], tipoLinea: 'parte' as const, catalogItemId: null },
+    ] };
+    const view = render(<OfficialDocumentSheets type="quotation" quotation={quotation} />);
+    const table = view.container.querySelector('table')!;
+    expect(table).toHaveTextContent('CÓDIGO');
+    expect(table).toHaveTextContent('U-106');
+    expect(table.querySelectorAll('img')).toHaveLength(1);
+    expect(table.querySelector('img')).toHaveAttribute('src', product.imagenPrincipal.url + '?size=thumbnail');
+    expect(table.querySelectorAll('[data-document-item]')).toHaveLength(2);
+    expect(table.querySelector('[data-document-subtotal]')).toBeNull();
+    expect(view.container).toHaveTextContent('DATOS DE TRANSFERENCIA');
+    expect(view.container).toHaveTextContent('sujetos a confirmación');
+  });
+
   it('omite el bloque de vehículo en vista previa e impresión de una COT de repuestos', () => {
     render(<PdfPreviewModal type="quotation" quotation={{ ...mockQuotation, vehicleId: null, vehicle: null, workOrderId: null, workOrder: null }} onClose={onClose} />);
     expect(screen.queryByText('DATOS DEL VEHÍCULO')).not.toBeInTheDocument();
     const portal = document.getElementById('unithor-print-portal')!;
     expect(portal).not.toHaveTextContent('DATOS DEL VEHÍCULO');
-    expect(portal).toHaveTextContent('Asesor Asignado:');
+    expect(portal).toHaveTextContent('Asesor asignado:');
     expect(screen.getAllByText('DATOS DEL CLIENTE').length).toBeGreaterThan(0);
   });
 
@@ -383,7 +420,7 @@ describe('PdfPreviewModal', () => {
       formaPago: 'transferencia', disponibilidadTrabajo: '', validezDias: 12,
     }} onClose={onClose} />);
     const portal = document.getElementById('unithor-print-portal')!;
-    expect(portal).toHaveTextContent('Forma de pago: Transferencia bancaria');
+    expect(portal).toHaveTextContent('Método de pago: Transferencia bancaria');
     expect(portal).toHaveTextContent('Disponibilidad: Previa coordinación');
     expect(portal).toHaveTextContent('Validez: 12 días corridos');
   });
@@ -395,7 +432,7 @@ describe('PdfPreviewModal', () => {
       items: mockQuotation.items!.map((item, index) => index === 0 ? { ...item, descuentoTipo: 'fijo', descuentoValor: 10000, subtotal: 55000 } : item),
     }} onClose={onClose} />);
     const portal = document.getElementById('unithor-print-portal')!;
-    for (const text of ['BCI', '89938 640', 'BANCO DE CHILE', '1073164200', '77.374.788-1', 'CONTACTO@UNITHOR.CL',
+    for (const text of ['BCI', '89938 640', 'BANCO DE CHILE', '1073164200', '77.374.788-1', 'contacto@unithor.cl',
       'Disponible desde el lunes', '7 días corridos', 'Descuentos por ítem', 'Dto. general (10%)', '$63.000']) {
       expect(portal).toHaveTextContent(text);
     }

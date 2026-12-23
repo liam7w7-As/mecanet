@@ -176,3 +176,15 @@ export function getRentalPayableAmount(detail: Pick<RentalBookingDetails, 'impue
 export function getRentalPayableTotal(detail: Pick<RentalBookingDetails, 'impuestos' | 'total'>): number {
   return getRentalPayableAmount(detail, detail.total);
 }
+
+export const RENTAL_RESERVATION_DEPOSIT = 40_000;
+
+/** Estimate for a pending reservation. Finance credits only the actual, confirmed deposit. */
+export function getRentalReservationPayment(net: number) {
+  const amounts = getQuotationTaxBreakdown(net);
+  return {
+    ...amounts,
+    abono: RENTAL_RESERVATION_DEPOSIT,
+    saldo: Math.max(0, amounts.total - RENTAL_RESERVATION_DEPOSIT),
+  };
+}

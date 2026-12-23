@@ -117,8 +117,13 @@ describe('Catalog product gallery routes (SQL; storage isolated)', () => {
     const image = added.body.items[0] as ImageMetadata;
     expect((await request(app).get(image.url)).status).toBe(401);
     expect((await auth(request(app).get(image.url), seller)).status).toBe(200);
-    expect((await auth(request(app).get(`/api/catalog/${product.id}/images`), outsider)).status).toBe(403);
-    expect((await auth(request(app).get(image.url), outsider)).status).toBe(403);
+    // A keeper assigned to another warehouse can inspect stock and photos to request transfers.
+    expect((await auth(request(app).get(`/api/catalog/${product.id}/images`), outsider)).status).toBe(200);
+    expect((await auth(request(app).get(image.url), outsider)).status).toBe(200);
+    const thumbnail = image.url + '?size=thumbnail';
+    expect((await request(app).get(thumbnail)).status).toBe(401);
+    expect((await auth(request(app).get(thumbnail), seller)).status).toBe(200);
+    expect((await auth(request(app).get(thumbnail), outsider)).status).toBe(200);
     expect((await upload(1, randomUUID(), undefined, outsider)).status).toBe(403);
     for (const user of [outsider, finance]) {
       expect((await auth(request(app).put(`/api/catalog/${product.id}/images/${image.id}/main`), user)).status).toBe(403);
@@ -128,6 +133,7 @@ describe('Catalog product gallery routes (SQL; storage isolated)', () => {
     await own.update({ bodegueroUserId: null });
     try {
       expect((await auth(request(app).get(image.url))).status).toBe(403);
+      expect((await auth(request(app).get(thumbnail))).status).toBe(403);
       expect((await auth(request(app).get(`/api/catalog/${product.id}/images`))).status).toBe(403);
       expect((await upload(1)).status).toBe(403);
     } finally { await own.update({ bodegueroUserId: keeper.id }); }

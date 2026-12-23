@@ -32,9 +32,9 @@ export async function catalogProductMainImages(ids: number[]): Promise<Map<numbe
   }]));
 }
 
-async function assertProduct(id: number, actor: number, transaction?: Transaction, lock = false) {
-  await assertCatalogWarehouseAccess(id, actor, transaction);
-  const item = await CatalogItem.findByPk(id, { transaction, ...(lock ? { lock: transaction!.LOCK.UPDATE } : {}) });
+async function assertProduct(id: number, actor: number, mode: 'read' | 'write', transaction?: Transaction) {
+  await assertCatalogWarehouseAccess(id, actor, transaction, mode);
+  const item = await CatalogItem.findByPk(id, { transaction, ...(transaction ? { lock: transaction.LOCK.UPDATE } : {}) });
   if (!item) throw ApiError.notFound('No se encontró el producto.');
   if (item.division !== 'ACC' || item.tipo !== 'parte') throw ApiError.badRequest('La galería corresponde a productos ACC.');
 }
@@ -50,12 +50,12 @@ async function snapshot(catalogItemId: number, transaction?: Transaction) {
 }
 
 export async function listCatalogProductImages(id: number, actor: number) {
-  await assertProduct(id, actor);
+  await assertProduct(id, actor, 'read');
   return snapshot(id);
 }
 
 export async function addCatalogProductImages(id: number, requestId: string, files: Express.Multer.File[], actor: number, mainIndex: number | null = null) {
-  await assertProduct(id, actor);
+  await assertProduct(id, actor, 'write');
   if (!files.length || files.length > CATALOG_PRODUCT_MAX_IMAGES) throw ApiError.badRequest('Selecciona entre 1 y 6 imágenes.');
   if (mainIndex !== null && (!Number.isInteger(mainIndex) || mainIndex < 0 || mainIndex >= files.length)) throw ApiError.badRequest('Imagen principal inválida.');
   const prepared = await Promise.all(files.map(async (file) => {
@@ -80,7 +80,7 @@ export async function addCatalogProductImages(id: number, requestId: string, fil
   try {
     return await sequelize.transaction(isolation, async (transaction) => {
       // Every gallery writer takes the product lock, including removal and main selection.
-      await assertProduct(id, actor, transaction, true);
+      await assertProduct(id, actor, 'write', transaction);
       const previous = await CatalogProductImage.findAll({ where: { requestId }, order: [['position', 'ASC']], transaction });
       if (previous.length) {
         if (previous.length !== prepared.length || previous.some((image, index) =>
@@ -119,7 +119,7 @@ export async function addCatalogProductImages(id: number, requestId: string, fil
 }
 
 export const setCatalogProductMainImage = (id: number, imageId: string, actor: number) => sequelize.transaction(isolation, async (transaction) => {
-  await assertProduct(id, actor, transaction, true);
+  await assertProduct(id, actor, 'write', transaction);
   const images = await activeImages(id, transaction);
   const selected = images.find((image) => image.id === imageId);
   if (!selected) throw ApiError.notFound('No se encontró la imagen.');
@@ -131,7 +131,7 @@ export const setCatalogProductMainImage = (id: number, imageId: string, actor: n
 export async function removeCatalogProductImage(id: number, imageId: string, actor: number) {
   let storageKey: string | undefined;
   const result = await sequelize.transaction(isolation, async (transaction) => {
-    await assertProduct(id, actor, transaction, true);
+    await assertProduct(id, actor, 'write', transaction);
     const image = await CatalogProductImage.findOne({ where: { id: imageId, catalogItemId: id }, transaction });
     if (!image) throw ApiError.notFound('No se encontró la imagen.');
     storageKey = image.storageKey;
@@ -146,9 +146,12 @@ export async function removeCatalogProductImage(id: number, imageId: string, act
   return result;
 }
 
-export async function readCatalogProductImage(id: number, imageId: string, actor: number) {
-  await assertProduct(id, actor);
+export async function readCatalogProductImage(id: number, imageId: string, actor: number, thumbnail = false) {
+  await assertProduct(id, actor, 'read');
   const image = await CatalogProductImage.findOne({ where: { id: imageId, catalogItemId: id, removedAt: null } });
   if (!image) throw ApiError.notFound('No se encontró la imagen.');
-  return readStoredFile(image.storageKey, 'No se encontró la imagen en el almacenamiento.');
+  const bytes = await readStoredFile(image.storageKey, 'No se encontró la imagen en el almacenamiento.');
+  return thumbnail
+    ? sharp(bytes).resize(80, 80, { fit: 'inside', withoutEnlargement: true }).webp().toBuffer()
+    : bytes;
 }

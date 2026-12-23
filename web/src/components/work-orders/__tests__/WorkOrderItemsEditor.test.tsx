@@ -15,7 +15,7 @@ import type { EditableWorkOrderItem } from '../WorkOrderItemsEditor';
 import type { AxiosResponse } from 'axios';
 import type { ComponentProps, ComponentPropsWithoutRef, ReactNode } from 'react';
 
-vi.mock('../../../lib/api', () => ({ api: { get: vi.fn() } }));
+vi.mock('../../../lib/api', () => ({ api: { get: vi.fn() }, setSessionExpiredHandler: vi.fn(), getCookie: vi.fn() }));
 
 // Animation timing is independent of the catalogue and editing contracts.
 type AnimatedDivProps = ComponentPropsWithoutRef<'div'> & {
@@ -83,6 +83,15 @@ describe('WorkOrderItemsEditor shared OT/COT catalogue', () => {
     };
     return render(<QueryClientProvider client={client}><Harness /></QueryClientProvider>);
   };
+
+  it('locks progress only on jobs waiting for parts and leaves their notes editable', () => {
+    renderEditor([editable({ id: 30 }), editable({ id: 31 })], { isProgressBlocked: (row) => row.id === 30 });
+    expect(screen.getByLabelText('Avance 1')).toBeDisabled();
+    expect(screen.getByLabelText('Avance 2')).toBeEnabled();
+    expect(screen.getByLabelText('Nota operativa 1')).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('Avance 1'), { target: { value: 'completado' } });
+    expect(selectedItems()[0].estadoOperativo).toBe('pendiente');
+  });
 
   it.each([
     { serviceWorkspace: false, labels: ['Estándar', 'D&P', 'Repuestos'] },

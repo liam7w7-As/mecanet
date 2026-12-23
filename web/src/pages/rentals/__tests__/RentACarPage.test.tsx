@@ -190,6 +190,7 @@ it('permite informar el depósito con foto y conserva el formulario al enviarla'
     </MemoryRouter></QueryClientProvider>);
     fireEvent.click(await screen.findByRole('button', { name: /Informar depósito · RAC-26-14/ }));
     const dialog = within(screen.getByRole('dialog', { name: 'Informar depósito' }));
+    expect(dialog.getByLabelText('Monto recibido')).toHaveValue('40.000');
     fireEvent.change(dialog.getByLabelText('Monto recibido'), { target: { value: '20000' } });
     fireEvent.change(dialog.getByLabelText('Banco de depósito'), { target: { value: 'BCI' } });
     fireEvent.change(dialog.getByLabelText('Número de transacción'), { target: { value: 'DEP-14' } });

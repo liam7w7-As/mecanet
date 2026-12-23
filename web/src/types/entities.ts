@@ -269,7 +269,10 @@ export interface WorkOrderDpStage {
   assignedUser?: { id: number; nombre: string } | null;
 }
 
+export type PendingWorkOrderPart = import('@unithor/shared').PendingWorkOrderPart;
+
 export interface WorkOrderItem {
+  pendingParts?: PendingWorkOrderPart[];
   qualityStatus?: 'pendiente' | 'aprobado' | 'rechazado';
   qualityReviewedAt?: string | null;
   qualityReviewedBy?: number | null;
@@ -399,6 +402,8 @@ export interface WorkOrderProgressReport {
 }
 
 export interface WorkOrderRequest {
+  sourceWorkOrderItemId?: number | null;
+  sourceWorkOrderItem?: { id: number; descripcion: string } | null;
   pendingPriceApproval?: boolean;
   id: number;
   workOrderItemId: number | null;
@@ -425,6 +430,7 @@ export interface WorkOrderRequest {
 }
 
 export interface WorkOrder {
+  awaitingParts?: boolean;
   hasPendingWarehouseDispatch?: boolean;
   priceApprovalRequired?: boolean;
   unpricedServices?: string[];
@@ -507,6 +513,7 @@ export interface QuotationWorkOrder {
 }
 
 export interface ItemCatalogInfo {
+  imagenPrincipal?: CatalogItem['imagenPrincipal'];
   id: number;
   tipo: import('@unithor/shared').CatalogType;
   codigo: string | null;
@@ -609,12 +616,25 @@ export interface StockMovement {
   warehouseNombre: string;
 }
 
+export interface WarehouseTransferRequest {
+  id: number;
+  originWarehouseId: number;
+  destinationWarehouseId: number;
+  cantidad: number;
+  estado: 'pendiente' | 'rechazada' | 'entregada';
+  referencia: string | null;
+}
+
 export interface WarehouseWorkOrderRequest {
+  sourceWorkOrderItem?: { id: number; descripcion: string } | null;
+  recibidoTaller?: boolean;
+  stockPorAlmacen?: CatalogStockByWarehouse[];
+  transferRequest?: WarehouseTransferRequest;
   directPurchase?: boolean;
   id: number;
   workOrderId: number;
   workOrderItemId: number | null;
-  catalogItemId: number;
+  catalogItemId: number | null;
   estado: import('@unithor/shared').WorkOrderRequestStatus;
   motivo: string;
   cantidad: number;
@@ -636,7 +656,7 @@ export interface WarehouseWorkOrderRequest {
     } | null;
     mechanic: { id: number; nombre: string } | null;
   };
-  catalogItem: { id: number; codigo: string | null; nombre: string; stock: number; subtipo?: string | null; division?: string | null };
+  catalogItem: { id: number | null; codigo: string | null; nombre: string; stock: number; subtipo?: string | null; division?: string | null };
   requester: { id: number; nombre: string } | null;
   reviewer: { id: number; nombre: string } | null;
   deliveredWarehouse: { id: number; codigo: string; nombre: string } | null;
@@ -840,6 +860,7 @@ export interface PurchaseListResponse extends PaginatedResponse<Purchase> {
 }
 
 export interface WorkOrderWorksheetItem {
+  pendingParts?: PendingWorkOrderPart[];
   expressStockReturnedAt?: string | null;
   qualityStatus?: 'pendiente' | 'aprobado' | 'rechazado';
   qualityReviewedAt?: string | null;
@@ -966,10 +987,11 @@ export interface WorkOrderWorksheet {
     minutosReales: number;
   };
   pausedOtherItems: number;
-  requests?: Array<Pick<WorkOrderRequest, 'id' | 'tipo' | 'estado' | 'catalogItemId' | 'cantidad' | 'motivo' | 'createdAt' | 'pendingPriceApproval'> & { workOrderItemId?: number | null; workOrderItem?: { id: number; descripcion: string } | null; catalogItem: { id: number; nombre: string; codigo: string | null } | null; requester: { id: number; nombre: string } | null }>;
+  requests?: Array<Pick<WorkOrderRequest, 'sourceWorkOrderItemId' | 'sourceWorkOrderItem' | 'id' | 'tipo' | 'estado' | 'catalogItemId' | 'cantidad' | 'motivo' | 'createdAt' | 'pendingPriceApproval'> & { workOrderItemId?: number | null; workOrderItem?: { id: number; descripcion: string } | null; catalogItem: { id: number; nombre: string; codigo: string | null } | null; requester: { id: number; nombre: string } | null }>;
 }
 
 export interface MyLaborOrder {
+  awaitingParts?: boolean;
   id: number;
   codigo: string;
   estado: import('@unithor/shared').WorkOrderStatus;

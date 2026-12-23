@@ -116,17 +116,22 @@ export async function readRentalCategoryImage(id: string) {
 }
 
 /** Stored image identifiers are server generated; never fetch snapshot URLs or arbitrary paths. */
+async function readReferenceImage({ id, categoryId }: RentalCategoryReferenceImage) {
+  const image = await RentalCategoryImage.findOne({ where: { id, categoryId } });
+  if (!image) throw ApiError.notFound('No se encontró una imagen referencial de la cotización.');
+  const bytes = await readStoredFile(image.storageKey, 'No se encontró una imagen referencial de la cotización.');
+  return sharp(bytes).flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer();
+}
+
 export async function readRentalQuotationReferenceImages(images: readonly RentalCategoryReferenceImage[]) {
-  return Promise.all(images.slice(0, RENTAL_CATEGORY_MAX_IMAGES).map(async ({ id, categoryId }) => {
-    const image = await RentalCategoryImage.findOne({ where: { id, categoryId } });
-    if (!image) throw ApiError.notFound('No se encontró una imagen referencial de la cotización.');
-    const bytes = await readStoredFile(image.storageKey, 'No se encontró una imagen referencial de la cotización.');
-    return sharp(bytes).flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer();
-  }));
+  return Promise.all(images.slice(0, RENTAL_CATEGORY_MAX_IMAGES).map(readReferenceImage));
 }
 
 /** Legacy fallback reads images by the saved category ID, never current Fleet/configuration. */
-export async function readRentalReservationReferenceImages(detail: RentalBookingDetails) {
+export async function readRentalReservationReferenceImages(detail: RentalBookingDetails, { allowPartial = false } = {}) {
   const images = detail.imagenesReferenciales ?? await rentalCategoryImageSnapshot(detail.categoriaRentacar);
-  return readRentalQuotationReferenceImages(images);
+  if (!allowPartial) return readRentalQuotationReferenceImages(images);
+  // For the request email, keep usable photos in their original order even if a file is missing.
+  const results = await Promise.allSettled(images.slice(0, RENTAL_CATEGORY_MAX_IMAGES).map(readReferenceImage));
+  return results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
 }

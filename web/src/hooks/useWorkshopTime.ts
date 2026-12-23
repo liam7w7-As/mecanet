@@ -42,6 +42,8 @@ export const useWorkshopTimeEligibleItems = (userId?: number, enabled = true, da
       return response.data.items;
     },
     enabled: enabled && Boolean(viewerId),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
   });
 };
 

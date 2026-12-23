@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
   calculateRentalCharges, calculateRentalDiscount, calculateRentalRent, createDefaultRentalConfiguration, createRentalReservationSchema, fromRentalLocalTime, getRentalBusinessSchedule, getRentalDailyPrice, getRentalDays, getRentalLocationPrice, rentalNeedsUf, RENTAL_FEES,
-  getQuotationTaxBreakdown, resolveRentalLocationCharge, resolveRentalLocationId, toRentalLocalTime,
+  getRentalReservationPayment, resolveRentalLocationCharge, resolveRentalLocationId, toRentalLocalTime,
 } from '@unithor/shared';
 import axios from 'axios';
 import { CalendarPlus, Plus, Search } from 'lucide-react';
@@ -179,7 +179,7 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
       if (total > 999_999_999) throw new Error('El total supera el máximo permitido.');
     }
   } catch (cause) { chargeError = cause instanceof Error ? cause.message : 'Revisa los cargos seleccionados.'; }
-  const budget = getQuotationTaxBreakdown(total);
+  const budget = getRentalReservationPayment(total);
   const selectPlace = (key: keyof typeof places, id: string) => {
     initialPlacesSet.current = true;
     const fee = key === 'lugarRetiroId' ? 'entrega' : 'devolucion';
@@ -392,6 +392,12 @@ export default function ReservationForm({ vehicles, onClose, submitHandler, onCr
               </div>
             </div>
           </div>
+          {subject === 'reserva' && charges && !chargeError && (
+            <dl className="grid gap-2 border-t border-brand-line pt-3 text-sm text-brand-primaryInk sm:grid-cols-2">
+              <div className="flex flex-wrap justify-between gap-x-2"><dt>Abono requerido</dt><dd className="font-semibold">{formatClp(budget.abono)}</dd></div>
+              <div className="flex flex-wrap justify-between gap-x-2"><dt>Saldo después del abono</dt><dd className="font-semibold">{formatClp(budget.saldo)}</dd></div>
+            </dl>
+          )}
           {tariff && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-primaryInk">
             <span>{priceOverride === null ? 'Precio diario de tarifa' : 'Precio editado'}</span>
             <button type="button" className="font-semibold underline" onClick={() => { setPriceOverride(null); setDirty(true); }}>Usar precio de tarifa</button>

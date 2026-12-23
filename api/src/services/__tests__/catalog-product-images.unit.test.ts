@@ -56,10 +56,23 @@ describe('private product gallery without SQL', () => {
     expect(result.items[0]).toMatchObject({ catalogItemId: 7, url: `/api/catalog/7/images/${result.items[0]!.id}/file` });
     expect(result.items[0]).not.toHaveProperty('storageKey');
     expect(mocks.product).toHaveBeenLastCalledWith(7, { transaction: tx, lock: 'UPDATE' });
-    expect(mocks.access).toHaveBeenCalledWith(7, 9, tx);
+    expect(mocks.access).toHaveBeenCalledWith(7, 9, tx, 'write');
     for (const [, bytes, mime] of mocks.store.mock.calls) {
       expect(mime).toBe('image/webp'); expect((await sharp(bytes as Buffer).metadata()).format).toBe('webp');
     }
+  });
+
+  it('makes small quotation thumbnails with the same access check and leaves the original unchanged', async () => {
+    rows.push(row());
+    const original = await sharp({ create: { width: 320, height: 200, channels: 3, background: 'red' } }).webp().toBuffer();
+    mocks.read.mockResolvedValue(original);
+    const preview = await readCatalogProductImage(7, 'old-image', 9, true);
+    expect(mocks.access).toHaveBeenCalledWith(7, 9, undefined, 'read');
+    expect(await sharp(preview).metadata()).toMatchObject({ width: 80, height: 50, format: 'webp' });
+    expect(await readCatalogProductImage(7, 'old-image', 9)).toEqual(original);
+    mocks.access.mockRejectedValueOnce(new Error('Sin acceso'));
+    await expect(readCatalogProductImage(7, 'old-image', 9, true)).rejects.toThrow('Sin acceso');
+    expect(mocks.read).toHaveBeenCalledTimes(2);
   });
 
   it('replays an identical request without storing duplicates or changing a later main selection', async () => {

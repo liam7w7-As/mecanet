@@ -115,7 +115,7 @@ beforeEach(() => {
     value: vi.fn(() => 'blob:photo'),
   });
   Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
-  vi.mocked(api.get).mockImplementation(async () => ({ data: { items } }));
+  vi.mocked(api.get).mockImplementation(async (url) => ({ data: url.endsWith('/worksheet') ? { worksheet: { items: [] } } : { items } }));
   vi.mocked(api.post).mockImplementation(async (url, input) =>
     url === '/workshop-time/daily-entries'
       ? { data: { request: requestFor(input as WorkshopDailyEntryInput) } }
@@ -125,6 +125,43 @@ beforeEach(() => {
 });
 
 describe('WorkshopDailyEntryModal', () => {
+  it('explains a task omitted by eligibility using the open order worksheet', async () => {
+    items = [{ ...own, itemId: 21, description: 'Alineación' }];
+    const row = { id: 20, descripcion: 'Diagnóstico', canWork: true, pendingParts: [
+      { id: 40, descripcion: 'Faro', entregadoBodega: false },
+    ] };
+    vi.mocked(api.get).mockImplementation(async (url) => ({ data: url.endsWith('/worksheet')
+      ? { worksheet: { workOrder: { id: 12 }, items: [row] } } : { items } }));
+    mount();
+    expect(await screen.findByText(/Diagnóstico.*Faro.*pendiente de bodega/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Trabajo'), { target: { value: '21' } });
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeEnabled();
+  });
+
+  it.each([undefined, 51])('blocks a selected service as soon as parts are pending (stage %s) but keeps other jobs editable', async (dpStageId) => {
+    const job = { ...own, ...(dpStageId ? { division: 'DP' as const, dpStageId, dpStageLabel: 'Desarme' } : {}) };
+    items = [job];
+    const { client } = mount({ order: { ...order(), services: [{ ...order().services[0], ...job }] } });
+    await fill();
+    const locked = { ...job, pendingParts: [{ id: 40, descripcion: 'Faro', entregadoBodega: true }] };
+    items = [locked, { ...own, itemId: 21, description: 'Alineación' }];
+    await act(() => client.invalidateQueries({ queryKey: ['workshop-time'] }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Faro (falta confirmar recepción)');
+    expect(screen.getByRole('option', { name: /Diagnóstico.*Faro/ })).toBeDisabled();
+    expect(screen.getByLabelText('Horas utilizadas')).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Finalizado' })).toBeDisabled();
+    const save = screen.getByRole('button', { name: 'Guardar' });
+    expect(save).toBeDisabled();
+    fireEvent.submit(save.closest('form')!);
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Trabajo'), { target: { value: '21' } });
+    expect(screen.getByRole('radio', { name: 'Finalizado' })).toBeEnabled();
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/workshop-time/daily-entries', expect.objectContaining({ itemId: 21 })));
+  });
+
   it('posts the explicit DP stage ID when the armador has two stages on the same piece', async () => {
     const disassembly = { ...own, division: 'DP' as const, dpStageId: 51, dpStageLabel: 'Desarme', blocked: false };
     const assembly = { ...own, division: 'DP' as const, dpStageId: 54, dpStageLabel: 'Montaje', blocked: true };

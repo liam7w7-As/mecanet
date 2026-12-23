@@ -1,6 +1,6 @@
 import { Op } from 'sequelize';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { sequelize } from '../../config/database.js';
 import { app } from '../../main.js';
@@ -63,6 +63,8 @@ describe('Work order mechanic workflow (E2E)', () => {
   let warehouseId: number;
 
   beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-16T15:00:00Z'));
     await sequelize.authenticate();
     const oldOrders = await WorkOrder.findAll({
       where: { codigo: { [Op.like]: `${TEST_CODE_PREFIX}%` } },
@@ -145,6 +147,7 @@ describe('Work order mechanic workflow (E2E)', () => {
   });
 
   afterAll(async () => {
+    vi.useRealTimers();
     const orderIds = [assignedWorkOrderId, foreignWorkOrderId].filter(Boolean);
     await WorkOrderRequest.destroy({ where: { workOrderId: orderIds } });
     await WorkOrderProgressReport.destroy({ where: { workOrderId: orderIds } });
@@ -212,12 +215,13 @@ describe('Work order mechanic workflow (E2E)', () => {
   it('somete repuestos y aumentos a aprobación del jefe antes de aplicarlos', async () => {
     const mechanicCookies = await loginAs(TEST_EMAIL);
     const devCookies = await loginAs('dev@unithor.local');
+    await WorkOrderItem.update({ estadoOperativo: 'en_proceso' }, { where: { id: serviceItemId } });
     const partRequestResponse = await request(app)
       .post(`/api/work-orders/${assignedWorkOrderId}/requests`)
       .set('Cookie', authCookie(mechanicCookies))
       .set('X-CSRF-Token', mechanicCookies.csrfToken)
-      .send({ tipo: 'repuesto', catalogItemId: partId, cantidad: 2, motivo: 'Daño encontrado' });
-    expect(partRequestResponse.status).toBe(201);
+      .send({ tipo: 'repuesto', sourceWorkOrderItemId: serviceItemId, catalogItemId: partId, cantidad: 2, motivo: 'Daño encontrado' });
+    expect(partRequestResponse.status, JSON.stringify(partRequestResponse.body)).toBe(201);
     expect(partRequestResponse.body.workOrder).toBeUndefined();
     expect(partRequestResponse.body.worksheet.workOrder.id).toBe(assignedWorkOrderId);
     const partRequest = await WorkOrderRequest.findOne({
@@ -226,6 +230,8 @@ describe('Work order mechanic workflow (E2E)', () => {
     });
     if (!partRequest) throw new Error('No se creó la solicitud de repuesto');
     expect(partRequest.estado).toBe('pendiente');
+    expect(partRequest.sourceWorkOrderItemId).toBe(serviceItemId);
+    expect(partRequestResponse.body.worksheet.items[0].pendingParts).toEqual([]);
     expect(await WorkOrderItem.count({ where: { workOrderId: assignedWorkOrderId } })).toBe(1);
 
     // El mecánico propone el aumento; la solicitud no cambia el precio.
@@ -279,7 +285,12 @@ describe('Work order mechanic workflow (E2E)', () => {
     const approvedPartRequest = approvePartResponse.body.workOrder.requests.find(
       (entry: { id: number }) => entry.id === partRequest.id,
     );
-    expect(approvedPartRequest).toMatchObject({ estado: 'aprobada' });
+    expect(approvedPartRequest).toMatchObject({ estado: 'aprobada', sourceWorkOrderItemId: serviceItemId });
+    expect(approvePartResponse.body.workOrder.awaitingParts).toBe(true);
+    const tryTask = () => request(app)
+      .post('/api/work-orders/' + assignedWorkOrderId + '/items/' + serviceItemId + '/complete')
+      .set('Cookie', authCookie(mechanicCookies)).set('X-CSRF-Token', mechanicCookies.csrfToken).send({});
+    expect((await tryTask()).body.error.message).toContain('Bodega debe entregar');
     expect(approvedPartRequest.workOrderItemId).toEqual(expect.any(Number));
 
     const worksheetBeforeDelivery = await request(app)
@@ -318,7 +329,7 @@ describe('Work order mechanic workflow (E2E)', () => {
     expect(queueResponse.status).toBe(200);
     expect(queueResponse.body.items).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ id: partRequest.id, workOrderId: assignedWorkOrderId }),
+        expect.objectContaining({ id: partRequest.id, workOrderId: assignedWorkOrderId, sourceWorkOrderItem: expect.objectContaining({ id: serviceItemId }) }),
       ]),
     );
 
@@ -341,6 +352,21 @@ describe('Work order mechanic workflow (E2E)', () => {
     expect(worksheetAfterDelivery.status).toBe(200);
     expect(worksheetAfterDelivery.body.worksheet.items).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: approvedPartRequest.workOrderItemId, awaitingWarehouseDelivery: false }),
+    ]));
+
+    expect(worksheetAfterDelivery.body.worksheet.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: serviceItemId, pendingParts: [expect.objectContaining({ id: approvedPartRequest.workOrderItemId, entregadoBodega: true })] }),
+    ]));
+    expect((await tryTask()).body.error.message).toContain('confirmar la recepción');
+    const receipt = await request(app)
+      .patch('/api/work-orders/' + assignedWorkOrderId + '/items/' + approvedPartRequest.workOrderItemId + '/acc-custody')
+      .set('Cookie', authCookie(mechanicCookies)).set('X-CSRF-Token', mechanicCookies.csrfToken)
+      .send({ recibido: true });
+    expect(receipt.status, JSON.stringify(receipt.body)).toBe(200);
+    const afterReceipt = await request(app).get('/api/work-orders/' + assignedWorkOrderId + '/worksheet')
+      .set('Cookie', authCookie(mechanicCookies));
+    expect(afterReceipt.body.worksheet.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: serviceItemId, pendingParts: [] }),
     ]));
 
     const completionAfterDelivery = await request(app)

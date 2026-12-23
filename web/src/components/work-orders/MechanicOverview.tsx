@@ -12,7 +12,7 @@ export default function MechanicOverview() {
   const cards = [
     { title: 'OTs asignadas', value: orders.length, detail: 'Responsable general o por servicio', icon: Wrench, testId: 'my-order-count' },
     { title: 'Tu cronómetro', value: running.length, detail: running[0]?.activeItemDescripcion ?? 'Sin cronómetro en curso', icon: Clock3, testId: 'my-running-count' },
-    { title: 'Esperando repuestos', value: orders.filter((order) => order.estado === 'esperando_repuesto').length, detail: 'Órdenes detenidas por piezas', icon: PackageSearch, testId: 'my-waiting-count' },
+    { title: 'Esperando repuestos', value: orders.filter((order) => order.estado === 'esperando_repuesto' || order.awaitingParts).length, detail: 'Órdenes con repuestos pendientes', icon: PackageSearch, testId: 'my-waiting-count' },
     { title: 'Finalizadas', value: orders.filter((order) => order.estado === 'finalizada').length, detail: 'Trabajos listos para entregar', icon: CheckCircle2, testId: 'my-ready-count' },
   ];
   return <section className="workshop-overview" data-workshop-role={role} aria-label="Resumen de mis trabajos">

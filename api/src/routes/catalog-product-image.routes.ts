@@ -40,7 +40,7 @@ catalogProductImageRouter.delete('/:id/images/:imageId', allow(['update']), vali
   res.set('Cache-Control', 'private, no-store').json(await removeCatalogProductImage(Number(req.params.id), String(req.params.imageId), req.user!.id));
 });
 catalogProductImageRouter.get('/:id/images/:imageId/file', allow(['read']), validate({ params: imageParams }), async (req, res) => {
-  const bytes = await readCatalogProductImage(Number(req.params.id), String(req.params.imageId), req.user!.id);
+  const bytes = await readCatalogProductImage(Number(req.params.id), String(req.params.imageId), req.user!.id, req.query.size === 'thumbnail');
   res.set({ 'Content-Type': 'image/webp', 'Content-Length': String(bytes.length),
     'Content-Disposition': 'inline; filename="producto.webp"', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).end(bytes);
 });

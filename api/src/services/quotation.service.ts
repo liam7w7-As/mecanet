@@ -5,6 +5,7 @@ import { col, literal, Op, Transaction, where as sequelizeWhere } from 'sequeliz
 import sharp from 'sharp';
 
 
+import { catalogProductMainImages, type CatalogProductMainImage } from './catalog-product-image.service.js';
 import { enqueueCustomerEmail, enqueueWorkOrderProgress } from './customer-email-queue.service.js';
 import { calculateDpWorkPricing } from './dp-configuration.service.js';
 import { readStoredFile, removeStoredFile, storeFile } from './file-storage.service.js';
@@ -22,6 +23,7 @@ import { getInspectionPhoto } from './work-order-inspection-photo.service.js';
 import { assertWorkItemsRemovable, ensureQuotationItemLinks, itemIdentity } from './work-order-item-links.js';
 import { recordChecklistStatusChange } from './work-order-labor-events.js';
 import { closeWorkOrderTimers } from './work-order-labor-sessions.js';
+import { assertPartsReceived } from './work-order-parts.js';
 import { assertChiefPriceEditsAllowed } from './work-order-price-policy.js';
 import { invalidateItemQuality, revokeFinalQuality } from './work-order-quality-state.js';
 import { createWorkOrderInTransaction, getWorkOrderById, type WorkOrderPublic } from './work-order.service.js';
@@ -98,6 +100,7 @@ interface QuotationWorkOrderPublic {
 }
 
 interface QuotationItemCatalogPublic {
+  imagenPrincipal?: CatalogProductMainImage;
   id: number;
   tipo: import('@unithor/shared').CatalogType;
   codigo: string | null;
@@ -584,6 +587,9 @@ const syncLinkedWorkOrderFromQuotation = async (
         throw ApiError.badRequest('No se puede cambiar el repuesto ni la cantidad de una entrega física sin registrar antes su devolución');
       }
       const dpSelectionChanged = await assertDpItemIdentityUpdate(existing, payload, transaction);
+      if (payload.estadoOperativo !== existing.estadoOperativo && ['en_proceso', 'completado'].includes(payload.estadoOperativo)) {
+        await assertPartsReceived(existing, transaction);
+      }
       if (existing.division === 'DP') await assertDpItemStatus(existing, payload.estadoOperativo, transaction);
       if (existing.division !== 'DP' && payload.division === 'DP') payload.estadoOperativo = 'pendiente';
       if (existing.estadoOperativo !== 'completado' && payload.estadoOperativo === 'completado') completedChanged = true;
@@ -598,6 +604,9 @@ const syncLinkedWorkOrderFromQuotation = async (
         ...payload,
         ...(stockChanged ? { stockConsumido: false, stockConsumidoCantidad: 0, stockConsumidoAt: null, stockConsumidoWarehouseId: null } : {}),
       }, { transaction });
+      if (existing.division === 'ACC' && (stockChanged || previousStatus === 'omitido')) {
+        await ensureAccRequestsForItems(workOrder, [existing], userId, transaction);
+      }
       await recordChecklistStatusChange(existing, previousStatus, userId, transaction);
       if (existing.estadoOperativo === 'completado' || existing.estadoOperativo === 'omitido') {
         await closeWorkOrderTimers(workOrder.id, transaction, existing.id);
@@ -852,8 +861,17 @@ export const listQuotations = async (
 };
 
 export const getQuotationById = async (id: number, userId?: number): Promise<QuotationPublic> => {
-  const quotation = await getCompleteQuotation(id, undefined, await getSalesScope(userId));
-  return toQuotationPublic(quotation);
+  const quotation = toQuotationPublic(await getCompleteQuotation(id, undefined, await getSalesScope(userId)));
+  // Only project images for products in this authorized detail, never the whole listing.
+  const products = (quotation.items ?? []).flatMap(({ catalogItem }) =>
+    catalogItem?.tipo === 'parte' ? [catalogItem] : [],
+  );
+  const images = await catalogProductMainImages(products.map(({ id: productId }) => productId));
+  for (const product of products) {
+    const image = images.get(product.id);
+    if (image) product.imagenPrincipal = image;
+  }
+  return quotation;
 };
 
 export const archiveQuotation = async (id: number, userId?: number): Promise<QuotationPublic> => {

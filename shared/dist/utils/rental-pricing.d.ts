@@ -38,3 +38,12 @@ export declare function withRentalTax<T extends RentalBookingDetails>(detail: T)
 /** Historical signed rentals without a fiscal snapshot retain their recorded amounts. */
 export declare function getRentalPayableAmount(detail: Pick<RentalBookingDetails, 'impuestos'>, net: number): number;
 export declare function getRentalPayableTotal(detail: Pick<RentalBookingDetails, 'impuestos' | 'total'>): number;
+export declare const RENTAL_RESERVATION_DEPOSIT = 40000;
+/** Estimate for a pending reservation. Finance credits only the actual, confirmed deposit. */
+export declare function getRentalReservationPayment(net: number): {
+    abono: number;
+    saldo: number;
+    neto: number;
+    iva: number;
+    total: number;
+};

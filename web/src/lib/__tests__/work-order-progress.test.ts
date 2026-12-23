@@ -77,6 +77,10 @@ describe('getCardColourTier', () => {
 
   it('prioriza la espera amarilla incluso con todos los trabajos completados y pendientes de calidad', () => {
     expect(getCardColourTier({ ...recentOrder, estado: 'esperando_repuesto', items: [item('pendiente', 1)] }, now)).toBe('waiting');
+    const active = { ...recentOrder, awaitingParts: true, items: [item('completado', 1)] };
+    expect(getCardColourTier(active, now)).toBe('waiting');
+    expect(getCardColourTier({ ...active, awaitingParts: false }, now)).toBe('review');
+    expect(getCardColourTier({ ...active, estado: 'cancelada' }, now)).toBe('cancelled');
     expect(getCardColourTier({ ...recentOrder, estado: 'esperando_repuesto', items: [item('completado', 1)] }, now)).toBe('waiting');
   });
 

@@ -40,6 +40,19 @@ describe('preparePdfImages', () => {
     await vi.advanceTimersByTimeAsync(15000);
     await assertion;
   });
+  it('allows an unavailable catalog thumbnail without relaxing the check for required photos', async () => {
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => { callback(0); return 1; });
+    const root = document.createElement('div');
+    const image = document.createElement('img');
+    image.dataset.pdfThumbnail = '';
+    Object.defineProperty(image, 'complete', { value: true });
+    Object.defineProperty(image, 'naturalWidth', { value: 0 });
+    root.append(image);
+    await expect(preparePdfImages(root)).resolves.toBeUndefined();
+    image.removeAttribute('data-pdf-thumbnail');
+    await expect(preparePdfImages(root)).rejects.toThrow('No se pudo cargar una imagen');
+  });
+
   it('rejects a broken image instead of exporting a PDF without it', async () => {
     const root = document.createElement('div');
     const image = document.createElement('img');

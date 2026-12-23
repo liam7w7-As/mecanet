@@ -134,7 +134,7 @@ beforeEach(() => {
     },
   };
   vi.mocked(api.get).mockImplementation(async (url) => ({
-    data: url === '/workshop-time' ? journal : { items },
+    data: url === '/workshop-time' ? journal : url.endsWith('/worksheet') ? { worksheet: { items: [] } } : { items },
   }));
   vi.mocked(api.post).mockImplementation(async (url, body) => {
     if (url !== '/workshop-time/daily-entries') return { data: {} };
@@ -152,6 +152,19 @@ beforeEach(() => {
 });
 
 describe('WorkshopJournalPage', () => {
+  it('explains the pending part for this stage and opens the correct OT for reception', async () => {
+    const piece = { ...own, division: 'DP' as const, dpStageId: 17, blocked: true,
+      pendingParts: [{ id: 40, descripcion: 'Faro', entregadoBodega: false }] };
+    items = [piece, { ...own, itemId: 21, description: 'Alineación' }];
+    mount();
+    const link = await screen.findByRole('link', { name: 'Ver recepción en la OT' });
+    expect(link).toHaveAttribute('href', '/work-orders?manage=12');
+    expect(link.closest('li')).toHaveTextContent('Faro (pendiente de bodega)');
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar registro a OT-12' }));
+    expect(await screen.findByLabelText('Trabajo')).toHaveValue('21');
+    expect(screen.getByRole('option', { name: /Diagnóstico.*Faro/ })).toBeDisabled();
+  });
+
   it('groups own assigned OT as compact cards and never sends a mechanic userId', async () => {
     items.push({
       ...own,

@@ -11,6 +11,7 @@ import type {
   StockMovement,
   Warehouse,
   WarehouseWorkOrderRequest,
+  WarehouseTransferRequest,
 } from '../types/entities';
 import type {
   CreateStockMovementInput,
@@ -69,16 +70,22 @@ export interface CatalogWarehouseInventory {
   balance: StockBalance | null;
 }
 
-export const useWarehouses = (params: WarehouseQueryParams, enabled = true) =>
-  useQuery({
+export const useWarehouses = (params: WarehouseQueryParams, enabled = true, includeOthers = false) => {
+  const user = useAuthStore((state) => state.user);
+  return useQuery({
     queryKey: warehouseKeys.list(params),
     queryFn: async () => {
       const response = await api.get<PaginatedResponse<Warehouse>>('/warehouses', { params });
       return response.data;
     },
+    // Selection forms outside the directory must only offer writable warehouses.
+    select: (page) => !includeOthers && user?.role === 'bodeguero'
+      ? { ...page, items: page.items.filter((warehouse) => warehouse.bodegueroUserId === user.id) }
+      : page,
     placeholderData: keepPreviousData,
     enabled,
   });
+};
 
 export const useWarehouseBalances = (warehouseId: number | null) =>
   useQuery({
@@ -90,6 +97,8 @@ export const useWarehouseBalances = (warehouseId: number | null) =>
       return response.data.balances;
     },
     enabled: warehouseId !== null && warehouseId > 0,
+    // A different user may have just approved an incoming transfer.
+    refetchOnMount: 'always',
   });
 
 export const useCatalogItemInventory = (catalogItemId: number | null, enabled = true) =>
@@ -152,6 +161,28 @@ export const useWarehouseRequests = (params: WarehouseRequestQueryParams) => {
   });
 };
 
+type TransferAction =
+  | { originWarehouseId: number; destinationWarehouseId: number }
+  | { transferId: number; decision: 'approve' | 'reject' };
+
+export const useRequestTransferMutation = (requestId: number) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (action: TransferAction) => {
+      const path = `/warehouses/requests/${requestId}/transfers`;
+      const response = 'decision' in action
+        ? await api.post<{ transfer: WarehouseTransferRequest }>(`${path}/${action.transferId}/review`, { decision: action.decision })
+        : await api.post<{ transfer: WarehouseTransferRequest }>(path, action);
+      return response.data.transfer;
+    },
+    onSettled: async () => {
+      await Promise.all([warehouseKeys.all, ['catalog'], ['dashboard'], ['notifications']].map(
+        (queryKey) => client.invalidateQueries({ queryKey }),
+      ));
+    },
+  });
+};
+
 export const useDeliverWarehouseRequestMutation = () => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -177,9 +208,9 @@ export const useDeliverWarehouseRequestMutation = () => {
       void queryClient.invalidateQueries({ queryKey: ['work-order-labor'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       void queryClient.invalidateQueries({ queryKey: ['quotations'] });
-      void queryClient.invalidateQueries({
-        queryKey: warehouseKeys.catalogInventory(request.catalogItemId),
-      });
+      if (request.catalogItemId !== null) {
+        void queryClient.invalidateQueries({ queryKey: warehouseKeys.catalogInventory(request.catalogItemId) });
+      }
     },
   });
 };

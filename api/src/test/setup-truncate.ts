@@ -59,10 +59,12 @@ import { up as ensureRentalAgreementBilling } from '../database/migrations/087-r
 import { up as ensureRentalAgreementClients } from '../database/migrations/088-rental-agreement-clients.js';
 import { up as ensureRentalCustomers } from '../database/migrations/090-rental-customers.js';
 import { up as ensureCatalogAccSubcategories } from '../database/migrations/091-catalog-acc-subcategories.js';
-import { up as ensureCatalogProductImages } from '../database/migrations/094-catalog-product-images.js';
 import { up as ensureRentalCategoryImages } from '../database/migrations/092-rental-category-images.js';
 import { up as ensureWarehouseResponsible } from '../database/migrations/093-warehouse-responsible.js';
+import { up as ensureCatalogProductImages } from '../database/migrations/094-catalog-product-images.js';
 import { up as ensureRentalStaff } from '../database/migrations/095-rental-staff.js';
+import { up as ensurePartDependencies } from '../database/migrations/096-work-order-part-dependencies.js';
+import { up as ensureTransferRequests } from '../database/migrations/097-warehouse-transfer-requests.js';
 
 /**
  * Vacia las tablas transaccionales antes de cada archivo de test.
@@ -127,6 +129,7 @@ const TRANSIENT = [
   'work_order_inspections',
   'work_order_events',
   'work_order_items',
+  'warehouse_transfer_requests',
   'work_order_requests',
   'work_order_progress_reports',
   'work_order_deliveries',
@@ -193,6 +196,8 @@ beforeAll(async () => {
   await ensureWarehouseResponsible(sequelize.getQueryInterface());
   await ensureCatalogProductImages(sequelize.getQueryInterface());
   await ensureRentalStaff(sequelize.getQueryInterface());
+  await ensurePartDependencies(sequelize.getQueryInterface());
+  await ensureTransferRequests(sequelize.getQueryInterface());
   await ensureRentalCategories(sequelize.getQueryInterface());
   await ensureRentalCategoryPricing(sequelize.getQueryInterface());
   await ensureRentalContractLifecycle(sequelize.getQueryInterface());

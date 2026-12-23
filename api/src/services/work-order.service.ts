@@ -16,7 +16,6 @@ import { hasPermission } from './permission.service.js';
 import { assertPurchaseSaleFloors } from './purchase-sale-floor.js';
 import { assertAccessoryDiscount, preserveLineDiscounts, priceQuotation } from './quotation-pricing.js';
 import { getSalesScope, scopeSalesAssociations, workOrderWhere, type SalesScope } from './sales-access.service.js';
-import { getWarehouseScope, warehouseCatalogItemIds } from './warehouse-access.service.js';
 import { consumeForWorkOrder, restoreForWorkOrder } from './warehouse.service.js';
 import { getLastWorkActivity } from './work-order-activity.service.js';
 import { createPriceSuggestionInTransaction } from './work-order-commercial.service.js';
@@ -27,6 +26,7 @@ import { assertDpItemStatus, ensureDpStagesForItems } from './work-order-dp-stat
 import { assertWorkItemsRemovable, ensureQuotationItemLinks, itemIdentity } from './work-order-item-links.js';
 import { recordChecklistStatusChange, recordItemProgressEvent, synchronizeTeamCompletion } from './work-order-labor-events.js';
 import { closeWorkOrderTimers } from './work-order-labor-sessions.js';
+import { assertPartsReceived, pendingOrderParts, requestSource, type PartState, type PendingPart } from './work-order-parts.js';
 import { assertChiefPriceEditsAllowed, getPriceActor } from './work-order-price-policy.js';
 import { approveFinalQuality, assertQualityDeliveryReady, getUnpricedServices, invalidateAllQuality, invalidateItemQuality, revokeFinalQuality } from './work-order-quality-state.js';
 import { getAssignedOrderIds, isAssignedToItem } from './work-order-team-access.js';
@@ -123,6 +123,7 @@ interface WorkOrderCreatorPublic {
 }
 
 interface WorkOrderItemPublic {
+  pendingParts?: PendingPart[];
   dpPricingSnapshot?: DpWorkQuote | null;
   assignments?: Array<{ id: number; userId: number; userName: string; specialtyId: number | null; specialtyName: string | null; estimatedHours: number | null; originalEstimatedHours: number | null; completedAt: Date | null; active: boolean }>;
 
@@ -296,6 +297,8 @@ interface WorkOrderProgressReportPublic {
 }
 
 interface WorkOrderRequestPublic {
+  sourceWorkOrderItemId: number | null;
+  sourceWorkOrderItem: { id: number; descripcion: string } | null;
   pendingPriceApproval: boolean;
   id: number;
   workOrderItemId: number | null;
@@ -328,6 +331,7 @@ export interface WorkOrderMechanicPublic {
 }
 
 export interface WorkOrderPublic {
+  awaitingParts?: boolean;
   hasPendingWarehouseDispatch?: boolean;
   priceApprovalRequired: boolean;
   unpricedServices: string[];
@@ -728,7 +732,8 @@ const getMirrorItemDiscount = (workOrder: WorkOrder, item: WorkOrderItem) => {
   };
 };
 
-const toWorkOrderPublic = (workOrder: WorkOrder, lastWorkActivityAt: Date | null = null, includeDpPricing = false): WorkOrderPublic => ({
+const toWorkOrderPublic = (workOrder: WorkOrder, lastWorkActivityAt: Date | null = null, includeDpPricing = false, parts?: PartState): WorkOrderPublic => ({
+  awaitingParts: Boolean(parts),
   priceApprovalRequired: workOrder.priceApprovalRequired,
   id: workOrder.id,
   codigo: workOrder.codigo,
@@ -842,6 +847,7 @@ const toWorkOrderPublic = (workOrder: WorkOrder, lastWorkActivityAt: Date | null
     .map((item) => ({
       id: item.id,
       catalogItemId: item.catalogItemId,
+      pendingParts: parts?.byTask.get(item.id) ?? [],
       ...(includeDpPricing ? { dpPricingSnapshot: item.dpPricingSnapshot ?? null } : {}),
       division: item.division ?? (item.tipoLinea === 'parte' ? 'ACC' : 'MEC'),
       subtipo: item.subtipo ?? (item.tipoLinea === 'parte' ? (item.esAPedido ? 'a_pedido' : 'en_stock') : item.tipoLinea === 'especifico' ? 'especifico' : 'estandar'),
@@ -1065,6 +1071,7 @@ const toWorkOrderPublic = (workOrder: WorkOrder, lastWorkActivityAt: Date | null
     .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime())
     .map((request) => ({
       id: request.id,
+      ...requestSource(request, workOrder.items),
       workOrderItemId: request.workOrderItemId,
       catalogItemId: request.catalogItemId,
       tipo: request.tipo,
@@ -1861,29 +1868,6 @@ const getCompleteWorkOrder = async (
   return workOrder;
 };
 
-// A part can be ready for dispatch while other work continues on the vehicle.
-async function pendingDispatchOrders(userId: number): Promise<Set<number>> {
-  if (!await hasPermission(userId, 'almacen', 'read')) return new Set();
-  const warehouses = await getWarehouseScope(userId);
-  if (!warehouses?.length) return new Set();
-  const requests = await WorkOrderRequest.findAll({
-    attributes: ['workOrderId'],
-    where: {
-      tipo: 'repuesto', estado: 'aprobada',
-      catalogItemId: { [Op.in]: warehouseCatalogItemIds(warehouses) },
-    },
-    include: [
-      { model: WorkOrder, as: 'workOrder', required: true, attributes: [],
-        where: { estado: { [Op.in]: ['en_progreso', 'esperando_repuesto'] } } },
-      { model: WorkOrderItem, as: 'workOrderItem', required: true, attributes: [],
-        where: { stockConsumido: false, entregadoBodega: false, estadoOperativo: { [Op.notIn]: ['omitido', 'completado'] } } },
-    ],
-    group: ['WorkOrderRequest.work_order_id'],
-    raw: true,
-  });
-  return new Set(requests.map((request) => request.workOrderId));
-}
-
 export const listWorkOrders = async (
   query: WorkOrderQueryInput,
   userId: number,
@@ -1909,15 +1893,18 @@ export const listWorkOrders = async (
     ];
   }
 
-  const dispatches = actorRole === 'bodeguero' ? await pendingDispatchOrders(userId) : undefined;
-  if (query.estado === 'esperando_repuesto' && dispatches?.size) {
-    // Combine with the search and date filters before pagination, without changing OT status.
-    where[Op.and] = [{ [Op.or]: [
+  const filterParts = query.estado === 'esperando_repuesto' || query.estado === 'en_progreso';
+  const waiting = filterParts ? await pendingOrderParts() : undefined;
+  if (waiting?.size && query.estado === 'esperando_repuesto') {
+    where[Op.and] = [...(where[Op.and] ?? []), { [Op.or]: [
       { estado: 'esperando_repuesto' },
-      { estado: 'en_progreso', id: { [Op.in]: [...dispatches] } },
+      { estado: 'en_progreso', id: { [Op.in]: [...waiting.keys()] } },
     ] }];
   } else if (query.estado !== undefined) {
     where.estado = query.estado;
+    if (waiting?.size && query.estado === 'en_progreso') {
+      where[Op.and] = [...(where[Op.and] ?? []), { id: { [Op.notIn]: [...waiting.keys()] } }];
+    }
   }
 
   if (query.clientId !== undefined) {
@@ -1958,11 +1945,16 @@ export const listWorkOrders = async (
     order: [['createdAt', 'DESC'], ['id', 'DESC']],
   });
 
-  const activities = await getLastWorkActivity(rows.map((row) => row.id));
+  const ids = rows.map(row => row.id);
+  const [activities, parts, canDispatch] = await Promise.all([
+    getLastWorkActivity(ids),
+    waiting ?? pendingOrderParts(ids),
+    actorRole === 'bodeguero' && hasPermission(userId, 'almacen', 'read'),
+  ]);
   return {
     items: rows.map((row) => ({
-      ...toWorkOrderPublic(row, activities.get(row.id) ?? null),
-      ...(dispatches?.has(row.id) ? { hasPendingWarehouseDispatch: true } : {}),
+      ...toWorkOrderPublic(row, activities.get(row.id) ?? null, false, parts.get(row.id)),
+      ...(canDispatch && parts.get(row.id)?.dispatch ? { hasPendingWarehouseDispatch: true } : {}),
     })),
     total: count,
     page: pagination.page,
@@ -1979,8 +1971,8 @@ export const getWorkOrderById = async (
     await assertWorkOrderAccess(id, userId);
   }
   const workOrder = await getCompleteWorkOrder(id, undefined, await getSalesScope(userId));
-  const activities = await getLastWorkActivity([id]);
-  return toWorkOrderPublic(workOrder, activities.get(id) ?? null, true);
+  const [activities, parts] = await Promise.all([getLastWorkActivity([id]), pendingOrderParts([id])]);
+  return toWorkOrderPublic(workOrder, activities.get(id) ?? null, true, parts.get(id));
 };
 
 export const createWorkOrderInTransaction = async (
@@ -2276,6 +2268,8 @@ export const updateWorkOrder = async (
         const precioUnitario = Number(item.precioUnitario);
         const previousStatus = existing.estadoOperativo;
         const metadata = normalizeDivisionMetadata(item, existing);
+        const refreshDispatch = metadata.division === 'ACC' && (previousStatus === 'omitido' || existing.division !== 'ACC' ||
+          existing.catalogItemId !== (item.catalogItemId ?? null) || Number(existing.cantidad) !== cantidad);
         if (existing.expressStockReturnedAt && (cantidad !== Number(existing.cantidad) || existing.catalogItemId !== (item.catalogItemId ?? null) || item.tipoLinea !== existing.tipoLinea || metadata.division !== 'ACC' || precioUnitario !== 0 || (item.estadoOperativo ?? existing.estadoOperativo) !== 'omitido')) {
           throw ApiError.badRequest('El accesorio fue enviado al stock general. Conserva esta línea sin cobro y agrega otra si necesitas un repuesto');
         }
@@ -2292,6 +2286,9 @@ export const updateWorkOrder = async (
           ...metadata, catalogItemId: item.catalogItemId ?? null, tipoLinea: item.tipoLinea,
           dpPricingSnapshot, estadoOperativo: item.estadoOperativo,
         }, transaction);
+        if (item.estadoOperativo && item.estadoOperativo !== previousStatus && ['en_proceso', 'completado'].includes(item.estadoOperativo)) {
+          await assertPartsReceived(existing, transaction);
+        }
         await assertDpItemStatus(existing, item.estadoOperativo, transaction);
         const technicalChanged = dpSelectionChanged || existing.descripcion !== item.descripcion || Number(existing.cantidad) !== cantidad || existing.catalogItemId !== (item.catalogItemId ?? null) || existing.tipoLinea !== item.tipoLinea || existing.unidadMedida !== item.unidadMedida || existing.notasOperativas !== (item.notasOperativas ?? null) || existing.division !== metadata.division || existing.subtipo !== metadata.subtipo || existing.esAPedido !== metadata.esAPedido;
         if (technicalChanged) await invalidateItemQuality(existing, userId, 'Contenido del servicio actualizado desde la OT', transaction);
@@ -2315,6 +2312,7 @@ export const updateWorkOrder = async (
           },
           { transaction },
         );
+        if (refreshDispatch) await ensureAccRequestsForItems(workOrder, [existing], userId, transaction);
         await recordChecklistStatusChange(existing, previousStatus, userId, transaction);
         await ensureDpStagesForItems(id, [existing], transaction);
         persistedItems.push(existing);
@@ -3035,21 +3033,8 @@ export const updateWorkOrderExecution = async (
         throw ApiError.badRequest('Actualiza la etapa D&P desde Gestionar trabajo o Registro Diario');
       }
 
-      if (itemUpdate.estadoOperativo === 'completado' && !item.stockConsumido) {
-        const pendingWarehouseDelivery = await WorkOrderRequest.findOne({
-          where: {
-            workOrderId: id,
-            workOrderItemId: item.id,
-            tipo: 'repuesto',
-            estado: 'aprobada',
-          },
-          transaction,
-        });
-        if (pendingWarehouseDelivery) {
-          throw ApiError.badRequest(
-            `Bodega debe entregar el repuesto "${item.descripcion}" antes de marcarlo como completado`,
-          );
-        }
+      if (itemUpdate.estadoOperativo !== item.estadoOperativo && (actorRole === 'mecanico' || ['en_proceso', 'completado'].includes(itemUpdate.estadoOperativo))) {
+        await assertPartsReceived(item, transaction);
       }
 
       if (actorRole === 'mecanico' && item.qualityStatus === 'aprobado' && (itemUpdate.estadoOperativo !== item.estadoOperativo || (itemUpdate.notasOperativas !== undefined && itemUpdate.notasOperativas !== item.notasOperativas))) throw ApiError.forbidden('El servicio ya fue aprobado en calidad. El jefe debe reabrirlo para corregirlo');
@@ -3177,11 +3162,26 @@ export const createWorkOrderRequest = async (
 
     let catalogItemId: number | null = null;
     let workOrderItemId: number | null = null;
+    let sourceWorkOrderItemId: number | null = null;
     let cantidad: number | null = null;
     let precioSugerido: number | null = null;
     let description: string;
 
     if (data.tipo === 'repuesto') {
+      const services = await WorkOrderItem.findAll({
+        where: { workOrderId: id, tipoLinea: { [Op.ne]: 'parte' } }, transaction,
+      });
+      const available = services.filter(item => !['completado', 'omitido'].includes(item.estadoOperativo));
+      const source = data.sourceWorkOrderItemId === undefined
+        ? (available.length === 1 ? available[0] : undefined)
+        : available.find(item => item.id === data.sourceWorkOrderItemId);
+      if (!source && (data.sourceWorkOrderItemId !== undefined || services.length)) {
+        throw ApiError.badRequest('Selecciona el trabajo pendiente de esta OT que necesita el repuesto.');
+      }
+      if (source && actorRole === 'mecanico' && !await isAssignedToItem(source, workOrder, userId, transaction)) {
+        throw ApiError.forbidden('Solo puedes solicitar repuestos para tus trabajos asignados.');
+      }
+      sourceWorkOrderItemId = source?.id ?? null;
       const catalogItem = await CatalogItem.findByPk(data.catalogItemId, { transaction });
       if (!catalogItem || catalogItem.tipo !== 'parte') {
         throw ApiError.badRequest('El repuesto solicitado no existe o no maneja inventario');
@@ -3215,6 +3215,7 @@ export const createWorkOrderRequest = async (
       {
         workOrderId: id,
         workOrderItemId,
+        sourceWorkOrderItemId,
         catalogItemId,
         requestedBy: userId,
         tipo: data.tipo,
@@ -3234,7 +3235,7 @@ export const createWorkOrderRequest = async (
       userId,
       'solicitud_creada',
       description,
-      { tipo: data.tipo, catalogItemId, workOrderItemId, cantidad, precioSugerido },
+      { tipo: data.tipo, catalogItemId, workOrderItemId, sourceWorkOrderItemId, cantidad, precioSugerido },
       transaction,
     );
 
@@ -3332,6 +3333,15 @@ export const reviewWorkOrderRequest = async (
         if (!catalogItem || catalogItem.tipo !== 'parte') {
           throw ApiError.badRequest('El repuesto solicitado ya no está disponible');
         }
+        if (request.sourceWorkOrderItemId != null) {
+          const source = await WorkOrderItem.findOne({
+            where: { id: request.sourceWorkOrderItemId, workOrderId: id }, transaction, lock: Transaction.LOCK.UPDATE,
+          });
+          if (!source || source.tipoLinea === 'parte' || ['completado', 'omitido'].includes(source.estadoOperativo)) {
+            throw ApiError.badRequest('El trabajo ya no está pendiente. Revisa la solicitud antes de aprobarla.');
+          }
+          await closeWorkOrderTimers(id, transaction, source.id);
+        }
         approvedPrice = data.precioAprobado ?? toNumber(catalogItem.precio);
         const quantity = toNumber(request.cantidad);
         await revokeFinalQuality(id, userId, 'Repuesto adicional aprobado por el jefe de taller', transaction);
@@ -3421,7 +3431,7 @@ export const reviewWorkOrderRequest = async (
         {
           tipo: 'solicitud_aprobada',
           titulo: `${forwardedPrice ? 'Precio pendiente de administración' : 'Solicitud aprobada'} en ${codigo}`,
-          mensaje: forwardedPrice ? 'El jefe validó la variación y la envió a administración. El precio no cambia hasta su aprobación.' : `${reviewer?.nombre ?? 'El jefe de taller'} aprobó tu solicitud.${approvedPrice !== null ? ` Precio aprobado: ${formatClpAmount(approvedPrice)}.` : ''}`,
+          mensaje: forwardedPrice ? 'El jefe validó la variación y la envió a administración. El precio no cambia hasta su aprobación.' : `${reviewer?.nombre ?? 'El jefe de taller'} aprobó tu solicitud.${request.tipo === 'aumento_precio' && approvedPrice !== null ? ` Precio aprobado: ${formatClpAmount(approvedPrice)}.` : ''}`,
           href: `/work-orders/${id}`,
           workOrderId: id,
           actorId: userId,

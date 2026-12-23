@@ -9,6 +9,7 @@ import { WorkOrderItemSession } from '../models/WorkOrderItemSession.js';
 import { WorkOrderObservation } from '../models/WorkOrderObservation.js';
 import { WorkOrderPriceSuggestion } from '../models/WorkOrderPriceSuggestion.js';
 import { WorkOrderQualityReview } from '../models/WorkOrderQualityReview.js';
+import { WorkOrderRequest } from '../models/WorkOrderRequest.js';
 import { WorkshopCommercialReview } from '../models/WorkshopCommercialReview.js';
 import { WorkshopTimeRequest } from '../models/WorkshopTimeRequest.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -77,6 +78,7 @@ export const ensureQuotationItemLinks = async (
 export const hasWorkItemHistory = async (item: WorkOrderItem, transaction: Transaction): Promise<boolean> => {
   const where = { workOrderItemId: item.id };
   const counts = await Promise.all([
+    WorkOrderRequest.count({ where: { sourceWorkOrderItemId: item.id }, transaction }),
     WorkOrderQualityReview.count({ where, transaction }),
     WorkOrderDpStage.count({ where: { ...where, [Op.or]: [{ assignedUserId: { [Op.ne]: null } }, { status: { [Op.ne]: 'pendiente' } }, { note: { [Op.ne]: null } }, { startedAt: { [Op.ne]: null } }, { completedAt: { [Op.ne]: null } }] }, transaction }),
     WorkOrderItemAssignment.count({ where, transaction }),

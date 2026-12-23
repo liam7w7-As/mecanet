@@ -22,12 +22,12 @@ import { RentalBooking, RentalVehicleTariff } from './Rental.js';
 import { RentalAct, RentalActPhoto } from './RentalAct.js';
 import { rentalAgreementModels } from './RentalAgreement.js';
 import { RentalAgreementBillingPayment, RentalAgreementBillingPeriod } from './RentalAgreementBilling.js';
-import { RentalConfiguration } from './RentalConfiguration.js';
 import { RentalCategoryImage } from './RentalCategoryImage.js';
+import { RentalConfiguration } from './RentalConfiguration.js';
 import { RentalContract, RentalDocument } from './RentalContract.js';
 import { RentalContractChargeEntry, RentalContractEvent, RentalContractPaymentEntry } from './RentalContractFinance.js';
-import { RentalQuotation } from './RentalQuotation.js';
 import { RentalCustomer } from './RentalCustomer.js';
+import { RentalQuotation } from './RentalQuotation.js';
 import { RentalResource } from './RentalResource.js';
 import { Role } from './Role.js';
 import { RolePermission } from './RolePermission.js';
@@ -41,6 +41,7 @@ import { UfRate } from './UfRate.js';
 import { User } from './User.js';
 import { Vehicle } from './Vehicle.js';
 import { Warehouse } from './Warehouse.js';
+import { WarehouseTransferRequest } from './WarehouseTransferRequest.js';
 import { WorkerSpecialty } from './WorkerSpecialty.js';
 import { WorkOrder } from './WorkOrder.js';
 import { WorkOrderDelivery } from './WorkOrderDelivery.js';
@@ -115,6 +116,7 @@ export const models = [
   CashClosure,
   CashMovement,
   Warehouse,
+  WarehouseTransferRequest,
   StockBalance,
   StockMovement,
   WorkOrder,
@@ -183,6 +185,7 @@ export {
   CashClosure,
   CashMovement,
   Warehouse,
+  WarehouseTransferRequest,
   StockBalance,
   StockMovement,
   WorkOrder,

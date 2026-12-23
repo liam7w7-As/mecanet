@@ -69,10 +69,10 @@ describe('Division workflow security, physical custody, daily stages and mirror 
   }, 30_000);
   afterAll(async () => { vi.useRealTimers(); await sequelize.close(); });
 
-  const fixture = async (assigned = true): Promise<Fixture> => {
+  const fixture = async (assigned = true, catalogItemId?: number): Promise<Fixture> => {
     const created = await mutate('post', '/api/work-orders', { clientId: client.id, vehicleId: vehicle.id, items: [
       { tipoLinea: 'estandar', division: 'DP', subtipo: 'servicio_dp', descripcion: 'Puerta delantera L', cantidad: 1, precioUnitario: 90000, horasHombreEstimadas: 6.5 },
-      { tipoLinea: 'parte', division: 'ACC', subtipo: 'en_stock', descripcion: 'Parachoques delantero', cantidad: 1, precioUnitario: 85000 },
+      { tipoLinea: 'parte', division: 'ACC', subtipo: 'en_stock', catalogItemId, descripcion: 'Parachoques delantero', cantidad: 1, precioUnitario: 85000 },
     ] });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const data = (created.body as { workOrder: WorkOrderPublic }).workOrder;
@@ -158,6 +158,9 @@ describe('Division workflow security, physical custody, daily stages and mirror 
     expect((await mutate('patch', custodyPath(f), { entregado: true }, 'chief')).status).toBe(403);
     expect((await mutate('patch', custodyPath(f), { entregado: true }, 'armador')).status).toBe(403);
     expect((await mutate('patch', custodyPath(f), { entregado: true, recibido: true })).status).toBe(400);
+    const free = await request(app).get('/api/warehouses/requests').set('Cookie', actors.warehouse.cookies)
+      .query({ estado: 'aprobada', search: f.order.codigo });
+    expect(free.body.items).toMatchObject([{ workOrderId: f.order.id, catalogItemId: null, catalogItem: { nombre: f.acc.descripcion } }]);
     const delivered = await mutate('patch', custodyPath(f), { entregado: true }, 'warehouse');
     expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
     const deliveredAt = (await f.acc.reload()).entregadoBodegaAt;
@@ -200,6 +203,34 @@ describe('Division workflow security, physical custody, daily stages and mirror 
     expect(await WorkOrderItem.count({ where: { workOrderId: f.order.id } })).toBe(2);
     expect(await WorkOrderEvent.count({ where: { workOrderId: f.order.id } })).toBe(events);
   }, 20_000);
+
+  it('blocks D&P stage and daily progress until the assigned armador receives the part', async () => {
+    const f = await fixture();
+    const part = await CatalogItem.create({ tipo: 'parte', division: 'ACC', subtipo: 'en_stock', nombre: 'Clip ' + tag, precio: 1500, stock: 1 });
+    await StockBalance.create({ warehouseId: warehouse.id, catalogItemId: part.id, cantidad: 1 });
+    const base = '/api/work-orders/' + f.order.id;
+    const asked = await mutate('post', base + '/requests', {
+      tipo: 'repuesto', sourceWorkOrderItemId: f.dp.id, catalogItemId: part.id, cantidad: 1, motivo: 'Clip roto',
+    }, 'armador');
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+    const id = asked.body.worksheet.requests.find((entry: { sourceWorkOrderItemId: number }) => entry.sourceWorkOrderItemId === f.dp.id).id;
+    const approved = await mutate('patch', base + '/requests/' + id, { decision: 'aprobar' }, 'chief');
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    const accId = approved.body.workOrder.requests.find((entry: { id: number }) => entry.id === id).workOrderItemId;
+    expect((await mutate('patch', stagePath(f, 0), { status: 'en_proceso' }, 'armador')).body.error.message).toContain('Bodega debe entregar');
+    const dailyList = await request(app).get('/api/workshop-time/eligible-items').set('Cookie', actors.armador.cookies).query({ fecha: day });
+    expect(dailyList.body.items).toContainEqual(expect.objectContaining({
+      itemId: f.dp.id, blocked: true, pendingParts: [expect.objectContaining({ id: accId, entregadoBodega: false })],
+    }));
+    const custody = base + '/items/' + accId + '/acc-custody';
+    const delivery = await mutate('patch', custody, { entregado: true, warehouseId: warehouse.id }, 'warehouse');
+    expect(delivery.status, JSON.stringify(delivery.body)).toBe(200);
+    expect((await mutate('post', dailyPath, daily(f, 0), 'armador')).body.error.message).toContain('confirmar la recepción');
+    expect((await mutate('patch', custody, { recibido: true }, 'painter')).status).toBe(403);
+    expect((await mutate('patch', custody, { recibido: true }, 'armador')).status).toBe(200);
+    const resumed = await mutate('patch', stagePath(f, 0), { status: 'en_proceso' }, 'armador');
+    expect(resumed.status, JSON.stringify(resumed.body)).toBe(200);
+  });
 
   it('does not let daily registration bypass earlier stages or confuse the two armador assignments', async () => {
     const f = await fixture();
@@ -254,7 +285,7 @@ describe('Division workflow security, physical custody, daily stages and mirror 
     expect(Number((await f.quotation.reload()).total)).toBe(calculateQuotationPricing(lines).total);
   }, 20_000);
 
-  it('shows approved ACC on an active OT to its assigned warehouse until dispatch, without changing the OT', async () => {
+  it('shows an included ACC with remote stock immediately and keeps the OT waiting until receipt', async () => {
     const part = await CatalogItem.create({ tipo: 'parte', division: 'ACC', subtipo: 'en_stock', nombre: 'Despacho ' + tag, precio: 5000, stock: 2 });
     const other = await Warehouse.create({ codigo: 'OTR-' + tag, nombre: 'Almacén externo', activo: true });
     await StockBalance.create({ warehouseId: other.id, catalogItemId: part.id, cantidad: 1 });
@@ -271,9 +302,12 @@ describe('Division workflow security, physical custody, daily stages and mirror 
       expect(result.status, JSON.stringify(result.body)).toBe(200);
       return result.body;
     };
-    expect((await pending()).total).toBe(0);
+    expect(await pending()).toMatchObject({ total: 1, items: [{ id, awaitingParts: true, hasPendingWarehouseDispatch: true }] });
+    const remote = await request(app).get('/api/warehouses/requests').set('Cookie', actors.warehouse.cookies)
+      .query({ estado: 'aprobada', search: codigo });
+    expect(remote.body.items).toMatchObject([{ workOrderId: id, catalogItemId: part.id }]);
     await StockBalance.create({ warehouseId: warehouse.id, catalogItemId: part.id, cantidad: 1 });
-    expect((await pending('chief')).total).toBe(0);
+    expect(await pending('chief')).toMatchObject({ total: 1, items: [{ id, awaitingParts: true }] });
     expect(await pending()).toMatchObject({ total: 1, items: [{ id, estado: 'en_progreso', hasPendingWarehouseDispatch: true }] });
     const similar = await mutate('post', '/api/work-orders', {
       clientId: client.id, vehicleId: vehicle.id, items: [
@@ -290,18 +324,35 @@ describe('Division workflow security, physical custody, daily stages and mirror 
     await WorkOrder.update({ codigo: similar.body.workOrder.codigo }, { where: { id: similarId } });
     const delivered = await mutate('post', '/api/warehouses/requests/' + inbox.body.items[0].id + '/deliver', { warehouseId: warehouse.id }, 'warehouse');
     expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
+    const afterDispatch = await pending();
+    expect(afterDispatch.items[0]).toMatchObject({ id, awaitingParts: true });
+    expect(afterDispatch.items[0].hasPendingWarehouseDispatch).toBeFalsy();
+    const received = await mutate('patch', '/api/work-orders/' + id + '/items/' + created.body.workOrder.items[0].id + '/acc-custody', { recibido: true });
+    expect(received.status, JSON.stringify(received.body)).toBe(200);
     expect((await pending()).total).toBe(0);
     expect((await WorkOrder.findByPk(id))?.estado).toBe('en_progreso');
   });
 
+  it('keeps the pending warehouse quantity in sync with an included ACC edited from the order', async () => {
+    const part = await CatalogItem.create({ tipo: 'parte', division: 'ACC', subtipo: 'en_stock', nombre: 'Sensor ' + tag, precio: 4500, stock: 3 });
+    const line = { tipoLinea: 'parte', division: 'ACC', descripcion: part.nombre, catalogItemId: part.id, cantidad: 1, precioUnitario: 4500 };
+    const created = await mutate('post', '/api/work-orders', { clientId: client.id, vehicleId: vehicle.id, items: [line] });
+    expect(created.status).toBe(201);
+    const order = created.body.workOrder;
+    const result = await mutate('patch', '/api/work-orders/' + order.id, { items: [{ ...line, id: order.items[0].id, cantidad: 2 }] });
+    expect(result.status, JSON.stringify(result.body)).toBe(200);
+    const inbox = await request(app).get('/api/warehouses/requests').set('Cookie', actors.warehouse.cookies)
+      .query({ estado: 'aprobada', search: order.codigo });
+    expect(inbox.body.items).toMatchObject([{ id: order.requests[0].id, cantidad: 2, catalogItemId: part.id }]);
+  });
+
   it('keeps consumed stock and custody signatures on COT price edits and blocks changing a delivered quantity', async () => {
-    const f = await fixture();
     const part = await CatalogItem.create({ tipo: 'parte', division: 'ACC', subtipo: 'en_stock', nombre: `Repuesto ${tag}`, precio: 85000, stock: 5 });
     await StockBalance.create({ warehouseId: warehouse.id, catalogItemId: part.id, cantidad: 5 });
-    await f.acc.update({ catalogItemId: part.id });
+    const f = await fixture(true, part.id);
     const acc = await mirror(f, f.acc.id);
     if (!acc) throw new Error('Falta repuesto espejo');
-    await acc.update({ catalogItemId: part.id });
+    expect(acc.catalogItemId).toBe(part.id);
     const delivered = await mutate('patch', custodyPath(f), { entregado: true, warehouseId: warehouse.id }, 'warehouse');
     expect(delivered.status, JSON.stringify(delivered.body)).toBe(200);
     const deliveredAt = (await f.acc.reload()).entregadoBodegaAt;

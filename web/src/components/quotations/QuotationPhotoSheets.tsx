@@ -1,6 +1,7 @@
 import { layoutInspectionPhotos } from '@unithor/shared';
 import { useState } from 'react';
 
+import { QUOTATION_CONTENT_WIDTH, QUOTATION_SHEET_STYLE } from '../../lib/quotation-paper';
 import { useCompanyBranding } from '../common/BrandingContext';
 import BrandLogo from '../common/BrandLogo';
 
@@ -24,10 +25,10 @@ function PhotoSheet({ urls, code, offset, pageNumber, totalPages }: {
   const company = useCompanyBranding();
   const [ratios, setRatios] = useState<Record<string, number>>({});
   const [failed, setFailed] = useState<Record<string, boolean>>({});
-  const rows = layoutInspectionPhotos(urls.map((url) => ratios[url] ?? 4 / 3), 748, 212);
+  const rows = layoutInspectionPhotos(urls.map((url) => ratios[url] ?? 4 / 3), QUOTATION_CONTENT_WIDTH, 212);
 
   return <div data-quotation-photo-sheet className="pdf-paper-sheet mx-auto flex flex-col justify-between bg-white text-slate-800 shadow-2xl"
-    style={{ width: 816, minHeight: 1056, padding: '26px 34px', boxSizing: 'border-box', fontFamily: "'Segoe UI', Arial, sans-serif" }}>
+    style={QUOTATION_SHEET_STYLE}>
     <div>
       <div className="flex items-start justify-between border-b-2 border-[#0E2B4E] pb-2">
         <BrandLogo heightClassName="h-8" alt={company.nombreComercial} />

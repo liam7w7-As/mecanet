@@ -244,6 +244,7 @@ const requestReason = z.string().trim().min(2, 'Debe indicar el motivo').max(200
 export const createWorkOrderRequestSchema = z.discriminatedUnion('tipo', [
   z.object({
     tipo: z.literal('repuesto'),
+    sourceWorkOrderItemId: z.coerce.number().int().positive().optional(),
     catalogItemId: z.coerce.number().int().positive(),
     cantidad: z.coerce.number().int().positive().max(9999),
     motivo: requestReason,

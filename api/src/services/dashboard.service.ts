@@ -10,6 +10,7 @@ import { Op, col, fn, literal, where as sequelizeWhere } from 'sequelize';
 import { hasPermission } from './permission.service.js';
 import { getSalesScope, quotationWhere, workOrderWhere } from './sales-access.service.js';
 import { getWarehouseScope, warehouseCatalogItemIds } from './warehouse-access.service.js';
+import { pendingOrderParts } from './work-order-parts.js';
 import { getAssignedOrderIds } from './work-order-team-access.js';
 import { CatalogItem } from '../models/CatalogItem.js';
 import { Client } from '../models/Client.js';
@@ -86,7 +87,7 @@ export const getDashboardSummary = async (userId: number): Promise<DashboardSumm
   const isMechanic = role === 'mecanico';
   const isAdministrator = role === 'desarrollador' || role === 'admin';
   const canReviewWorkshop = isAdministrator || role === 'jefe';
-  const canDeliverWarehouse = isAdministrator || role === 'bodeguero';
+  const canDeliverWarehouse = (isAdministrator || role === 'bodeguero') && await hasPermission(userId, 'almacen', 'read');
   const canVerifyPayments = isAdministrator || role === 'finanzas';
   const canFollowQuotations = isAdministrator || role === 'vendedor';
   const shouldWatchStock = isAdministrator || role === 'jefe' || role === 'bodeguero';
@@ -95,6 +96,7 @@ export const getDashboardSummary = async (userId: number): Promise<DashboardSumm
     ? { id: { [Op.in]: await getAssignedOrderIds(userId) } }
     : workOrderWhere(salesScope);
 
+  const waiting = await pendingOrderParts();
   const fleetWarningLimit = toFleetDateOnly(
     addDays(now, FLEET_EXPIRY_WARNING_DAYS),
   );
@@ -122,7 +124,9 @@ export const getDashboardSummary = async (userId: number): Promise<DashboardSumm
     WorkOrder.count({
       where: { ...workOrderScope, estado: { [Op.in]: ['en_progreso', 'esperando_repuesto'] } },
     }),
-    WorkOrder.count({ where: { ...workOrderScope, estado: 'esperando_repuesto' } }),
+    WorkOrder.count({ where: { [Op.and]: [workOrderScope, { [Op.or]: [
+      { estado: 'esperando_repuesto' }, { id: { [Op.in]: [...waiting.keys()] } },
+    ] }] } }),
     isMechanic ? Promise.resolve(0) : Quotation.count({ where: pendingQuotationWhere }),
     isMechanic ? Promise.resolve(0) : Quotation.findOne({
       // Round IVA per quotation, matching the PDF without loading every row.
@@ -185,7 +189,7 @@ export const getDashboardSummary = async (userId: number): Promise<DashboardSumm
     canDeliverWarehouse
       ? WorkOrderRequest.findAndCountAll({
           where: {
-            ...warehouseRequestScope,
+            workOrderId: { [Op.in]: [...waiting].filter(([, value]) => value.dispatch).map(([id]) => id) },
             tipo: 'repuesto', estado: 'aprobada',
           },
           include: [
@@ -303,7 +307,7 @@ export const getDashboardSummary = async (userId: number): Promise<DashboardSumm
       type: 'warehouse_delivery',
       title: 'Entregar repuesto aprobado',
       description: `${request.workOrder?.codigo ?? 'OT'} · ${request.catalogItem?.nombre ?? request.motivo}`,
-      href: '/warehouses?tab=requests',
+      href: request.workOrder ? '/warehouses?tab=requests&ot=' + encodeURIComponent(request.workOrder.codigo) : '/warehouses?tab=requests',
       createdAt: (request.reviewedAt ?? request.createdAt).toISOString(),
       priority: 'high',
     })),
@@ -314,7 +318,7 @@ export const getDashboardSummary = async (userId: number): Promise<DashboardSumm
       description: `${workOrder.vehicle?.patente ?? 'Sin patente'} · ${workOrder.client?.nombre ?? 'Sin cliente'}`,
       href: `/work-orders/${workOrder.id}`,
       createdAt: workOrder.updatedAt.toISOString(),
-      priority: workOrder.estado === 'esperando_repuesto' ? 'medium' : 'normal',
+      priority: workOrder.estado === 'esperando_repuesto' || waiting.has(workOrder.id) ? 'medium' : 'normal',
     })),
     ...paymentVerificationResult.rows.map((payment): OperationalTask => ({
       id: `payment-${payment.id}`,

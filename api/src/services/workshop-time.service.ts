@@ -16,6 +16,7 @@ import {
   getSessionMinutesInRange,
   recalculateItemHours,
 } from './work-order-labor-sessions.js';
+import { assertPartsReceived, pendingOrderParts } from './work-order-parts.js';
 import { invalidateItemQuality } from './work-order-quality-state.js';
 import { getAssignedOrderIds, isAssignedToItem } from './work-order-team-access.js';
 import { syncMirrorQuotationFromWorkOrder } from './work-order.service.js';
@@ -539,6 +540,7 @@ const createTimeRequest = async (
         throw ApiError.badRequest('El jefe debe reabrir el servicio antes de registrar actividad manual');
       }
       await assertAssigned(context.item, context.workOrder, userId, transaction);
+      await assertPartsReceived(context.item, transaction);
     }
     const startedAt = new Date(data.startedAt);
     const endedAt = new Date(data.endedAt);
@@ -695,6 +697,7 @@ export const reviewWorkshopTimeRequest = async (
         { transaction },
       );
     } else {
+      if (request.kind !== 'correction') await assertPartsReceived(context.item, transaction);
       const source =
         request.kind === 'correction'
           ? await findCorrectionSource(request.sourceSessionId ?? 0, request.userId, transaction)
@@ -772,8 +775,10 @@ export const getWorkshopTimeEligibleItems = async (
   });
   if (!items.length) return [];
   const byOrder = new Map(orders.map((order) => [order.id, order]));
+  const parts = await pendingOrderParts(orders.map(order => order.id));
   const eligible: WorkshopTimeEligibleItem[] = [];
   for (const item of items) {
+    const pendingParts = parts.get(item.workOrderId)?.byTask.get(item.id);
     const order = byOrder.get(item.workOrderId);
     if (order && (await isAssignedToItem(item, order, userId))) {
       const assignment = await WorkOrderItemAssignment.findOne({
@@ -795,7 +800,8 @@ export const getWorkshopTimeEligibleItems = async (
               itemId: item.id,
               dpStageId: st.id,
               dpStageLabel: st.stageLabel,
-              blocked: st.stageIndex > 1 && item.dpStages?.find((previous) => previous.stageIndex === st.stageIndex - 1)?.status !== 'completado',
+              pendingParts,
+              blocked: Boolean(pendingParts?.length) || (st.stageIndex > 1 && item.dpStages?.find((previous) => previous.stageIndex === st.stageIndex - 1)?.status !== 'completado'),
               description: `${item.descripcion} · ${st.stageLabel}`,
               userId,
               division: 'DP',
@@ -812,6 +818,7 @@ export const getWorkshopTimeEligibleItems = async (
         patente: order.vehicle?.patente ?? null,
         itemId: item.id,
         description: item.descripcion,
+        ...(pendingParts?.length && { blocked: true, pendingParts }),
         userId,
         division: item.division ?? 'MEC',
       });

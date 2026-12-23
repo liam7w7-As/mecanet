@@ -41,6 +41,68 @@ beforeEach(() => {
 });
 
 describe('Work management without losing context', () => {
+  it('shows the requesting service alongside the part and keeps the chief approval payload', async () => {
+    const request = {
+      id: 8, tipo: 'repuesto', estado: 'pendiente', workOrderItemId: null, catalogItemId: 88,
+      sourceWorkOrderItemId: 10, sourceWorkOrderItem: { id: 10, descripcion: 'Revisión de suspensión' },
+      catalogItem: { id: 88, nombre: 'Buje' }, motivo: 'Desgaste', cantidad: 1, createdAt: new Date().toISOString(),
+    };
+    const get = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (url, config) => url === '/work-orders/41'
+      ? { data: { workOrder: { ...order, requests: [request] } } } : get(url, config));
+    vi.mocked(api.patch).mockResolvedValue({ data: { workOrder: order } });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Solicitudes/ }));
+    expect(screen.getByText('Buje')).toBeVisible();
+    expect(screen.getByText('Trabajo: Revisión de suspensión (#10)')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/work-orders/41/requests/8', { decision: 'aprobar' }));
+  });
+
+  it.each(['trabajo', 'solicitudes'])('links a catalog part to an assigned job from %s', async (entry) => {
+    useAuthStore.setState({ user: { id: 9, nombre: 'Carlos', email: 'qa@example.test', role: 'mecanico' } });
+    worksheet.items[1] = { ...worksheet.items[1], assignedUser: { id: 11, nombre: 'Otro' }, canWork: false };
+    worksheet.items.push({ ...worksheet.items[0], id: 14, division: 'ACC', tipoLinea: 'parte', descripcion: 'Alternador' });
+    const get = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (url, config) => url === '/catalog'
+      ? { data: { items: [{ id: 88, tipo: 'parte', nombre: 'Buje', stock: 2 }, { id: 89, tipo: 'estandar', nombre: 'Lavado', stock: 0 }] } }
+      : get(url, config));
+    vi.mocked(api.post).mockResolvedValue({ data: { worksheet } });
+    open();
+    const shortcut = await screen.findByRole('button', { name: 'Solicitar repuesto para Revisión de suspensión' });
+    fireEvent.click(entry === 'trabajo' ? shortcut : screen.getByRole('button', { name: 'Solicitudes' }));
+    const select = screen.getByLabelText('Trabajo que necesita el repuesto');
+    expect(select).toHaveValue(entry === 'trabajo' ? '10' : '');
+    expect(within(select).getAllByRole('option')).toHaveLength(2);
+    expect(within(select).queryByText(/Alineación|Alternador/)).not.toBeInTheDocument();
+    await screen.findByRole('option', { name: 'Buje (2)' });
+    expect(screen.queryByRole('option', { name: /Lavado/ })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Repuesto'), { target: { value: '88' } });
+    fireEvent.change(screen.getByLabelText('Justificación'), { target: { value: 'Desgaste' } });
+    const send = screen.getByRole('button', { name: 'Enviar solicitud' });
+    if (entry === 'solicitudes') {
+      expect(send).toBeDisabled();
+      fireEvent.change(select, { target: { value: '10' } });
+    }
+    fireEvent.click(send);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/work-orders/41/requests', {
+      tipo: 'repuesto', catalogItemId: 88, sourceWorkOrderItemId: 10, cantidad: 1, motivo: 'Desgaste',
+    }));
+    expect(api.get).not.toHaveBeenCalledWith('/work-orders/41');
+  });
+
+  it('allows a mechanic assigned only to D&P to request for that piece', async () => {
+    useAuthStore.setState({ user: { id: 13, nombre: 'Ana', email: 'qa@example.test', role: 'mecanico' } });
+    worksheet.items[0] = { ...worksheet.items[0], descripcion: 'Capó', division: 'DP', assignedUser: null, dpStages: [{
+      id: 120, stageIndex: 1, stageKey: 'armador_desarme', stageLabel: 'Desarme', status: 'pendiente',
+      assignedUserId: 13, startedAt: null, completedAt: null,
+    }] };
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Solicitar repuesto para Capó' }));
+    expect(screen.getByLabelText('Trabajo que necesita el repuesto')).toHaveValue('10');
+    expect(screen.queryByRole('option', { name: /Alineación/ })).not.toBeInTheDocument();
+  });
+
   it('keeps service notes across chief assignment, quality and request shortcuts without writing changes', async () => {
     open();
     const task = await screen.findByRole('article', { name: 'Trabajo: Revisión de suspensión' });
@@ -138,8 +200,10 @@ describe('Work management without losing context', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     fireEvent.click(within(task).getByRole('button', { name: 'Ir al siguiente trabajo' }));
     await waitFor(() => expect(screen.getByRole('article', { name: 'Trabajo: Alineación delantera' }).parentElement).toHaveFocus());
-    expect(screen.getByRole('button', { name: 'Precios' })).toBeEnabled();
-    expect(within(task).getByRole('button', { name: 'Sugerir precio' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Precios' })).not.toBeInTheDocument();
+    expect(within(task).queryByRole('button', { name: 'Sugerir precio' })).not.toBeInTheDocument();
+    expect(within(task).queryByRole('button', { name: /Solicitar repuesto/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Solicitar repuesto para Alineación delantera' })).toBeEnabled();
     expect(vi.mocked(api.get).mock.calls.some(([url]) => url.endsWith('/price-suggestions') || url === `/work-orders/${order.id}`)).toBe(false);
     expect(api.post).toHaveBeenLastCalledWith(`/work-orders/${order.id}/items/10/complete`, { notasOperativas: 'Revisión terminada sin fugas' });
   });

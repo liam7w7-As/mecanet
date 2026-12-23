@@ -1,8 +1,9 @@
 import { WORK_ORDER_OBSERVATION_FILE_MIME_TYPES, WORK_ORDER_OBSERVATION_MAX_FILES, WORK_ORDER_OBSERVATION_MAX_FILE_BYTES } from '@unithor/shared';
-import { AlertCircle, BadgeDollarSign, Check, ChevronDown, Clock3, LoaderCircle, MessageSquare, Pause, Play, RotateCcw } from 'lucide-react';
+import { AlertCircle, BadgeDollarSign, Check, ChevronDown, Clock3, LoaderCircle, Lock, MessageSquare, PackagePlus, Pause, Play, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { assignedToService, isArmador } from './work-order-part-access';
 import WorkOrderAccSection from './WorkOrderAccSection';
 import WorkOrderDpSection from './WorkOrderDpSection';
 import WorkOrderObservationFiles from './WorkOrderObservationFiles';
@@ -25,6 +26,7 @@ import { notifyError, notifySuccess } from '../../stores/toast.store';
 
 import type { WorkOrder, WorkOrderWorksheetItem, WorkOrderWorksheetObservation } from '../../types/entities';
 import type { ItemOperationalStatus } from '@unithor/shared';
+import type { ReactNode } from 'react';
 
 import './work-order-division-management.css';
 
@@ -89,6 +91,7 @@ const GeneralObservations = ({ workOrderId, entries, editable, onState }: { work
 };
 
 interface TaskProps {
+  partActions?: ReactNode;
   item: WorkOrderWorksheetItem;
   workOrderId: number;
   canManage: boolean;
@@ -105,7 +108,7 @@ interface TaskProps {
   focusRequest?: number;
 }
 
-const Task = ({ item, workOrderId, canManage, autoOpenTeam, closed, available, observations, onState, onSuggestPrice, onNext, onCompleted, accessory = false, compact = false, focusRequest = 0 }: TaskProps) => {
+const Task = ({ item, partActions, workOrderId, canManage, autoOpenTeam, closed, available, observations, onState, onSuggestPrice, onNext, onCompleted, accessory = false, compact = false, focusRequest = 0 }: TaskProps) => {
   const actorId = useAuthStore((state) => state.user?.id);
   const actorRole = useAuthStore((state) => state.user?.role);
   const start = useStartItemTimerMutation();
@@ -184,7 +187,8 @@ const Task = ({ item, workOrderId, canManage, autoOpenTeam, closed, available, o
   const awaitingPartDelivery = item.tipoLinea === 'parte' && item.awaitingWarehouseDelivery === true;
   const awaitingCustodyDelivery = accessory && !(item.entregadoBodegaAt || item.custodyBodegueroDeliveredAt || item.entregadoBodega);
   const awaitingCustodyReception = accessory && !(item.recibidoTallerAt || item.custodyArmadorReceivedAt || item.recibidoTaller);
-  const awaitingPartCustody = awaitingPartDelivery || awaitingCustodyDelivery || awaitingCustodyReception;
+  const blocked = !accessory && Boolean(item.pendingParts?.length);
+  const awaitingPartCustody = blocked || awaitingPartDelivery || awaitingCustodyDelivery || awaitingCustodyReception;
   const canControl = canWork && (hasTeam ? Boolean(ownAssignment) && !ownPartDone : !controlSession || controlSession.mine || canManage);
   const disabled = pending || !available || closed;
   const fail = (error: unknown) => setFeedback({ error: true, text: getApiErrorMessage(error, 'No se pudo guardar. Tus datos siguen en el formulario.') });
@@ -207,6 +211,7 @@ const Task = ({ item, workOrderId, canManage, autoOpenTeam, closed, available, o
     assign.mutate({ ...variables, data: { assignedUserId } }, { onSuccess: () => { setAssigneeDraft(undefined); notifySuccess('Responsable actualizado; las horas anteriores se conservaron.'); }, onError: fail });
   };
   const saveStatus = (estadoOperativo: ItemOperationalStatus): void => {
+    if (disabled || blocked || !canManage) return;
     setStatusDraft(estadoOperativo);
     execution.mutate({ id: workOrderId, data: { items: [{ id: item.id, estadoOperativo }] } }, { onSuccess: () => setStatusDraft(null), onError: fail });
   };
@@ -243,10 +248,10 @@ const Task = ({ item, workOrderId, canManage, autoOpenTeam, closed, available, o
         <div className="workshop-mec-assignee">{assignee}</div>
         <div className="workshop-mec-status">
           {canManage && !closed ? <label>Estado<select aria-label={`Estado de ${item.descripcion}`} value={statusDraft ?? item.estadoOperativo}
-            disabled={disabled} onChange={(event) => saveStatus(event.target.value as ItemOperationalStatus)}>
+            disabled={disabled || blocked} onChange={(event) => saveStatus(event.target.value as ItemOperationalStatus)}>
             {Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></label> : <span className={`workshop-labor-state workshop-labor-state--${item.estadoOperativo}`}>{labels[item.estadoOperativo]}</span>}
-          {statusDraft !== null && !execution.isPending && <button type="button" disabled={disabled} onClick={() => saveStatus(statusDraft)}>Reintentar estado</button>}
+          {statusDraft !== null && !execution.isPending && <button type="button" disabled={disabled || blocked} onClick={() => saveStatus(statusDraft)}>Reintentar estado</button>}
         </div>
         <div className="workshop-mec-price"><small>{priceVisible ? specific && item.precioUnitario === 1 ? 'Precio referencial' : 'Precio unitario neto' : 'Precio'}</small>
           <strong>{priceVisible ? formatClp(item.precioUnitario!) : 'Restringido'}</strong>
@@ -267,13 +272,14 @@ const Task = ({ item, workOrderId, canManage, autoOpenTeam, closed, available, o
       <div className="workshop-labor-task-title"><span className={`workshop-labor-state workshop-labor-state--${item.estadoOperativo}`}>{labels[item.estadoOperativo]}</span><h3>{item.descripcion}</h3></div>
       {assignee}
     </div>}
+    {partActions}
     <div id={executionId} className={compact ? 'workshop-compact-execution' : undefined} hidden={compact && !expanded}>
     <div className="workshop-labor-task-controls">
       {accessory ? <span className={`workshop-labor-state workshop-labor-state--${item.estadoOperativo}`}>{labels[item.estadoOperativo]}</span> : <div className="workshop-labor-hours"><span className={activeSessions.length ? 'is-running' : ''}><Clock3 aria-hidden="true" />{hasTeam ? 'Equipo' : 'Servicio'}: <span>{minutesLabel(realMinutes)}</span>{activeSessions.length ? ' · En curso' : ''}</span>{ownSessionMinutes !== null && <span>Tu sesión actual: {minutesLabel(ownSessionMinutes)}</span>}{ownAssignment && <span>Tus horas estimadas: {ownAssignment.estimatedHours === null ? 'Sin definir' : minutesLabel(ownAssignment.estimatedHours * 60)}</span>}{hasTheoreticalValue && <span>Valor teórico{hasTeam ? ' del equipo' : ''}: {formatClp(theoreticalTeamValue)}</span>}<span>Estimado{hasTeam ? ' del servicio' : ''}: {item.horasEstimadasTotales === null ? 'Sin definir' : minutesLabel(item.horasEstimadasTotales * 60)}</span>{item.laborValidatedAt && <span>Horas validadas</span>}</div>}
       <div className="workshop-labor-actions">
         {canControl && !['completado', 'omitido'].includes(item.estadoOperativo) && <>
           {item.tipoLinea !== 'parte' && (controlSession ? <button type="button" className="workshop-labor-primary" disabled={disabled} onClick={() => { setPauseError(null); setPauseOpen(true); }}><Pause aria-hidden="true" />Pausar</button>
-            : <button type="button" className="workshop-labor-primary" disabled={disabled} onClick={() => start.mutate(variables, { onError: fail, onSuccess: (result) => { if (result.pausedOtherItems) notifySuccess('Se pausó tu trabajo anterior y se conservaron sus horas.'); } })}><Play aria-hidden="true" />{item.estadoOperativo === 'en_proceso' ? 'Continuar' : 'Iniciar'}</button>)}
+            : <button type="button" className="workshop-labor-primary" disabled={disabled || blocked} onClick={() => start.mutate(variables, { onError: fail, onSuccess: (result) => { if (result.pausedOtherItems) notifySuccess('Se pausó tu trabajo anterior y se conservaron sus horas.'); } })}><Play aria-hidden="true" />{item.estadoOperativo === 'en_proceso' ? 'Continuar' : 'Iniciar'}</button>)}
           <button type="button" className="workshop-labor-complete" disabled={disabled || awaitingPartCustody} onClick={completeTask}><Check aria-hidden="true" />{item.tipoLinea === 'parte' ? 'Marcar usado' : hasTeam ? 'Terminar mi parte' : 'Completar'}</button>
         </>}
         {!compact && available && !closed && canManage && item.tipoLinea !== 'parte' && onSuggestPrice && <button type="button" disabled={disabled} onClick={() => onSuggestPrice(item.id)}><BadgeDollarSign aria-hidden="true" />Sugerir precio</button>}
@@ -309,8 +315,8 @@ const Task = ({ item, workOrderId, canManage, autoOpenTeam, closed, available, o
         {changedNote && <button type="button" disabled={!canWork || pending} onClick={saveNote}>Guardar nota</button>}
         <section aria-label={`Historial de horas de ${item.descripcion}`}><h4>Historial de horas</h4>{(item.sessions ?? []).length === 0 ? <p>Sin horas registradas.</p> : <ul>{item.sessions?.map((session) => <li key={session.id}><strong>{session.userName ?? 'Taller'}</strong><span>{session.reportedDate ? `${formatDate(session.reportedDate)} · Horas declaradas` : formatDateTime(session.startedAt)} · {minutesLabel(session.minutes)}{session.kind === 'ajuste' ? ' · Ajuste' : ''}</span>{session.note && <p>{session.note}</p>}</li>)}</ul>}</section>
         {canManage && !closed && !accessory && <details><summary>Administrar trabajo</summary><div className="workshop-labor-admin">
-          {!compact && <><label>Estado del trabajo<select aria-label={`Estado de ${item.descripcion}`} value={statusDraft ?? item.estadoOperativo} disabled={disabled} onChange={(event) => saveStatus(event.target.value as ItemOperationalStatus)}>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-          {statusDraft !== null && !execution.isPending && <button type="button" disabled={disabled} onClick={() => saveStatus(statusDraft)}>Reintentar estado</button>}</>}
+          {!compact && <><label>Estado del trabajo<select aria-label={`Estado de ${item.descripcion}`} value={statusDraft ?? item.estadoOperativo} disabled={disabled || blocked} onChange={(event) => saveStatus(event.target.value as ItemOperationalStatus)}>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          {statusDraft !== null && !execution.isPending && <button type="button" disabled={disabled || blocked} onClick={() => saveStatus(statusDraft)}>Reintentar estado</button>}</>}
           {!item.assignments?.length && <>
           <label>Horas estimadas por unidad<input aria-label={`Horas estimadas de ${item.descripcion}`} type="number" min="0" max="999.99" step="0.25" value={estimateValue} disabled={disabled} onChange={(event) => setEstimated(event.target.value)} /></label>
           <button type="button" disabled={disabled || !changedEstimate || (estimateValue !== '' && (!Number.isFinite(Number(estimateValue)) || Number(estimateValue) < 0 || Number(estimateValue) > 999.99))} onClick={() => item.horasHombreEstimadas === null ? saveEstimate() : setConfirmEstimate(true)}>Guardar estimación</button>
@@ -330,6 +336,8 @@ const Task = ({ item, workOrderId, canManage, autoOpenTeam, closed, available, o
 };
 
 export interface WorkOrderLaborBoardProps {
+  requestableIds?: readonly number[];
+  onRequestPart?: (itemId: number) => void;
   compact?: boolean;
   workOrder: WorkOrder;
   onDirtyChange: (dirty: boolean) => void;
@@ -339,13 +347,13 @@ export interface WorkOrderLaborBoardProps {
   onFocusChange?: (focus: 'all' | 'unassigned') => void;
 }
 
-export default function WorkOrderLaborBoard({ workOrder, onDirtyChange, onPendingChange, onSuggestPrice, focus = 'all', onFocusChange, compact = false }: WorkOrderLaborBoardProps) {
+export default function WorkOrderLaborBoard({ workOrder, onDirtyChange, onPendingChange, onSuggestPrice, requestableIds, onRequestPart, focus = 'all', onFocusChange, compact = false }: WorkOrderLaborBoardProps) {
   const user = useAuthStore((state) => state.user);
   const supervisor = Boolean(user && ['desarrollador', 'admin', 'jefe'].includes(user.role));
   const canUpdate = Boolean(user && hasUserPermission(user, 'taller', 'update'));
   const canManage = Boolean(user && ['desarrollador', 'admin', 'jefe'].includes(user.role) && hasUserPermission(user, 'taller', 'update'));
-  const closed = ['entregada', 'cancelada'].includes(workOrder.estado);
   const query = useWorkOrderWorksheet(workOrder.id);
+  const closed = [workOrder.estado, query.data?.workOrder.estado].some((status) => status === 'entregada' || status === 'cancelada');
   const coordinator = useAssignWorkOrderMechanicMutation();
   const mechanics = useMechanics(canManage);
   const [mine, setMine] = useState(user?.role === 'mecanico');
@@ -354,6 +362,7 @@ export default function WorkOrderLaborBoard({ workOrder, onDirtyChange, onPendin
   const changeAssignmentFocus = (next: 'all' | 'unassigned'): void => { setAssignmentFocus(next); onFocusChange?.(next); setStatus('all'); };
   useEffect(() => { setAssignmentFocus(focus); setStatus('all'); }, [focus]);
   const taskNodes = useRef<Record<number, HTMLDivElement | null>>({});
+  const receptionButtons = useRef<Record<number, HTMLButtonElement | null>>({});
   const [focusTarget, setFocusTarget] = useState({ itemId: 0, revision: 0 });
   const [states, setStates] = useState<Record<number, { dirty: boolean; pending: boolean }>>({});
   const onState = useCallback((id: number, dirty: boolean, pending: boolean) => setStates((current) => current[id]?.dirty === dirty && current[id]?.pending === pending ? current : { ...current, [id]: { dirty, pending } }), []);
@@ -366,6 +375,7 @@ export default function WorkOrderLaborBoard({ workOrder, onDirtyChange, onPendin
     horasHombreEstimadas: item.horasHombreEstimadas, horasEstimadasTotales: item.horasHombreEstimadas === null ? null : item.horasHombreEstimadas * item.cantidad,
     horasHombreReales: item.horasHombreReales, excedeEstimado: false, assignments: item.assignments, assignedUser: item.assignedUser ?? (item.assignedUserId ? { id: item.assignedUserId, nombre: `Mecánico #${item.assignedUserId}` } : null), laborValidatedAt: item.laborValidatedAt, laborValidationNote: item.laborValidationNote, activeSession: null, totalMinutes: (item.horasHombreReales ?? 0) * 60, observationsCount: 0,
     division: item.division ?? (item.tipoLinea === 'parte' ? 'ACC' : 'MEC'),
+    pendingParts: item.pendingParts,
     subtipo: item.subtipo,
     esAPedido: Boolean(item.esAPedido),
     precioUnitario: item.precioUnitario,
@@ -385,10 +395,31 @@ export default function WorkOrderLaborBoard({ workOrder, onDirtyChange, onPendin
   })), [query.data?.items, workOrder.items]);
 
   const dpItems = useMemo(() => items.filter((item) => item.division === 'DP'), [items]);
-  const accItems = useMemo(
-    () => items.filter((item) => item.division === 'ACC' || item.tipoLinea === 'parte'),
-    [items],
-  );
+  const sourceByPart = new Map<number, number>();
+  for (const request of [...(workOrder.requests ?? []), ...(query.data?.requests ?? [])]) {
+    if (request.tipo === 'repuesto' && request.workOrderItemId && request.sourceWorkOrderItemId)
+      sourceByPart.set(request.workOrderItemId, request.sourceWorkOrderItemId);
+  }
+  // La dependencia en la ficha también identifica la fila ACC sin cargar el historial.
+  for (const item of items) {
+    for (const part of item.pendingParts ?? []) sourceByPart.set(part.id, item.id);
+  }
+  const coordinatorId = query.data ? query.data.workOrder.assignedMechanicId : workOrder.assignedMechanicId;
+  const accItems = items
+    .filter((item) => item.division === 'ACC' || item.tipoLinea === 'parte')
+    .map((part) => {
+      if (user?.role !== 'mecanico' || part.canReceiveCustody === false) return part;
+      const sourceId = sourceByPart.get(part.id);
+      const source = items.find((item) => item.id === sourceId);
+      if (sourceId) {
+        const assigned = source && (source.division === 'DP'
+          ? isArmador(source, user.id)
+          : assignedToService(source, user.id, coordinatorId));
+        return { ...part, canReceiveCustody: Boolean(assigned) };
+      }
+      if (!dpItems.length) return part;
+      return { ...part, canReceiveCustody: dpItems.some((item) => isArmador(item, user.id)) };
+    });
   const mecItems = useMemo(
     () =>
       items.filter(
@@ -402,7 +433,8 @@ export default function WorkOrderLaborBoard({ workOrder, onDirtyChange, onPendin
   const isMine = (item: WorkOrderWorksheetItem): boolean => item.dpStages?.some((stage) => stage.assignedUserId === user?.id) || (item.assignments?.length
     ? item.assignments.some((member) => member.active && member.userId === user?.id)
     : Boolean(item.canWork || item.assignedUser?.id === user?.id || (!item.assignedUser && workOrder.assignedMechanicId === user?.id)));
-  const mineItems = items.filter((item) => !mine || isMine(item));
+  const myParts = new Set(accItems.filter((part) => part.canReceiveCustody).map((part) => part.id));
+  const mineItems = items.filter((item) => !mine || isMine(item) || myParts.has(item.id));
   const isUnassigned = (item: WorkOrderWorksheetItem): boolean => {
     if (item.tipoLinea === 'parte' || ['completado', 'omitido'].includes(item.estadoOperativo)) return false;
     if (item.division === 'DP') return !item.dpStages?.length || item.dpStages.some((stage) => !stage.assignedUserId);
@@ -420,6 +452,41 @@ export default function WorkOrderLaborBoard({ workOrder, onDirtyChange, onPendin
     setFocusTarget((current) => ({ itemId, revision: current.revision + 1 }));
     window.requestAnimationFrame(() => { taskNodes.current[itemId]?.focus(); taskNodes.current[itemId]?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); });
   };
+  const goToReception = (partId: number) => {
+    setStatus('all');
+    window.requestAnimationFrame(() => {
+      const button = receptionButtons.current[partId];
+      button?.focus();
+      button?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    });
+  };
+  const renderPartActions = (item: WorkOrderWorksheetItem) => {
+    const canRequest = onRequestPart && requestableIds?.includes(item.id);
+    const parts = item.pendingParts ?? [];
+    if (!canRequest && !parts.length) return null;
+    return <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+      {parts.length > 0 && <div className="min-w-0 grow rounded-lg bg-brand-goldPale px-3 py-2 text-brand-goldInk">
+        <p className="flex items-center gap-1 font-semibold"><Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Trabajo bloqueado hasta la recepción física de los repuestos</p>
+        {parts.map((part) => {
+          const acc = accItems.find((row) => row.id === part.id);
+          const showReception = part.entregadoBodega && acc && !closed && canUpdate && user?.role === 'mecanico' &&
+            acc.canReceiveCustody && !acc.expressStockReturnedAt;
+          return <div key={part.id} className="mt-1 flex flex-wrap items-center justify-between gap-1">
+            <span className="break-words">{part.descripcion} · {part.entregadoBodega
+              ? item.division === 'DP' ? 'Pendiente de recepción por el armador de esta pieza' : 'Pendiente de recepción por el mecánico asignado'
+              : 'Pendiente de entrega por bodega'}</span>
+            {showReception && <button type="button" className="min-h-9 font-semibold underline" onClick={() => goToReception(part.id)}>
+              Ir a recibir {part.descripcion}
+            </button>}
+          </div>;
+        })}
+      </div>}
+      {canRequest && <button type="button" className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-brand-line bg-white px-3 font-semibold text-brand-primary"
+        aria-label={`Solicitar repuesto para ${item.descripcion}`} onClick={() => onRequestPart(item.id)}>
+        <PackagePlus aria-hidden="true" className="h-4 w-4" />Solicitar repuesto
+      </button>}
+    </div>;
+  };
   return <div className={`workshop-labor-board${compact ? ' work-order-divisions' : ''}`}>
     <div className="workshop-labor-toolbar"><div><h2>Trabajos de la orden</h2></div>{user?.role === 'mecanico' && <button type="button" aria-pressed={mine} onClick={() => setMine((current) => !current)}>{mine ? 'Mis trabajos' : 'Todos los trabajos'}</button>}</div>
     <div className="workshop-labor-filters" role="group" aria-label="Filtrar trabajos"><button type="button" aria-pressed={status === 'all' && (!supervisor || assignmentFocus === 'all')} onClick={() => changeAssignmentFocus('all')}>Todos <span>{mineItems.length}</span></button>{supervisor && <button type="button" aria-pressed={assignmentFocus === 'unassigned'} onClick={() => changeAssignmentFocus(assignmentFocus === 'unassigned' ? 'all' : 'unassigned')}>Sin asignar <span>{mineItems.filter(isUnassigned).length}</span></button>}{Object.entries(labels).map(([value, label]) => <button key={value} type="button" aria-pressed={status === value} onClick={() => setStatus(value as ItemOperationalStatus)}>{label} <span>{focusedItems.filter((item) => item.estadoOperativo === value).length}</span></button>)}</div>
@@ -429,6 +496,7 @@ export default function WorkOrderLaborBoard({ workOrder, onDirtyChange, onPendin
     {/* Bloque D&P Quirúrgico (5 etapas secuenciales + CCF) */}
     {dpItems.length > 0 && (
       <WorkOrderDpSection
+        renderPartActions={renderPartActions}
         workOrderId={workOrder.id}
         compact={compact}
         items={compact ? dpItems : visibleItems.filter((item) => item.division === 'DP')}
@@ -444,6 +512,8 @@ export default function WorkOrderLaborBoard({ workOrder, onDirtyChange, onPendin
     {/* Bloque ACC (Custodia Bodeguero & Armador + Buscador Inteligente) */}
     {(accItems.length > 0 || (canManage && !closed)) && (
       <WorkOrderAccSection
+        sourceForPart={(partId) => items.find((item) => item.id === sourceByPart.get(partId))}
+        receptionRef={(id, button) => { receptionButtons.current[id] = button; }}
         workOrderId={workOrder.id}
         compact={compact}
         items={accItems}
@@ -478,6 +548,7 @@ export default function WorkOrderLaborBoard({ workOrder, onDirtyChange, onPendin
             const next = focusedItems.find(
               (other) =>
                 other.id !== item.id &&
+                !other.pendingParts?.length &&
                 (!compact || mecItems.some((entry) => entry.id === other.id)) &&
                 !['completado', 'omitido'].includes(other.estadoOperativo) &&
                 (canManage || other.canWork) &&
@@ -499,6 +570,7 @@ export default function WorkOrderLaborBoard({ workOrder, onDirtyChange, onPendin
                 hidden={!visibleItems.some((visible) => visible.id === item.id)}
               >
                 <Task
+                  partActions={renderPartActions(item)}
                   item={item}
                   workOrderId={workOrder.id}
                   compact={compact}

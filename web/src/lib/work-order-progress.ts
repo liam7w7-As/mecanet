@@ -33,7 +33,7 @@ export type CardColourTier =
 const MS_PER_DAY = 86_400_000;
 
 export const getCardColourTier = (
-  workOrder: Pick<WorkOrder, 'estado' | 'fechaIngreso' | 'updatedAt' | 'items' | 'lastWorkActivityAt'> & { qualityApprovedAt?: string | null },
+  workOrder: Pick<WorkOrder, 'estado' | 'fechaIngreso' | 'updatedAt' | 'items' | 'lastWorkActivityAt' | 'awaitingParts'> & { qualityApprovedAt?: string | null },
   now: number,
 ): CardColourTier => {
   const { estado, fechaIngreso, lastWorkActivityAt } = workOrder;
@@ -42,7 +42,7 @@ export const getCardColourTier = (
   if (estado === 'entregada') return 'delivered';
   if (estado === 'finalizada' && workOrder.qualityApprovedAt) return 'done';
   const progress = getWorkOrderProgress(workOrder);
-  if (estado === 'esperando_repuesto') return 'waiting';
+  if (estado === 'esperando_repuesto' || (estado === 'en_progreso' && workOrder.awaitingParts)) return 'waiting';
   // A completed checklist still needs explicit quality confirmation.
   if (estado === 'finalizada' || (progress.total > 0 && progress.completed === progress.total)) return 'review';
 

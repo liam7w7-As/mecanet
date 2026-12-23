@@ -37,6 +37,7 @@ vi.mock('../../../lib/api', () => ({
 const warehouse: Warehouse = {
   id: 1,
   codigo: 'CENTRAL',
+  bodegueroUserId: 8,
   nombre: 'Bodega Central',
   direccion: null,
   activo: true,
@@ -222,7 +223,7 @@ describe('WarehousesPage', () => {
   });
 
   it('ubica cada exportación junto a su listado sin depender de la creación', async () => {
-    useAuthStore.setState({ user: { id: 9, nombre: 'Consulta', email: 'consulta@demo.cl', role: 'bodeguero',
+    useAuthStore.setState({ user: { id: 8, nombre: 'Consulta', email: 'consulta@demo.cl', role: 'bodeguero',
       permissions: [{ modulo: 'almacen', accion: 'read' }, { modulo: 'almacen', accion: 'export' }] } });
     renderPage('/warehouses?tab=requests&ot=OT-26-12');
     expect(await screen.findByLabelText('Buscar solicitud de repuesto')).toHaveValue('OT-26-12');
@@ -409,6 +410,26 @@ describe('WarehousesPage', () => {
     },
   );
 
+  it('registra un ACC libre sin simular existencias ni consumo de catálogo', async () => {
+    const baseGet = vi.mocked(api.get).getMockImplementation();
+    const free = { ...approvedRequest, catalogItemId: null, catalogItem: { ...approvedRequest.catalogItem, id: null, stock: 0 } };
+    vi.mocked(api.get).mockImplementation((url, config) => {
+      if (url === '/warehouses/requests') return Promise.resolve({
+        data: { ...emptyRequests, items: [free], total: 1, totalPages: 1 },
+      } as AxiosResponse);
+      return baseGet?.(url, config) ?? Promise.reject(new Error('GET inesperado'));
+    });
+    vi.mocked(api.post).mockResolvedValue({ data: { request: { ...free, estado: 'entregada' } } });
+    renderPage('/warehouses?tab=requests');
+    fireEvent.click(await screen.findByRole('button', { name: 'Entregar' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Confirmar entrega de repuesto' }));
+    expect(dialog.getByText(/Entrega física sin descuento de stock/)).toBeInTheDocument();
+    const confirm = dialog.getByRole('button', { name: 'Confirmar entrega' });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/warehouses/requests/' + free.id + '/deliver', expect.objectContaining({ warehouseId: 1 })));
+  });
+
   it('confirma la entrega física de una compra express sin exigir stock del almacén', async () => {
     const baseGet = vi.mocked(api.get).getMockImplementation();
     vi.mocked(api.get).mockImplementation((url, config) => {
@@ -430,10 +451,87 @@ describe('WarehousesPage', () => {
     }));
   });
 
+  function renderTransfer(request: WarehouseWorkOrderRequest, actor = 8) {
+    const other = { ...warehouse, id: 2, codigo: 'SUR', nombre: 'Bodega Sur', bodegueroUserId: 9 };
+    const baseGet = vi.mocked(api.get).getMockImplementation()!;
+    useAuthStore.setState({ user: { id: actor, nombre: 'Bodega', email: 'bodega@demo.cl', role: 'bodeguero' } });
+    vi.mocked(api.get).mockImplementation((url, config) => {
+      if (url === '/warehouses') return Promise.resolve({ data: { items: [other, warehouse] } } as AxiosResponse);
+      if (url === '/warehouses/requests') return Promise.resolve({ data: { ...emptyRequests, items: [request], total: 1 } } as AxiosResponse);
+      if (url === '/warehouses/2/balances') return Promise.resolve({ data: { balances: [{ ...balance, warehouseId: 2 }] } } as AxiosResponse);
+      return baseGet(url, config);
+    });
+    vi.mocked(api.post).mockResolvedValue({ data: { transfer: {} } } as AxiosResponse);
+    renderPage('/warehouses?tab=requests&ot=OT-2026-0041');
+  }
+
+  const externalStock = [{ warehouseId: 2, codigo: 'SUR', nombre: 'Bodega Sur', cantidad: 5 }];
+  const pendingTransfer: WarehouseWorkOrderRequest = {
+    ...approvedRequest, stockPorAlmacen: externalStock,
+    transferRequest: { id: 51, estado: 'pendiente', cantidad: 2, originWarehouseId: 2, destinationWarehouseId: 1, referencia: null },
+  };
+
+  it('consulta otra bodega y pide solo hacia la propia sin habilitar movimiento ni despacho ajeno', async () => {
+    renderTransfer({ ...approvedRequest, stockPorAlmacen: externalStock });
+    await screen.findByText(/Stock propio.*CENTRAL.*0.*Otros.*SUR.*5/);
+    const select = screen.getByLabelText('Seleccionar almacén');
+    await waitFor(() => expect(select).toHaveValue('1'));
+    fireEvent.change(select, { target: { value: '2' } });
+    await within(screen.getByLabelText('Stock de SUR')).findByText('Kit Hilux GR');
+    expect(screen.queryByText('Registrar movimiento')).not.toBeInTheDocument();
+    expect(screen.queryByText('Entregar')).not.toBeInTheDocument();
+    expect(screen.queryByText('Trasladar stock')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Pedir transferencia' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/warehouses/requests/41/transfers', {
+      originWarehouseId: 2, destinationWarehouseId: 1,
+    }));
+  });
+
+  it.each([['Aprobar y entregar', 'approve'], ['Rechazar', 'reject']])('permite al origen %s', async (label, decision) => {
+    renderTransfer(pendingTransfer, 9);
+    fireEvent.click(await screen.findByRole('button', { name: label }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/warehouses/requests/41/transfers/51/review', { decision }));
+  });
+
+  it('muestra el traslado pendiente en destino sin permitir resolverlo ni duplicarlo', async () => {
+    renderTransfer(pendingTransfer);
+    await screen.findByText(/Transferencia pendiente/);
+    for (const name of ['Pedir transferencia', 'Aprobar y entregar', 'Rechazar', 'Entregar']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it('entrega desde el destino de la transferencia sin ofrecer el origen ajeno', async () => {
+    renderTransfer({
+      ...pendingTransfer,
+      transferRequest: { ...pendingTransfer.transferRequest!, estado: 'entregada' },
+      stockPorAlmacen: [...externalStock, { warehouseId: 1, nombre: warehouse.nombre, codigo: warehouse.codigo, cantidad: 2 }],
+    });
+    expect(await screen.findByText('Disponible para entregar')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Entregar' }));
+    const selector = within(await screen.findByRole('dialog')).getByLabelText('Almacén de salida');
+    expect(selector).toHaveValue('1');
+    expect(within(selector).queryByText(/SUR/)).not.toBeInTheDocument();
+  });
+
+  it('deja la aprobada en consulta sin saldos ni acciones al bodeguero sin asignación', async () => {
+    renderTransfer(approvedRequest, 10);
+    await screen.findByText(approvedRequest.workOrder.codigo);
+    expect(screen.queryByText(/Stock propio/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Entregar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pedir transferencia' })).not.toBeInTheDocument();
+  });
+
+  it('ofrece Compras Express al no existir saldos', async () => {
+    renderTransfer({ ...approvedRequest, stockPorAlmacen: [] });
+    expect(await screen.findByRole('link', { name: 'Compras Express' })).toHaveAttribute('href', '/purchases');
+    expect(screen.queryByText('Entregar')).not.toBeInTheDocument();
+  });
+
   it('entrega una solicitud aprobada desde la segunda bodega seleccionada', async () => {
     const second: Warehouse = { ...warehouse, id: 2, codigo: 'NORTE', nombre: 'Bodega Norte' };
     useAuthStore.setState({
-      user: { id: 9, nombre: 'Bodega', email: 'bodega@demo.cl', role: 'bodeguero' },
+      user: { id: 8, nombre: 'Bodega', email: 'bodega@demo.cl', role: 'bodeguero' },
     });
     vi.mocked(api.get).mockImplementation((url) => {
       if (url === '/warehouses') {

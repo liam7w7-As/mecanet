@@ -8,8 +8,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
 
+import { assignedToService } from './work-order-part-access';
+import { partsMessage, previousStage, timeBlockReason } from './workshop-time-block';
 import { useFormRecovery } from '../../hooks/useFormRecovery';
 import { useModalOverlay } from '../../hooks/useModalOverlay';
+import { useWorkOrderWorksheet } from '../../hooks/useWorkOrderLabor';
 import {
   dailyAccess,
   dailyServiceKey,
@@ -142,7 +145,7 @@ export default function WorkshopDailyEntryModal({
   const user = useAuthStore((state) => state.user);
   const access = dailyAccess(user);
   const canWrite = access.editable && (access.supervisor || workerId === user?.id);
-  const initialItem = order.services.filter((item) => item.userId === workerId && item.eligible && !item.blocked);
+  const initialItem = order.services.filter((item) => item.userId === workerId && item.eligible && !timeBlockReason(item));
   const defaultItem = initialItem.length === 1 ? String(initialItem[0].itemId) : '';
   const [draft, setDraft] = useState<DailyDraft>(() => ({
     clientRequestId: crypto.randomUUID(),
@@ -175,10 +178,17 @@ export default function WorkshopDailyEntryModal({
     canWrite,
     date,
   );
-  const services = (eligible.data ?? []).filter(
-    (item) => item.workOrderId === order.id && item.userId === workerId,
-  );
   const coreSaved = Boolean(draft.savedRequestId || draft.progressSaved);
+  const worksheet = useWorkOrderWorksheet(order.id, canWrite && !coreSaved);
+  const rows = new Map(worksheet.data?.items.map((row) => [row.id, row]));
+  const services = (eligible.data ?? [])
+    .filter((item) => item.workOrderId === order.id && item.userId === workerId)
+    .map((item) => ({ ...item, reason: timeBlockReason(item, rows.get(item.itemId)) }));
+  // El listado de elegibles puede excluir por completo los trabajos en espera.
+  const waiting = worksheet.data?.items.filter((row) =>
+    row.pendingParts?.length && !services.some((item) => item.itemId === row.id) &&
+    assignedToService({ ...row, canWork: access.supervisor ? undefined : row.canWork }, workerId, worksheet.data?.workOrder.assignedMechanicId),
+  );
   const pending = working || core.isPending || observations.isPending;
   const dirty = Boolean(
     draft.hours ||
@@ -205,6 +215,9 @@ export default function WorkshopDailyEntryModal({
   );
   const selectionKey = draft.itemId ? dailyServiceKey({ itemId: Number(draft.itemId), dpStageId: draft.dpStageId }) : '';
   const availableService = services.find((item) => dailyServiceKey(item) === selectionKey);
+  const blocked = availableService?.reason;
+  const unavailable = Boolean(selectionKey && eligible.isSuccess && !availableService);
+  const hasAvailable = services.some((item) => !item.reason);
   const set = <K extends keyof DailyDraft>(key: K, value: DailyDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
 
@@ -240,8 +253,9 @@ export default function WorkshopDailyEntryModal({
         setError('Selecciona un servicio asignado a este trabajador. Tu borrador se conserva.');
         return;
       }
-      if (service.blocked) {
-        setError('La etapa anterior aún no está terminada. Tu borrador se conserva; no se registraron horas ni avance.');
+      const reason = service.reason;
+      if (reason || eligible.isFetching || eligible.isError) {
+        setError(`${reason || 'Comprueba los trabajos disponibles'}. Tu borrador se conserva. No se registraron horas ni avance.`);
         return;
       }
       const hours = Number(saved.hours.replace(',', '.'));
@@ -359,7 +373,7 @@ export default function WorkshopDailyEntryModal({
         submitDisabled={
           !canWrite ||
           !recovery.ready ||
-          (!coreSaved && (eligible.isFetching || eligible.isError || !services.some((item) => !item.blocked)))
+          (!coreSaved && (eligible.isFetching || eligible.isError || worksheet.isLoading || Boolean(blocked) || unavailable || !hasAvailable))
         }
         statusText=""
       >
@@ -395,13 +409,14 @@ export default function WorkshopDailyEntryModal({
                     value={selectionKey}
                     onChange={(event) => {
                       const service = services.find((item) => dailyServiceKey(item) === event.target.value);
+                      setError(null);
                       setDraft((current) => ({ ...current, itemId: service ? String(service.itemId) : '', dpStageId: service?.dpStageId ?? null }));
                     }}
                   >
                     <option value="">Seleccionar trabajo</option>
                     {services.map((item) => (
-                      <option key={dailyServiceKey(item)} value={dailyServiceKey(item)} disabled={item.blocked}>
-                        {item.description}{item.dpStageLabel && !item.description.includes(item.dpStageLabel) ? ` · ${item.dpStageLabel}` : ''}{item.blocked ? ' · Espera la etapa anterior' : ''}
+                      <option key={dailyServiceKey(item)} value={dailyServiceKey(item)} disabled={Boolean(item.reason)}>
+                        {item.description}{item.dpStageLabel && !item.description.includes(item.dpStageLabel) ? ` · ${item.dpStageLabel}` : ''}{item.reason && ` · ${item.reason}`}
                       </option>
                     ))}
                     {coreSaved && !availableService && (
@@ -420,12 +435,24 @@ export default function WorkshopDailyEntryModal({
                     step="any"
                     required
                     placeholder="Ej. 1,5"
+                    disabled={Boolean(blocked) || unavailable || !hasAvailable}
                     value={draft.hours}
                     onChange={(event) => set('hours', event.target.value)}
                   />
                 </label>
               </div>
-              {!coreSaved && availableService?.blocked && <p role="status">Esta etapa espera que termine la anterior. No se registrarán horas ni avance hasta entonces.</p>}
+              {!coreSaved && blocked && <p role="alert" className="text-xs text-brand-goldInk">
+                {blocked === previousStage ? 'La etapa anterior aún no está terminada' : blocked}. No se pueden registrar horas ni avance.
+              </p>}
+              {!coreSaved && services.map((item) => item.reason && item !== availableService && (
+                <p role="status" key={dailyServiceKey(item)} className="text-xs text-brand-goldInk">
+                  {item.description} · {item.reason}. No se pueden registrar horas ni avance.
+                </p>
+              ))}
+              {!coreSaved && waiting?.map((row) => <p key={row.id} role="status" className="text-xs text-brand-goldInk">
+                {row.descripcion} · {partsMessage(row.pendingParts!)}. Confirma la recepción en la OT para registrar horas y avance.
+              </p>)}
+              {!coreSaved && unavailable && <p role="alert">El trabajo seleccionado ya no está disponible. Tu borrador se conserva.</p>}
               {!coreSaved && eligible.isError && (
                 <p role="alert">
                   {getApiErrorMessage(eligible.error, 'No se pudieron cargar tus servicios.')}{' '}
@@ -445,7 +472,7 @@ export default function WorkshopDailyEntryModal({
                   recupérala para completar sus adjuntos.
                 </p>
               )}
-              <fieldset className="daily-entry-status">
+              <fieldset className="daily-entry-status" disabled={Boolean(blocked) || unavailable || !hasAvailable}>
                 <legend className="sr-only">Avance</legend>
                 <label>
                   <input

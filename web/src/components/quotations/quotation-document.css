@@ -1,0 +1,201 @@
+/* Letter artwork at 96 dpi. Keep the same proportions in preview, print and email. */
+.pdf-paper-sheet.cot-paper {
+  --cot-navy: #1d4068;
+  --cot-gray: #606b77;
+  --cot-stripe: #eaf0f6;
+  color: #252b32;
+  font-size: 8.12px;
+  line-height: 11px;
+  overflow-wrap: anywhere;
+}
+
+.cot-paper h2 {
+  color: var(--cot-navy);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+}
+
+.cot-paper .cot-header {
+  display: grid;
+  grid-template-columns: 218px 1fr 168px;
+  text-align: center;
+  color: var(--cot-gray);
+  font-size: 9.32px;
+  line-height: 12.25px;
+}
+
+.cot-paper .cot-logo {
+  width: 212px;
+  height: 43px;
+  object-position: left center;
+}
+
+.cot-paper .cot-header b {
+  display: block;
+  font-weight: 700;
+  font-size: 9.65px;
+  color: #252b32;
+}
+
+.cot-paper .cot-header > :last-child {
+  text-align: right;
+  font-size: 9.1px;
+}
+
+.cot-paper .cot-header h1 {
+  font-size: 24px;
+  line-height: 22px;
+  font-weight: 700;
+  color: black;
+}
+
+.cot-paper .cot-header > :last-child b {
+  font-size: 14.25px;
+  line-height: 16px;
+}
+
+.cot-paper .cot-parties {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 8px;
+  margin: 23px 0 18px;
+}
+
+.cot-paper .cot-parties h2 { margin-bottom: 4px; }
+.cot-paper .cot-field {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+}
+.cot-paper .cot-field > :first-child { color: var(--cot-gray); }
+.cot-paper strong { color: var(--cot-navy); font-weight: 700; }
+
+.cot-paper .cot-lines {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 10.3px;
+  line-height: 13px;
+  text-align: center;
+}
+
+.cot-paper .cot-lines :is(th, td) {
+  vertical-align: middle;
+  padding: 1.5px 2px;
+  border: 0;
+  font-size: inherit;
+  line-height: inherit;
+  text-align: center;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.cot-paper .cot-lines thead th {
+  background: #dae5ed;
+  color: var(--cot-navy);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.cot-paper .cot-lines [data-document-item] td { font-size: 10.3px; line-height: 13px; }
+.cot-paper .cot-lines [data-document-item] td:nth-child(3) { word-break: break-all; text-wrap: balance; }
+.cot-paper .cot-lines .cot-shaded td { background: var(--cot-stripe); }
+.cot-paper .cot-lines tr > :first-child { border-radius: 3px 0 0 3px; }
+.cot-paper .cot-lines tr > :last-child { border-radius: 0 3px 3px 0; }
+.cot-paper .cot-lines tr .cot-description {
+  text-align: left;
+  padding-left: 4px;
+  white-space: pre-wrap;
+}
+.cot-paper .cot-lines small {
+  display: block;
+  font-size: 9px;
+  color: var(--cot-gray);
+}
+
+.cot-paper .cot-lines td:nth-child(2) { padding-block: 0; }
+.cot-paper .cot-lines img {
+  width: 16px;
+  height: 15px;
+  margin: auto;
+  object-fit: contain;
+}
+
+.cot-paper .cot-lines tr > :nth-child(6),
+.cot-paper .cot-lines tr > :last-child,
+.cot-paper .cot-lines [data-document-subtotal] td { text-align: right; }
+
+.cot-paper .cot-lines tr > :last-child { padding-right: 8px; }
+.cot-paper .cot-lines [data-document-division] th {
+  text-align: left;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 5px 4px 2px;
+  color: var(--cot-navy);
+}
+.cot-paper .cot-lines [data-document-subtotal] td {
+  font-weight: 600;
+  color: var(--cot-navy);
+  padding-block: 3px;
+}
+.cot-paper .cot-lines b { font-weight: 700; }
+.cot-paper .cot-amount {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1px;
+}
+.cot-paper .cot-amount > span { font-weight: 400; }
+.cot-paper .cot-amount.cot-compact { font-size: 8px; }
+.cot-paper .cot-summary .cot-amount { min-width: 38px; gap: 5px; }
+
+.cot-paper .cot-summary {
+  display: grid;
+  grid-template-columns: 1fr 240px;
+  column-gap: 20px;
+  color: var(--cot-gray);
+  margin-top: 4px;
+}
+
+.cot-paper .cot-summary dl { font-size: 10.6px; line-height: 14px; }
+.cot-paper .cot-summary dl > div,
+.cot-paper footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+.cot-paper .cot-summary dd { padding-right: 8px; color: #252b32; }
+.cot-paper .cot-summary .cot-total {
+  align-items: baseline;
+  border-radius: 3px;
+  margin-top: 4px;
+  padding: 5px 0 5px 9px;
+  background: var(--cot-stripe);
+  color: var(--cot-navy);
+  font-size: 11.7px;
+  font-weight: 700;
+  line-height: 24px;
+}
+.cot-paper .cot-total dd { font-size: 20px; color: black; }
+.cot-paper .cot-continues { color: var(--cot-gray); text-align: right; margin-top: 8px; }
+.cot-paper .cot-notes { margin-top: 12px; white-space: pre-wrap; font-size: 10px; line-height: 15px; }
+.cot-paper .cot-terms {
+  display: grid;
+  grid-template-columns: 225px 1fr 1fr;
+  gap: 4px;
+  margin-top: 14px;
+}
+.cot-paper .cot-terms h2 { font-size: 10.2px; }
+.cot-paper .cot-terms h2 + h2 { grid-column: span 2; }
+.cot-paper .cot-terms > div {
+  border: 1px solid #e2e7ed;
+  border-radius: 3px;
+  padding: 3px 7px;
+}
+.cot-paper .cot-terms .cot-conditions { border-color: var(--cot-navy); margin-right: 23px; }
+.cot-paper .cot-terms .cot-field { grid-template-columns: 84px minmax(0, 1fr); }
+.cot-paper .cot-disclaimer { margin-top: 3px; color: var(--cot-gray); }
+.cot-paper footer { margin-top: 12px; font-size: 6.7px; line-height: 9px; color: var(--cot-gray); }

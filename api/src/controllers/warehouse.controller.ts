@@ -108,3 +108,15 @@ export const deliverWarehouseRequestHandler = asyncHandler(
     res.status(200).json({ request: warehouseRequest });
   },
 );
+
+export const requestTransferHandler = asyncHandler(async (req: Request, res: Response) => {
+  const transfer = await warehouseService.requestTransfer(getParamId(req), req.body, getCurrentUserId(req));
+  res.status(201).json({ transfer });
+});
+
+export const reviewTransferHandler = asyncHandler(async (req: Request, res: Response) => {
+  const transfer = await warehouseService.reviewTransfer(
+    getParamId(req), Number(req.params.transferId), req.body.decision, getCurrentUserId(req),
+  );
+  res.status(200).json({ transfer });
+});

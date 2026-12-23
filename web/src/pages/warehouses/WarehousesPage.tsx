@@ -13,6 +13,7 @@ import {
   WarehouseFormModal,
 } from '../../components/warehouses/InventoryDialogs';
 import WarehouseProductModal from '../../components/warehouses/WarehouseProductModal';
+import { WarehouseRequestActions } from '../../components/warehouses/WarehouseRequestActions';
 import {
   useStockMovements,
   useWarehouseBalances,
@@ -94,7 +95,12 @@ export const WarehousesPage = () => {
   const validDateRange = !fechaDesde || !fechaHasta || fechaDesde <= fechaHasta;
 
   const warehouseFilters = { page: 1, pageSize: 100 };
-  const warehousesQuery = useWarehouses(warehouseFilters);
+  const warehousesQuery = useWarehouses(warehouseFilters, true, true);
+  const warehouses = useMemo(() => warehousesQuery.data?.items ?? [], [warehousesQuery.data]);
+  const assigned = useMemo(() => user?.role === 'bodeguero'
+    ? warehouses.filter((warehouse) => warehouse.bodegueroUserId === user.id)
+    : warehouses, [warehouses, user]);
+  const local = assigned.some((warehouse) => warehouse.id === selectedId);
   const balancesQuery = useWarehouseBalances(selectedId);
   const movementFilters = {
     page: movementPage,
@@ -105,7 +111,7 @@ export const WarehousesPage = () => {
   };
   const movementsQuery = useStockMovements(
     movementFilters,
-    selectedId !== null && validDateRange,
+    local && selectedId !== null && validDateRange,
   );
   const requestFilters = {
     page: requestPage,
@@ -123,14 +129,13 @@ export const WarehousesPage = () => {
   const canCreate = Boolean(user && hasUserPermission(user, 'almacen', 'create'));
   const canUpdate = Boolean(user && hasUserPermission(user, 'almacen', 'update'));
 
-  const warehouses = useMemo(() => warehousesQuery.data?.items ?? [], [warehousesQuery.data]);
   const selected = warehouses.find((warehouse) => warehouse.id === selectedId) ?? null;
   const loadingInventory = warehousesQuery.isPending ||
     (warehouses.length > 0 && (!selected || balancesQuery.isPending));
 
   useEffect(() => {
-    if (warehousesQuery.isSuccess && !warehouses.some((warehouse) => warehouse.id === selectedId)) setSelectedId(warehouses[0]?.id ?? null);
-  }, [warehouses, selectedId, warehousesQuery.isSuccess]);
+    if (warehousesQuery.isSuccess && !warehouses.some((warehouse) => warehouse.id === selectedId)) setSelectedId(assigned[0]?.id ?? warehouses[0]?.id ?? null);
+  }, [assigned, warehouses, selectedId, warehousesQuery.isSuccess]);
   useEffect(() => setMovementPage(1), [selectedId, fechaDesde, fechaHasta]);
 
   useEffect(() => setBalancePage(1), [selectedId, balanceSearch]);
@@ -238,12 +243,13 @@ export const WarehousesPage = () => {
                         {warehouses.map((warehouse) => (
                           <option key={warehouse.id} value={warehouse.id}>
                             {warehouse.nombre}
+                            {user?.role === 'bodeguero' && warehouse.bodegueroUserId !== user.id ? ' · Solo lectura' : ''}
                             {warehouse.activo ? '' : ' · Inactivo'}
                           </option>
                         ))}
                       </select>
                     </label>
-                    {canUpdate && selected && (
+                    {canUpdate && local && selected && (
                       <button
                         type="button"
                         aria-label={'Editar ' + selected.codigo}
@@ -257,7 +263,7 @@ export const WarehousesPage = () => {
                       </button>
                     )}
                   </div>
-                  {canCreate && selected && (
+                  {canCreate && local && selected && (
                     <button
                       type="button"
                       disabled={!selected.activo}
@@ -269,7 +275,7 @@ export const WarehousesPage = () => {
                       Registrar movimiento
                     </button>
                   )}
-                  {canCreate && warehouses.filter((warehouse) => warehouse.activo).length > 1 && (
+                  {canCreate && local && assigned.filter((warehouse) => warehouse.activo).length > 1 && (
                     <button type="button" onClick={() => setShowTransferModal(true)}>
                       Trasladar stock
                     </button>
@@ -284,7 +290,7 @@ export const WarehousesPage = () => {
             </section>
             {selected && (
               <div className="wh-stock-actions">
-                {canCreate && (
+                {canCreate && local && (
                   <button
                     type="button"
                     className="wh-primary"
@@ -294,11 +300,11 @@ export const WarehousesPage = () => {
                     Añadir producto
                   </button>
                 )}
-                <ListExportButtons
+                {local && <ListExportButtons
                   target="stock-balances"
                   filters={balanceFilters}
                   disabled={balancesQuery.isPending || balancesQuery.isError}
-                />
+                />}
               </div>
             )}
           </div>
@@ -311,13 +317,13 @@ export const WarehousesPage = () => {
                       <th scope="col">Producto / código</th>
                       <th scope="col">Stock</th>
                       <th scope="col">Precio de venta</th>
-                      {canCreate && <th scope="col"><span className="sr-only">Acciones</span></th>}
+                      {canCreate && local && <th scope="col"><span className="sr-only">Acciones</span></th>}
                     </tr>
                   </thead>
                   <tbody>
                     {balancesQuery.isPending || filteredBalances.length === 0 ? (
                       <tr>
-                        <td colSpan={canCreate ? 4 : 3}>
+                        <td colSpan={canCreate && local ? 4 : 3}>
                           <div className="wh-empty" role="status">
                             <Boxes aria-hidden="true" />
                             {balancesQuery.isPending ? 'Cargando stock…' : 'Sin saldos para estos filtros.'}
@@ -352,7 +358,7 @@ export const WarehousesPage = () => {
                           <td data-label="Precio de venta" className="wh-price">
                             {formatClp(balance.precio)}
                           </td>
-                          {canCreate && (
+                          {canCreate && local && (
                             <td className="wh-action">
                               <button
                                 type="button"
@@ -457,14 +463,29 @@ export const WarehousesPage = () => {
                     <div className="wh-badges">
                       <span>{request.workOrder.codigo}</span>
                       <span>{request.workOrder.vehicle?.patente ?? 'SIN PATENTE'}</span>
-                      {request.estado === 'entregada' && <span className="wh-success">Entregado</span>}
+                      {request.estado === 'entregada' && <span className="wh-success">{request.recibidoTaller ? 'Recibido en taller' : 'Entregado'}</span>}
+                      {request.estado === 'aprobada' && !request.directPurchase && request.transferRequest?.estado !== 'pendiente' &&
+                        request.stockPorAlmacen?.some(stock => stock.cantidad >= request.cantidad &&
+                          assigned.some(warehouse => warehouse.activo && warehouse.id === stock.warehouseId) &&
+                          (request.transferRequest?.estado !== 'entregada' || request.transferRequest.destinationWarehouseId === stock.warehouseId)) &&
+                        <span className="wh-success">Disponible para entregar</span>}
                       {request.catalogItem.subtipo === 'a_pedido' && <span className="wh-warning">A pedido</span>}
                     </div>
                     <strong>{request.catalogItem.nombre}</strong>
+                    {request.sourceWorkOrderItem && <small>Para {request.sourceWorkOrderItem.descripcion}</small>}
                     <small>
-                      {request.catalogItem.codigo ?? 'Sin código'} · Solicitó{' '}
+                      {request.catalogItemId === null ? 'Repuesto libre' : request.catalogItem.codigo ?? 'Sin código'} · Solicitó{' '}
                       {request.requester?.nombre ?? 'Taller'}
                     </small>
+                    {request.estado === 'aprobada' && !request.directPurchase && request.stockPorAlmacen && (
+                      <small>
+                        {user?.role === 'bodeguero' ? 'Stock propio' : 'Stock disponible'} · {assigned.filter((w) => w.activo).map((w) =>
+                          w.codigo + ' (' + (request.stockPorAlmacen?.find((row) => row.warehouseId === w.id)?.cantidad ?? 0) + ')'
+                        ).join(', ') || '0'}
+                        {user?.role === 'bodeguero' && <> · Otros · {request.stockPorAlmacen.filter((row) =>
+                          !assigned.some((w) => w.id === row.warehouseId)).map((row) => row.codigo + ' (' + row.cantidad + ')').join(', ') || '0'}</>}
+                      </small>
+                    )}
                   </div>
                   <div>
                     <small>Cantidad</small>
@@ -485,10 +506,9 @@ export const WarehousesPage = () => {
                       {request.deliveredAt && ` · ${formatDateTime(request.deliveredAt)}`}
                     </small>
                   )}
-                  {request.estado === 'aprobada' && canCreate ? (
-                    <button type="button" className="wh-primary" onClick={() => setSelectedRequest(request)}>
-                      Entregar
-                    </button>
+                  {request.estado === 'aprobada' ? (
+                    <WarehouseRequestActions request={request} warehouses={warehouses} assigned={assigned}
+                      selectedId={selectedId} onDeliver={() => setSelectedRequest(request)} />
                   ) : (
                     <a href={`/work-orders/${request.workOrderId}`}>Ver OT</a>
                   )}
@@ -504,7 +524,7 @@ export const WarehousesPage = () => {
           />
         </details>
 
-        <details className="wh-panel" aria-label="Kardex de movimientos">
+        {local && <details className="wh-panel" aria-label="Kardex de movimientos">
           <summary>
             <span>
               <span>Historial de movimientos</span> · {movementsQuery.data?.total ?? 0}
@@ -606,7 +626,7 @@ export const WarehousesPage = () => {
               />
             </div>
           )}
-        </details>
+        </details>}
       </div>
 
       {showWarehouseModal && (
@@ -618,9 +638,9 @@ export const WarehousesPage = () => {
           }}
         />
       )}
-      {newProduct && selected && <CatalogItemModal defaultDivision="ACC" defaultWarehouseId={selected.id} onClose={() => setNewProduct(false)} />}
-      {viewProductId !== null && selected && <WarehouseProductModal id={viewProductId} warehouseId={selected.id} onClose={() => setViewProductId(null)} />}
-      {showMovementModal && selected !== null && (
+      {newProduct && local && selected && <CatalogItemModal defaultDivision="ACC" defaultWarehouseId={selected.id} onClose={() => setNewProduct(false)} />}
+      {viewProductId !== null && selected && <WarehouseProductModal readOnly={!local} id={viewProductId} warehouseId={selected.id} onClose={() => setViewProductId(null)} />}
+      {showMovementModal && local && selected !== null && (
         <StockMovementModal
           warehouse={selected}
           initialPart={movementPart}
@@ -629,7 +649,7 @@ export const WarehousesPage = () => {
       )}
       {showTransferModal && (
         <StockTransferModal
-          warehouses={warehouses}
+          warehouses={assigned}
           defaultOriginId={selectedId}
           onClose={() => setShowTransferModal(false)}
         />
@@ -637,8 +657,13 @@ export const WarehousesPage = () => {
       {selectedRequest && (
         <WarehouseDeliveryModal
           request={selectedRequest}
-          warehouses={warehouses.filter((warehouse) => warehouse.activo)}
-          defaultWarehouseId={selectedId}
+          warehouses={assigned.filter((warehouse) => warehouse.activo && (selectedRequest.transferRequest?.estado !== 'entregada' ||
+            selectedRequest.transferRequest.destinationWarehouseId === warehouse.id))}
+          defaultWarehouseId={selectedRequest.transferRequest?.estado === 'entregada'
+            ? selectedRequest.transferRequest.destinationWarehouseId
+            : selectedRequest.stockPorAlmacen?.find((row) => row.warehouseId === selectedId && row.cantidad >= selectedRequest.cantidad && local)?.warehouseId
+              ?? selectedRequest.stockPorAlmacen?.find((row) => row.cantidad >= selectedRequest.cantidad && assigned.some((w) => w.id === row.warehouseId))?.warehouseId
+              ?? selectedId}
           onClose={() => setSelectedRequest(null)}
         />
       )}

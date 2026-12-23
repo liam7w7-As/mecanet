@@ -296,9 +296,11 @@ describe('Frozen quotations, direct contracts and saved exports', () => {
     expect(savedBooking!.detalle).toMatchObject({ total: 46035, impuestos: getQuotationTaxBreakdown(46035),
       imagenesReferenciales: [{ id: 'saved-image', categoryId: 'sedan', nombre: 'Imagen guardada' }] });
     expect(db.categoryImages).toHaveBeenCalledWith(expect.objectContaining({ transaction: tx, where: { categoryId: 'sedan', archivedAt: null } }));
-    expect(db.enqueue).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({
-      message: expect.stringContaining('depósito de $30.000.'),
-    }) }), tx);
+    const code = serializeRentalBooking(savedBooking!).codigo;
+    expect(db.enqueue).toHaveBeenCalledWith(expect.objectContaining({
+      subject: `ACCIÓN REQUERIDA: Reserva no confirmada | ${code} | UNITHOR`,
+      payload: { rentalState: 'pendiente', message: expect.stringContaining('depósito de $40.000') },
+    }), tx);
   });
 
   it('preserves quotation image identifiers on conversion even after category images change', async () => {

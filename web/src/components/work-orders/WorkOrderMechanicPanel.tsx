@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { assignedToService } from './work-order-part-access';
 import WorkOrderAlertsPanel from './WorkOrderAlertsPanel';
 import WorkOrderExecutionHistory from './WorkOrderExecutionHistory';
 import WorkOrderHistoryPanel from './WorkOrderHistoryPanel';
@@ -16,6 +17,7 @@ import WorkOrderPriceSuggestions from './WorkOrderPriceSuggestions';
 import WorkOrderQualityPanel from './WorkOrderQualityPanel';
 import WorkOrderTimeDetails from './WorkOrderTimeDetails';
 import './workshop-management.css';
+import { useWorkOrderWorksheet } from '../../hooks/useWorkOrderLabor';
 import {
   useCatalogItems,
   useCreateWorkOrderRequestMutation,
@@ -58,10 +60,22 @@ export const WorkOrderMechanicPanel = ({ workOrder, section = 'all', priceReques
   );
 
 
-  const isClosed = workOrder.estado === 'entregada' || workOrder.estado === 'cancelada';
-  const canExecute = !isClosed && Boolean(
-    user && hasUserPermission(user, 'taller', 'update') && (isSupervisor || (user.role === 'mecanico' && (workOrder.assignedMechanicId === user.id || workOrder.items?.some((item) => item.assignments?.some((a) => a.active && a.userId === user.id) || item.assignedUserId === user.id)))),
+  const worksheet = useWorkOrderWorksheet(workOrder.id);
+  const sheet = worksheet.data;
+  const isClosed = [workOrder.estado, sheet?.workOrder.estado].some((status) => status === 'entregada' || status === 'cancelada');
+  const services = (sheet?.items ?? []).filter((item) => item.tipoLinea !== 'parte' && item.division !== 'ACC');
+  const coordinator = sheet ? sheet.workOrder.assignedMechanicId : workOrder.assignedMechanicId;
+  const requestable = services.filter((item) =>
+    !['completado', 'omitido'].includes(item.estadoOperativo) && item.qualityStatus !== 'aprobado' &&
+    (isSupervisor || (user?.role === 'mecanico' && item.canWork !== false && assignedToService(item, user.id, coordinator, true))),
   );
+  const canExecute = !isClosed && Boolean(
+    user && hasUserPermission(user, 'taller', 'update') && (isSupervisor || (user.role === 'mecanico' && (
+      coordinator === user.id || requestable.length > 0 ||
+      workOrder.items?.some((item) => item.assignments?.some((a) => a.active && a.userId === user.id) || item.assignedUserId === user.id)
+    ))),
+  );
+  const canRequest = canExecute && worksheet.isSuccess && (!services.length || requestable.length > 0);
   const canReviewRequests = canExecute && isSupervisor;
   const executionMutation = useUpdateWorkOrderExecutionMutation();
   const requestMutation = useCreateWorkOrderRequestMutation();
@@ -78,7 +92,17 @@ export const WorkOrderMechanicPanel = ({ workOrder, section = 'all', priceReques
     if (onNavigateSection) onNavigateSection(next);
     else setLocalSection(next);
   };
-  const partsQuery = useCatalogItems(partSearch, 'parte');
+  const [sourceId, setSourceId] = useState('');
+  const requestForm = useRef<HTMLDetailsElement>(null);
+  const source = requestable.find((item) => item.id === Number(sourceId));
+  const partsQuery = useCatalogItems(partSearch, 'parte', 1, undefined, showingRequests && canRequest);
+  const parts = partsQuery.data?.items?.filter((part) => part.tipo === 'parte') ?? [];
+  const openPartRequest = (itemId: number) => {
+    if (!canRequest || !requestable.some((item) => item.id === itemId)) return;
+    setSourceId(String(itemId));
+    if (requestForm.current) requestForm.current.open = true;
+    navigateSection('requests');
+  };
   const [priceDirty, setPriceDirty] = useState(false);
   const [pricePending, setPricePending] = useState(false);
   const [workDirty, setWorkDirty] = useState(false);
@@ -105,11 +129,13 @@ export const WorkOrderMechanicPanel = ({ workOrder, section = 'all', priceReques
   const [quantity, setQuantity] = useState('1');
   const [reason, setReason] = useState('');
   const isPending = qualityPending || timePending || pricePending || workPending || executionMutation.isPending || requestMutation.isPending || reviewMutation.isPending;
-  const isDirty = historyDirty || qualityDirty || timeDirty || priceDirty || workDirty || Boolean(progress || comment.trim() || blockers.trim() || partSearch.trim() || catalogItemId || quantity !== '1' || reason.trim());
+  const isDirty = historyDirty || qualityDirty || timeDirty || priceDirty || workDirty || Boolean(progress || comment.trim() || blockers.trim() || partSearch.trim() || sourceId || catalogItemId || quantity !== '1' || reason.trim());
   useEffect(() => onDirtyChange?.(isDirty), [onDirtyChange, isDirty]);
   useEffect(() => onPendingChange?.(isPending), [onPendingChange, isPending]);
   const validProgress = progress !== '' && Number.isInteger(Number(progress)) && Number(progress) >= 0 && Number(progress) <= 100 && comment.trim().length >= 2;
-  const validRequest = reason.trim().length >= 2 && Boolean(catalogItemId) && Number.isInteger(Number(quantity)) && Number(quantity) > 0 && Number(quantity) <= 9999;
+  const validRequest = canRequest && (services.length ? Boolean(source) : !sourceId) &&
+    reason.trim().length >= 2 && parts.some((part) => part.id === Number(catalogItemId)) &&
+    Number.isInteger(Number(quantity)) && Number(quantity) > 0 && Number(quantity) <= 9999;
   const pendingRequests = useMemo(
     () =>
       (workOrder.requests ?? []).filter(
@@ -153,12 +179,16 @@ export const WorkOrderMechanicPanel = ({ workOrder, section = 'all', priceReques
   };
 
   const submitRequest = (): void => {
-    if (!canExecute || !validRequest) return;
-    const data = { tipo: 'repuesto' as const, catalogItemId: Number(catalogItemId), cantidad: Number(quantity), motivo: reason };
+    if (isPending || !validRequest) return;
+    const data = {
+      tipo: 'repuesto' as const, catalogItemId: Number(catalogItemId), cantidad: Number(quantity), motivo: reason,
+      ...(source && { sourceWorkOrderItemId: source.id }),
+    };
     requestMutation.mutate(
       { id: workOrder.id, data },
       {
         onSuccess: () => {
+          setSourceId('');
           setReason('');
           setCatalogItemId('');
           setQuantity('1');
@@ -227,20 +257,39 @@ export const WorkOrderMechanicPanel = ({ workOrder, section = 'all', priceReques
 
         <fieldset disabled={isPending} className={`workshop-edit-fields ${section === 'all' ? 'grid divide-y divide-brand-line xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] xl:divide-x xl:divide-y-0' : ''}`}>
           <div className="workshop-execution-columns" hidden={!showingExecution}>
-            <div hidden={executionFocus === 'quality'}><WorkOrderLaborBoard compact={compactWorkRows} workOrder={workOrder} focus={executionFocus === 'unassigned' ? 'unassigned' : 'all'} onFocusChange={setExecutionFocus} onSuggestPrice={isSupervisor ? openPrices : undefined} onDirtyChange={setWorkDirty} onPendingChange={setWorkPending} /></div>
+            <div hidden={executionFocus === 'quality'}><WorkOrderLaborBoard compact={compactWorkRows} workOrder={workOrder} focus={executionFocus === 'unassigned' ? 'unassigned' : 'all'} onFocusChange={setExecutionFocus} onSuggestPrice={isSupervisor ? openPrices : undefined}
+              requestableIds={canRequest && !isSupervisor ? requestable.map((item) => item.id) : []}
+              onRequestPart={openPartRequest} onDirtyChange={setWorkDirty} onPendingChange={setWorkPending} /></div>
             {isSupervisor && <div hidden={executionFocus !== 'quality'}><WorkOrderQualityPanel workOrder={workOrder} onState={onQualityState} active={active && showingExecution && executionFocus === 'quality'} focused={executionFocus === 'quality'} /></div>}
           </div>
 
-          {canExecute && <>
+          {canExecute && !canRequest && showingRequests && <p className="p-5 text-sm text-brand-muted" role="status">
+            {worksheet.isError ? <>No se pudieron comprobar los trabajos. <button type="button" className="underline" onClick={() => void worksheet.refetch()}>Reintentar</button></>
+              : worksheet.isPending ? 'Cargando trabajos…' : 'No tienes trabajos activos asignados para solicitar repuestos.'}
+          </p>}
+          {canRequest && <>
           {/* Solicitudes de repuestos / aumentos */}
           <div className="workshop-request-form min-w-0 p-5 sm:p-6" hidden={!showingRequests}>
-            <details open={!isSupervisor}>
+            <details ref={requestForm} open={!isSupervisor}>
             <summary>Solicitar un repuesto</summary>
             <div className="rounded-2xl border border-brand-line bg-[#fbfcfd] p-5">
               <p className="mt-0.5 text-xs text-brand-muted">
-                El jefe de taller revisará la solicitud antes de autorizar su entrega.
+                El jefe de taller revisará la solicitud antes de autorizar su entrega.{' '}
+                {services.length > 0 ? 'Al aprobarla, solo este trabajo quedará bloqueado hasta confirmar la recepción física en taller.' : 'Solicitud general para esta OT sin servicios.'}
               </p>
                 <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_7rem]">
+                  {services.length > 0 && <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-muted sm:col-span-2">
+                    Trabajo que necesita el repuesto
+                    <select className="form-control w-full min-w-0" required value={source ? sourceId : ''} onChange={(event) => setSourceId(event.target.value)}>
+                      <option value="">Seleccionar trabajo</option>
+                      {requestable.map((item) => <option key={item.id} value={item.id}>
+                        {item.division === 'DP' ? 'D&P' : 'MEC'} · {item.descripcion} (#{item.id})
+                      </option>)}
+                    </select>
+                  </label>}
+                  {sourceId && !source && <p role="alert" className="text-xs text-brand-coralInk sm:col-span-2">
+                    El trabajo seleccionado ya no está disponible. <button type="button" className="underline" onClick={() => setSourceId('')}>Quitar selección</button>
+                  </p>}
                   <label className="grid min-w-0 gap-1 text-xs font-semibold text-brand-muted sm:col-span-2">
                     Buscar repuesto
                     <input
@@ -274,7 +323,7 @@ export const WorkOrderMechanicPanel = ({ workOrder, section = 'all', priceReques
                       onChange={(event) => setCatalogItemId(event.target.value)}
                     >
                       <option value="">Seleccionar repuesto</option>
-                      {partsQuery.data?.items?.map((part) => (
+                      {parts.map((part) => (
                         <option key={part.id} value={part.id}>
                           {part.codigo ? `${part.codigo} · ` : ''}{part.nombre} ({part.stock})
                         </option>
@@ -343,9 +392,15 @@ export const WorkOrderMechanicPanel = ({ workOrder, section = 'all', priceReques
                       : request.workOrderItem?.descripcion ?? 'Aumento de precio'}
                   </span>
                   <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${requestStatusStyles[request.tipo === 'aumento_precio' && request.estado === 'aprobada' && (request.pendingPriceApproval ?? request.precioAprobado === null) ? 'pendiente' : request.estado]}`}>
-                    {request.tipo === 'aumento_precio' && request.estado === 'aprobada' && (request.pendingPriceApproval ?? request.precioAprobado === null) ? 'Pendiente de administración' : request.estado}
+                    {request.tipo === 'repuesto' && request.estado === 'entregada' ? 'Entregado por bodega'
+                      : request.tipo === 'aumento_precio' && request.estado === 'aprobada' && (request.pendingPriceApproval ?? request.precioAprobado === null) ? 'Pendiente de administración' : request.estado}
                   </span>
                 </div>
+                {request.tipo === 'repuesto' && <p className="mt-1 text-xs font-semibold text-brand-ink">
+                  {request.sourceWorkOrderItemId
+                    ? `Trabajo: ${request.sourceWorkOrderItem?.descripcion ?? services.find((item) => item.id === request.sourceWorkOrderItemId)?.descripcion ?? 'Servicio'} (#${request.sourceWorkOrderItemId})`
+                    : 'Solicitud general de la OT'}
+                </p>}
                 <p className="mt-1 text-xs text-brand-muted">{request.motivo}</p>
                 <p className="mt-1 text-[11px] text-brand-muted">
                   Solicita {request.requester?.nombre ?? 'Usuario'} · {formatDateTime(request.createdAt)}

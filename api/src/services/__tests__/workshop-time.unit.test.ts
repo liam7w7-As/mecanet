@@ -49,6 +49,7 @@ vi.mock('../work-order-labor-events.js', async (importOriginal) => ({
   recordItemProgressEvent: vi.fn(),
   synchronizeTeamCompletion: vi.fn(),
 }));
+vi.mock('../work-order-parts.js', () => ({ assertPartsReceived: vi.fn(), pendingOrderParts: async () => new Map() }));
 vi.mock('../work-order-quality-state.js', () => ({ invalidateItemQuality: vi.fn() }));
 vi.mock('../work-order-item-links.js', () => ({ ensureQuotationItemLinks: vi.fn() }));
 vi.mock('../../models/Quotation.js', () => ({ Quotation: {} }));

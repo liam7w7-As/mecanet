@@ -51,6 +51,7 @@ export const WorkOrderItemsModal = ({ workOrder, onClose }: WorkOrderItemsModalP
   const [discount, setDiscount] = useState<DiscountDraft>({ descuentoTipo: workOrder.descuentoTipo ?? null, descuentoValor: String(workOrder.descuentoValor ?? 0) });
   const initialItems = useRef(JSON.stringify({ items, discount }));
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const blockedItems = new Map(workOrder.items?.filter((item) => item.pendingParts?.length).map((item) => [item.id, item.estadoOperativo]));
 
   const submit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -75,7 +76,7 @@ export const WorkOrderItemsModal = ({ workOrder, onClose }: WorkOrderItemsModalP
           descuentoTipo: item.descuentoTipo ?? null,
           descuentoValor: item.descuentoValor ?? 0,
           horasHombreEstimadas: item.horasHombreEstimadas,
-          estadoOperativo: item.estadoOperativo,
+          estadoOperativo: item.id == null ? item.estadoOperativo : blockedItems.get(item.id) ?? item.estadoOperativo,
           notasOperativas: item.notasOperativas,
         })),
     });
@@ -110,6 +111,7 @@ export const WorkOrderItemsModal = ({ workOrder, onClose }: WorkOrderItemsModalP
               showDiscounts
               showTotal={false}
               isPriceReadOnly={(item) => chief && item.id !== undefined && item.tipoLinea !== 'parte'}
+              isProgressBlocked={(item) => item.id != null && blockedItems.has(item.id)}
             />
             {chief && <p className="px-5 py-3 text-sm text-brand-muted">Para cambiar el precio de un servicio guardado, usa Gestionar trabajo → Precios. Allí quedarán el motivo y la aprobación que corresponda.</p>}
             <QuotationDiscountSummary items={items.filter((item) => item.descripcion.trim())} value={discount} onChange={setDiscount} testId="work-order-edit-total" />

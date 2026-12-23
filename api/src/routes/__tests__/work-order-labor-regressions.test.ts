@@ -661,6 +661,40 @@ describe('Labor integrity and mechanic privacy regressions', () => {
         .enCurso,
     ).toBe(false);
   });
+  it('pauses only the requesting service at approval and prevents bypass through timers or execution', async () => {
+    const { order, items } = await createOrder(['Turbo', 'Alineación', 'Frenos']);
+    const [source, other, foreign] = items;
+    await foreign.update({ assignedUserId: mechanics[1].id });
+    const part = await CatalogItem.findOne({ where: { tipo: 'parte' } });
+    if (!part) throw new Error('Missing seeded part');
+    const base = '/api/work-orders/' + order.id;
+    const ask = (sourceWorkOrderItemId: number) => mutate('post', base + '/requests', {
+      tipo: 'repuesto', catalogItemId: part.id, cantidad: 1, motivo: 'Cambio necesario', sourceWorkOrderItemId,
+    }, 1);
+    expect((await ask(foreign.id)).status).toBe(403);
+    const start = (id: number) => mutate('post', base + '/items/' + id + '/start', {}, 1);
+    expect((await start(source.id)).status).toBe(200);
+    await WorkOrderItemSession.update({ startedAt: new Date(Date.now() - 20 * 60_000) },
+      { where: { workOrderItemId: source.id, status: 'abierta' } });
+    const request = await ask(source.id);
+    expect(request.status, JSON.stringify(request.body)).toBe(201);
+    const pending = request.body.worksheet.requests[0];
+    expect((await get(base)).body.workOrder.awaitingParts).toBe(false);
+    expect(await WorkOrderItemSession.count({ where: { workOrderItemId: source.id, status: 'abierta' } })).toBe(1);
+    const approved = await mutate('patch', base + '/requests/' + pending.id, { decision: 'aprobar' }, 4);
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    expect(approved.body.workOrder.awaitingParts).toBe(true);
+    expect(await WorkOrderItemSession.count({ where: { workOrderItemId: source.id, status: 'abierta' } })).toBe(0);
+    expect(Number((await source.reload()).horasHombreReales)).toBeGreaterThan(0);
+    expect((await start(source.id)).status).toBe(400);
+    const action = await mutate('patch', base + '/execution', {
+      items: [{ id: source.id, estadoOperativo: 'completado' }],
+    }, 1);
+    expect(action.status).toBe(400);
+    expect((await start(other.id)).status).toBe(200);
+    expect((await mutate('post', base + '/items/' + other.id + '/pause', {}, 1)).status).toBe(200);
+  });
+
   it.each([
     ['entregada', 'repuesto'],
     ['cancelada', 'repuesto'],
@@ -668,7 +702,6 @@ describe('Labor integrity and mechanic privacy regressions', () => {
     ['cancelada', 'aumento_precio'],
   ] as const)('does not approve legacy %s order requests (%s) or mutate its mirror COT', async (estado, tipo) => {
     const { order, quotation, items } = await createOrder();
-    await runTimer(order.id, items[0].id, 30, true);
     const part = await CatalogItem.findOne({ where: { tipo: 'parte' } });
     if (!part) throw new Error('Missing seeded part');
     const body = tipo === 'repuesto'
@@ -677,6 +710,7 @@ describe('Labor integrity and mechanic privacy regressions', () => {
     expect((await mutate('post', `/api/work-orders/${order.id}/requests`, body, tipo === 'repuesto' ? 1 : 4)).status).toBe(201);
     const pending = await WorkOrderRequest.findOne({ where: { workOrderId: order.id, tipo } });
     if (!pending) throw new Error('Missing pending request');
+    await runTimer(order.id, items[0].id, 30, true);
     await order.update({ estado });
     const beforeItem = (await items[0].reload()).toJSON();
     const beforeQuotation = (await quotation.reload()).toJSON();

@@ -20,6 +20,7 @@ import { groupDocumentItems } from '../../lib/document-divisions';
 import { formatClp, formatDateTime } from '../../lib/formatters';
 import { renderOfficialPdf } from '../../lib/official-pdf';
 import { preparePdfImages } from '../../lib/pdf-images';
+import { QUOTATION_CONTENT_WIDTH, QUOTATION_SHEET_STYLE } from '../../lib/quotation-paper';
 import { buildPdfShareText, sharePdfOnWhatsApp } from '../../lib/whatsapp';
 import { getWorkOrderPricing } from '../../lib/work-order-pricing';
 import QuotationDocument, { getQuotationDocumentPages } from '../quotations/QuotationDocument';
@@ -548,7 +549,7 @@ const InspectionPhotosSheet = ({ photos, code, workOrderCode, clientName, vehicl
 
   return (
     <div className="pdf-paper-sheet mx-auto flex flex-col justify-between bg-white text-slate-800 shadow-2xl"
-      style={{ width: 816, minHeight: 1056, padding: '26px 34px', boxSizing: 'border-box', fontFamily: "'Segoe UI', Arial, sans-serif" }}>
+      style={QUOTATION_SHEET_STYLE}>
       <div>
         <div className="flex items-start justify-between border-b-2 border-[#0E2B4E] pb-2">
           <BrandLogo heightClassName="h-8" alt={company.nombreComercial} />
@@ -562,7 +563,7 @@ const InspectionPhotosSheet = ({ photos, code, workOrderCode, clientName, vehicl
           <div><strong>Vehículo:</strong> {vehicle}</div>
           <div className="col-span-2 text-slate-500">Inspección de recepción: {workOrderCode}</div>
         </div>
-        <InspectionPhotoGallery photos={photos} width={748} maxPhotoHeight={212} />
+        <InspectionPhotoGallery photos={photos} width={QUOTATION_CONTENT_WIDTH} maxPhotoHeight={212} />
       </div>
       <div className="mt-3 flex justify-between border-t border-slate-200 pt-1 text-[9px] text-slate-500">
         <div>{company.nombreComercial} | Anexo fotográfico de recepción | {code}</div>
@@ -814,7 +815,6 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
             max-width: 816px !important;
             min-height: 1056px !important;
             height: 1056px !important;
-            padding: 26px 34px !important;
             box-sizing: border-box !important;
             page-break-inside: avoid !important;
             break-inside: avoid !important;

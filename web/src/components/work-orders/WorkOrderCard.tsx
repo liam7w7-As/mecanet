@@ -109,7 +109,7 @@ export default function WorkOrderCard({
   const allTasksDone = Boolean(workOrder.items?.length && workOrder.items.every((item) => ['completado', 'omitido'].includes(item.estadoOperativo)));
   const informationId = `work-order-card-information-${workOrder.id}`;
   const statusId = `work-order-card-status-${workOrder.id}`;
-  const statusLabel = workOrder.estado === 'cancelada' ? 'Anulada' : WORK_ORDER_STATUS_LABELS[workOrder.estado];
+  const statusLabel = colourTier === 'waiting' ? WORK_ORDER_STATUS_LABELS.esperando_repuesto : workOrder.estado === 'cancelada' ? 'Anulada' : WORK_ORDER_STATUS_LABELS[workOrder.estado];
   const theme = `workshop-card-theme workshop-state-${workOrder.estado}${!terminal && elapsed.overdue ? ' workshop-information-overdue' : ''}`;
 
   return (

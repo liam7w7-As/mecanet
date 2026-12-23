@@ -24,9 +24,9 @@ export async function assertWarehouseAccess(warehouseId: number, actorUserId: nu
 }
 
 /** An inventory row at zero still belongs to its warehouse. This permits replenishment and photo updates. */
-export async function assertCatalogWarehouseAccess(catalogItemId: number, actorUserId: number, transaction?: Transaction): Promise<void> {
+export async function assertCatalogWarehouseAccess(catalogItemId: number, actorUserId: number, transaction?: Transaction, mode: 'read' | 'write' = 'write'): Promise<void> {
   const scope = await getWarehouseScope(actorUserId, transaction);
-  if (scope === null) return;
+  if (scope === null || (mode === 'read' && scope.length)) return;
   if (!scope.length || !await StockBalance.findOne({ where: { catalogItemId, warehouseId: { [Op.in]: scope } }, attributes: ['id'], transaction })) {
     throw ApiError.forbidden('Este producto no pertenece a tus almacenes asignados.');
   }

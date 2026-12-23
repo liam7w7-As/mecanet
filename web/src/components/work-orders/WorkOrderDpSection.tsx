@@ -11,8 +11,10 @@ import { useAuthStore } from '../../stores/auth.store';
 import { notifyError, notifySuccess } from '../../stores/toast.store';
 
 import type { WorkOrderDpStage, WorkOrderWorksheetItem } from '../../types/entities';
+import type { ReactNode } from 'react';
 
 interface Props {
+  renderPartActions?: (item: WorkOrderWorksheetItem) => ReactNode;
   compact?: boolean;
   visibleItemIds?: readonly number[];
   workOrderId: number;
@@ -25,6 +27,7 @@ interface Props {
 }
 
 export default function WorkOrderDpSection({
+  renderPartActions,
   workOrderId,
   items,
   mechanics,
@@ -64,6 +67,9 @@ export default function WorkOrderDpSection({
   useEffect(() => () => onState?.(-1, false, false), [onState]);
 
   if (items.length === 0) return null;
+  const completingItem = activeNoteModal?.stageId
+    ? items.find((item) => item.dpStages?.some((stage) => stage.id === activeNoteModal.stageId))
+    : undefined;
 
   const handleStageAssigneeChange = (stageId: number, assignedUserId: number | null) => {
     if (!canSupervise || closed || pending) return;
@@ -81,10 +87,11 @@ export default function WorkOrderDpSection({
   };
 
   const handleStageStatusChange = (
+    item: WorkOrderWorksheetItem,
     stage: WorkOrderDpStage,
     nextStatus: 'pendiente' | 'en_proceso' | 'completado',
   ) => {
-    if (!canOperate(stage) || pending || (nextStatus === 'pendiente' && !canSupervise)) return;
+    if (item.pendingParts?.length || !canOperate(stage) || pending || (nextStatus === 'pendiente' && !canSupervise)) return;
     if (nextStatus === 'completado') {
       setActiveNoteModal({
         title: `Completar ${stage.stageLabel || stage.stageName}`,
@@ -110,8 +117,8 @@ export default function WorkOrderDpSection({
   };
 
   const handleSaveStageCompletion = () => {
-    if (!activeNoteModal?.stageId) return;
-    const stage = items.flatMap((item) => item.dpStages ?? []).find((entry) => entry.id === activeNoteModal.stageId);
+    if (!activeNoteModal?.stageId || completingItem?.pendingParts?.length) return;
+    const stage = completingItem?.dpStages?.find((entry) => entry.id === activeNoteModal.stageId);
     if (!stage || !canOperate(stage) || pending || noteDraft.trim().length > 2000) return;
     updateStageMutation.mutate(
       {
@@ -134,7 +141,7 @@ export default function WorkOrderDpSection({
   };
 
   const handleToggleCcf = (item: WorkOrderWorksheetItem) => {
-    if (!canSupervise || closed || pending || item.dpStages?.length !== 5 || !item.dpStages.every((stage) => stage.status === 'completado')) return;
+    if (!canSupervise || closed || pending || item.pendingParts?.length || item.dpStages?.length !== 5 || !item.dpStages.every((stage) => stage.status === 'completado')) return;
     const nextStatus = item.ccfStatus === 'aprobado' ? 'pendiente' : 'aprobado';
     ccfMutation.mutate(
       {
@@ -212,7 +219,7 @@ export default function WorkOrderDpSection({
                 {/* 5 Stages Grid */}
                 <div className={`${compact ? 'division-dp-stages ' : ''}grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5`}>
                   {stages.map((stage, idx) => {
-                    const isLocked = stage.stageIndex > 1 && (
+                    const isLocked = Boolean(item.pendingParts?.length) || stage.stageIndex > 1 && (
                       stages.slice(0, idx).length !== stage.stageIndex - 1 ||
                       stages.slice(0, idx).some((previous) => previous.status !== 'completado')
                     );
@@ -280,6 +287,7 @@ export default function WorkOrderDpSection({
                               disabled={isLocked || pending || !stage.assignedUserId}
                               onClick={() =>
                                 handleStageStatusChange(
+                                  item,
                                   stage,
                                   isDone ? 'pendiente' : isInProgress ? 'completado' : 'en_proceso',
                                 )
@@ -344,13 +352,14 @@ export default function WorkOrderDpSection({
                 </div>
               </div>
 
+              {renderPartActions?.(item)}
               {/* CCF & Jefatura note footer per item */}
               <div className={`${compact ? 'division-dp-quality ' : ''}mt-3 flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 pt-2.5`}>
                 {/* CCF Toggle */}
                 <button
                   type="button"
                   aria-label={compact ? `CCF de ${item.descripcion}: ${item.ccfStatus === 'aprobado' ? 'Aprobado' : item.ccfStatus === 'rechazado' ? 'Rechazado' : 'Pendiente'}` : undefined}
-                  disabled={!canSupervise || closed || pending || stages.length !== 5 || stages.some((stage) => stage.status !== 'completado')}
+                  disabled={!canSupervise || closed || pending || Boolean(item.pendingParts?.length) || stages.length !== 5 || stages.some((stage) => stage.status !== 'completado')}
                   onClick={() => handleToggleCcf(item)}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition shadow-xs ${
                     item.ccfStatus === 'aprobado'
@@ -405,6 +414,7 @@ export default function WorkOrderDpSection({
 
             {activeNoteModal.isEditing ? (
               <div className="space-y-3">
+                {Boolean(completingItem?.pendingParts?.length) && <p role="status" className="text-sm text-brand-goldInk">Para terminar la etapa, primero confirma la recepción de los repuestos.</p>}
                 <textarea
                   className="w-full h-28 rounded-xl border border-slate-200 p-2.5 text-sm text-slate-800 outline-none focus:border-blue-500 resize-none"
                   placeholder="Escriba aquí la nota u observación..."
@@ -425,7 +435,7 @@ export default function WorkOrderDpSection({
                   </button>
                   <button
                     type="button"
-                    disabled={pending || noteDraft.trim().length > 2000 || (activeNoteModal.reviewStatus === 'rechazado' && !noteDraft.trim())}
+                    disabled={pending || Boolean(completingItem?.pendingParts?.length) || noteDraft.trim().length > 2000 || (activeNoteModal.reviewStatus === 'rechazado' && !noteDraft.trim())}
                     onClick={
                       activeNoteModal.stageId
                         ? handleSaveStageCompletion

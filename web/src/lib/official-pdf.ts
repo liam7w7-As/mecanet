@@ -26,7 +26,7 @@ export const renderOfficialPdf = async (
       try {
         await document.fonts.ready;
       } catch {
-        /* The approved document uses local Arial. */
+        /* Use the document's fallback font if local fonts are unavailable. */
       }
     }
     // ResizeObserver/photo onLoad can adjust the OT fit and the photo grid.
@@ -45,6 +45,7 @@ export const renderOfficialPdf = async (
     for (const [index, sheet] of sheets.entries()) {
       const height = sheet.getBoundingClientRect().height || HEIGHT;
       const data = await toPng(sheet, {
+        filter: (node) => !(node instanceof HTMLImageElement && node.hasAttribute('data-pdf-thumbnail') && !node.naturalWidth),
         width: WIDTH,
         height,
         cacheBust: true,

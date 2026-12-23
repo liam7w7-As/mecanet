@@ -218,7 +218,13 @@ export interface WorkshopTimeWorker {
     id: number;
     nombre: string;
 }
+export interface PendingWorkOrderPart {
+    id: number;
+    descripcion: string;
+    entregadoBodega: boolean;
+}
 export interface WorkshopTimeEligibleItem {
+    pendingParts?: PendingWorkOrderPart[];
     dpStageId?: number;
     dpStageLabel?: string;
     blocked?: boolean;

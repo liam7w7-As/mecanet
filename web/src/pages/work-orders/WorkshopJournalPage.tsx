@@ -2,15 +2,17 @@ import { DEFAULT_WORKSHOP_TIMEZONE } from '@unithor/shared';
 import { CarFront, Clock3, Plus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import BrandLogo from '../../components/common/BrandLogo';
 import ModalHeader from '../../components/common/ModalHeader';
+import { previousStage, timeBlockReason } from '../../components/work-orders/workshop-time-block';
 import WorkshopDailyEntryModal from '../../components/work-orders/WorkshopDailyEntryModal';
 import { useModalOverlay } from '../../hooks/useModalOverlay';
 import {
   dailyActivityLabel,
   dailyLocalDate,
+  dailyServiceKey,
   useWorkshopDailyLog,
 } from '../../hooks/useWorkshopDailyLog';
 import { getApiErrorMessage } from '../../lib/api-error';
@@ -165,6 +167,11 @@ export default function WorkshopJournalPage() {
   const totals = log.journal.data?.totals;
   const overview = log.supervisor && !selectedWorker;
   const workerNames = new Map(log.journal.data?.workers.map(({ id, nombre }) => [id, nombre]));
+  const blockedWork = new Map(
+    log.eligible.data?.filter((item) => item.userId === log.workerId).map((item) =>
+      [`${item.workOrderId}:${dailyServiceKey(item)}`, timeBlockReason(item)] as const,
+    ),
+  );
   return (
     <div className="daily-journal workspace-page">
       <header className="daily-journal-heading">
@@ -344,21 +351,28 @@ export default function WorkshopJournalPage() {
                 {order.services.length === 1 ? 'trabajo' : 'trabajos'}
               </p>
               <ul>
-                {order.services.map((service) => (
-                  <li key={`${service.itemId}-${service.dpStageId ?? 'service'}-${service.userId}`}>
-                    <span>
-                      {service.description}
-                      {overview && workerNames.has(service.userId) && ' · ' + workerNames.get(service.userId)}
-                    </span>
-                    <small>
-                      {!service.activityStatus &&
-                      service.registeredMinutes === 0 &&
-                      service.pendingMinutes === 0
-                        ? 'Sin registro hoy'
-                        : dailyActivityLabel(service.activityStatus, service.teamPending)}
-                    </small>
-                  </li>
-                ))}
+                {order.services.map((service) => {
+                  const reason = blockedWork.get(`${order.id}:${dailyServiceKey(service)}`);
+                  return (
+                    <li key={`${service.itemId}-${service.dpStageId ?? 'service'}-${service.userId}`}>
+                      <span>
+                        {service.description}
+                        {overview && workerNames.has(service.userId) && ' · ' + workerNames.get(service.userId)}
+                      </span>
+                      <small>
+                        {!service.activityStatus &&
+                        service.registeredMinutes === 0 &&
+                        service.pendingMinutes === 0
+                          ? 'Sin registro hoy'
+                          : dailyActivityLabel(service.activityStatus, service.teamPending)}
+                      </small>
+                      {reason && <span className="text-brand-goldInk">
+                        {reason}{' '}
+                        {reason !== previousStage && <Link className="font-semibold underline" to={`/work-orders?manage=${order.id}`}>Ver recepción en la OT</Link>}
+                      </span>}
+                    </li>
+                  );
+                })}
               </ul>
               <footer>
                 <span>

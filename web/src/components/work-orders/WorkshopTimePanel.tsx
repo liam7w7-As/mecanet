@@ -2,6 +2,8 @@ import { createWorkshopTimeRequestSchema } from '@unithor/shared';
 import { Clock3 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
+import { timeBlockReason } from './workshop-time-block';
+import { useWorkOrderWorksheet } from '../../hooks/useWorkOrderLabor';
 import {
   useCreateWorkshopTimeRequestMutation,
   useReviewWorkshopTimeRequestMutation,
@@ -157,9 +159,15 @@ export default function WorkshopTimePanel({
     startedAt.slice(0, 10) || date,
   );
   const create = useCreateWorkshopTimeRequestMutation();
-  const items = (eligible.data ?? []).filter(
-    (item) => workOrderId === undefined || item.workOrderId === workOrderId,
-  );
+  // En Gestión se comparte la ficha activa con los controles del cronómetro.
+  const worksheet = useWorkOrderWorksheet(workOrderId ?? 0, false);
+  const items = (eligible.data ?? [])
+    .filter((item) => workOrderId === undefined || item.workOrderId === workOrderId)
+    .map((item) => ({
+      ...item, reason: timeBlockReason(item, worksheet.data?.items.find((row) => row.id === item.itemId)),
+    }));
+  const selected = items.find((item) => (item.dpStageId ? `${item.itemId}:${item.dpStageId}` : String(item.itemId)) === itemId);
+  const blocked = !source && itemId && (selected?.reason ?? (eligible.isSuccess ? 'El trabajo seleccionado ya no está disponible.' : ''));
   const entries = (journal.data?.entries ?? []).filter(
     (entry) => workOrderId === undefined || entry.workOrderId === workOrderId,
   );
@@ -194,11 +202,10 @@ export default function WorkshopTimePanel({
       setFeedback({ error: true, text: 'Indica inicio y fin válidos. Tus datos se conservan.' });
       return;
     }
-    const selected = items.find((item) => (item.dpStageId ? `${item.itemId}:${item.dpStageId}` : String(item.itemId)) === itemId);
-    if (!source && (!selected || selected.blocked || (supervisor && !manualWorker))) {
+    if (!source && (!selected || blocked || (supervisor && !manualWorker))) {
       setFeedback({
         error: true,
-        text: 'Selecciona un trabajador y un servicio asignado vigente. Tus datos se conservan.',
+        text: blocked || 'Selecciona un trabajador y un servicio asignado vigente. Tus datos se conservan.',
       });
       return;
     }
@@ -375,14 +382,15 @@ export default function WorkshopTimePanel({
                   >
                     <option value="">Seleccionar servicio</option>
                     {items.map((item) => (
-                      <option key={`${item.itemId}:${item.dpStageId ?? 'service'}`} value={item.dpStageId ? `${item.itemId}:${item.dpStageId}` : String(item.itemId)} disabled={item.blocked}>
-                        {item.patente ? `${item.patente} · ` : ''}{item.workOrderCode} · {item.description}{item.blocked ? ' · Espera la etapa anterior' : ''}
+                      <option key={`${item.itemId}:${item.dpStageId ?? 'service'}`} value={item.dpStageId ? `${item.itemId}:${item.dpStageId}` : String(item.itemId)} disabled={Boolean(item.reason)}>
+                        {item.patente ? `${item.patente} · ` : ''}{item.workOrderCode} · {item.description}{item.reason && ` · ${item.reason}`}
                       </option>
                     ))}
                   </select>
                 </label>
               </div>
             )}
+            {blocked && <p className="workshop-labor-help" role="status">{blocked}</p>}
             {!source && eligible.isError && (
               <p role="alert">
                 {getApiErrorMessage(eligible.error, 'No se pudieron cargar los servicios.')}{' '}
@@ -436,7 +444,7 @@ export default function WorkshopTimePanel({
             {!source && (
               <label>
                 Estado de mi actividad
-                <select value={activityStatus} disabled={create.isPending}
+                <select value={activityStatus} disabled={create.isPending || Boolean(blocked)}
                   onChange={(event) => setActivityStatus(event.target.value as WorkshopTimeActivityStatus)}>
                   <option value="en_proceso">En proceso</option>
                   <option value="completado">Finalizado por el trabajador</option>
@@ -472,7 +480,7 @@ export default function WorkshopTimePanel({
                 : 'Se acepta directamente y se atribuye al trabajador elegido. Justifica el registro retroactivo y las horas fuera de jornada en el motivo.'}
             </p>
             <div className="workshop-labor-actions">
-              <button type="submit" disabled={create.isPending || !note.trim()}>
+              <button type="submit" disabled={create.isPending || Boolean(blocked) || !note.trim()}>
                 {create.isPending
                   ? 'Guardando…'
                   : source

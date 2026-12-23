@@ -10,8 +10,9 @@ import { User } from '../../models/User.js';
 import { WorkOrder } from '../../models/WorkOrder.js';
 import { WorkOrderItem } from '../../models/WorkOrderItem.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { catalogProductMainImages } from '../catalog-product-image.service.js';
 import { calculateDpWorkPricing } from '../dp-configuration.service.js';
-import { convertQuotationToWorkOrder, createQuotation, updateQuotation } from '../quotation.service.js';
+import { convertQuotationToWorkOrder, createQuotation, getQuotationById, updateQuotation } from '../quotation.service.js';
 import { consumeForWorkOrder, restoreForWorkOrder } from '../warehouse.service.js';
 import { assertDpItemStatus, ensureDpStagesForItems } from '../work-order-dp-state.js';
 import { ensureQuotationItemLinks, hasWorkItemHistory } from '../work-order-item-links.js';
@@ -24,6 +25,7 @@ const fixture = vi.hoisted(() => ({ transaction: { LOCK: { UPDATE: 'UPDATE' } } 
 vi.mock('../../config/database.js', () => ({ sequelize: { transaction: vi.fn(async (_options, run) => run(fixture.transaction)) } }));
 vi.mock('../workshop-transaction.js', () => ({ withWorkshopTransaction: vi.fn(async (run) => run(fixture.transaction)) }));
 vi.mock('../dp-configuration.service.js', () => ({ calculateDpWorkPricing: vi.fn() }));
+vi.mock('../catalog-product-image.service.js', () => ({ catalogProductMainImages: vi.fn(async () => new Map()) }));
 vi.mock('../../models/CatalogItem.js', () => ({ CatalogItem: { findAll: vi.fn(), findByPk: vi.fn() } }));
 vi.mock('../../models/Client.js', () => ({ Client: { findByPk: vi.fn() } }));
 vi.mock('../../models/Payment.js', () => ({ Payment: { count: vi.fn() } }));
@@ -48,6 +50,7 @@ vi.mock('../work-order-price-policy.js', () => ({ assertChiefPriceEditsAllowed: 
 vi.mock('../work-order-quality-state.js', () => ({ invalidateItemQuality: vi.fn(), revokeFinalQuality: vi.fn() }));
 vi.mock('../work-order.service.js', () => ({ createWorkOrderInTransaction: vi.fn(), getWorkOrderById: vi.fn() }));
 vi.mock('../work-order-dp-state.js', () => ({ assertDpItemStatus: vi.fn(), ensureDpStagesForItems: vi.fn(), getDpStages: vi.fn() }));
+vi.mock('../work-order-parts.js', () => ({ assertPartsReceived: vi.fn() }));
 vi.mock('../work-order-division-actions.js', () => ({ ensureAccRequestsForItems: vi.fn() }));
 vi.mock('../../utils/generateCode.js', () => ({ generateQuotationCode: vi.fn(async () => 'COT-26-1') }));
 
@@ -115,6 +118,21 @@ describe('quotation division synchronization without a database', () => {
     vi.mocked(assertDpItemStatus).mockResolvedValue(undefined);
     vi.mocked(hasWorkItemHistory).mockResolvedValue(false);
     vi.mocked(calculateDpWorkPricing).mockResolvedValue(dpSnapshot());
+  });
+
+  it('projects only the main catalog photo of the authorized parts, in one batch', async () => {
+    const product = { id: 20, tipo: 'parte', codigo: 'U-106', nombre: 'Aceite' } as CatalogItem;
+    const image = { id: 'img', nombre: 'Aceite', url: '/api/catalog/20/images/img/file' };
+    quotation.items = [
+      lineFixture('ACC', 'en_stock', { catalogItem: product, catalogItemId: product.id }),
+      lineFixture('MEC', 'estandar', { id: 72 }),
+    ];
+    vi.mocked(catalogProductMainImages).mockResolvedValueOnce(new Map([[product.id, image]]));
+    const result = await getQuotationById(70, 5);
+    expect(catalogProductMainImages).toHaveBeenCalledTimes(1);
+    expect(catalogProductMainImages).toHaveBeenCalledWith([20]);
+    expect(result.items?.[0]?.catalogItem).toEqual({ ...product, imagenPrincipal: image });
+    expect(result.items?.[1]?.catalogItem).toBeNull();
   });
 
   it('ignores a forged unit price and stores the authoritative D&P calculation in the same transaction', async () => {

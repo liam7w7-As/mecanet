@@ -5,10 +5,12 @@ import { calculateDpWorkPricing } from './dp-configuration.service.js';
 import { notifyByType } from './notification.service.js';
 import { hasPermission } from './permission.service.js';
 import { priceQuotation } from './quotation-pricing.js';
-import { consumeForWorkOrder } from './warehouse.service.js';
+import { getWarehouseScope } from './warehouse-access.service.js';
+import { consumeForWorkOrder, dispatchApprovedPart, getDefaultWarehouse } from './warehouse.service.js';
 import { normalizeDivisionMetadata } from './work-order-division-rules.js';
 import { ensureDpStagesForItems, refreshDpItemStatus, setDpStageStatus } from './work-order-dp-state.js';
 import { recordChecklistStatusChange } from './work-order-labor-events.js';
+import { assertPartsReceived } from './work-order-parts.js';
 import { getPriceActor } from './work-order-price-policy.js';
 import { invalidateItemQuality, revokeFinalQuality } from './work-order-quality-state.js';
 import { reviewWorkOrderQuality } from './work-order-quality.service.js';
@@ -19,6 +21,7 @@ import { CatalogItem } from '../models/CatalogItem.js';
 import { Role } from '../models/Role.js';
 import { Specialty } from '../models/Specialty.js';
 import { User } from '../models/User.js';
+import { WarehouseTransferRequest } from '../models/WarehouseTransferRequest.js';
 import { WorkerSpecialty } from '../models/WorkerSpecialty.js';
 import { WorkOrder } from '../models/WorkOrder.js';
 import { WorkOrderDpStage } from '../models/WorkOrderDpStage.js';
@@ -75,6 +78,7 @@ export async function updateWorkOrderDpStage(id: number, stageId: number, data: 
     const item = await findItem(id, stage.workOrderItemId, transaction);
     if (!supervisor && item.qualityStatus === 'aprobado') throw ApiError.forbidden('El jefe debe reabrir el trabajo aprobado antes de modificarlo');
     if (data.status && data.status !== stage.status) {
+      if (data.status !== 'pendiente') await assertPartsReceived(item, transaction);
       if (data.status !== 'pendiente' && stage.assignedUserId === null) throw ApiError.badRequest('Asigna un técnico antes de iniciar la etapa');
       await invalidateItemQuality(item, userId, 'Etapa D&P actualizada', transaction);
       const previousStatus = item.estadoOperativo;
@@ -109,9 +113,19 @@ export async function reviewWorkOrderDpQuality(id: number, itemId: number, data:
 }
 
 export async function ensureAccRequestsForItems(order: WorkOrder, items: WorkOrderItem[], userId: number, transaction: Transaction): Promise<void> {
-  for (const item of items.filter((line) => line.division === 'ACC' && line.catalogItemId !== null && !line.stockConsumido && !['completado', 'omitido'].includes(line.estadoOperativo))) {
+  for (const item of items.filter((line) => line.division === 'ACC' && line.tipoLinea === 'parte' && !line.stockConsumido && !line.entregadoBodega && !['completado', 'omitido'].includes(line.estadoOperativo))) {
     const existing = await WorkOrderRequest.findOne({ where: { workOrderItemId: item.id, tipo: 'repuesto', estado: { [Op.in]: ['pendiente', 'aprobada', 'entregada'] } }, transaction });
-    if (existing) continue;
+    if (existing) {
+      if (existing.estado === 'aprobada' && (existing.catalogItemId !== item.catalogItemId || Number(existing.cantidad) !== Number(item.cantidad))) {
+        const transfer = await WarehouseTransferRequest.findOne({
+          where: { workOrderRequestId: existing.id, estado: { [Op.in]: ['pendiente', 'entregada'] } },
+          attributes: ['id'], transaction, lock: transaction.LOCK.UPDATE,
+        });
+        if (transfer) throw ApiError.conflict('El repuesto tiene una transferencia en curso o entregada. Revisa el traslado antes de cambiarlo.');
+        await existing.update({ catalogItemId: item.catalogItemId, cantidad: Number(item.cantidad) }, { transaction });
+      }
+      continue;
+    }
     const request = await WorkOrderRequest.create({ workOrderId: order.id, workOrderItemId: item.id, catalogItemId: item.catalogItemId, requestedBy: userId,
       tipo: 'repuesto', estado: 'aprobada', cantidad: Number(item.cantidad), motivo: item.esAPedido ? 'Repuesto a pedido incluido en la OT' : 'Repuesto incluido en la OT',
       precioSugerido: null, precioAprobado: Number(item.precioUnitario), reviewedBy: userId, reviewedAt: new Date(), reviewNote: 'Incluido al crear el trabajo' }, { transaction });
@@ -131,20 +145,44 @@ export async function updateWorkOrderAccCustody(id: number, itemId: number, data
       if (!(await hasPermission(userId, 'almacen', 'update'))) throw ApiError.forbidden('No tienes permiso para registrar la salida de inventario');
       if (!data.entregado) throw ApiError.badRequest('Para revertir una entrega utiliza una devolución de inventario');
       if (!item.entregadoBodega) {
-        if (item.catalogItemId !== null && !item.stockConsumido && item.expressPurchaseId == null) {
-          const quantity = Number(item.cantidad);
-          const consumption = await consumeForWorkOrder({ catalogItemId: item.catalogItemId, cantidad: quantity, referencia: order.codigo,
-            motivo: `Entrega de bodega para ${order.codigo}`, userId, warehouseId: data.warehouseId }, transaction);
-          await item.update({ stockConsumido: true, stockConsumidoCantidad: quantity, stockConsumidoAt: new Date(), stockConsumidoWarehouseId: consumption.warehouseId }, { transaction });
+        const request = await WorkOrderRequest.findOne({
+          where: { workOrderId: id, workOrderItemId: item.id, tipo: 'repuesto', estado: 'aprobada' },
+          attributes: ['id'], transaction, lock: transaction.LOCK.UPDATE,
+        });
+        if (request) {
+          let warehouseId = data.warehouseId;
+          if (warehouseId == null && item.catalogItemId != null && item.expressPurchaseId == null) {
+            const scope = await getWarehouseScope(userId, transaction);
+            if (scope === null) warehouseId = (await getDefaultWarehouse(transaction)).id;
+            else if (scope.length === 1) warehouseId = scope[0];
+            else throw ApiError.badRequest('Selecciona el almacén de salida en Almacenes → Solicitudes');
+          }
+          await dispatchApprovedPart(request.id, { warehouseId, comentario: data.notaEntrega ?? undefined }, userId, transaction);
+        } else {
+          // Older entries may have no inventory request.
+          if (item.catalogItemId !== null && !item.stockConsumido && item.expressPurchaseId == null) {
+            const quantity = Number(item.cantidad);
+            const consumption = await consumeForWorkOrder({ catalogItemId: item.catalogItemId, cantidad: quantity, referencia: order.codigo,
+              motivo: `Entrega de bodega para ${order.codigo}`, userId, warehouseId: data.warehouseId }, transaction);
+            await item.update({ stockConsumido: true, stockConsumidoCantidad: quantity, stockConsumidoAt: new Date(), stockConsumidoWarehouseId: consumption.warehouseId }, { transaction });
+          }
+          await item.update({ entregadoBodega: true, entregadoBodegaAt: item.stockConsumidoAt ?? new Date(), bodegueroUserId: userId }, { transaction });
         }
-        await item.update({ entregadoBodega: true, entregadoBodegaAt: item.stockConsumidoAt ?? new Date(), bodegueroUserId: userId }, { transaction });
-        await WorkOrderRequest.update({ estado: 'entregada', deliveredBy: userId, deliveredAt: item.entregadoBodegaAt, deliveredWarehouseId: item.stockConsumidoWarehouseId, deliveryNote: data.notaEntrega ?? null },
-          { where: { workOrderItemId: item.id, tipo: 'repuesto', estado: 'aprobada' }, transaction });
       }
     } else {
       const assigned = role === 'mecanico' && ((await isAssignedToItem(item, order, userId, transaction)) || (await getAssignedOrderIds(userId, transaction)).includes(id));
       if (!admin && !assigned) throw ApiError.forbidden('La recepción debe confirmarla el técnico asignado a esta OT');
-      const dpStages = await WorkOrderDpStage.findAll({ where: { workOrderId: id }, transaction });
+      const request = await WorkOrderRequest.findOne({
+        where: { workOrderId: id, workOrderItemId: item.id, tipo: 'repuesto', estado: 'entregada' },
+        attributes: ['sourceWorkOrderItemId'], transaction,
+      });
+      const source = request?.sourceWorkOrderItemId ? await findItem(id, request.sourceWorkOrderItemId, transaction) : null;
+      if (!admin && source && source.division !== 'DP' && !await isAssignedToItem(source, order, userId, transaction)) {
+        throw ApiError.forbidden('Solo el equipo del trabajo que solicitó el repuesto puede recibirlo');
+      }
+      const dpStages = await WorkOrderDpStage.findAll({
+        where: { workOrderId: id, ...(source && { workOrderItemId: source.id }) }, transaction,
+      });
       if (!admin && dpStages.length && !dpStages.some((stage) => stage.assignedUserId === userId && ['armador_desarme', 'armador_montaje'].includes(stage.stageKey)))
         throw ApiError.forbidden('La recepción D&P debe confirmarla el armador asignado a esta OT');
       if (data.recibido !== undefined) {

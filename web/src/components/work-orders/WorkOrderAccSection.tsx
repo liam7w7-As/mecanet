@@ -23,6 +23,8 @@ interface Props {
   onSuggestPrice?: (itemId: number) => void;
   onState?: (id: number, dirty: boolean, pending: boolean) => void;
   assignedToOrder?: boolean;
+  receptionRef?: (itemId: number, button: HTMLButtonElement | null) => void;
+  sourceForPart?: (partId: number) => WorkOrderWorksheetItem | undefined;
   visibleItemIds?: readonly number[];
   renderExecution?: (item: WorkOrderWorksheetItem) => ReactNode;
 }
@@ -35,6 +37,8 @@ export default function WorkOrderAccSection({
   onSuggestPrice,
   onState,
   assignedToOrder = false,
+  receptionRef,
+  sourceForPart,
   visibleItemIds,
   renderExecution,
   compact = false,
@@ -191,6 +195,7 @@ export default function WorkOrderAccSection({
       {/* Items list */}
       <div className="space-y-3">
         {items.map((item) => {
+          const source = sourceForPart?.(item.id);
           const isDelivered = Boolean(
             item.entregadoBodegaAt ?? item.custodyBodegueroDeliveredAt ?? item.entregadoBodega,
           );
@@ -214,6 +219,9 @@ export default function WorkOrderAccSection({
                 {/* Item description & A Pedido badge */}
                 <div className={compact ? 'division-job-name' : undefined}>
                   <div className="font-bold text-sm text-slate-800">{item.descripcion}</div>
+                  {source && <p className="mt-1 text-xs text-brand-muted">
+                    Para {source.descripcion} (#{source.id}) · Recibe {source.division === 'DP' ? 'el armador de esta pieza' : 'el mecánico asignado a este trabajo'}
+                  </p>}
                   {item.expressStockReturnedAt && <span className="text-xs font-semibold text-brand-mintInk">Enviado a stock general</span>}
                   {item.esAPedido && (
                     <span className="inline-block mt-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
@@ -253,6 +261,7 @@ export default function WorkOrderAccSection({
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
+                      ref={(button) => receptionRef?.(item.id, button)}
                       disabled={!canReceive(item) || pending || !isDelivered || isReceived}
                       title={!isDelivered ? 'Bodega debe confirmar primero la entrega' : undefined}
                       onClick={() => handleToggleReceived(item)}

@@ -59,11 +59,14 @@ describe('Correcciones de gestión de trabajo', () => {
   });
 
   it('abre los despachos pendientes desde una OT iniciada sin modificar su estado', () => {
-    mount(<WorkOrderCard workOrder={{ ...order, hasPendingWarehouseDispatch: true }} now={Date.parse(order.createdAt)} canManage={false}
+    mount(<WorkOrderCard workOrder={{ ...order, awaitingParts: true, hasPendingWarehouseDispatch: true }} now={Date.parse(order.createdAt)} canManage={false}
       showFinancials={false} statusPending={false} expansion={null} onExpand={vi.fn()} onChangeStatus={vi.fn()} onDeliver={vi.fn()}
       onOpenDetail={vi.fn()} onPreviewPdf={vi.fn()} />);
     expect(screen.getByRole('link', { name: 'Ver despacho pendiente de OT-26-12' })).toHaveAttribute('href', '/warehouses?tab=requests&ot=OT-26-12');
-    expect(screen.getByText('Iniciada')).toBeInTheDocument();
+    expect(screen.getByText('Esperando repuesto')).toBeInTheDocument();
+    const card = screen.getByRole('article', { name: 'Orden OT-26-12' });
+    expect(card).toHaveAttribute('data-state', 'en_progreso');
+    expect(card).toHaveAttribute('data-colour', 'waiting');
   });
 
   it('no ofrece sugerencias para el servicio ajeno ni con permiso de edición revocado', async () => {

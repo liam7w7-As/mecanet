@@ -8,7 +8,8 @@ import { Op, Transaction } from 'sequelize';
 import { publishCatalogChange } from './catalog-events.service.js';
 import { catalogProductMainImages } from './catalog-product-image.service.js';
 import { hasPermission } from './permission.service.js';
-import { assertCatalogWarehouseAccess, assertWarehouseAccess, getScopedCatalogStocks, getWarehouseScope, warehouseCatalogItemIds } from './warehouse-access.service.js';
+import { assertCatalogWarehouseAccess, assertWarehouseAccess, getWarehouseScope } from './warehouse-access.service.js';
+import { stockByWarehouse } from './warehouse-stock.service.js';
 import { getDefaultWarehouse, registerMovement } from './warehouse.service.js';
 import { sequelize } from '../config/database.js';
 import { CatalogItem } from '../models/CatalogItem.js';
@@ -18,6 +19,7 @@ import { ApiError } from '../utils/ApiError.js';
 import { getPagination } from '../utils/paginate.js';
 
 import type { CatalogProductMainImage } from './catalog-product-image.service.js';
+import type { CatalogStockByWarehouse } from './warehouse-stock.service.js';
 import type {
   CatalogAccSubcategory,
   CatalogDivision,
@@ -31,12 +33,7 @@ import type {
 } from '@unithor/shared';
 import type { InferAttributes, WhereOptions } from 'sequelize';
 
-export interface CatalogStockByWarehouse {
-  warehouseId: number;
-  codigo: string;
-  nombre: string;
-  cantidad: number;
-}
+export type { CatalogStockByWarehouse } from './warehouse-stock.service.js';
 
 export interface CatalogItemPublic {
   id: number;
@@ -52,7 +49,7 @@ export interface CatalogItemPublic {
   stock: number;
   stockMinimo: number;
   horasHombreEstandar: number | null;
-  /** Presente en el listado; permite mostrar existencias por almacén. */
+  /** Existencias por almacén para el listado y la ficha del repuesto. */
   stockPorAlmacen?: CatalogStockByWarehouse[];
   imagenPrincipal?: CatalogProductMainImage;
   createdAt: Date;
@@ -201,9 +198,10 @@ export const listCatalogItems = async (
   const pagination = getPagination(query);
   const where: CatalogItemWhere = {};
   const scope = await getWarehouseScope(userId);
-  if (scope !== null) where.id = { [Op.in]: warehouseCatalogItemIds(scope, query.soloConStock === true) };
-
-  if (query.tipo !== undefined) {
+  if (scope !== null) {
+    if (!scope.length || (query.tipo && query.tipo !== 'parte')) where.id = { [Op.in]: [] };
+    where.tipo = 'parte';
+  } else if (query.tipo !== undefined) {
     where.tipo = query.tipo;
   }
 
@@ -229,7 +227,7 @@ export const listCatalogItems = async (
     if (query.tipo === undefined) {
       where.tipo = 'parte';
     }
-    if (scope === null) where.stock = { [Op.gt]: 0 };
+    where.stock = { [Op.gt]: 0 };
   }
 
   const { rows, count } = await CatalogItem.findAndCountAll({
@@ -242,40 +240,12 @@ export const listCatalogItems = async (
     ],
   });
 
-  const balances = rows.length === 0
-    ? []
-    : await StockBalance.findAll({
-        where: {
-          catalogItemId: { [Op.in]: rows.map((item) => item.id) },
-          cantidad: { [Op.gt]: 0 },
-          ...(scope !== null && { warehouseId: { [Op.in]: scope } }),
-        },
-        include: [{ model: Warehouse, attributes: ['id', 'codigo', 'nombre'] }],
-        order: [
-          ['catalogItemId', 'ASC'],
-          ['warehouseId', 'ASC'],
-        ],
-      });
-  const stockByItem = new Map<number, CatalogStockByWarehouse[]>();
+  const stockByItem = await stockByWarehouse(rows.map((item) => item.id));
   const mainImages = await catalogProductMainImages(rows.filter((item) => item.tipo === 'parte').map((item) => item.id));
-  for (const balance of balances) {
-    const warehouse = balance.warehouse;
-    if (!warehouse) continue;
-    stockByItem.set(balance.catalogItemId, [
-      ...(stockByItem.get(balance.catalogItemId) ?? []),
-      {
-        warehouseId: warehouse.id,
-        codigo: warehouse.codigo,
-        nombre: warehouse.nombre,
-        cantidad: Number(balance.cantidad),
-      },
-    ]);
-  }
 
   return {
     items: rows.map((item) => ({
       ...toCatalogItemPublic(item),
-      ...(scope !== null && { stock: (stockByItem.get(item.id) ?? []).reduce((sum, balance) => sum + balance.cantidad, 0) }),
       stockPorAlmacen: stockByItem.get(item.id) ?? [],
       ...(mainImages.has(item.id) && { imagenPrincipal: mainImages.get(item.id) }),
     })),
@@ -287,16 +257,18 @@ export const listCatalogItems = async (
 };
 
 export const getCatalogItemById = async (id: number, userId?: number): Promise<CatalogItemPublic> => {
-  if (userId !== undefined) await assertCatalogWarehouseAccess(id, userId);
+  const scope = await getWarehouseScope(userId);
   const item = await CatalogItem.findByPk(id);
   if (!item) {
     throw ApiError.notFound('Item de catálogo no encontrado');
   }
 
+  if (scope !== null && (!scope.length || item.tipo !== 'parte')) throw ApiError.forbidden('Producto fuera del alcance de almacén.');
   const result = toCatalogItemPublic(item);
-  if (item.tipo === 'parte') result.imagenPrincipal = (await catalogProductMainImages([id])).get(id);
-  const scope = await getWarehouseScope(userId);
-  if (scope !== null) result.stock = (await getScopedCatalogStocks([id], scope)).get(id) ?? 0;
+  if (item.tipo === 'parte') {
+    result.imagenPrincipal = (await catalogProductMainImages([id])).get(id);
+    result.stockPorAlmacen = (await stockByWarehouse([id])).get(id) ?? [];
+  }
   return result;
 };
 
@@ -449,7 +421,7 @@ export const updateCatalogItem = async (
     if (item.subtipo !== 'a_pedido' && classification.subtipo === 'a_pedido') {
       await assertNoStock(item, transaction);
     }
-    const visibleStock = scope === null ? Number(item.stock) : (await getScopedCatalogStocks([id], scope, transaction)).get(id) ?? 0;
+    const visibleStock = Number(item.stock);
     if (nextType === 'parte' && data.stock !== undefined && data.stock !== visibleStock) {
       throw ApiError.badRequest(
         'Modifica el stock mediante movimientos de almacén, no desde el catálogo',
@@ -512,9 +484,7 @@ export const updateCatalogItem = async (
 
     await item.update(updatePayload, { transaction });
     transaction.afterCommit(publishCatalogChange);
-    const result = toCatalogItemPublic(item);
-    if (scope !== null) result.stock = visibleStock;
-    return result;
+    return toCatalogItemPublic(item);
   });
 };
 

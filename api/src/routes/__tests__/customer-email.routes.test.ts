@@ -132,7 +132,10 @@ describe('Customer email outbox and SMTP workflow', () => {
       clientId: client.id,
       items: [
         {
-          descripcion: 'Servicio de prueba',
+          descripcion: 'Filtro de prueba',
+          tipoLinea: 'parte',
+          division: 'ACC',
+          subtipo: 'en_stock',
           cantidad: 2,
           precioUnitario: 12000,
           descuentoTipo: 'porcentaje',

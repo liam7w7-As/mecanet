@@ -20,6 +20,7 @@ import {
   toDateOnly,
 } from './work-order-labor-events.js';
 import { closeSession, getSessionMinutes, getSessionMinutesInRange, recalculateItemHours } from './work-order-labor-sessions.js';
+import { assertPartsReceived, pendingOrderParts, requestSource, type PendingPart } from './work-order-parts.js';
 import { invalidateItemQuality } from './work-order-quality-state.js';
 import { isAssignedToItem, getAssignedOrderIds } from './work-order-team-access.js';
 import { replaceItemTeam } from './work-order-team.service.js';
@@ -152,6 +153,7 @@ const findItem = async (
 };
 
 export interface WorksheetItem {
+  pendingParts: PendingPart[];
   expressStockReturnedAt?: Date | null;
   qualityStatus: 'pendiente' | 'aprobado' | 'rechazado';
   qualityReviewedAt: Date | null;
@@ -282,6 +284,7 @@ export interface WorkOrderWorksheet {
   requests: Array<{
     pendingPriceApproval: boolean;
     id: number; tipo: WorkOrderRequest['tipo']; estado: WorkOrderRequest['estado']; catalogItemId: number | null;
+    sourceWorkOrderItemId: number | null; sourceWorkOrderItem: { id: number; descripcion: string } | null;
     workOrderItemId: number | null; workOrderItem: { id: number; descripcion: string } | null;
     cantidad: number | null; motivo: string; createdAt: Date;
     catalogItem: { id: number; nombre: string; codigo: string | null } | null;
@@ -321,7 +324,7 @@ export const getWorkOrderWorksheet = async (
   await settleExpiredLaborSessions();
   const { workOrder, role } = await getLaborContext(workOrderId, userId);
   const assignments = await WorkOrderItemAssignment.findAll({ where: { workOrderId }, order: [['id', 'ASC']] });
-  const [vehicle, items, sessions, observations, progressReports, requests] = await Promise.all([
+  const [vehicle, items, sessions, observations, progressReports, requests, parts] = await Promise.all([
     workOrder.vehicleId === null
       ? Promise.resolve(null)
       : Vehicle.findByPk(workOrder.vehicleId, {
@@ -361,10 +364,11 @@ export const getWorkOrderWorksheet = async (
         workOrderId,
         ...(role === 'mecanico' ? { [Op.or]: [{ tipo: 'repuesto' }, { tipo: 'aumento_precio', requestedBy: userId }] } : {}),
       },
-      attributes: ['id', 'tipo', 'estado', 'catalogItemId', 'workOrderItemId', 'cantidad', 'motivo', 'createdAt', 'requestedBy', 'precioAprobado'],
+      attributes: ['id', 'tipo', 'estado', 'catalogItemId', 'workOrderItemId', 'sourceWorkOrderItemId', 'cantidad', 'motivo', 'createdAt', 'requestedBy', 'precioAprobado'],
       include: [{ model: CatalogItem, as: 'catalogItem', attributes: ['id', 'nombre', 'codigo'] }, { model: User, as: 'requester', attributes: ['id', 'nombre'] }, { model: WorkOrderItem, as: 'workOrderItem', attributes: ['id', 'descripcion'] }],
       order: [['createdAt', 'DESC']],
     }),
+    pendingOrderParts([workOrderId]),
   ]);
 
   const now = new Date();
@@ -389,6 +393,16 @@ export const getWorkOrderWorksheet = async (
     : item.teamManaged
     ? assignments.some((a) => a.workOrderItemId === item.id && a.active && a.userId === userId)
     : (item.assignedUserId ?? workOrder.assignedMechanicId) === userId;
+  const sourceByPart = new Map(requests.filter(request => request.tipo === 'repuesto' && request.sourceWorkOrderItemId != null)
+    .map(request => [request.workOrderItemId, request.sourceWorkOrderItemId]));
+  const canReceive = (part: WorkOrderItem) => {
+    if (part.tipoLinea !== 'parte' || part.expressStockReturnedAt || role !== 'mecanico') return false;
+    const sourceId = sourceByPart.get(part.id);
+    const tasks = sourceId ? items.filter(item => item.id === sourceId) : items;
+    if (!tasks.some(line => line.division === 'DP')) return tasks.some(permitted);
+    return tasks.some(line => line.dpStages?.some(stage =>
+      stage.assignedUserId === userId && ['armador_desarme', 'armador_montaje'].includes(stage.stageKey)));
+  };
   const visibleItems = items;
 
   const itemDtos: WorksheetItem[] = visibleItems.map((item) => {
@@ -446,13 +460,12 @@ export const getWorkOrderWorksheet = async (
       observationsCount: observationsByItem.get(item.id) ?? 0,
       canWork: !item.expressStockReturnedAt && workOrder.estado !== 'entregada' && workOrder.estado !== 'cancelada' && (role !== 'mecanico' || permitted(item)),
       expressStockReturnedAt: item.expressStockReturnedAt ?? null,
+      pendingParts: parts.get(workOrderId)?.byTask.get(item.id) ?? [],
       awaitingWarehouseDelivery: item.tipoLinea === 'parte' && !item.stockConsumido && requests.some(
         (request) => request.tipo === 'repuesto' && request.estado === 'aprobada' && request.workOrderItemId === item.id,
       ),
       division: item.division ?? (item.tipoLinea === 'parte' ? 'ACC' : 'MEC'),
-      canReceiveCustody: !item.expressStockReturnedAt && role === 'mecanico' && (items.some((line) => line.division === 'DP')
-        ? items.some((line) => line.dpStages?.some((stage) => stage.assignedUserId === userId && ['armador_desarme', 'armador_montaje'].includes(stage.stageKey)))
-        : items.some(permitted)),
+      canReceiveCustody: canReceive(item),
       subtipo: item.subtipo ?? null,
       esAPedido: item.esAPedido ?? false,
       ...(SUPERVISOR_ROLES.includes(role) ? { precioUnitario: Number(item.precioUnitario ?? 0) } : {}),
@@ -528,7 +541,7 @@ export const getWorkOrderWorksheet = async (
         ? { id: report.mechanic.id, nombre: report.mechanic.nombre }
         : null,
     })),
-    requests: requests.map((request) => ({ pendingPriceApproval: request.tipo === 'aumento_precio' && request.estado === 'aprobada' && request.precioAprobado === null, id: request.id, tipo: request.tipo, estado: request.estado, catalogItemId: request.catalogItemId, workOrderItemId: request.workOrderItemId, workOrderItem: request.workOrderItem ? { id: request.workOrderItem.id, descripcion: request.workOrderItem.descripcion } : null, cantidad: request.cantidad === null ? null : Number(request.cantidad), motivo: request.motivo, createdAt: request.createdAt, catalogItem: request.catalogItem ? { id: request.catalogItem.id, nombre: request.catalogItem.nombre, codigo: request.catalogItem.codigo } : null, requester: request.requester ? { id: request.requester.id, nombre: request.requester.nombre } : null })),
+    requests: requests.map((request) => ({ ...requestSource(request, items), pendingPriceApproval: request.tipo === 'aumento_precio' && request.estado === 'aprobada' && request.precioAprobado === null, id: request.id, tipo: request.tipo, estado: request.estado, catalogItemId: request.catalogItemId, workOrderItemId: request.workOrderItemId, workOrderItem: request.workOrderItem ? { id: request.workOrderItem.id, descripcion: request.workOrderItem.descripcion } : null, cantidad: request.cantidad === null ? null : Number(request.cantidad), motivo: request.motivo, createdAt: request.createdAt, catalogItem: request.catalogItem ? { id: request.catalogItem.id, nombre: request.catalogItem.nombre, codigo: request.catalogItem.codigo } : null, requester: request.requester ? { id: request.requester.id, nombre: request.requester.nombre } : null })),
     activeItemId,
     totals: {
       items: itemDtos.length,
@@ -548,6 +561,7 @@ export const getWorkOrderWorksheet = async (
 };
 
 export interface MyLaborOrder {
+  awaitingParts: boolean;
   id: number;
   codigo: string;
   estado: string;
@@ -604,6 +618,7 @@ export const listMyLaborWorkOrders = async (userId: number): Promise<MyLaborOrde
   });
   const openByOrder = new Map(openSessions.map((session) => [session.workOrderId, session]));
 
+  const waiting = await pendingOrderParts(orders.map(order => order.id));
   return orders.map((order) => {
     const items = order.items ?? [];
     const session = openByOrder.get(order.id) ?? null;
@@ -614,6 +629,7 @@ export const listMyLaborWorkOrders = async (userId: number): Promise<MyLaborOrde
       id: order.id,
       codigo: order.codigo,
       estado: order.estado,
+      awaitingParts: waiting.has(order.id),
       fechaIngreso: order.fechaIngreso,
       patente: order.vehicle?.patente ?? null,
       marca: order.vehicle?.marca ?? null,
@@ -657,6 +673,7 @@ export const startItemTimer = async (
     assertEditable(workOrder);
     const item = await findItem(workOrderId, itemId, transaction, true);
     await assertItemAccess(item, workOrder, role, userId, transaction);
+    await assertPartsReceived(item, transaction);
     if (item.tipoLinea === 'parte') throw ApiError.badRequest('Solo se pueden cronometrar servicios');
     if (item.division === 'DP') throw ApiError.badRequest('Registra las horas de tu etapa D&P desde Registro Diario');
     if (workOrder.estado === 'finalizada' || ['completado', 'omitido'].includes(item.estadoOperativo)) {
@@ -807,22 +824,7 @@ export const completeItemTimer = async (
       return;
     }
 
-    if (!item.stockConsumido) {
-      const pendingWarehouseDelivery = await WorkOrderRequest.findOne({
-        where: {
-          workOrderId,
-          workOrderItemId: item.id,
-          tipo: 'repuesto',
-          estado: 'aprobada',
-        },
-        transaction,
-      });
-      if (pendingWarehouseDelivery) {
-        throw ApiError.badRequest(
-          `Bodega debe entregar el repuesto "${item.descripcion}" antes de marcarlo como completado`,
-        );
-      }
-    }
+    await assertPartsReceived(item, transaction);
 
     const team = await WorkOrderItemAssignment.findAll({ where: { workOrderItemId: item.id, active: true }, transaction, lock: Transaction.LOCK.UPDATE });
     if (item.teamManaged && !team.some((member) => member.userId === userId)) {

@@ -26,6 +26,7 @@ import type { CreationOptional, InferAttributes, InferCreationAttributes } from 
   charset: 'utf8mb4',
   collate: 'utf8mb4_unicode_ci',
   indexes: [
+    { name: 'work_order_requests_source_item_idx', fields: ['source_work_order_item_id'] },
     { name: 'work_order_requests_work_order_status_idx', fields: ['work_order_id', 'estado'] },
     { name: 'work_order_requests_requested_by_idx', fields: ['requested_by'] },
   ],
@@ -46,6 +47,10 @@ export class WorkOrderRequest extends Model<
   @ForeignKey(() => WorkOrderItem)
   @Column({ type: DataType.INTEGER, allowNull: true })
   declare workOrderItemId: number | null;
+
+  // El servicio que necesita la pieza es distinto de la línea ACC creada al aprobar.
+  @Column({ type: DataType.INTEGER, allowNull: true, references: { model: 'work_order_items', key: 'id' }, onDelete: 'SET NULL' })
+  declare sourceWorkOrderItemId: CreationOptional<number | null>;
 
   @ForeignKey(() => CatalogItem)
   @Column({ type: DataType.INTEGER, allowNull: true })

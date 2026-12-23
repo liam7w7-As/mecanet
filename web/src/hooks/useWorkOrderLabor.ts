@@ -59,6 +59,7 @@ const useWorksheetMutation = <TVariables>(
 export const useMyLaborWorkOrders = (enabled = true) =>
   useQuery({
     queryKey: laborKeys.mine(),
+    refetchInterval: 30_000,
     queryFn: async () => {
       const response = await api.get<{ items: MyLaborOrder[] }>('/work-orders/mine');
       return response.data.items ?? [];

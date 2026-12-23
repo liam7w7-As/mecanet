@@ -67,6 +67,93 @@ beforeEach(() => {
 });
 
 describe('Compact work management by division', () => {
+  it('keeps only the requesting task locked until its last physical receipt, even on a mixed OT', async () => {
+    login('mecanico', 9);
+    const first = { id: 30, descripcion: 'Snorkel', entregadoBodega: true };
+    const second = { id: 31, descripcion: 'Soporte', entregadoBodega: false };
+    const service = item({ estadoOperativo: 'en_proceso', pendingParts: [first, second] });
+    worksheet.items = [service, dpItem(), item({ id: 11, descripcion: 'Alineación' }),
+      { ...accItem(), ...first, canWork: false, assignedUser: null, canReceiveCustody: true },
+      { ...accItem(), ...second, canWork: false, assignedUser: null },
+    ];
+    const { client } = mount();
+    const jump = await screen.findByRole('button', { name: 'Ir a recibir Snorkel' });
+    expect(task()).toHaveTextContent('Soporte · Pendiente de entrega por bodega');
+    expand();
+    const resume = within(task()).getByRole('button', { name: 'Continuar' });
+    const complete = within(task()).getByRole('button', { name: 'Completar' });
+    expect(resume).toBeDisabled();
+    expect(complete).toBeDisabled();
+    const other = screen.getByRole('article', { name: 'Trabajo: Alineación' });
+    expand(other);
+    expect(within(other).getByRole('button', { name: 'Iniciar' })).toBeEnabled();
+    expect(within(other).getByRole('button', { name: 'Completar' })).toBeEnabled();
+    fireEvent.click(jump);
+    const [receive, waiting] = screen.getAllByRole('button', { name: 'Recibido' });
+    await waitFor(() => expect(receive).toHaveFocus());
+    expect(waiting).toBeDisabled();
+    vi.mocked(api.patch).mockImplementationOnce(async () => {
+      worksheet = { ...worksheet, items: worksheet.items.map((row) =>
+        row.id === 10 ? { ...row, pendingParts: [second] } : row.id === 30 ? { ...row, recibidoTaller: true } : row) };
+      return { data: { worksheet } };
+    });
+    fireEvent.click(receive);
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith(`/work-orders/${order.id}/items/30/acc-custody`, { recibido: true }));
+    await waitFor(() => expect(task()).not.toHaveTextContent('Snorkel'));
+    expect(complete).toBeDisabled();
+    worksheet = { ...worksheet, items: worksheet.items.map((row) => ({ ...row, pendingParts: [] })) };
+    await act(() => client.invalidateQueries({ queryKey: ['work-order-labor'] }));
+    await waitFor(() => expect(resume).toBeEnabled());
+    expect(complete).toBeEnabled();
+  });
+
+  it.each([
+    ['MEC', 9, true], ['MEC', 11, false],
+    ['DP', 9, false], ['DP', 11, true], ['DP', 12, false],
+    ['general', 9, false], ['general', 11, true], ['general', 12, true],
+  ] as const)('checks %s receipt for mechanic %i against the correct task or piece', async (kind, actor, allowed) => {
+    login('mecanico', actor);
+    const piece = dpItem();
+    piece.dpStages![0] = { ...piece.dpStages![0], stageKey: 'armador_desarme', assignedUserId: 11 };
+    const otherPiece = { ...dpItem(), id: 21, descripcion: 'Capó' };
+    otherPiece.dpStages![0] = { ...otherPiece.dpStages![0], id: 111, stageKey: 'armador_montaje', assignedUserId: 12 };
+    worksheet.items = [item(), piece, otherPiece, { ...accItem(), entregadoBodega: true, canReceiveCustody: true }];
+    worksheet.requests = [{
+      id: 2, tipo: 'repuesto', estado: 'entregada', workOrderItemId: 30,
+      sourceWorkOrderItemId: kind === 'MEC' ? 10 : kind === 'DP' ? 20 : null,
+      catalogItemId: 50, cantidad: 1, motivo: 'Necesario', createdAt: '2026-11-26', catalogItem: null, requester: null,
+    }];
+    mount();
+    await screen.findByText('ACC:');
+    fireEvent.click(screen.getByRole('button', { name: 'Mis trabajos' }));
+    const receive = screen.getByRole('button', { name: 'Recibido' });
+    expect(receive).toHaveProperty('disabled', !allowed);
+    expect(screen.getByTitle('Agregar nota de recepción')).toHaveProperty('disabled', !allowed);
+    if (!allowed) {
+      fireEvent.click(receive);
+      expect(api.patch).not.toHaveBeenCalled();
+    }
+  });
+
+  it('locks supervisor status edits and rejects a D&P completion opened before approval', async () => {
+    const { client } = mount();
+    const status = await screen.findByLabelText('Estado de Diagnóstico del arranque');
+    const piece = dpItem();
+    piece.dpStages![0].status = 'en_proceso';
+    worksheet = { ...worksheet, items: [item(), piece] };
+    await act(() => client.invalidateQueries({ queryKey: ['work-order-labor'] }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Terminar' }));
+    const pendingParts = [{ id: 30, descripcion: 'Snorkel', entregadoBodega: true }];
+    worksheet = { ...worksheet, items: worksheet.items.map((row) => ({ ...row, pendingParts })) };
+    await act(() => client.invalidateQueries({ queryKey: ['work-order-labor'] }));
+    await waitFor(() => expect(status).toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByRole('button', { name: 'Terminar' })).toBeDisabled();
+    fireEvent.change(status, { target: { value: 'completado' } });
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
   it('shows D&P, ACC and MEC separately and keeps MEC execution collapsed initially', async () => {
     mount();
     await screen.findByRole('article', { name: 'Trabajo: Diagnóstico del arranque' });
